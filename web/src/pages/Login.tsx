@@ -6,6 +6,7 @@ export function Login() {
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api.get<string[]>("/auth/providers") });
   const [email, setEmail] = useState("");
   const returnUrl = encodeURIComponent(window.location.pathname);
+  const signinError = new URLSearchParams(window.location.search).get("signin_error");
 
   return (
     <main className="login">
@@ -31,6 +32,7 @@ export function Login() {
             <button type="submit">Continue</button>
           </form>
         )}
+        {signinError && <p className="error" role="alert">{signinError}</p>}
         {providers.data?.length === 0 && <p className="error">No sign-in method is configured on this server.</p>}
       </div>
     </main>

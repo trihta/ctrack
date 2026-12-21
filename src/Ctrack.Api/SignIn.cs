@@ -56,6 +56,17 @@ public static class SignIn
             }
 
             o.Events.OnTokenValidated = ctx => OnTokenValidated(ctx, scheme, config);
+            // A refused or broken sign-in (registration closed, disabled account, expired sign-in cookie,
+            // provider error) goes back to the sign-in page with a reason instead of an HTTP 500.
+            o.Events.OnRemoteFailure = ctx =>
+            {
+                var reason = SignInPolicy.FailureReason(ctx.Failure);
+                ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("SignIn")
+                    .LogWarning("Sign-in with {Provider} refused: {Reason}", scheme, reason);
+                ctx.Response.Redirect("/?signin_error=" + Uri.EscapeDataString(reason));
+                ctx.HandleResponse();
+                return Task.CompletedTask;
+            };
         });
     }
 

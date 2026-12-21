@@ -3,14 +3,14 @@
 # after each release and weekly; can also be run by hand: security/live-check.sh budget.example.com
 #
 # Environment:
-#   ALLOWED_PORTS  TCP ports that may be open (default 22,80,443). Set to "80,443" if SSH is VPN-only.
+#   ALLOWED_PORTS  TCP ports that may be open (default 22,80,443,8443). 8443 is the admin console behind an IP allowlist.
 #   FEDERATION     "on" if federation is enabled on the server (default off)
 #   MIN_CERT_DAYS  fail when the certificate expires sooner (default 14; Caddy renews at about 1/3 of lifetime)
 #   REPORT         markdown report file (default live-check.md)
 set -uo pipefail
 
 DOMAIN="${1:?usage: live-check.sh <domain>}"
-ALLOWED_PORTS="${ALLOWED_PORTS:-22,80,443}"
+ALLOWED_PORTS="${ALLOWED_PORTS:-22,80,443,8443}"
 FEDERATION="${FEDERATION:-off}"
 MIN_CERT_DAYS="${MIN_CERT_DAYS:-14}"
 REPORT="${REPORT:-live-check.md}"
@@ -81,8 +81,15 @@ expect "API refuses writes without a session" "401|403" -X POST -H "Content-Type
 expect "development sign-in is off" "404" "$BASE/auth/dev?email=probe@example.com"
 expect "agent API refuses a forged token" "401" -H "Authorization: Bearer ctra_forged" "$BASE/agent/jobs/next"
 if [ "$FEDERATION" = "on" ]; then expect "federation document published" "200" "$BASE/.well-known/ctrack-instance"
-else expect "federation is off" "404" "$BASE/.well-known/ctrack-instance"; fi
+else
+  # The web app answers unknown paths with its own page, so check that no instance document is served.
+  if curl -s --max-time 15 "$BASE/.well-known/ctrack-instance" | grep -q '"keys"'; then fail "federation is off: an instance document is published"
+  else pass "federation is off (no instance document)"; fi
+fi
 expect "web app is served" "200" "$BASE/"
+# The admin console on 8443 answers only allowlisted IPs; this check runs from elsewhere, so it must be dropped.
+admin=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$DOMAIN:8443/Login" || true)
+if [ "$admin" = "000" ]; then pass "admin console (8443) drops a non-allowlisted IP"; else fail "admin console on 8443 answered a non-allowlisted IP with $admin: check CTRACK_ADMIN_ALLOW"; fi
 expect "unknown app routes fall back to the app" "200" "$BASE/some/app/route"
 for path in /.env /.git/config /docker-compose.yml /backup.sh /Caddyfile; do
   body=$(curl -s --max-time 15 "$BASE$path" | head -c 300)

@@ -68,7 +68,7 @@ jobs:
           docker compose config --quiet
       - name: caddy validate
         run: |
-          docker run --rm -e CTRACK_DOMAIN=budget.example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+          docker run --rm -e CTRACK_DOMAIN=budget.example.com -e "CTRACK_ADMIN_ALLOW=203.0.113.7 198.51.100.0/24" -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: bash -n security/live-check.sh deploy/backup.sh deploy/postgres/init-roles.sh
@@ -84,6 +84,7 @@ jobs:
           - { os: ubuntu-24.04, vpn: wireguard }
           - { os: ubuntu-26.04, vpn: wireguard }
           - { os: ubuntu-26.04, vpn: tailscale }
+          - { os: ubuntu-26.04, vpn: none }
     steps:
       - uses: actions/checkout@v4
       - name: Same settings as .env.example
@@ -115,7 +116,11 @@ jobs:
           sudo grep -q ci@ /home/deploy/.ssh/authorized_keys || sudo grep -q "$(cut -d' ' -f2 ~/.ssh/ci.pub)" /home/deploy/.ssh/authorized_keys
           swapon --show | grep . > /dev/null
           test "$(cat /opt/ctrack/.vpn)" = "${{ matrix.vpn }}"
-          if [ "${{ matrix.vpn }}" = wireguard ]; then command -v wg; ! sudo ufw status | grep 41641 > /dev/null; else command -v tailscale; fi
+          case "${{ matrix.vpn }}" in
+            wireguard) command -v wg; ! sudo ufw status | grep 41641 > /dev/null ;;
+            tailscale) command -v tailscale ;;
+            none) ! command -v tailscale; sudo ufw status | grep 8443 > /dev/null ;;
+          esac
           sudo bash -n /opt/ctrack/finish-setup.sh
           # Running it twice must be harmless and keep the generated passwords.
           before=$(sudo sha256sum /opt/ctrack/.env)
