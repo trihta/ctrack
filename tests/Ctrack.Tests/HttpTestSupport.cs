@@ -35,11 +35,11 @@ public sealed class ApiFactory(TestDatabase db) : WebApplicationFactory<CsrfHead
         {
             services.AddAuthentication(o =>
                 {
-                    o.DefaultScheme = TestAuthHandler.Scheme;
-                    o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
-                    o.DefaultChallengeScheme = TestAuthHandler.Scheme;
+                    o.DefaultScheme = TestAuthHandler.SchemeName;
+                    o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                    o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
                 })
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
         });
     }
 
@@ -61,7 +61,7 @@ public sealed class ApiFactory(TestDatabase db) : WebApplicationFactory<CsrfHead
 public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string Scheme = "Test";
+    public const string SchemeName = "Test";
     public const string Header = "X-Test-User";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -70,8 +70,8 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
             return Task.FromResult(AuthenticateResult.NoResult());
         var identity = new ClaimsIdentity(
             [new Claim(SignIn.UserIdClaim, id.ToString()), new Claim("name", "Test user"), new Claim("email", "test@example.com")],
-            Scheme, "name", null);
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme)));
+            SchemeName, "name", null);
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }
 
