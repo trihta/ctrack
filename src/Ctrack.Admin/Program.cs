@@ -8,8 +8,8 @@ using Npgsql;
 var isCli = args.Length > 0 && args[0] == "create-admin";
 var builder = WebApplication.CreateBuilder(isCli ? Array.Empty<string>() : args);
 
-builder.Services.AddDbContext<AdminIdentityDb>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminIdentity")
+builder.Services.AddDbContext<AdminIdentityDb>((sp, o) =>
+    o.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("AdminIdentity")
                 ?? throw new InvalidOperationException("ConnectionStrings:AdminIdentity is not set")));
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
@@ -50,8 +50,8 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AllowAnonymousToPage("/LoginWith2fa");
 });
 
-builder.Services.AddSingleton(new AdminData(NpgsqlDataSource.Create(
-    builder.Configuration.GetConnectionString("AppDirectory")
+builder.Services.AddSingleton(sp => new AdminData(NpgsqlDataSource.Create(
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("AppDirectory")
     ?? throw new InvalidOperationException("ConnectionStrings:AppDirectory is not set"))));
 
 var app = builder.Build();

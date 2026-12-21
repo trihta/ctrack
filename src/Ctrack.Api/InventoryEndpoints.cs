@@ -1,0 +1,541 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Ctrack.Core;
+using Npgsql;
+using NpgsqlTypes;
+using static Ctrack.Api.Sql;
+
+namespace Ctrack.Api;
+
+public sealed record NewLocation(string Name, string? Kind, Guid? SharedAccountId);
+public sealed record ItemBody(string Name, string? Category, Guid? SharedAccountId, Guid? ParentId, Guid? LocationId,
+    DateOnly? PurchasedOn, long? PurchaseMinor, string? Currency, Guid? PurchaseEntryId, string? Valuation,
+    long? CurrentValueMinor, int? UsefulLifeMonths, long? ResidualMinor, DateOnly? WarrantyUntil, string? Serial,
+    Guid? LoanAccountId, string? Notes);
+public sealed record SellBody(DateOnly SoldOn, long SoldMinor, Guid? SoldEntryId, string? Status);
+public sealed record ItemLink(Guid ItemId, long? ShareMinor);
+public sealed record LinksBody(ItemLink[] Links);
+public sealed record RecurringBody(string Name, string? Kind, string IntervalUnit, int? IntervalCount, DateOnly NextDue,
+    long? ExpectedMinor, Guid? ItemId, Guid? ProductId, Guid? CategoryId, string? PayeeText, Guid? SharedAccountId);
+public sealed record DoneBody(Guid? EntryId);
+public sealed record ProductBody(string Name, string? Brand, string? Category, bool? IsFood, string? Unit, string? TrackMode,
+    decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId);
+public sealed record StockBody(Guid ProductId, decimal Qty, long? TotalMinor, DateOnly? PurchasedOn, DateOnly? BestBefore,
+    Guid? LocationId, string? Store);
+public sealed record QtyBody(decimal? Qty, string? Reason);
+public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId);
+public sealed record ReceiptLineBody(string Text, decimal? Qty, long TotalMinor);
+public sealed record ReceiptBody(string? Store, DateOnly PurchasedOn, long? TotalMinor, ReceiptLineBody[] Lines);
+public sealed record MatchBody(Guid ProductId, bool Learn = true);
+
+/// <summary>
+/// Inventory: assets with attached costs, consumables and food stock, receipts, shopping list, reports.
+/// Logic that matters for correctness lives in SQL functions (db/migrations/0004_inventory.sql) so that
+/// row-level security applies and the tests can exercise it directly.
+/// </summary>
+public static partial class InventoryEndpoints
+{
+    private static readonly JsonSerializerOptions Camel = new(JsonSerializerDefaults.Web);
+
+    [GeneratedRegex(@"^\d{8,14}$")]
+    private static partial Regex BarcodePattern();
+
+    private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
+        Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    public static void MapInventoryEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api").RequireAuthorization();
+
+        // ---------- locations ----------
+        api.MapGet("/locations", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select id, name, kind, shared_account_id as "sharedAccountId" from app.locations order by name
+                """).RowsAsync())));
+
+        api.MapPost("/locations", (NewLocation b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var id = await Cmd(c, t, """
+                insert into app.locations (owner_id, shared_account_id, name, kind) values (@me, @shared, @name, @kind) returning id
+                """)
+                .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "other", NpgsqlDbType.Text)
+                .ExecuteScalarAsync();
+            return Results.Created($"/api/locations/{id}", new { id });
+        }));
+
+        // ---------- assets ----------
+        api.MapGet("/items", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
+                       i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
+                       i.warranty_until as "warrantyUntil", c.value_minor as "valueMinor",
+                       c.monthly_12m_minor as "monthlyCostMinor", c.total_cost_minor as "totalCostMinor"
+                from app.items i cross join lateral app.item_costs(i.id) c
+                order by i.parent_id nulls first, i.name
+                """).RowsAsync())));
+
+        api.MapGet("/items/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var item = await Cmd(c, t, """
+                select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
+                       i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
+                       i.currency, i.purchase_entry_id as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
+                       i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor",
+                       i.warranty_until as "warrantyUntil", i.serial, i.loan_account_id as "loanAccountId",
+                       i.sold_on as "soldOn", i.sold_minor as "soldMinor", i.notes
+                from app.items i where i.id = @id
+                """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+            if (item is null) return Results.NotFound();
+
+            var costs = await Cmd(c, t, """
+                select purchase_minor as "purchaseMinor", attached_minor as "attachedMinor", attached_12m_minor as "attached12mMinor",
+                       monthly_12m_minor as "monthlyMinor", sold_minor as "soldMinor", total_cost_minor as "totalCostMinor",
+                       value_minor as "valueMinor"
+                from app.item_costs(@id)
+                """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+
+            var children = await Cmd(c, t, "select id, name, status from app.items where parent_id = @id order by name")
+                .P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+
+            // Only links the viewer may see; hidden (amount-only) costs of others are not listed.
+            var attachedCosts = await Cmd(c, t, """
+                with recursive tree as (
+                    select id from app.items where id = @id
+                    union all select i.id from app.items i join tree on i.parent_id = tree.id)
+                select e.id as "entryId", e.occurred_on as "occurredOn", coalesce(l.share_minor, e.amount_minor) as "amountMinor",
+                       d.payee_text as payee, cat.name as category, it.name as item
+                from app.entry_item_links l
+                join app.entries e on e.id = l.entry_id
+                join app.items it on it.id = l.item_id
+                left join app.entry_details d on d.entry_id = e.id
+                left join app.categories cat on cat.id = d.category_id
+                where l.item_id in (select id from tree)
+                order by e.occurred_on desc
+                limit 200
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+
+            var recurring = await Cmd(c, t, """
+                select id, name, kind, interval_unit as "intervalUnit", interval_count as "intervalCount",
+                       next_due as "nextDue", expected_minor as "expectedMinor"
+                from app.recurring_costs where item_id = @id and active order by next_due
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+
+            return Results.Ok(new { item, costs, children, attachedCosts, recurring });
+        }));
+
+        api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var cmd = ItemParams(Cmd(c, t, """
+                insert into app.items (owner_id, shared_account_id, parent_id, name, category, location_id, purchased_on,
+                    purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
+                    useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes)
+                values (@me, @shared, @parent, @name, @category, @location, @purchasedOn, @purchase, @currency, @entry,
+                    @valuation, @value, case when @value is null then null else current_date end,
+                    @life, @residual, @warranty, @serial, @loan, @notes)
+                returning id
+                """), b).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid);
+            var id = await cmd.ExecuteScalarAsync();
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "item.create", id?.ToString());
+            return Results.Created($"/api/items/{id}", new { id });
+        }));
+
+        api.MapPut("/items/{id:guid}", (Guid id, ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await ItemParams(Cmd(c, t, """
+                update app.items set shared_account_id = @shared, parent_id = @parent, name = @name, category = @category,
+                    location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = @currency,
+                    purchase_entry_id = @entry, valuation = @valuation,
+                    value_as_of = case when @value is distinct from current_value_minor then current_date else value_as_of end,
+                    current_value_minor = @value, useful_life_months = @life, residual_minor = @residual,
+                    warranty_until = @warranty, serial = @serial, loan_account_id = @loan, notes = @notes
+                where id = @id
+                """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        api.MapPost("/items/{id:guid}/sell", (Guid id, SellBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, """
+                update app.items set status = @status, sold_on = @on, sold_minor = @amount, sold_entry_id = @entry
+                where id = @id and status = 'active'
+                """)
+                .P("status", b.Status == "disposed" ? "disposed" : "sold", NpgsqlDbType.Text)
+                .P("on", b.SoldOn, NpgsqlDbType.Date).P("amount", b.SoldMinor, NpgsqlDbType.Bigint)
+                .P("entry", b.SoldEntryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // Replace the items an entry is attached to (only the entry's author can).
+        api.MapPut("/entries/{id:guid}/items", (Guid id, LinksBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            await Cmd(c, t, "delete from app.entry_item_links where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            foreach (var link in b.Links)
+            {
+                await Cmd(c, t, "insert into app.entry_item_links (entry_id, item_id, share_minor) values (@e, @i, @s)")
+                    .P("e", id, NpgsqlDbType.Uuid).P("i", link.ItemId, NpgsqlDbType.Uuid).P("s", link.ShareMinor, NpgsqlDbType.Bigint)
+                    .ExecuteNonQueryAsync();
+            }
+            return Results.NoContent();
+        }));
+
+        // ---------- recurring costs and replacements ----------
+        api.MapGet("/recurring", (int? withinDays, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select r.id, r.name, r.kind, r.interval_unit as "intervalUnit", r.interval_count as "intervalCount",
+                       r.next_due as "nextDue", (r.next_due - current_date) as "daysLeft", r.expected_minor as "expectedMinor",
+                       r.item_id as "itemId", i.name as "itemName", r.product_id as "productId", p.name as "productName"
+                from app.recurring_costs r
+                left join app.items i on i.id = r.item_id
+                left join app.products p on p.id = r.product_id
+                where r.active and r.next_due <= current_date + @days
+                order by r.next_due
+                """).P("days", withinDays ?? 3650, NpgsqlDbType.Integer).RowsAsync())));
+
+        api.MapPost("/recurring", (RecurringBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var id = await Cmd(c, t, """
+                insert into app.recurring_costs (owner_id, shared_account_id, item_id, product_id, name, kind, interval_unit,
+                    interval_count, next_due, expected_minor, category_id, payee_text)
+                values (@me, @shared, @item, @product, @name, @kind, @unit, @count, @due, @expected, @category, @payee)
+                returning id
+                """)
+                .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                .P("item", b.ItemId, NpgsqlDbType.Uuid).P("product", b.ProductId, NpgsqlDbType.Uuid)
+                .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "cost", NpgsqlDbType.Text)
+                .P("unit", b.IntervalUnit, NpgsqlDbType.Text).P("count", b.IntervalCount ?? 1, NpgsqlDbType.Integer)
+                .P("due", b.NextDue, NpgsqlDbType.Date).P("expected", b.ExpectedMinor, NpgsqlDbType.Bigint)
+                .P("category", b.CategoryId, NpgsqlDbType.Uuid).P("payee", b.PayeeText, NpgsqlDbType.Text)
+                .ExecuteScalarAsync();
+            return Results.Created($"/api/recurring/{id}", new { id });
+        }));
+
+        // Mark this occurrence done: optionally attach the paying entry to the item, then move to the next due date.
+        api.MapPost("/recurring/{id:guid}/done", (Guid id, DoneBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            if (b.EntryId is { } entryId)
+            {
+                await Cmd(c, t, """
+                    insert into app.entry_item_links (entry_id, item_id)
+                    select @e, item_id from app.recurring_costs where id = @id and item_id is not null
+                    on conflict do nothing
+                    """).P("e", entryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            }
+            var next = await Cmd(c, t, "select app.advance_recurring(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            return next is null or DBNull ? Results.NotFound() : Results.Ok(new { nextDue = next });
+        }));
+
+        // ---------- products ----------
+        api.MapGet("/products", (string? q, bool? food, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.track_mode as "trackMode",
+                       p.min_qty as "minQty", p.keeps_opened_days as "keepsOpenedDays", p.barcode,
+                       p.shared_account_id as "sharedAccountId", p.default_location_id as "defaultLocationId",
+                       app.product_on_hand(p.id) as "onHand",
+                       (p.track_mode = 'stock' and p.min_qty is not null and app.product_on_hand(p.id) < p.min_qty) as low
+                from app.products p
+                where not p.archived
+                  and (@q is null or p.name ilike '%' || @q || '%' or p.barcode = @q)
+                  and (@food is null or p.is_food = @food)
+                order by p.name
+                """).P("q", string.IsNullOrWhiteSpace(q) ? null : q.Trim(), NpgsqlDbType.Text)
+                .P("food", food, NpgsqlDbType.Boolean).RowsAsync())));
+
+        api.MapPost("/products", (ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var id = await ProductParams(Cmd(c, t, """
+                insert into app.products (owner_id, shared_account_id, name, brand, category, is_food, unit, track_mode,
+                    min_qty, default_location_id, keeps_opened_days, barcode)
+                values (@me, @shared, @name, @brand, @category, @food, @unit, @mode, @min, @location, @keeps, @barcode)
+                returning id
+                """), b).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            return Results.Created($"/api/products/{id}", new { id });
+        }));
+
+        api.MapPut("/products/{id:guid}", (Guid id, ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await ProductParams(Cmd(c, t, """
+                update app.products set shared_account_id = @shared, name = @name, brand = @brand, category = @category,
+                    is_food = @food, unit = @unit, track_mode = @mode, min_qty = @min, default_location_id = @location,
+                    keeps_opened_days = @keeps, barcode = @barcode
+                where id = @id
+                """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        api.MapGet("/products/{id:guid}/prices", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select pp.observed_on as "observedOn", pp.store, pp.qty, pp.total_minor as "totalMinor",
+                       round(pp.total_minor / (pp.qty * app.base_factor(p.unit)))::bigint as "pricePerBaseMinor"
+                from app.product_prices pp join app.products p on p.id = pp.product_id
+                where pp.product_id = @id
+                order by pp.observed_on desc
+                limit 200
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
+
+        // Your products with this barcode, plus public product data (looked up in the background if unknown).
+        api.MapGet("/barcodes/{code}", (string code, HttpContext ctx, Db db) =>
+        {
+            if (!BarcodePattern().IsMatch(code)) return Task.FromResult(Results.BadRequest("Barcode must be 8-14 digits"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var products = await Cmd(c, t, "select id, name, unit, track_mode as \"trackMode\" from app.products where barcode = @b and not archived")
+                    .P("b", code, NpgsqlDbType.Text).RowsAsync();
+                var lookup = await Cmd(c, t, "select found, name, brand, category, quantity from app.barcode_cache where barcode = @b")
+                    .P("b", code, NpgsqlDbType.Text).RowAsync();
+                if (lookup is null)
+                {
+                    // Only the barcode leaves the server; nothing about the user.
+                    await Cmd(c, t, "insert into app.jobs (kind, payload) values ('barcode.lookup', jsonb_build_object('barcode', @b::text))")
+                        .P("b", code, NpgsqlDbType.Text).ExecuteNonQueryAsync();
+                }
+                return Results.Ok(new { products, lookup, pending = lookup is null });
+            });
+        });
+
+        // ---------- stock ----------
+        Delegate listStock = (Guid? locationId, int? days, bool? food, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select b.id, b.product_id as "productId", p.name as "productName", p.unit, p.is_food as "isFood",
+                       b.qty_left as "qtyLeft", b.best_before as "bestBefore", (b.best_before - current_date) as "daysLeft",
+                       b.opened_on as "openedOn", b.location_id as "locationId", l.name as location,
+                       b.purchased_on as "purchasedOn", b.store
+                from app.stock_batches b
+                join app.products p on p.id = b.product_id
+                left join app.locations l on l.id = b.location_id
+                where b.status = 'active'
+                  and (@loc is null or b.location_id = @loc)
+                  and (@days is null or b.best_before <= current_date + @days)
+                  and (@food is null or p.is_food = @food)
+                order by b.best_before nulls last, p.name
+                """).P("loc", locationId, NpgsqlDbType.Uuid).P("days", days, NpgsqlDbType.Integer)
+                .P("food", food, NpgsqlDbType.Boolean).RowsAsync()));
+        api.MapGet("/stock", listStock);
+
+        api.MapGet("/stock/expiring", (int? days, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select b.id, p.name as "productName", b.qty_left as "qtyLeft", p.unit, b.best_before as "bestBefore",
+                       (b.best_before - current_date) as "daysLeft", l.name as location
+                from app.stock_batches b
+                join app.products p on p.id = b.product_id
+                left join app.locations l on l.id = b.location_id
+                where b.status = 'active' and b.best_before is not null and b.best_before <= current_date + @days
+                order by b.best_before, p.name
+                """).P("days", days ?? 3, NpgsqlDbType.Integer).RowsAsync())));
+
+        api.MapPost("/stock", (StockBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Qty <= 0) return Task.FromResult(Results.BadRequest("Quantity must be above zero"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var id = await Cmd(c, t, "select app.add_stock(@p, @q, @total, @on, @best, @loc, @store)")
+                    .P("p", b.ProductId, NpgsqlDbType.Uuid).P("q", b.Qty, NpgsqlDbType.Numeric)
+                    .P("total", b.TotalMinor, NpgsqlDbType.Bigint).P("on", b.PurchasedOn ?? Today, NpgsqlDbType.Date)
+                    .P("best", b.BestBefore, NpgsqlDbType.Date).P("loc", b.LocationId, NpgsqlDbType.Uuid)
+                    .P("store", b.Store, NpgsqlDbType.Text).ExecuteScalarAsync();
+                return Results.Created($"/api/stock/{id}", new { id });
+            });
+        });
+
+        api.MapPost("/stock/{id:guid}/use", (Guid id, QtyBody b, HttpContext ctx, Db db) => Consume(ctx, db, id, b, "use"));
+        api.MapPost("/stock/{id:guid}/discard", (Guid id, QtyBody b, HttpContext ctx, Db db) => Consume(ctx, db, id, b, "discard"));
+
+        api.MapPost("/stock/{id:guid}/open", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(new { bestBefore = await Cmd(c, t, "select app.open_batch(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() })));
+
+        // ---------- shopping list ----------
+        api.MapGet("/shopping", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select s.id, s.text, s.qty, s.source, s.product_id as "productId", s.shared_account_id as "sharedAccountId",
+                       u.display_name as "addedBy", s.created_at as "createdAt", p.unit,
+                       best.store as "cheapestStore", best.price_per_base_minor as "cheapestPricePerBaseMinor"
+                from app.shopping_items s
+                left join app.products p on p.id = s.product_id
+                left join app.users u on u.id = s.added_by
+                left join lateral (
+                    select sp.store, sp.price_per_base_minor from app.store_prices() sp
+                    where sp.product_id = s.product_id order by sp.price_per_base_minor limit 1) best on true
+                where s.done_at is null
+                order by s.created_at
+                """).RowsAsync())));
+
+        api.MapPost("/shopping", (ShoppingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var id = await Cmd(c, t, """
+                insert into app.shopping_items (owner_id, shared_account_id, product_id, text, qty)
+                values (@me, @shared, @product, @text, @qty) returning id
+                """)
+                .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                .P("product", b.ProductId, NpgsqlDbType.Uuid).P("text", b.Text.Trim(), NpgsqlDbType.Text)
+                .P("qty", b.Qty, NpgsqlDbType.Numeric).ExecuteScalarAsync();
+            return Results.Created($"/api/shopping/{id}", new { id });
+        }));
+
+        api.MapPost("/shopping/{id:guid}/done", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.shopping_items set done_at = now(), done_by = @me where id = @id and done_at is null")
+                .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        api.MapDelete("/shopping/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.shopping_items where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // ---------- receipts ----------
+        api.MapPost("/entries/{id:guid}/receipt", (Guid id, ReceiptBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Lines.Length == 0) return Task.FromResult(Results.BadRequest("A receipt needs at least one line"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var lines = JsonSerializer.Serialize(b.Lines.Select(l => new { text = l.Text.Trim(), qty = l.Qty ?? 1, totalMinor = l.TotalMinor }), Camel);
+                var receiptId = (Guid)(await Cmd(c, t, "select app.ingest_receipt(@e, @store, @on, @total, @lines::jsonb)")
+                    .P("e", id, NpgsqlDbType.Uuid).P("store", b.Store?.Trim(), NpgsqlDbType.Text)
+                    .P("on", b.PurchasedOn, NpgsqlDbType.Date).P("total", b.TotalMinor, NpgsqlDbType.Bigint)
+                    .P("lines", lines, NpgsqlDbType.Text).ExecuteScalarAsync())!;
+                return Results.Created($"/api/receipts/{receiptId}", await ReceiptAsync(c, t, receiptId));
+            });
+        });
+
+        api.MapGet("/receipts/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            await ReceiptAsync(c, t, id) is { } receipt ? Results.Ok(receipt) : Results.NotFound()));
+
+        api.MapPost("/receipt-lines/{lineId:long}/match", (long lineId, MatchBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            await Cmd(c, t, "select app.match_receipt_line(@l, @p, @learn)")
+                .P("l", lineId, NpgsqlDbType.Bigint).P("p", b.ProductId, NpgsqlDbType.Uuid).P("learn", b.Learn, NpgsqlDbType.Boolean)
+                .ExecuteNonQueryAsync();
+            return Results.NoContent();
+        }));
+
+        // ---------- reports ----------
+        api.MapGet("/reports/waste", (DateOnly? from, DateOnly? to, HttpContext ctx, Db db) =>
+        {
+            var start = from ?? new DateOnly(Today.Year, Today.Month, 1);
+            var end = to ?? start.AddMonths(1);
+            return Run(ctx, db, async (c, t) =>
+            {
+                var total = await Cmd(c, t, "select app.waste_minor(@f, @t)")
+                    .P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).ExecuteScalarAsync();
+                var top = await Cmd(c, t, """
+                    select p.name, p.unit, sum(-m.qty) as qty, sum(m.value_minor) as "valueMinor",
+                           mode() within group (order by m.reason) as "commonReason"
+                    from app.stock_movements m
+                    join app.stock_batches b on b.id = m.batch_id
+                    join app.products p on p.id = b.product_id
+                    where m.kind = 'discard' and m.at >= @f and m.at < @t
+                    group by p.name, p.unit
+                    order by sum(m.value_minor) desc nulls last
+                    limit 10
+                    """).P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).RowsAsync();
+                return Results.Ok(new { from = start, to = end, totalMinor = total, top });
+            });
+        });
+
+        // Personal inflation: the last N months against the same months a year earlier.
+        api.MapGet("/reports/basket", (int? months, HttpContext ctx, Db db) =>
+        {
+            var m = Math.Clamp(months ?? 3, 1, 12);
+            var cmpTo = Today.AddDays(1);
+            var cmpFrom = cmpTo.AddMonths(-m);
+            return Run(ctx, db, async (c, t) =>
+            {
+                var index = await Cmd(c, t, "select app.basket_index(@bf, @bt, @cf, @ct)")
+                    .P("bf", cmpFrom.AddYears(-1), NpgsqlDbType.Date).P("bt", cmpTo.AddYears(-1), NpgsqlDbType.Date)
+                    .P("cf", cmpFrom, NpgsqlDbType.Date).P("ct", cmpTo, NpgsqlDbType.Date).ExecuteScalarAsync();
+                return Results.Ok(new
+                {
+                    index = index is DBNull ? null : index,
+                    baseFrom = cmpFrom.AddYears(-1), baseTo = cmpTo.AddYears(-1), from = cmpFrom, to = cmpTo,
+                });
+            });
+        });
+
+        api.MapGet("/reports/stores", (DateOnly? since, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select sp.product_id as "productId", p.name as product, p.unit, sp.store, sp.observed_on as "observedOn",
+                       sp.price_per_base_minor as "pricePerBaseMinor"
+                from app.store_prices(@since) sp join app.products p on p.id = sp.product_id
+                order by p.name, sp.price_per_base_minor
+                """).P("since", since ?? Today.AddDays(-180), NpgsqlDbType.Date).RowsAsync())));
+
+        api.MapGet("/reports/food-spending", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select to_char(r.purchased_on, 'YYYY-MM') as month,
+                       coalesce(nullif(p.category, ''), 'Uncategorised') as category,
+                       sum(l.total_minor) as "totalMinor"
+                from app.receipt_lines l
+                join app.receipts r on r.id = l.receipt_id
+                left join app.products p on p.id = l.product_id
+                where r.purchased_on >= @from and (p.id is null or p.is_food)
+                group by 1, 2
+                order by 1, 2
+                """).P("from", Today.AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
+
+        // Net worth: account balances (loans are negative accounts) plus asset values.
+        api.MapGet("/networth", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var row = await Cmd(c, t, """
+                select
+                  (select coalesce(sum(a.opening_minor
+                     + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
+                                 from app.entries e where e.account_id = a.id), 0)
+                     + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0)), 0)
+                   from app.accounts a where not a.archived)::bigint as "accountsMinor",
+                  (select coalesce(sum(app.asset_value(i.id)), 0) from app.items i where i.status = 'active')::bigint as "assetsMinor"
+                """).RowAsync();
+            var accounts = (long)row!["accountsMinor"]!;
+            var assets = (long)row["assetsMinor"]!;
+            return Results.Ok(new { accountsMinor = accounts, assetsMinor = assets, netWorthMinor = accounts + assets });
+        }));
+    }
+
+    private static Task<IResult> Consume(HttpContext ctx, Db db, Guid batchId, QtyBody b, string kind) =>
+        Run(ctx, db, async (c, t) =>
+        {
+            var left = await Cmd(c, t, "select app.consume(@id, @q, @kind, @reason)")
+                .P("id", batchId, NpgsqlDbType.Uuid).P("q", b.Qty, NpgsqlDbType.Numeric)
+                .P("kind", kind, NpgsqlDbType.Text).P("reason", kind == "discard" ? b.Reason ?? "other" : null, NpgsqlDbType.Text)
+                .ExecuteScalarAsync();
+            return Results.Ok(new { qtyLeft = left });
+        });
+
+    private static async Task<object?> ReceiptAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id)
+    {
+        var receipt = await Cmd(c, t, """
+            select id, entry_id as "entryId", store, purchased_on as "purchasedOn", total_minor as "totalMinor"
+            from app.receipts where id = @id
+            """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+        if (receipt is null) return null;
+        var lines = await Cmd(c, t, """
+            select l.id, l.line_no as "lineNo", l.line_text as text, l.qty, l.total_minor as "totalMinor",
+                   l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched
+            from app.receipt_lines l left join app.products p on p.id = l.product_id
+            where l.receipt_id = @id order by l.line_no
+            """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+        return new { receipt, lines };
+    }
+
+    private static NpgsqlCommand ItemParams(NpgsqlCommand cmd, ItemBody b) => cmd
+        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("parent", b.ParentId, NpgsqlDbType.Uuid)
+        .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
+        .P("location", b.LocationId, NpgsqlDbType.Uuid).P("purchasedOn", b.PurchasedOn, NpgsqlDbType.Date)
+        .P("purchase", b.PurchaseMinor, NpgsqlDbType.Bigint).P("currency", (b.Currency ?? "EUR").ToUpperInvariant(), NpgsqlDbType.Text)
+        .P("entry", b.PurchaseEntryId, NpgsqlDbType.Uuid).P("valuation", b.Valuation ?? "manual", NpgsqlDbType.Text)
+        .P("value", b.CurrentValueMinor, NpgsqlDbType.Bigint).P("life", b.UsefulLifeMonths, NpgsqlDbType.Integer)
+        .P("residual", b.ResidualMinor ?? 0, NpgsqlDbType.Bigint).P("warranty", b.WarrantyUntil, NpgsqlDbType.Date)
+        .P("serial", b.Serial, NpgsqlDbType.Text).P("loan", b.LoanAccountId, NpgsqlDbType.Uuid)
+        .P("notes", b.Notes, NpgsqlDbType.Text);
+
+    private static NpgsqlCommand ProductParams(NpgsqlCommand cmd, ProductBody b) => cmd
+        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("name", b.Name.Trim(), NpgsqlDbType.Text)
+        .P("brand", b.Brand, NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
+        .P("food", b.IsFood ?? true, NpgsqlDbType.Boolean).P("unit", b.Unit ?? "pcs", NpgsqlDbType.Text)
+        .P("mode", b.TrackMode ?? "spending", NpgsqlDbType.Text).P("min", b.MinQty, NpgsqlDbType.Numeric)
+        .P("location", b.DefaultLocationId, NpgsqlDbType.Uuid).P("keeps", b.KeepsOpenedDays, NpgsqlDbType.Integer)
+        .P("barcode", string.IsNullOrWhiteSpace(b.Barcode) ? null : b.Barcode.Trim(), NpgsqlDbType.Text);
+}

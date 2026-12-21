@@ -24,6 +24,9 @@ public static class Endpoints
 {
     public static void MapCtrackEndpoints(this WebApplication app)
     {
+        app.MapInventoryEndpoints();
+        app.MapReceiptScanEndpoints();
+
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
             await using var cmd = data.CreateCommand("select 1");
@@ -204,6 +207,13 @@ public static class Endpoints
                     await d.ExecuteNonQueryAsync();
                 }
 
+                // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
+                await using (var link = new NpgsqlCommand("select app.auto_link_entry(@id)", conn, tx))
+                {
+                    link.Parameters.AddWithValue("id", entryId);
+                    await link.ExecuteScalarAsync();
+                }
+
                 foreach (var viewer in body.Viewers ?? [])
                 {
                     await using var v = new NpgsqlCommand("insert into app.entry_viewers (entry_id, user_id) values (@e, @u)", conn, tx);
@@ -219,7 +229,7 @@ public static class Endpoints
     }
 
     /// <summary>Turns database refusals into HTTP answers. Row-level security refusals become 403.</summary>
-    private static async Task<IResult> Guard(Func<Task<IResult>> work)
+    internal static async Task<IResult> Guard(Func<Task<IResult>> work)
     {
         try
         {
@@ -229,7 +239,7 @@ public static class Endpoints
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
-        catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation)
+        catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation or PgErrors.InvalidParameter)
         {
             return Results.BadRequest(e.MessageText);
         }

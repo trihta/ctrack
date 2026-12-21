@@ -16,6 +16,20 @@ builder.Services.AddSingleton<CredentialProtector>();
 // Job handlers. Add one class per job kind.
 builder.Services.AddSingleton<IJobHandler, PingJob>();
 builder.Services.AddSingleton<IJobHandler, IntegrationSyncJob>();
+builder.Services.AddSingleton<IJobHandler, BarcodeLookupJob>();
+builder.Services.AddSingleton<IJobHandler, ReceiptScanJob>();
+
+// Receipt reading (OCR). Without a configured reader, scans fail with a clear message.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Receipts:Azure:Endpoint"]))
+    builder.Services.AddSingleton<IReceiptReader, AzureReceiptReader>();
+
+// One shared HttpClient for outbound calls (Open Food Facts, providers).
+builder.Services.AddSingleton(_ =>
+{
+    var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("ctrack/0.1 (self-hosted budget app)");
+    return http;
+});
 
 // Integration providers (bank sync, receipt OCR, ...). None are registered yet.
 // builder.Services.AddSingleton<IIntegrationProvider, SomeBankProvider>();

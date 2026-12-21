@@ -1,6 +1,6 @@
 # Integrations and background jobs
 Summary: The worker runs a Postgres-backed job queue. Integrations are provider plugins that only fetch and normalise; staging, de-duplication and posting to the ledger are shared, and posting happens as the user under RLS.
-Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, db/migrations/0003_ops.sql
+Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, db/migrations/0003_ops.sql
 Related: data-model.md, security-privacy.md
 Last updated: 2026-12-21
 
@@ -16,7 +16,7 @@ Last updated: 2026-12-21
 1. Load the connection; decrypt its credentials with `Worker:CredentialKey` (AES-256-GCM).
 2. `IIntegrationProvider.FetchAsync` returns normalised `StagedTransaction`s (and refreshed credentials, if any).
 3. Rows go into `app.import_staging`, unique per connection and external id.
-4. Posting runs as the connection's user: each staged row becomes an entry with `source='bank'` and `source_ref=external id`; the unique index makes repeats `duplicate`.
+4. Posting runs as the connection's user: each staged row becomes an entry with `source='bank'` and `source_ref=external id`; the unique index makes repeats `duplicate`. Payee default items attach the entry to an item (inventory.md).
 5. Connection status and `last_sync_at` are updated; errors are stored on the connection and shown in the admin console (never credentials).
 
 ## Adding a provider
@@ -24,8 +24,19 @@ Last updated: 2026-12-21
 Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.cs`, and add a way for users to create the connection (consent flow in the API). Planned providers:
 
 - **Bank sync (PSD2):** via an open-banking aggregator; check which ones accept new sign-ups when building it. Consent expires (usually 90–180 days) → status `expired`, user is asked to renew.
-- **Receipt OCR:** upload in the API, job runs OCR, produces an entry plus line items for price comparison (needs a `receipt_items` table).
 - **Exchange rates:** daily ECB reference rates for multi-currency totals.
+
+## Barcode lookup (job `barcode.lookup`)
+
+`BarcodeLookupJob` fetches public product data from Open Food Facts into `app.barcode_cache` (found or not found). Only the barcode is sent. Server errors retry through the job queue; duplicates exit early when the cache already has the code.
+
+## Receipt reading (job `receipt.scan`)
+
+- `ReceiptScanJob` loads the uploaded image, calls the first registered `IReceiptReader`, and stores the result for the user to review. It never applies a scan; the user does (inventory.md).
+- `AzureReceiptReader`: Azure AI Document Intelligence, `prebuilt-receipt` model, REST API `2024-11-30` (submit, then poll `Operation-Location`). Registered only when `Receipts:Azure:Endpoint` is set; key in `Receipts:Azure:Key`. Use an EU region.
+- Without a reader the scan fails with "Receipt reading is not configured on this server".
+- Privacy: the image goes to the OCR provider. Phase 2 encryption would need client-side OCR or explicit per-scan consent (security-privacy.md).
+- Another provider (e.g. a vision-capable LLM or self-hosted OCR) is one class implementing `IReceiptReader`.
 
 ## Classification
 
