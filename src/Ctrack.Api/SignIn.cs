@@ -45,9 +45,9 @@ public static class SignIn
             o.Scope.Add("email");
 
             var allowedTenants = Split(section["AllowedTenantIds"]);
-            if (scheme == "entra" && authority.Contains("/common/", StringComparison.Ordinal))
+            if (scheme == "entra" && (authority.Contains("/common/", StringComparison.Ordinal) || authority.Contains("/organizations/", StringComparison.Ordinal)))
             {
-                // Multi-tenant: each tenant has its own issuer. Accept only listed tenants (or any, if none listed).
+                // Multi-tenant (common/organizations): each tenant has its own issuer. Accept only listed tenants (or any, if none listed).
                 o.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
                 {
                     var ok = issuer.StartsWith("https://login.microsoftonline.com/", StringComparison.Ordinal)
