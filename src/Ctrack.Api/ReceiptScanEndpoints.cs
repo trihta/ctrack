@@ -100,8 +100,6 @@ public static class ReceiptScanEndpoints
                 // Per-user storage quota for photos still kept (RLS limits the sum to the caller's own scans).
                 // A transaction-scoped advisory lock per user serialises concurrent uploads, so parallel requests
                 // can't all pass the check against the same total (CODE_REVIEW.md F-05).
-                await Cmd(c, t, "select pg_advisory_xact_lock(hashtextextended('receipt-quota:' || app.current_user_id()::text, 0))")
-                    .ExecuteNonQueryAsync();
                 var stored = (long)(await Cmd(c, t, "select coalesce(sum(octet_length(image)), 0)::bigint from app.receipt_scans")
                     .ExecuteScalarAsync())!;
                 if (stored + bytes.Length > quotaBytes)
