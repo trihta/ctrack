@@ -196,6 +196,27 @@ public class ReviewFixTests
     }
 
     [Fact]
+    public async Task Concurrent_uploads_cannot_exceed_the_storage_quota()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        // Room for exactly 4 photos; 20 uploads at once must still store at most 4 (F-05).
+        var quotaMb = (Png.Length * 4.5 / 1024 / 1024).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?>
+        {
+            ["Receipts:MaxStoredMegabytes"] = quotaMb,
+            ["Receipts:UploadsPerHour"] = "1000",
+        });
+        var ana = await api.UserAsync("ana");
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => UploadAsync(api.As(ana))));
+
+        Assert.Equal(4, results.Count(r => r.IsSuccessStatusCode));
+        Assert.All(results.Where(r => !r.IsSuccessStatusCode), r => Assert.Equal(HttpStatusCode.RequestEntityTooLarge, r.StatusCode));
+        var stored = await Q.Scalar<long>(api.Db.ConnectionString("super"), null,
+            $"select coalesce(sum(octet_length(image)), 0)::bigint from app.receipt_scans where created_by = '{ana}'");
+        Assert.True(stored <= Png.Length * 4.5, $"stored {stored} bytes, quota {Png.Length * 4.5}");
+    }
+
+    [Fact]
     public async Task Uploads_have_a_storage_quota_and_a_rate_limit()
     {
         if (TestDatabase.SuperConnectionString is null) return;
