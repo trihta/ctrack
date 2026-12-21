@@ -6,7 +6,7 @@ Last updated: 2026-12-21
 
 ## Mockups
 
-Design canvas "ctrack UI mockups" (claude.ai artifact): dashboard with "Just me / Household" scope, ledger with per-entry visibility, add-expense and share-account phone screens, admin console.
+Design canvas "ctrack UI mockups" (claude.ai artifact): dashboard with "Just me / Household" scope, ledger with per-entry visibility, add-expense and share-account phone screens, admin console, asset detail with attached costs, pantry and shopping list phone screens.
 
 ## Framework (open decision)
 

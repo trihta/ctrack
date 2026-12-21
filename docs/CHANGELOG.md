@@ -1,4 +1,5 @@
 # Changelog
 
 ## Unreleased
+- Inventory: assets with attached and recurring costs, value and total cost of ownership; consumables and food with stock batches, expiry, opening, waste; receipts with learned line matching; shared shopping list with cheapest-store hints; barcode lookup; price, store, food-spending and personal inflation reports; net worth including assets.
 - Initial skeleton: API with Google/Entra sign-in, admin console with local accounts and authenticator, worker with job queue and integration pipeline, migrator, PostgreSQL schema with row-level security and encryption-ready columns, Docker Compose stack, CI and release workflows, docs.

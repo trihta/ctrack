@@ -165,6 +165,11 @@ public sealed class IntegrationSyncJob(
                     details.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)t.Payee ?? DBNull.Value });
                     details.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)t.Note ?? DBNull.Value });
                     await details.ExecuteNonQueryAsync(ct);
+
+                    // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
+                    await using var link = new NpgsqlCommand("select app.auto_link_entry(@id)", conn, tx);
+                    link.Parameters.AddWithValue("id", id);
+                    await link.ExecuteScalarAsync(ct);
                     posted++;
                 }
 

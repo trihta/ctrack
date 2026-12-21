@@ -1,0 +1,61 @@
+# Inventory
+Summary: Assets (apartment, car, appliances) with attached costs, recurring costs and value over time; consumables and food as products with stock batches, expiry and waste; receipts with learned line matching; a shared shopping list; price and inflation reports.
+Code: db/migrations/0004_inventory.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs
+Related: data-model.md, security-privacy.md, integrations.md
+Last updated: 2026-12-21
+
+## Scope (who sees it)
+
+Every inventory record has an owner and, optionally, `shared_account_id`: shared with that account's members (the household), like categories. Members with contributor rights or higher can edit shared records. Rules that go further are in security-privacy.md.
+
+## Assets (`items`)
+
+- Nest with `parent_id` (Apartment → Kitchen → Fridge). Costs roll up the tree.
+- Purchase: `purchased_on`, `purchase_minor`, optional `purchase_entry_id`. Sale/disposal: `POST /api/items/{id}/sell` sets status, `sold_minor`, `sold_entry_id`.
+- Value (`app.asset_value`): `manual` (current_value_minor), `linear` (straight-line to `residual_minor` over `useful_life_months`), or `none`. Sold/disposed = 0.
+- `loan_account_id` links a mortgage or car loan account; net worth (`GET /api/networth`) = account balances (loans are negative) + asset values.
+- Warranty end, serial number, location, notes.
+
+## Attaching costs
+
+- `entry_item_links (entry_id, item_id, share_minor)`: an expense attached to one or more items; `share_minor` null = the whole amount. Set with `PUT /api/entries/{id}/items`.
+- Automatic: a payee's `default_item_id` attaches new entries from that payee (`app.auto_link_entry`, called by the API on entry creation and by the worker on import).
+- `app.item_costs(item)`: purchase, attached costs (all time and last 12 months), monthly average, sale, total cost of ownership, current value.
+- `recurring_costs`: per item or product, every N days/weeks/months/years, with expected amount. `kind = 'replace'` is for things replaced on a schedule (water filter). `POST /api/recurring/{id}/done` attaches the paying entry to the item and moves `next_due`.
+
+## Products, stock and food
+
+- `products`: name, brand, category, `is_food`, unit (`pcs`, `g`, `kg`, `ml`, `l`), `barcode`, default location, `keeps_opened_days`, `min_qty`, and `track_mode`:
+  - `stock`: batches are counted at home;
+  - `spending`: only prices and spending are tracked (from receipts), nothing is counted.
+- `stock_batches`: one per purchase (quantity, price, store, best-before, opened date, location, link to entry and receipt line). Statuses: active, finished, discarded.
+- `stock_movements`: append-only history (purchase, use, discard with reason, adjust) with money value, used for usage rates and waste.
+- Functions: `app.add_stock`, `app.consume(batch, qty, 'use'|'discard', reason)`, `app.open_batch` (moves best-before to today + keeps_opened_days), `app.product_on_hand`.
+- Low stock: when `consume` leaves a `stock` product below `min_qty`, it adds a `low_stock` item to the shopping list (once).
+- `GET /api/stock/expiring?days=3` is the "use soon" list. `GET /api/reports/waste` totals discarded value and the top wasted products.
+
+## Receipts
+
+- `receipts` (one per entry) and `receipt_lines` (text, quantity, total, matched product).
+- `app.ingest_receipt(entry, store, date, total, lines)`: matches each line through `product_aliases` (per store, case-insensitive), adds stock for `stock` products, ticks matching shopping items off.
+- Unmatched lines are matched once by the user (`POST /api/receipt-lines/{id}/match`), which learns the alias for that store.
+- Receipt OCR is not built yet; clients send lines as JSON. See integrations.md.
+
+## Barcodes
+
+`GET /api/barcodes/{code}` returns the user's products with that barcode and public data from `barcode_cache`. Unknown codes enqueue a `barcode.lookup` job; the worker queries Open Food Facts (only the barcode is sent).
+
+## Shopping list
+
+`shopping_items` with source `manual`, `low_stock` or `recurring`. `GET /api/shopping` adds the cheapest recent store and price per kg/l/piece for linked products.
+
+## Reports
+
+- `app.product_prices` (view): every observed price, from receipt lines and hand-added batches.
+- `app.store_prices(since)`: latest price per base unit (kg, l, piece) per product and store. `GET /api/reports/stores`.
+- `app.basket_index(base period, compare period)`: personal inflation, Laspeyres index weighted by base-period quantities. `GET /api/reports/basket?months=3` compares the last N months with the same months a year earlier.
+- `GET /api/reports/food-spending?months=6`: receipt spending per food category per month.
+
+## Not built yet
+
+Notifications (expiry, low stock, recurring due), receipt OCR, receipt photos, consumption-rate forecasts ("coffee runs out in ~6 days"), unit conversion between products.

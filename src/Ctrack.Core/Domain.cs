@@ -33,4 +33,5 @@ public static class PgErrors
     public const string CheckViolation = "23514";
     public const string UniqueViolation = "23505";
     public const string InvalidAuthorization = "28000";
+    public const string InvalidParameter = "22023";
 }

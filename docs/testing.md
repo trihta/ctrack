@@ -17,4 +17,5 @@ Each test creates a fresh database with the production roles and all migrations.
 - Every RLS rule that protects user data, from the side of the person who must *not* see it.
 - That `ctrack_admin` cannot read any financial table (extend the list when adding tables).
 - Ledger maths (balances, transfers, splits) as they are added.
+- Inventory: private purchases out of shared stock, cost links hidden with entry details, shopping list and receipt matching, report functions (`InventoryTests.cs`).
 - Import de-duplication when providers are added.
