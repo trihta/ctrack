@@ -1,0 +1,10 @@
+# ctrack
+
+Self-hosted budget tracker: .NET 10 services + PostgreSQL with row-level security.
+
+- Read `docs/README.md` first, then only the topic files your task touches (use the `project-docs` skill in `.claude/skills/`).
+- Always read `docs/security-privacy.md` for anything involving permissions, sharing, admin, encryption or user data.
+- Build: `dotnet build ctrack.slnx`. Test: set `CTRACK_TEST_PG` to a Postgres superuser connection string, then `dotnet test ctrack.slnx`.
+- Schema changes are new files in `db/migrations/`; never edit a shipped migration. Every new table needs RLS, policies, grants and a privacy test.
+- Never give `ctrack_admin` a grant on financial tables. Never log notes, payees or amounts.
+- Update the affected doc in the same commit as the code.

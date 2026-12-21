@@ -1,0 +1,33 @@
+# Data model
+Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql
+Related: security-privacy.md, integrations.md
+Last updated: 2026-12-21
+
+## Tables (schema `app`)
+
+- `users`, `user_identities`: a person, and their logins (provider + stable subject). One person can have Google and Entra identities.
+- `accounts`: `kind` real or virtual (envelope inside a real account via `parent_id`), `type` checking/savings/cash/credit/investment/loan, `opening_minor`, `default_visibility` for new entries.
+- `account_members`: who shares an account and their role: owner, manager, contributor, viewer. The creator becomes owner by trigger.
+- `cards`: debit or credit, linked to an account. A credit card posts to its own credit account; paying it off is a transfer.
+- `categories`, `payees`: personal (`shared_account_id` null) or shared with one account's members. Payees carry a default category (first step of auto-classification).
+- `entries`: kind expense/income/transfer, `occurred_on`, `amount_minor`, `currency`, `visibility`, `source` (manual/bank/receipt/import) and `source_ref` (unique per account and source, used to de-duplicate imports).
+- `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
+- `entry_viewers`: for `visibility = 'custom'`, who else sees details.
+- `entry_splits`: each person's share of an entry, and when it was settled.
+- `jobs`, `integration_connections`, `import_staging`, `audit_log`: see integrations.md and security-privacy.md.
+
+## Money
+
+- Always `bigint` minor units (cents). Never floats.
+- Balance = `opening_minor` + income − expenses − transfers out + transfers in. Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
+- Each account has one currency. Cross-currency reporting (ECB rates job) is not built yet.
+
+## Encryption-ready columns
+
+`enc_*` columns and `key_version` exist now and are unused. In phase 2 the plaintext columns become null and the encrypted ones carry the data; `amount_minor` may be null when `enc_amount` is set (a check constraint requires one of them). See security-privacy.md.
+
+## Rules
+
+- New schema = new numbered file in `db/migrations/`. Never edit a shipped one.
+- Every new table needs RLS enabled and policies in the same migration, plus explicit grants per role.

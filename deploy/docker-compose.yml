@@ -1,0 +1,102 @@
+# Production stack for one small VM. Copy deploy/ to /opt/ctrack on the server,
+# create .env from .env.example, then: docker compose up -d
+name: ctrack
+
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      CTRACK_OWNER_PASSWORD: ${CTRACK_OWNER_PASSWORD:?}
+      CTRACK_APP_PASSWORD: ${CTRACK_APP_PASSWORD:?}
+      CTRACK_WORKER_PASSWORD: ${CTRACK_WORKER_PASSWORD:?}
+      CTRACK_ADMIN_DB_PASSWORD: ${CTRACK_ADMIN_DB_PASSWORD:?}
+      CTRACK_ADMIN_IDENTITY_PASSWORD: ${CTRACK_ADMIN_IDENTITY_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+    networks: [backend]
+    shm_size: 128mb
+
+  migrator:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    environment:
+      CTRACK_MIGRATOR_CS: Host=postgres;Database=ctrack;Username=ctrack_owner;Password=${CTRACK_OWNER_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    networks: [backend]
+
+  api:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-api:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD}
+      Auth__OpenRegistration: ${CTRACK_OPEN_REGISTRATION:-false}
+      Auth__AllowedEmails: ${CTRACK_ALLOWED_EMAILS:-}
+      Auth__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Auth__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Auth__Entra__ClientId: ${ENTRA_CLIENT_ID:-}
+      Auth__Entra__ClientSecret: ${ENTRA_CLIENT_SECRET:-}
+      Auth__Entra__TenantId: ${ENTRA_TENANT_ID:-common}
+      Auth__Entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+    networks: [backend, edge]
+
+  worker:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-worker:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Worker: Host=postgres;Database=ctrack;Username=ctrack_worker;Password=${CTRACK_WORKER_PASSWORD}
+      Worker__CredentialKey: ${CTRACK_WORKER_CREDENTIAL_KEY:?}
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+    networks: [backend, edge]
+
+  # Separate app, published only on the VPN address (ADMIN_BIND), never through Caddy.
+  admin:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-admin:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
+      ConnectionStrings__AppDirectory: Host=postgres;Database=ctrack;Username=ctrack_admin;Password=${CTRACK_ADMIN_DB_PASSWORD}
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:8081:8080"
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+    networks: [backend, adminnet]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    networks: [edge]
+
+networks:
+  backend:
+    internal: true   # Postgres is unreachable from outside and has no internet access
+  edge: {}
+  adminnet: {}
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}
