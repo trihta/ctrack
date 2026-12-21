@@ -128,3 +128,61 @@ All four findings are fixed in migration `0009_review_fixes.sql` and the API, wo
 | F-02 | `accounts_update` requires community role owner, admin or member, like `accounts_insert`. |
 | F-03 | `ActiveUserMiddleware` checks `app.session_user_active` on every signed-in request (cached 30 s per user), answers 401 and removes the cookie. `agent_authenticate` requires an active owner. |
 | F-04 | `DELETE /api/receipts/scans/{id}` for the uploader. The worker purges photos of applied scans after 30 days and deletes unapplied scans after 90 (configurable). Per-user storage quota (200 MB, 413) and upload rate limit (30 per hour, 429). |
+
+
+---
+
+# Follow-up review — post-remediation
+
+**Review date:** 2026-12-21  
+**Reviewed commit:** `25dfafa8b3532b6ec427c668ae72461a803ae636`  
+**Scope:** Re-reviewed the F-01 to F-04 remediation and the affected authentication, RLS, session, receipt-upload and retention paths. This is a static follow-up review, not a penetration test.
+
+## Result
+
+The four original findings are **closed in the code reviewed**:
+
+| Original finding | Follow-up result | Verification |
+|---|---|---|
+| F-01 — Unverified Entra email used for registration | **Fixed** | `SignInPolicy` trusts Google only with `email_verified=true`, and Entra only for configured trusted tenants. Registration requires a trusted allowlisted email when closed. `resolve_user` no longer links identities by email. |
+| F-02 — Community viewer can attach an account | **Fixed** | `accounts_update` now requires community role owner, admin or member, matching the insert policy. |
+| F-03 — Disabled user keeps an active session | **Fixed with documented 30-second cache window** | `ActiveUserMiddleware` checks active status on signed-in requests; agent authentication also checks owner status. |
+| F-04 — Receipt scans lack deletion and retention | **Fixed, with a quota-hardening gap below** | Uploader deletion, applied-photo purge, old-scan deletion, storage quota and upload-specific rate limiting are present. |
+
+## New finding
+
+### F-05 — Low: Concurrent receipt uploads can exceed the configured per-user storage quota
+
+**Files:**  
+- `src/Ctrack.Api/ReceiptScanEndpoints.cs:97-114`
+- `src/Ctrack.Core/Db.cs:11-27`
+- `src/Ctrack.Api/Program.cs:35-47`
+
+The upload handler calculates the user's current stored image size, checks whether the new file fits, and then inserts it in the same transaction. However, the transaction uses PostgreSQL's default isolation level (READ COMMITTED), and the quota check does not lock a per-user quota row or otherwise serialize concurrent uploads.
+
+If several uploads from the same user run concurrently, they can all read the same pre-upload total, all pass the check, and all insert. For example, with a 200 MB quota and an empty account, 30 concurrent 10 MB uploads could theoretically store up to 300 MB. The upload rate limiter limits request frequency but does not make the quota check atomic.
+
+**Impact:** The configured 200 MB limit is not a strict upper bound under concurrent requests. This is a resource-exhaustion/operational hardening issue, not an authentication bypass.
+
+**Recommended fix:** Serialize quota checks per user (for example, acquire a transaction-scoped PostgreSQL advisory lock keyed by the authenticated user before calculating the total) or maintain an atomic per-user usage counter updated in the same transaction. Add a concurrent-upload regression test that proves the total cannot exceed the configured quota.
+
+## Positive verification
+
+- The new migration avoids a unique constraint on email, allowing separate provider identities without silently merging accounts.
+- The email lookup used for account membership refuses ambiguous matches when multiple active verified accounts share an email.
+- Community invitation matching now uses only verified email addresses.
+- Receipt deletion is scoped by the uploader's RLS policy; another user receives no row to delete.
+- Retention keeps the ledger receipt/entry while purging the applied scan image, and removes unapplied scans after the configured age.
+- The receipt upload handler sniffs file signatures rather than trusting the supplied MIME type and enforces a 10 MB per-file limit.
+- The follow-up CI run for `25dfafa` completed successfully: .NET build/tests, web build, end-to-end tests, deployment configuration validation and all four Docker image builds.
+
+## Remaining design considerations (not new findings)
+
+- Disabled-user checks are cached for 30 seconds; this is an explicit, bounded revocation delay.
+- Sessions still have no absolute maximum lifetime while the user remains active; sliding expiry is documented.
+- End-to-end encryption remains planned, not implemented. Financial data is server-readable at this stage.
+- The receipt upload rate limiter and memory cache are process-local. The current Compose deployment has one API instance; if the API is scaled horizontally, use shared/distributed rate limiting and cache invalidation.
+
+## Follow-up scope and limitations
+
+I reviewed the current source for the four remediations and the directly affected paths, along with the latest CI result. I did not perform a live deployment scan, external identity-provider exercise, runtime penetration test, full dependency CVE assessment, or exhaustive manual review of every feature. No application source code was modified by this follow-up review.
