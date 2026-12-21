@@ -80,20 +80,21 @@ jobs:
           sed 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
           sudo bash /tmp/user-data.sh
       - name: Check the result
+        # No grep -q after a pipe: with pipefail, grep exiting early makes the producer fail (SIGPIPE).
         run: |
           set -x
           test -f /opt/ctrack/.bootstrap-done
-          id deploy | grep -q docker
+          id deploy | grep docker > /dev/null
           sudo test "$(sudo stat -c '%a %U' /opt/ctrack/.env)" = "600 deploy"
           for k in POSTGRES_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY; do
             sudo grep -qE "^$k=.{40,}$" /opt/ctrack/.env
           done
           sudo grep -q '^CTRACK_DOMAIN=ci.example.org$' /opt/ctrack/.env
-          sudo sshd -T | grep -qi '^passwordauthentication no'
-          sudo ufw status | grep -q 'Status: active'
-          sudo ufw status | grep -q '443'
+          sudo sshd -T | grep -i '^passwordauthentication no' > /dev/null
+          sudo ufw status | grep 'Status: active' > /dev/null
+          sudo ufw status | grep '443' > /dev/null
           sudo grep -q ci@ /home/deploy/.ssh/authorized_keys || sudo grep -q "$(cut -d' ' -f2 ~/.ssh/ci.pub)" /home/deploy/.ssh/authorized_keys
-          swapon --show | grep -q .
+          swapon --show | grep . > /dev/null
           command -v tailscale
           sudo bash -n /opt/ctrack/finish-setup.sh
           # Running it twice must be harmless and keep the generated passwords.
