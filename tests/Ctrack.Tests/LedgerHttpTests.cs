@@ -249,7 +249,7 @@ public class LedgerHttpTests
         Assert.All(recent, e => Assert.Equal("Household", e.GetProperty("category").GetString()));
 
         // The API clamps oversized limits rather than returning an unbounded result.
-        var clamped = (await client.GetJsonAsync("/api/entries/recent?limit=100000")).EnumerateArray();
+        var clamped = (await client.GetJsonAsync("/api/entries/recent?limit=100000"));
         Assert.Equal(3, clamped.GetArrayLength());
     }
 
