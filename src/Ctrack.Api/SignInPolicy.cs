@@ -38,6 +38,18 @@ public static class SignInPolicy
         return allowed.Contains(email, StringComparer.OrdinalIgnoreCase) ? null : "Registration is closed";
     }
 
+    /// <summary>A short reason for the sign-in page. Our own refusals are passed on as they are; anything
+    /// else becomes a generic message (library errors can be long and aren't meant for users).</summary>
+    public static string FailureReason(Exception? failure)
+    {
+        var message = failure?.Message ?? "";
+        if (message.StartsWith("Registration is closed", StringComparison.Ordinal) || message == "Account disabled")
+            return message;
+        if (message.Contains("Correlation failed", StringComparison.OrdinalIgnoreCase))
+            return "The sign-in took too long or was opened in another tab. Please try again.";
+        return "Sign-in failed. Please try again; if it keeps failing, ask the server's admin to check the API log.";
+    }
+
     /// <summary>Exact tenant match on a v2.0 issuer (https://login.microsoftonline.com/{tenant}/v2.0).</summary>
     public static bool EntraIssuerAllowed(string issuer, IReadOnlyCollection<string> allowedTenants)
     {

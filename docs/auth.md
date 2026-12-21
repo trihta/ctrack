@@ -26,6 +26,10 @@ Last updated: 2026-12-21
 
 Closed by default. A first-time login is accepted when `Auth:OpenRegistration=true`, or when its email is **trusted** (above) and in `Auth:AllowedEmails`. With Entra this means the person's tenant must be trusted; an allowlisted email from another tenant is refused. Invitations by link are a planned improvement.
 
+## When sign-in fails
+
+A refused or failed sign-in (`OnRemoteFailure`) goes back to `/?signin_error=<reason>` and the sign-in page shows it. Our own refusals keep their text ("Registration is closed…", "Account disabled"); library errors become a generic message, and the API logs `Sign-in with <provider> refused: <reason>`.
+
 ## Sessions and CSRF
 
 - Cookie: HttpOnly, Secure, SameSite=Lax, 8 hours sliding. Logout: `POST /api/logout`.

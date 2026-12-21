@@ -81,7 +81,11 @@ expect "API refuses writes without a session" "401|403" -X POST -H "Content-Type
 expect "development sign-in is off" "404" "$BASE/auth/dev?email=probe@example.com"
 expect "agent API refuses a forged token" "401" -H "Authorization: Bearer ctra_forged" "$BASE/agent/jobs/next"
 if [ "$FEDERATION" = "on" ]; then expect "federation document published" "200" "$BASE/.well-known/ctrack-instance"
-else expect "federation is off" "404" "$BASE/.well-known/ctrack-instance"; fi
+else
+  # The web app answers unknown paths with its own page, so check that no instance document is served.
+  if curl -s --max-time 15 "$BASE/.well-known/ctrack-instance" | grep -q '"keys"'; then fail "federation is off: an instance document is published"
+  else pass "federation is off (no instance document)"; fi
+fi
 expect "web app is served" "200" "$BASE/"
 # The admin console on 8443 answers only allowlisted IPs; this check runs from elsewhere, so it must be dropped.
 admin=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$DOMAIN:8443/Login" || true)

@@ -56,6 +56,17 @@ public class ReviewFixTests
     }
 
     [Fact]
+    public void Refused_sign_in_gives_a_short_reason_not_a_server_error()
+    {
+        Assert.Equal("Registration is closed", SignInPolicy.FailureReason(new Exception("Registration is closed")));
+        Assert.Equal("Account disabled", SignInPolicy.FailureReason(new Exception("Account disabled")));
+        Assert.Contains("try again", SignInPolicy.FailureReason(new Exception("Correlation failed.")));
+        var generic = SignInPolicy.FailureReason(new Exception("IDX10214: Audience validation failed. Audiences: 'x'..."));
+        Assert.DoesNotContain("IDX", generic);
+        Assert.Contains("try again", SignInPolicy.FailureReason(null));
+    }
+
+    [Fact]
     public void Entra_issuer_must_match_an_allowed_tenant_exactly()
     {
         string[] allowed = [TrustedTenant];
