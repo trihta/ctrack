@@ -7,23 +7,23 @@ using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
-public sealed record NewLocation(string Name, string? Kind, Guid? SharedAccountId);
+public sealed record NewLocation(string Name, string? Kind, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record ItemBody(string Name, string? Category, Guid? SharedAccountId, Guid? ParentId, Guid? LocationId,
     DateOnly? PurchasedOn, long? PurchaseMinor, string? Currency, Guid? PurchaseEntryId, string? Valuation,
     long? CurrentValueMinor, int? UsefulLifeMonths, long? ResidualMinor, DateOnly? WarrantyUntil, string? Serial,
-    Guid? LoanAccountId, string? Notes);
+    Guid? LoanAccountId, string? Notes, Guid? CommunityId = null);
 public sealed record SellBody(DateOnly SoldOn, long SoldMinor, Guid? SoldEntryId, string? Status);
 public sealed record ItemLink(Guid ItemId, long? ShareMinor);
 public sealed record LinksBody(ItemLink[] Links);
 public sealed record RecurringBody(string Name, string? Kind, string IntervalUnit, int? IntervalCount, DateOnly NextDue,
-    long? ExpectedMinor, Guid? ItemId, Guid? ProductId, Guid? CategoryId, string? PayeeText, Guid? SharedAccountId);
+    long? ExpectedMinor, Guid? ItemId, Guid? ProductId, Guid? CategoryId, string? PayeeText, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record DoneBody(Guid? EntryId);
 public sealed record ProductBody(string Name, string? Brand, string? Category, bool? IsFood, string? Unit, string? TrackMode,
-    decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId);
+    decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record StockBody(Guid ProductId, decimal Qty, long? TotalMinor, DateOnly? PurchasedOn, DateOnly? BestBefore,
     Guid? LocationId, string? Store);
 public sealed record QtyBody(decimal? Qty, string? Reason);
-public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId);
+public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record ReceiptLineBody(string Text, decimal? Qty, long TotalMinor);
 public sealed record ReceiptBody(string? Store, DateOnly PurchasedOn, long? TotalMinor, ReceiptLineBody[] Lines);
 public sealed record MatchBody(Guid ProductId, bool Learn = true);
@@ -52,15 +52,16 @@ public static partial class InventoryEndpoints
         // ---------- locations ----------
         api.MapGet("/locations", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select id, name, kind, shared_account_id as "sharedAccountId" from app.locations order by name
+                select id, name, kind, shared_account_id as "sharedAccountId", community_id as "communityId" from app.locations order by name
                 """).RowsAsync())));
 
         api.MapPost("/locations", (NewLocation b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var id = await Cmd(c, t, """
-                insert into app.locations (owner_id, shared_account_id, name, kind) values (@me, @shared, @name, @kind) returning id
+                insert into app.locations (owner_id, shared_account_id, community_id, name, kind) values (@me, @shared, @community, @name, @kind) returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                 .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "other", NpgsqlDbType.Text)
                 .ExecuteScalarAsync();
             return Results.Created($"/api/locations/{id}", new { id });
@@ -70,7 +71,7 @@ public static partial class InventoryEndpoints
         api.MapGet("/items", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
-                       i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
+                       i.community_id as "communityId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
                        i.warranty_until as "warrantyUntil", c.value_minor as "valueMinor",
                        c.monthly_12m_minor as "monthlyCostMinor", c.total_cost_minor as "totalCostMinor"
                 from app.items i cross join lateral app.item_costs(i.id) c
@@ -81,7 +82,7 @@ public static partial class InventoryEndpoints
         {
             var item = await Cmd(c, t, """
                 select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
-                       i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
+                       i.community_id as "communityId", i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
                        i.currency, i.purchase_entry_id as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
                        i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor",
                        i.warranty_until as "warrantyUntil", i.serial, i.loan_account_id as "loanAccountId",
@@ -129,10 +130,10 @@ public static partial class InventoryEndpoints
         api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var cmd = ItemParams(Cmd(c, t, """
-                insert into app.items (owner_id, shared_account_id, parent_id, name, category, location_id, purchased_on,
+                insert into app.items (owner_id, shared_account_id, community_id, parent_id, name, category, location_id, purchased_on,
                     purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
                     useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes)
-                values (@me, @shared, @parent, @name, @category, @location, @purchasedOn, @purchase, @currency, @entry,
+                values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, @currency, @entry,
                     @valuation, @value, case when @value is null then null else current_date end,
                     @life, @residual, @warranty, @serial, @loan, @notes)
                 returning id
@@ -145,7 +146,7 @@ public static partial class InventoryEndpoints
         api.MapPut("/items/{id:guid}", (Guid id, ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await ItemParams(Cmd(c, t, """
-                update app.items set shared_account_id = @shared, parent_id = @parent, name = @name, category = @category,
+                update app.items set shared_account_id = @shared, community_id = @community, parent_id = @parent, name = @name, category = @category,
                     location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = @currency,
                     purchase_entry_id = @entry, valuation = @valuation,
                     value_as_of = case when @value is distinct from current_value_minor then current_date else value_as_of end,
@@ -197,13 +198,13 @@ public static partial class InventoryEndpoints
         api.MapPost("/recurring", (RecurringBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var id = await Cmd(c, t, """
-                insert into app.recurring_costs (owner_id, shared_account_id, item_id, product_id, name, kind, interval_unit,
-                    interval_count, next_due, expected_minor, category_id, payee_text)
-                values (@me, @shared, @item, @product, @name, @kind, @unit, @count, @due, @expected, @category, @payee)
+                insert into app.recurring_costs (owner_id, shared_account_id, community_id, item_id, product_id, name, kind,
+                    interval_unit, interval_count, next_due, expected_minor, category_id, payee_text)
+                values (@me, @shared, @community, @item, @product, @name, @kind, @unit, @count, @due, @expected, @category, @payee)
                 returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
-                .P("item", b.ItemId, NpgsqlDbType.Uuid).P("product", b.ProductId, NpgsqlDbType.Uuid)
+                .P("community", b.CommunityId, NpgsqlDbType.Uuid).P("item", b.ItemId, NpgsqlDbType.Uuid).P("product", b.ProductId, NpgsqlDbType.Uuid)
                 .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "cost", NpgsqlDbType.Text)
                 .P("unit", b.IntervalUnit, NpgsqlDbType.Text).P("count", b.IntervalCount ?? 1, NpgsqlDbType.Integer)
                 .P("due", b.NextDue, NpgsqlDbType.Date).P("expected", b.ExpectedMinor, NpgsqlDbType.Bigint)
@@ -232,7 +233,8 @@ public static partial class InventoryEndpoints
             Results.Ok(await Cmd(c, t, """
                 select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.track_mode as "trackMode",
                        p.min_qty as "minQty", p.keeps_opened_days as "keepsOpenedDays", p.barcode,
-                       p.shared_account_id as "sharedAccountId", p.default_location_id as "defaultLocationId",
+                       p.shared_account_id as "sharedAccountId", p.community_id as "communityId",
+                       p.default_location_id as "defaultLocationId",
                        app.product_on_hand(p.id) as "onHand",
                        (p.track_mode = 'stock' and p.min_qty is not null and app.product_on_hand(p.id) < p.min_qty) as low
                 from app.products p
@@ -246,9 +248,9 @@ public static partial class InventoryEndpoints
         api.MapPost("/products", (ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var id = await ProductParams(Cmd(c, t, """
-                insert into app.products (owner_id, shared_account_id, name, brand, category, is_food, unit, track_mode,
-                    min_qty, default_location_id, keeps_opened_days, barcode)
-                values (@me, @shared, @name, @brand, @category, @food, @unit, @mode, @min, @location, @keeps, @barcode)
+                insert into app.products (owner_id, shared_account_id, community_id, name, brand, category, is_food, unit,
+                    track_mode, min_qty, default_location_id, keeps_opened_days, barcode)
+                values (@me, @shared, @community, @name, @brand, @category, @food, @unit, @mode, @min, @location, @keeps, @barcode)
                 returning id
                 """), b).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).ExecuteScalarAsync();
             return Results.Created($"/api/products/{id}", new { id });
@@ -257,7 +259,7 @@ public static partial class InventoryEndpoints
         api.MapPut("/products/{id:guid}", (Guid id, ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await ProductParams(Cmd(c, t, """
-                update app.products set shared_account_id = @shared, name = @name, brand = @brand, category = @category,
+                update app.products set shared_account_id = @shared, community_id = @community, name = @name, brand = @brand, category = @category,
                     is_food = @food, unit = @unit, track_mode = @mode, min_qty = @min, default_location_id = @location,
                     keeps_opened_days = @keeps, barcode = @barcode
                 where id = @id
@@ -349,6 +351,7 @@ public static partial class InventoryEndpoints
         api.MapGet("/shopping", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select s.id, s.text, s.qty, s.source, s.product_id as "productId", s.shared_account_id as "sharedAccountId",
+                       s.community_id as "communityId",
                        u.display_name as "addedBy", s.created_at as "createdAt", p.unit,
                        best.store as "cheapestStore", best.price_per_base_minor as "cheapestPricePerBaseMinor"
                 from app.shopping_items s
@@ -364,10 +367,11 @@ public static partial class InventoryEndpoints
         api.MapPost("/shopping", (ShoppingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var id = await Cmd(c, t, """
-                insert into app.shopping_items (owner_id, shared_account_id, product_id, text, qty)
-                values (@me, @shared, @product, @text, @qty) returning id
+                insert into app.shopping_items (owner_id, shared_account_id, community_id, product_id, text, qty)
+                values (@me, @shared, @community, @product, @text, @qty) returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                 .P("product", b.ProductId, NpgsqlDbType.Uuid).P("text", b.Text.Trim(), NpgsqlDbType.Text)
                 .P("qty", b.Qty, NpgsqlDbType.Numeric).ExecuteScalarAsync();
             return Results.Created($"/api/shopping/{id}", new { id });
@@ -521,7 +525,8 @@ public static partial class InventoryEndpoints
     }
 
     private static NpgsqlCommand ItemParams(NpgsqlCommand cmd, ItemBody b) => cmd
-        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("parent", b.ParentId, NpgsqlDbType.Uuid)
+        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+        .P("parent", b.ParentId, NpgsqlDbType.Uuid)
         .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
         .P("location", b.LocationId, NpgsqlDbType.Uuid).P("purchasedOn", b.PurchasedOn, NpgsqlDbType.Date)
         .P("purchase", b.PurchaseMinor, NpgsqlDbType.Bigint).P("currency", (b.Currency ?? "EUR").ToUpperInvariant(), NpgsqlDbType.Text)
@@ -532,8 +537,8 @@ public static partial class InventoryEndpoints
         .P("notes", b.Notes, NpgsqlDbType.Text);
 
     private static NpgsqlCommand ProductParams(NpgsqlCommand cmd, ProductBody b) => cmd
-        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("name", b.Name.Trim(), NpgsqlDbType.Text)
-        .P("brand", b.Brand, NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
+        .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+        .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("brand", b.Brand, NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
         .P("food", b.IsFood ?? true, NpgsqlDbType.Boolean).P("unit", b.Unit ?? "pcs", NpgsqlDbType.Text)
         .P("mode", b.TrackMode ?? "spending", NpgsqlDbType.Text).P("min", b.MinQty, NpgsqlDbType.Numeric)
         .P("location", b.DefaultLocationId, NpgsqlDbType.Uuid).P("keeps", b.KeepsOpenedDays, NpgsqlDbType.Integer)
