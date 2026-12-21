@@ -32,7 +32,16 @@ All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
 | `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles per platform and publishes a GitHub release (receipt-agent.md). |
 
-Dependabot opens weekly pull requests for NuGet packages, GitHub Actions and Docker base images. Hold major .NET runtime bumps until `global.json` moves with them (issue #14).
+Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Take patch and minor updates; hold major versions (.NET 11, Npgsql 11, ImageSharp 4) for a deliberate upgrade: ImageSharp 4 also changes its licence terms.
+
+## Dependency security
+
+- **NuGet audit on every restore** (`Directory.Build.props`): direct and transitive packages, advisories of moderate severity and above fail the build (NU1902–NU1904 as errors). A reviewed, time-limited exception is a `NuGetAuditSuppress` item there, under a comment with the reason, the issue and `expires YYYY-MM-DD`; CI fails after that date. Current exception: ImageSharp 3.1.11 in the receipt agent, until 2027-01-31 (#39), because patched versions need a Six Labors licence key.
+- **Transitive pinning** (`Directory.Packages.props`): versions listed there also replace older ones pulled in indirectly; a patched transitive package is pinned with a comment.
+- **CI** also prints `dotnet list package --vulnerable --include-transitive` and runs `npm audit --audit-level=high` for the web app.
+- **Base images**: `Dockerfile` uses the floating `10.0` tags and every image build pulls them fresh (`pull: true`), so each release carries the newest .NET 10 runtime patch. Release at least monthly for that reason.
+- **SBOM and provenance**: release images are pushed with SBOM and provenance attestations (`docker buildx imagetools inspect ghcr.io/<owner>/ctrack-api:<sha> --format '{{ json .SBOM }}'`).
+- The SDK is pinned in `global.json` (10.0.405, rolling forward to newer feature bands).
 
 ## Release details
 

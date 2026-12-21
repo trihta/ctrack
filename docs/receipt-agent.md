@@ -82,6 +82,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 - Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
 - The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
+- Photos are untrusted (they can come from other community members): the agent reads the image header first and refuses photos over 100 megapixels, and caps the image decoder's memory at 1 GB. The image library (ImageSharp 3.1.11) has known advisories that are accepted until 2027-01-31 (#39): patched versions need a licence key. Until then, share an agent only with people you trust.
 - Results are validated and trimmed by the server; they still go through the user's review before anything is created.
 
 ## Building the bundle

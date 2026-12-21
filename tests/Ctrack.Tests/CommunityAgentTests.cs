@@ -231,6 +231,38 @@ public class CommunityAgentTests
         Assert.Throws<NotSupportedException>(() => ImagePrep.ForModel([1, 2, 3], "application/pdf", 1280));
     }
 
+    [Fact]
+    public void Malformed_and_oversized_photos_are_refused_without_decoding()
+    {
+        // Garbage, a truncated PNG, and a PNG whose header claims 50,000 x 50,000 pixels (a decompression bomb).
+        Assert.ThrowsAny<UnknownImageFormatException>(() => ImagePrep.ForModel([1, 2, 3, 4, 5, 6, 7, 8], "image/png", 1280));
+
+        using var image = new Image<Rgb24>(40, 30);
+        using var ms = new MemoryStream();
+        image.SaveAsPng(ms);
+        var png = ms.ToArray();
+        Assert.ThrowsAny<ImageFormatException>(() => ImagePrep.ForModel(png[..40], "image/png", 1280));
+
+        var bomb = (byte[])png.Clone();
+        // IHDR data starts at byte 16: width, height (big-endian), then the chunk's CRC over type + data at 29.
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bomb.AsSpan(16), 50_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bomb.AsSpan(20), 50_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bomb.AsSpan(29), Crc32(bomb.AsSpan(12, 17)));
+        var ex = Assert.Throws<NotSupportedException>(() => ImagePrep.ForModel(bomb, "image/png", 1280));
+        Assert.Contains("too large", ex.Message);
+    }
+
+    private static uint Crc32(ReadOnlySpan<byte> data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        return ~crc;
+    }
+
     private static async Task<(Guid Id, string Reader)> UploadAsync(ApiFactory api, Guid user, byte[]? bytes = null)
     {
         if (bytes is null)
