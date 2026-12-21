@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Vultr first-boot script (`deploy/bootstrap/vultr-user-data.sh`): hardening, Docker, Tailscale and a generated `.env` on first boot, plus an interactive `finish-setup.sh` for sign-in secrets, VPN, backups and the GitHub deploy key. Tested in CI on a fresh Ubuntu 24.04 machine.
 - Fix (follow-up review F-05): concurrent receipt uploads can no longer exceed the per-user storage quota.
 - Security fixes from the code review (CODE_REVIEW.md): emails count only when the provider vouches for them (Google verified, trusted Entra tenants) and accounts are never linked by email (closes an account-takeover path); community viewers can no longer share accounts with the community; disabled users are refused on every request and their agents stop; receipt scans can be deleted, photos are removed 30 days after applying and unused scans after 90 days, with a per-user storage quota and an upload rate limit.
 - Fix: the web server now forwards the receipt agent API (`/agent/…`) to the API; before, agents could not pair or fetch work on a deployed server. Found by the attack suite.

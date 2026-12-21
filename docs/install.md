@@ -1,6 +1,6 @@
 # Installation guide
 Summary: Step by step from an empty Vultr VM to a running ctrack with HTTPS from Let's Encrypt, Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, encrypted offsite backups and the security checks. About 1–2 hours the first time. Each step ends with a check.
-Code: deploy/, .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
+Code: deploy/ (incl. deploy/bootstrap/vultr-user-data.sh), .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
 Related: tls-and-dns.md (certificates, DNS), server-hardening.md (why each lock-down step), operations.md (after installation), deployment.md (how deploys work), admin.md, receipt-agent.md
 Last updated: 2026-12-21
 
@@ -17,6 +17,17 @@ Internet ──80/443──▶ Caddy (TLS, Let's Encrypt) ──▶ API ──�
 VPN (Tailscale) ──8081──▶ Admin console ──▶ PostgreSQL (admin roles only)
 GitHub Actions ──SSH──▶ deploy user: copy files, docker compose pull/up
 ```
+
+## Fast path: the first-boot script
+
+`deploy/bootstrap/vultr-user-data.sh` does steps 4 and 5 (without connecting the VPN) and most of 7 by itself on the server's first boot, and leaves an interactive script for the rest. With it:
+
+1. Steps 1–3 as below. In step 2, open `vultr-user-data.sh`, set `CTRACK_DOMAIN` and `CTRACK_ALLOWED_EMAILS` at the top, and paste the whole file into **Cloud-Init User-Data** (under *Additional Features*) before deploying. The file holds no secrets.
+2. Wait 5–10 minutes after the server starts, then `ssh deploy@budget.example.com` and check `cat /opt/ctrack/.bootstrap-done` exists (log: `/var/log/ctrack-bootstrap.log`).
+3. Run `sudo bash /opt/ctrack/finish-setup.sh`. It checks DNS (and uses Let's Encrypt staging until DNS points to the server), connects Tailscale and sets `ADMIN_BIND`, asks for the Google/Entra IDs and secrets (typed on the server, hidden), logs in to GitHub's registry, sets up backups (age public key, S3 bucket, nightly cron, optional healthchecks.io ping), and creates the deploy SSH key and prints the exact GitHub secrets and variables to add.
+4. Continue with step 9 (first deploy), 10 (first admin) and 12 (security checks). Save `/opt/ctrack/.env` in your password manager.
+
+The script is tested in CI on a fresh Ubuntu 24.04 machine (job `bootstrap`). The manual steps below do the same thing by hand and explain each part.
 
 ## 1. Accounts first
 
