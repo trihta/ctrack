@@ -186,3 +186,7 @@ If several uploads from the same user run concurrently, they can all read the sa
 ## Follow-up scope and limitations
 
 I reviewed the current source for the four remediations and the directly affected paths, along with the latest CI result. I did not perform a live deployment scan, external identity-provider exercise, runtime penetration test, full dependency CVE assessment, or exhaustive manual review of every feature. No application source code was modified by this follow-up review.
+
+## Remediation of F-05 (2026-12-21)
+
+Fixed in the pull request that closes #35. The upload handler takes a transaction-scoped advisory lock per user (`pg_advisory_xact_lock` on a hash of the user id) before summing stored photos and inserting, so concurrent uploads by one user are serialised and can't all pass the check. Regression test `Concurrent_uploads_cannot_exceed_the_storage_quota` fires 20 uploads at once with room for 4 and asserts exactly 4 succeed and the stored total stays within the quota. `deployment.md` now states that the API must run as a single instance while the rate limiter and the disabled-user cache are in memory.

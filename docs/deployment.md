@@ -19,6 +19,8 @@ Last updated: 2026-12-21
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
+Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
+
 All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user, and listen on 8080 inside the container.
 
 ## Workflows

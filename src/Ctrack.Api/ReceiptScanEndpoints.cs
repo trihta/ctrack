@@ -94,14 +94,18 @@ public static class ReceiptScanEndpoints
             var contentType = SniffContentType(bytes);
             if (contentType is null) return Results.BadRequest("Upload a JPEG, PNG, HEIF, TIFF or PDF");
 
-            var quotaBytes = config.GetValue("Receipts:MaxStoredMegabytes", 200) * 1024L * 1024L;
+            var quotaBytes = (long)(config.GetValue("Receipts:MaxStoredMegabytes", 200.0) * 1024 * 1024);
             return await Run(ctx, db, async (c, t) =>
             {
                 // Per-user storage quota for photos still kept (RLS limits the sum to the caller's own scans).
+                // A transaction-scoped advisory lock per user serialises concurrent uploads, so parallel requests
+                // can't all pass the check against the same total (CODE_REVIEW.md F-05).
+                await Cmd(c, t, "select pg_advisory_xact_lock(hashtextextended('receipt-quota:' || app.current_user_id()::text, 0))")
+                    .ExecuteNonQueryAsync();
                 var stored = (long)(await Cmd(c, t, "select coalesce(sum(octet_length(image)), 0)::bigint from app.receipt_scans")
                     .ExecuteScalarAsync())!;
                 if (stored + bytes.Length > quotaBytes)
-                    return Results.Problem($"Receipt photo storage is full ({quotaBytes / 1024 / 1024} MB). Delete old scans or apply them; applied photos are removed automatically.",
+                    return Results.Problem($"Receipt photo storage is full ({quotaBytes / 1024.0 / 1024.0:0.#} MB). Delete old scans or apply them; applied photos are removed automatically.",
                         statusCode: StatusCodes.Status413PayloadTooLarge);
 
                 var id = (Guid)(await Cmd(c, t, """
