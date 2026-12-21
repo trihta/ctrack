@@ -1,0 +1,64 @@
+# Security and privacy
+Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
+Code: db/migrations/0002_security.sql, db/migrations/0003_ops.sql, src/Ctrack.Core/Db.cs
+Related: auth.md, admin.md, data-model.md
+Last updated: 2026-12-21
+
+## Database roles
+
+| Role | Used by | Can |
+|---|---|---|
+| `ctrack_owner` | migrator | owns the schema; bypasses RLS as owner; never used by a running service |
+| `ctrack_app` | API | read/write financial tables, always filtered by RLS |
+| `ctrack_worker` | worker | job queue, integrations, staging; writes entries *as the connection's user* under RLS |
+| `ctrack_admin` | admin console | user directory columns, user status, job and integration health, audit log; **nothing financial** |
+| `ctrack_admin_identity` | admin console | owns the separate `ctrack_admin` database of admin accounts |
+
+## How RLS knows the user
+
+`Db.AsUserAsync` opens a transaction and runs `set_config('app.user_id', <uuid>, true)`. Policies call `app.current_user_id()`. The setting is transaction-local, so pooled connections cannot leak it. Helper functions (`member_role`, `can_see_details`, …) are `SECURITY DEFINER` with a fixed `search_path`, so policies can check membership without recursion.
+
+## Who sees what
+
+- Account rows, members, cards: members of the account.
+- Entry rows (amount, date, author, visibility): every member of the account (or of the transfer's target account). This keeps shared balances correct.
+- Entry details: the author always; everyone on the account when `visibility = 'account'`; listed people when `custom`; nobody else when `amount_only`.
+- Writes: only as yourself (`created_by = current user`); contributors and up may add entries; owners/managers manage members but can never change the owner row.
+- Categories and payees: yours, or shared with an account you are on.
+- Users: yourself and people you share an account with.
+
+Tests in `tests/Ctrack.Tests/PrivacyTests.cs` prove these against a real PostgreSQL.
+
+## Audit log
+
+`app.audit_log` is insert-only for every role (no update/delete grants). API, worker and admin write to it for sharing changes, imports and admin actions.
+
+## Threat model (short)
+
+| Threat | Mitigation now | Phase 2 |
+|---|---|---|
+| Bug in an API endpoint | RLS still filters; tests cover the rules | same |
+| Admin console compromised | admin role has no financial grants; separate DB for admin accounts; VPN only | same |
+| Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
+| Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
+| Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h sliding; CSRF header required | passkey re-unlock for key access |
+
+## Phase 2: end-to-end encryption (planned)
+
+Decision: ADR 0005. Nothing below is built yet; the schema already has the columns.
+
+- **User keys:** each person gets an X25519 key pair in the browser. The private key is wrapped with a key from a passkey (WebAuthn PRF) or an unlock passphrase and stored in `users.wrapped_private_key`. Signing in with Google/Entra proves identity only; it never unlocks data.
+- **Account keys:** each account has a symmetric key, sealed to each member's public key in `account_members.wrapped_account_key`. Adding a member seals the key for them; removing one rotates the key (`key_version`).
+- **What is encrypted:** amounts (`entries.enc_amount`), all details (`entry_details.enc_details`), account/category/payee names (`enc_meta`). Server keeps ids, dates, account links, visibility.
+- **Private details:** each entry's details use their own key. For `account` visibility it is sealed with the account key; for `amount_only` only the author holds it; for `custom` it is sealed to each viewer (`entry_viewers.wrapped_entry_key`). RLS keeps working on top as a second layer.
+- **Imports:** the worker seals new entries with the account's *public* key, so it can write but never read them back.
+- **Moves to the client:** totals, search, budgets and categorisation run in the browser on decrypted data. Server-side aggregates stop working for encrypted accounts.
+- **Recovery:** a printed recovery key at setup. Lose every passkey and the recovery key and the data is gone; that is the price of the admin being unable to read it.
+- **Migration path:** per account, opt in; the client downloads plaintext, encrypts, uploads, and the server nulls the plaintext columns in one transaction.
+
+## Rules for contributors
+
+- Never add a grant on a financial table to `ctrack_admin`.
+- Every new table: RLS on, policies per role, explicit grants, and a privacy test if it holds user data.
+- Never log request bodies, notes, payees or amounts.
+- No secrets in the repo; configuration comes from the server's `.env`.

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ctrack.Core/Ctrack.Core.csproj" />
+    <Project Path="src/Ctrack.Api/Ctrack.Api.csproj" />
+    <Project Path="src/Ctrack.Admin/Ctrack.Admin.csproj" />
+    <Project Path="src/Ctrack.Worker/Ctrack.Worker.csproj" />
+    <Project Path="src/Ctrack.Migrator/Ctrack.Migrator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ctrack.Tests/Ctrack.Tests.csproj" />
+  </Folder>
+</Solution>

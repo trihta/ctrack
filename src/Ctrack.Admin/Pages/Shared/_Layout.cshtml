@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · ctrack admin</title>
+    <style>
+        :root { color-scheme: dark; }
+        body { margin: 0; background: #15171c; color: #e8ebf0; font: 15px/1.5 system-ui, sans-serif; }
+        header { display: flex; gap: 16px; align-items: center; padding: 14px 24px; background: #0f1115; border-bottom: 1px solid #2a2e36; }
+        header b span { font-size: 11px; background: #ff9f43; color: #15171c; padding: 2px 6px; border-radius: 5px; margin-left: 6px; }
+        main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+        table { width: 100%; border-collapse: collapse; background: #1d2027; border-radius: 10px; overflow: hidden; margin-bottom: 28px; }
+        th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #2a2e36; }
+        th { font-size: 12px; color: #9aa3b2; font-weight: 500; }
+        input, button { font: inherit; min-height: 40px; border-radius: 8px; border: 1px solid #3a3f4a; background: #23262e; color: inherit; padding: 0 12px; }
+        button { cursor: pointer; }
+        .ok { color: #4ade80; } .warn { color: #ff9f43; } .muted { color: #9aa3b2; }
+        .card { max-width: 360px; margin: 10vh auto; background: #1d2027; padding: 24px; border-radius: 14px; display: grid; gap: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <b>ctrack<span>ADMIN</span></b>
+    <span class="muted">VPN only</span>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <form method="post" asp-page="/Logout" style="margin-left:auto">
+            <span class="muted">@User.Identity.Name</span>
+            <button type="submit">Sign out</button>
+        </form>
+    }
+</header>
+<main>
+    @RenderBody()
+</main>
+</body>
+</html>

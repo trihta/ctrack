@@ -1,0 +1,237 @@
+using Ctrack.Core;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Ctrack.Api;
+
+public sealed record MeDto(Guid Id, string Name, string Email);
+public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
+    string Role, string DefaultVisibility, long BalanceMinor);
+public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
+    long OpeningMinor = 0, string? DefaultVisibility = null);
+public sealed record NewMember(string Email, string Role);
+public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
+/// <summary>Details is null when the viewer may only see the amount.</summary>
+public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
+    Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details);
+public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
+    Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
+    string[]? Tags, Guid? CardId);
+
+public static class Endpoints
+{
+    public static void MapCtrackEndpoints(this WebApplication app)
+    {
+        app.MapGet("/health", async (NpgsqlDataSource data) =>
+        {
+            await using var cmd = data.CreateCommand("select 1");
+            await cmd.ExecuteScalarAsync();
+            return Results.Ok(new { status = "ok" });
+        });
+
+        app.MapGet("/auth/login/{provider}", async (string provider, string? returnUrl, IAuthenticationSchemeProvider schemes) =>
+        {
+            if (provider is not ("google" or "entra") || await schemes.GetSchemeAsync(provider) is null)
+                return Results.NotFound();
+            var target = returnUrl is { Length: > 0 } && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") ? returnUrl : "/";
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [provider]);
+        });
+
+        var api = app.MapGroup("/api").RequireAuthorization();
+
+        api.MapPost("/logout", async (HttpContext ctx) =>
+        {
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.NoContent();
+        });
+
+        api.MapGet("/me", (HttpContext ctx) =>
+            Results.Ok(new MeDto(ctx.User.UserId(), ctx.User.FindFirst("name")?.Value ?? "", ctx.User.FindFirst("email")?.Value ?? "")));
+
+        api.MapGet("/accounts", (HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+        {
+            const string sql = """
+                select a.id, a.name, a.kind, a.type, a.currency, a.parent_id, app.member_role(a.id), a.default_visibility,
+                       a.opening_minor
+                       + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
+                                   from app.entries e where e.account_id = a.id), 0)
+                       + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0)
+                from app.accounts a
+                where not a.archived
+                order by a.kind, a.name
+                """;
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
+            await using var r = await cmd.ExecuteReaderAsync();
+            var list = new List<AccountDto>();
+            while (await r.ReadAsync())
+                list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8)));
+            return Results.Ok(list);
+        })));
+
+        api.MapPost("/accounts", (HttpContext ctx, Db db, NewAccount body) =>
+        {
+            if (string.IsNullOrWhiteSpace(body.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
+            var me = ctx.User.UserId();
+            return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
+            {
+                await using var cmd = new NpgsqlCommand("""
+                    insert into app.accounts (owner_id, name, kind, type, currency, parent_id, opening_minor, default_visibility)
+                    values (@me, @name, @kind, @type, @cur, @parent, @opening, @vis)
+                    returning id
+                    """, conn, tx);
+                cmd.Parameters.AddWithValue("me", me);
+                cmd.Parameters.AddWithValue("name", body.Name.Trim());
+                cmd.Parameters.AddWithValue("kind", body.Kind ?? "real");
+                cmd.Parameters.AddWithValue("type", body.Type ?? "checking");
+                cmd.Parameters.AddWithValue("cur", (body.Currency ?? "EUR").ToUpperInvariant());
+                cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)body.ParentId ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("opening", body.OpeningMinor);
+                cmd.Parameters.AddWithValue("vis", body.DefaultVisibility ?? Visibility.Account);
+                var id = (Guid)(await cmd.ExecuteScalarAsync())!;
+                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "account.create", id.ToString());
+                return Results.Created($"/api/accounts/{id}", new { id });
+            }));
+        });
+
+        api.MapPost("/accounts/{id:guid}/members", (Guid id, HttpContext ctx, Db db, NewMember body) =>
+        {
+            if (!AccountRoles.Assignable.Contains(body.Role)) return Task.FromResult(Results.BadRequest("Unknown role"));
+            var me = ctx.User.UserId();
+            return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
+            {
+                await using var find = new NpgsqlCommand("select app.find_user_by_email(@e)", conn, tx);
+                find.Parameters.AddWithValue("e", body.Email.Trim());
+                if (await find.ExecuteScalarAsync() is not Guid userId)
+                    return Results.NotFound("No ctrack user with that email. Ask them to sign in once first.");
+
+                await using var cmd = new NpgsqlCommand("""
+                    insert into app.account_members (account_id, user_id, role) values (@a, @u, @r)
+                    on conflict (account_id, user_id) do update set role = excluded.role
+                    """, conn, tx);
+                cmd.Parameters.AddWithValue("a", id);
+                cmd.Parameters.AddWithValue("u", userId);
+                cmd.Parameters.AddWithValue("r", body.Role);
+                await cmd.ExecuteNonQueryAsync();
+                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "account.member.set", id.ToString(), new { userId, body.Role });
+                return Results.NoContent();
+            }));
+        });
+
+        api.MapGet("/accounts/{id:guid}/entries", (Guid id, string? month, HttpContext ctx, Db db) =>
+        {
+            var from = month is { Length: 7 } && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var m)
+                ? m
+                : new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+            return Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+            {
+                // entry_details rows the viewer may not see are filtered out by row-level security,
+                // so the left join yields nulls and the entry shows as "amount only".
+                await using var cmd = new NpgsqlCommand("""
+                    select e.id, e.kind, e.occurred_on, e.amount_minor, e.currency, e.account_id, e.to_account_id,
+                           e.created_by, e.visibility, e.source,
+                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id
+                    from app.entries e
+                    left join app.entry_details d on d.entry_id = e.id
+                    where (e.account_id = @a or e.to_account_id = @a)
+                      and e.occurred_on >= @from and e.occurred_on < @to
+                    order by e.occurred_on desc, e.created_at desc
+                    """, conn, tx);
+                cmd.Parameters.AddWithValue("a", id);
+                cmd.Parameters.AddWithValue("from", from);
+                cmd.Parameters.AddWithValue("to", from.AddMonths(1));
+                await using var r = await cmd.ExecuteReaderAsync();
+                var list = new List<EntryDto>();
+                while (await r.ReadAsync())
+                {
+                    EntryDetailsDto? details = r.GetBoolean(10)
+                        ? new EntryDetailsDto(
+                            r.IsDBNull(11) ? null : r.GetGuid(11),
+                            r.IsDBNull(12) ? null : r.GetString(12),
+                            r.IsDBNull(13) ? null : r.GetString(13),
+                            r.GetFieldValue<string[]>(14),
+                            r.IsDBNull(15) ? null : r.GetGuid(15))
+                        : null;
+                    list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
+                        r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
+                        r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details));
+                }
+                return Results.Ok(list);
+            }));
+        });
+
+        api.MapPost("/entries", (HttpContext ctx, Db db, NewEntry body) =>
+        {
+            if (!EntryKinds.All.Contains(body.Kind)) return Task.FromResult(Results.BadRequest("Unknown kind"));
+            if (body.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if ((body.Kind == EntryKinds.Transfer) != body.ToAccountId.HasValue)
+                return Task.FromResult(Results.BadRequest("Transfers need toAccountId; other entries must not have it"));
+            if (body.Visibility is not null && !Visibility.All.Contains(body.Visibility))
+                return Task.FromResult(Results.BadRequest("Unknown visibility"));
+
+            var me = ctx.User.UserId();
+            return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
+            {
+                await using var cmd = new NpgsqlCommand("""
+                    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
+                    select @a, @to, @me, @kind, @on, @amount, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
+                    from app.accounts a where a.id = @a
+                    returning id
+                    """, conn, tx);
+                cmd.Parameters.AddWithValue("a", body.AccountId);
+                cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
+                cmd.Parameters.AddWithValue("me", me);
+                cmd.Parameters.AddWithValue("kind", body.Kind);
+                cmd.Parameters.AddWithValue("on", body.OccurredOn);
+                cmd.Parameters.AddWithValue("amount", body.AmountMinor);
+                cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
+                cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
+                if (await cmd.ExecuteScalarAsync() is not Guid entryId) return Results.NotFound("Account not found");
+
+                await using (var d = new NpgsqlCommand("""
+                    insert into app.entry_details (entry_id, card_id, category_id, payee_text, note, tags, classified_by)
+                    values (@id, @card, @cat, @payee, @note, @tags, case when @cat is null then null else 'user' end)
+                    """, conn, tx))
+                {
+                    d.Parameters.AddWithValue("id", entryId);
+                    d.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
+                    d.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
+                    d.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
+                    d.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
+                    d.Parameters.AddWithValue("tags", body.Tags ?? []);
+                    await d.ExecuteNonQueryAsync();
+                }
+
+                foreach (var viewer in body.Viewers ?? [])
+                {
+                    await using var v = new NpgsqlCommand("insert into app.entry_viewers (entry_id, user_id) values (@e, @u)", conn, tx);
+                    v.Parameters.AddWithValue("e", entryId);
+                    v.Parameters.AddWithValue("u", viewer);
+                    await v.ExecuteNonQueryAsync();
+                }
+
+                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "entry.create", entryId.ToString());
+                return Results.Created($"/api/entries/{entryId}", new { id = entryId });
+            }));
+        });
+    }
+
+    /// <summary>Turns database refusals into HTTP answers. Row-level security refusals become 403.</summary>
+    private static async Task<IResult> Guard(Func<Task<IResult>> work)
+    {
+        try
+        {
+            return await work();
+        }
+        catch (PostgresException e) when (e.SqlState == PgErrors.InsufficientPrivilege)
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+        catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation)
+        {
+            return Results.BadRequest(e.MessageText);
+        }
+    }
+}
