@@ -6,13 +6,14 @@
 #
 # What it does (docs/install.md steps 4-5, docs/server-hardening.md):
 #   updates + nightly security updates with automatic reboot at 04:30, a "deploy" user, SSH keys only,
-#   2 GB swap, UFW firewall, Docker with log limits, Tailscale (not yet connected), /opt/ctrack with a
+#   2 GB swap, UFW firewall, Docker with log limits, the VPN tools (connected later), /opt/ctrack with a
 #   generated .env, and /opt/ctrack/finish-setup.sh for the interactive rest.
 # Log: /var/log/ctrack-bootstrap.log. Done when /opt/ctrack/.bootstrap-done exists.
 
 CTRACK_DOMAIN="budget.example.com"          # your domain; its A record must point to this server
 CTRACK_ALLOWED_EMAILS="you@example.com"     # who may sign up (comma-separated)
 GITHUB_OWNER="trihta"
+CTRACK_VPN="tailscale"                      # tailscale, or wireguard (to a router you already run, e.g. MikroTik)
 
 set -euo pipefail
 exec > >(tee -a /var/log/ctrack-bootstrap.log) 2>&1
@@ -82,7 +83,8 @@ ufw default allow outgoing
 ufw allow OpenSSH
 ufw allow 80/tcp
 ufw allow 443
-ufw allow 41641/udp
+# WireGuard needs no inbound port here: the server dials out to your router and keeps the tunnel open.
+if [ "$CTRACK_VPN" = "tailscale" ]; then ufw allow 41641/udp; fi
 ufw --force enable
 
 # ---------- Docker ----------
@@ -101,8 +103,10 @@ if [ ! -s /etc/docker/daemon.json ]; then
 fi
 usermod -aG docker deploy
 
-# ---------- Tailscale (connected later by finish-setup) ----------
-if ! command -v tailscale > /dev/null; then
+# ---------- VPN tools (connected later by finish-setup) ----------
+if [ "$CTRACK_VPN" = "wireguard" ]; then
+  "${APT[@]}" install wireguard-tools iputils-ping
+elif ! command -v tailscale > /dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
 
@@ -153,6 +157,8 @@ EOF
   chown deploy:deploy /opt/ctrack/.env && chmod 600 /opt/ctrack/.env
 fi
 
+echo "$CTRACK_VPN" > /opt/ctrack/.vpn
+
 # ---------- the interactive rest ----------
 cat > /opt/ctrack/finish-setup.sh <<'FINISH'
 #!/bin/bash
@@ -192,16 +198,74 @@ else
   setenv CTRACK_ACME_CA "https://acme-staging-v02.api.letsencrypt.org/directory"
 fi
 
-title "2. VPN for the admin console (Tailscale)"
-if tailscale ip -4 > /dev/null 2>&1; then
-  echo "Tailscale is connected: $(tailscale ip -4 | head -n1)"
+VPN=$(cat /opt/ctrack/.vpn 2>/dev/null || echo tailscale)
+if [ "$VPN" = "wireguard" ]; then
+  title "2. VPN for the admin console (WireGuard to your router)"
+  WG=/etc/wireguard/wg0.conf
+  if [ -f "$WG" ] && ! ask "A WireGuard tunnel is already set up ($(sed -n 's/^Address = //p' "$WG")). Set it up again?"; then
+    WGIP=$(sed -n 's/^Address = \([0-9.]*\).*/\1/p' "$WG")
+  else
+    echo "The server becomes one more peer of your router's WireGuard interface. It connects out; no port opens here."
+    read -r -p "Address for this server in the VPN (a free one in the router's WireGuard subnet, e.g. 10.66.66.2): " WGIP
+    read -r -p "Router's WireGuard address, to test the tunnel (e.g. 10.66.66.1): " ROUTERIP
+    read -r -p "Router's WireGuard public key: " ROUTERKEY
+    read -r -p "Router's public endpoint, host:port (e.g. vpn.labnet.si:13231): " ENDPOINT
+    read -r -p "Networks that may reach the admin console, comma-separated (WireGuard subnet, home LAN, e.g. 10.66.66.0/24,192.168.88.0/24): " NETS
+    echo "$ROUTERIP" > /opt/ctrack/.vpn-router
+    umask 077
+    PRIV=$(wg genkey)
+    PUB=$(printf '%s' "$PRIV" | wg pubkey)
+    {
+      echo "[Interface]"
+      echo "Address = $WGIP/32"
+      echo "PrivateKey = $PRIV"
+      echo
+      echo "[Peer]"
+      echo "# your router"
+      echo "PublicKey = $ROUTERKEY"
+      echo "Endpoint = $ENDPOINT"
+      echo "AllowedIPs = $NETS"
+      echo "PersistentKeepalive = 25"
+    } > "$WG"
+    umask 022
+    unset PRIV
+    # Docker binds the admin console to the tunnel address, so the tunnel must be up before Docker starts.
+    mkdir -p /etc/systemd/system/docker.service.d
+    printf '[Unit]\nWants=wg-quick@wg0.service\nAfter=wg-quick@wg0.service\n' > /etc/systemd/system/docker.service.d/10-after-wireguard.conf
+    systemctl daemon-reload
+    systemctl enable wg-quick@wg0 > /dev/null 2>&1
+    systemctl restart wg-quick@wg0
+    ufw allow in on wg0 to any port 8081 proto tcp > /dev/null
+    ufw allow in on wg0 to any port 22 proto tcp > /dev/null
+    echo
+    echo "On the MikroTik (Terminal), add this server as a peer, with your WireGuard interface's name:"
+    echo
+    echo "  /interface wireguard peers add interface=<your-wg-interface> public-key=\"$PUB\" allowed-address=$WGIP/32 comment=\"ctrack server\""
+    echo
+    echo "The router's WireGuard interface needs an address in that subnet (e.g. 10.66.66.1/24), and its firewall"
+    echo "must let your LAN and WireGuard clients reach $WGIP on TCP 8081 (admin console) and 22 (SSH)."
+    read -r -p "Press Enter once the peer is added on the router... "
+  fi
+  ROUTERIP=$(cat /opt/ctrack/.vpn-router 2>/dev/null || true)
+  if [ -n "$ROUTERIP" ] && ping -c 3 -W 2 "$ROUTERIP" > /dev/null 2>&1; then
+    echo "Tunnel works: the router answers at $ROUTERIP."
+  else
+    echo "WARNING: no answer from the router through the tunnel yet. Check: sudo wg show (recent handshake?), the peer on the router, its firewall."
+  fi
+  setenv ADMIN_BIND "$WGIP"
+  echo "ADMIN_BIND=$WGIP. The admin console will be at http://$WGIP:8081 from your LAN or WireGuard clients."
 else
-  echo "Open the link that appears and approve this server in your tailnet."
-  tailscale up
+  title "2. VPN for the admin console (Tailscale)"
+  if tailscale ip -4 > /dev/null 2>&1; then
+    echo "Tailscale is connected: $(tailscale ip -4 | head -n1)"
+  else
+    echo "Open the link that appears and approve this server in your tailnet."
+    tailscale up
+  fi
+  TSIP=$(tailscale ip -4 | head -n1)
+  setenv ADMIN_BIND "$TSIP"
+  echo "ADMIN_BIND=$TSIP. In the Tailscale admin panel, disable key expiry for this machine."
 fi
-TSIP=$(tailscale ip -4 | head -n1)
-setenv ADMIN_BIND "$TSIP"
-echo "ADMIN_BIND=$TSIP. In the Tailscale admin panel, disable key expiry for this machine."
 
 title "3. Sign-in providers"
 if ask "Set up Google sign-in now?"; then

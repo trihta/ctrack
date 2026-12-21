@@ -112,6 +112,14 @@ usermod -aG docker deploy
 
 ## 5. VPN for the admin console
 
+**WireGuard on a router you already run (e.g. MikroTik)** instead of Tailscale: set `CTRACK_VPN="wireguard"` in the first-boot script, or install `wireguard-tools` by hand. `finish-setup.sh` then asks for the server's address in your WireGuard subnet, the router's address, public key and public endpoint, and which networks may reach the admin console. It writes `/etc/wireguard/wg0.conf` (the server dials out with a 25-second keepalive, so no port opens on the server), starts the tunnel before Docker (the admin console binds to the tunnel address), allows TCP 8081 and 22 only on `wg0`, and prints the one MikroTik command to add the server as a peer:
+
+```
+/interface wireguard peers add interface=<your-wg-interface> public-key="<server public key>" allowed-address=<server VPN address>/32 comment="ctrack server"
+```
+
+The router's WireGuard interface needs an address in that subnet, and its firewall must forward from your LAN and WireGuard clients to the server's VPN address on TCP 8081 and 22. The rest of this step describes Tailscale.
+
 The admin console is never exposed to the internet. Tailscale is the simplest:
 
 ```bash

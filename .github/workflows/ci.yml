@@ -76,6 +76,9 @@ jobs:
   # The Vultr first-boot script, run for real on a fresh Ubuntu 24.04 runner VM.
   bootstrap:
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        vpn: [tailscale, wireguard]
     steps:
       - uses: actions/checkout@v4
       - name: Same settings as .env.example
@@ -87,7 +90,8 @@ jobs:
         run: |
           mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/ci && sudo mkdir -p /root/.ssh
           sudo cp ~/.ssh/ci.pub /root/.ssh/authorized_keys
-          sed 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
+          sed -e 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' -e 's/^CTRACK_VPN="[^"]*"/CTRACK_VPN="${{ matrix.vpn }}"/' \
+            deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
           sudo bash /tmp/user-data.sh
       - name: Check the result
         # No grep -q after a pipe: with pipefail, grep exiting early makes the producer fail (SIGPIPE).
@@ -105,7 +109,8 @@ jobs:
           sudo ufw status | grep '443' > /dev/null
           sudo grep -q ci@ /home/deploy/.ssh/authorized_keys || sudo grep -q "$(cut -d' ' -f2 ~/.ssh/ci.pub)" /home/deploy/.ssh/authorized_keys
           swapon --show | grep . > /dev/null
-          command -v tailscale
+          test "$(cat /opt/ctrack/.vpn)" = "${{ matrix.vpn }}"
+          if [ "${{ matrix.vpn }}" = wireguard ]; then command -v wg; ! sudo ufw status | grep 41641 > /dev/null; else command -v tailscale; fi
           sudo bash -n /opt/ctrack/finish-setup.sh
           # Running it twice must be harmless and keep the generated passwords.
           before=$(sudo sha256sum /opt/ctrack/.env)
