@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Admin console without a VPN: HTTPS on port 8443 through Caddy, only for allowlisted public IPs (`CTRACK_ADMIN_ALLOW`); `finish-setup.sh` offers it; the live check verifies other IPs are dropped.
 - First-boot script: WireGuard to your own router (e.g. MikroTik) as an alternative to Tailscale for the admin VPN; finish-setup writes the tunnel and prints the router command.
 - Security (dependency review F-06 to F-08): Microsoft .NET 10 packages 10.0.16 (and the indirect Microsoft.Bcl.Cryptography), SDK 10.0.405; builds fail on known moderate+ advisories, direct and transitive, with reviewed exceptions that expire; npm audit in CI; base images pulled fresh on every build; SBOM and provenance on release images. ImageSharp stays at 3.1.11 until 2027-01-31 under a documented exception (patched versions need a Six Labors licence key); meanwhile the receipt agent refuses decompression-bomb photos and caps decoder memory.
 - Vultr first-boot script (`deploy/bootstrap/vultr-user-data.sh`): hardening, Docker, Tailscale and a generated `.env` on first boot, plus an interactive `finish-setup.sh` for sign-in secrets, VPN, backups and the GitHub deploy key. Tested in CI on a fresh Ubuntu 24.04 machine.

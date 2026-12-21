@@ -77,6 +77,7 @@ services:
       ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
       ConnectionStrings__AppDirectory: Host=postgres;Database=ctrack;Username=ctrack_admin;Password=${CTRACK_ADMIN_DB_PASSWORD}
       DataProtection__KeysPath: /data/keys
+      Admin__TrustProxyHeaders: ${CTRACK_ADMIN_ALLOW:+true}
     volumes:
       - adminkeys:/data/keys
     ports:
@@ -91,17 +92,19 @@ services:
     environment:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
       CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      CTRACK_ADMIN_ALLOW: ${CTRACK_ADMIN_ALLOW:-127.0.0.1/32}
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+      - "8443:8443"   # admin console, only for CTRACK_ADMIN_ALLOW; drops everyone else
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./web:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]
-    networks: [edge]
+    networks: [edge, adminnet]
 
 networks:
   backend:

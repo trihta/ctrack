@@ -12,7 +12,8 @@ Last updated: 2026-12-21
 | TCP 443, UDP 443 | everyone | Caddy: the web app, `/api`, `/auth`, `/agent`, `/health` (UDP is HTTP/3) |
 | TCP 22 | you, ideally only over the VPN | SSH |
 | UDP 41641 (Tailscale only) | everyone | the VPN; with WireGuard to your own router nothing opens here (the server connects out) |
-| TCP 8081 | **only the VPN address** (`ADMIN_BIND`) | admin console |
+| TCP 8081 | **only the VPN address** (`ADMIN_BIND`) | admin console, when you use a VPN |
+| TCP 8443 | everyone can connect, but Caddy drops every IP not in `CTRACK_ADMIN_ALLOW` | admin console over HTTPS, when you don't use a VPN |
 | everything else | nobody | Postgres (5432) has no published port at all and sits on an internal Docker network without internet access |
 
 The `security-live` workflow scans the server after each deploy and weekly and fails if anything else is open (`CTRACK_ALLOWED_PORTS`).
@@ -37,6 +38,14 @@ The `security-live` workflow scans the server after each deploy and weekly and f
 - Tailscale, or WireGuard to a router you run (install.md step 5). The admin console listens only on the server's VPN address; SSH can too. With WireGuard, UFW allows 8081 and 22 only on `wg0`, and Docker starts after the tunnel.
 - With Tailscale, use the admin panel's access controls (ACLs) to let only your own devices reach the server's port 8081 and 22, and disable key expiry for the server node (so it never drops off the VPN) while keeping it on for laptops and phones.
 - Remove lost or old devices from the tailnet right away.
+
+## Admin console without a VPN
+
+Instead of a VPN, the admin console can be served by Caddy at `https://<domain>:8443` to an allowlist of public IPs (`CTRACK_ADMIN_ALLOW`, space-separated addresses or CIDR ranges; `finish-setup.sh` asks for them when you choose `none`). Caddy drops the connection for every other address, the container itself publishes no port, and the console still needs the admin password and authenticator code. Trade-offs:
+
+- The console's login page is one firewall rule away from the internet instead of behind a VPN key. Add a **Vultr firewall group** rule allowing TCP 8443 only from the same IPs, so unlisted traffic never reaches the server.
+- A home connection's public IP can change. Then you are locked out of the console (not out of SSH): update `CTRACK_ADMIN_ALLOW` in `/opt/ctrack/.env` and run `docker compose up -d caddy admin`.
+- `security-live` checks from GitHub's machines that port 8443 drops them.
 
 ## Updates
 

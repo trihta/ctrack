@@ -7,7 +7,7 @@ name: security-live
 #
 # Setup: Settings > Secrets and variables > Actions > Variables:
 #   CTRACK_DOMAIN         budget.example.com (required; without it this workflow does nothing)
-#   CTRACK_ALLOWED_PORTS  ports that may be open, default 22,80,443 (use 80,443 when SSH is VPN-only)
+#   CTRACK_ALLOWED_PORTS  ports that may be open, default 22,80,443,8443 (8443: admin console behind an IP allowlist)
 #   CTRACK_FEDERATION     on | off (default off)
 on:
   workflow_run:
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DOMAIN: ${{ vars.CTRACK_DOMAIN }}
-      ALLOWED_PORTS: ${{ vars.CTRACK_ALLOWED_PORTS || '22,80,443' }}
+      ALLOWED_PORTS: ${{ vars.CTRACK_ALLOWED_PORTS || '22,80,443,8443' }}
       FEDERATION: ${{ vars.CTRACK_FEDERATION || 'off' }}
     steps:
       - uses: actions/checkout@v4

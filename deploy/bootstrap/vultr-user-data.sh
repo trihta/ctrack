@@ -13,7 +13,7 @@
 CTRACK_DOMAIN="budget.example.com"          # your domain; its A record must point to this server
 CTRACK_ALLOWED_EMAILS="you@example.com"     # who may sign up (comma-separated)
 GITHUB_OWNER="trihta"
-CTRACK_VPN="tailscale"                      # tailscale, or wireguard (to a router you already run, e.g. MikroTik)
+CTRACK_VPN="tailscale"                      # tailscale, wireguard (to a router you run, e.g. MikroTik), or none (admin by IP allowlist)
 
 set -euo pipefail
 exec > >(tee -a /var/log/ctrack-bootstrap.log) 2>&1
@@ -85,6 +85,9 @@ ufw allow 80/tcp
 ufw allow 443
 # WireGuard needs no inbound port here: the server dials out to your router and keeps the tunnel open.
 if [ "$CTRACK_VPN" = "tailscale" ]; then ufw allow 41641/udp; fi
+# Without a VPN the admin console is served by Caddy on 8443 to an IP allowlist (Docker publishes the port;
+# this rule only documents it, because published ports bypass UFW).
+if [ "$CTRACK_VPN" = "none" ]; then ufw allow 8443/tcp; fi
 ufw --force enable
 
 # ---------- Docker ----------
@@ -106,6 +109,8 @@ usermod -aG docker deploy
 # ---------- VPN tools (connected later by finish-setup) ----------
 if [ "$CTRACK_VPN" = "wireguard" ]; then
   "${APT[@]}" install wireguard-tools iputils-ping
+elif [ "$CTRACK_VPN" = "none" ]; then
+  : # nothing to install
 elif ! command -v tailscale > /dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
@@ -149,6 +154,7 @@ RECEIPTS_AZURE_KEY=
 #RECEIPTS_UPLOADS_PER_HOUR=30
 
 ADMIN_BIND=127.0.0.1
+CTRACK_ADMIN_ALLOW=
 
 BACKUP_AGE_RECIPIENT=
 BACKUP_RCLONE_REMOTE=offsite:ctrack-backups/ctrack
@@ -199,7 +205,19 @@ else
 fi
 
 VPN=$(cat /opt/ctrack/.vpn 2>/dev/null || echo tailscale)
-if [ "$VPN" = "wireguard" ]; then
+read -r -p "How do you reach the admin console: wireguard, tailscale, or none (HTTPS for listed public IPs only)? [$VPN] " v
+if [ -n "$v" ]; then VPN="$v"; echo "$VPN" > /opt/ctrack/.vpn; fi
+if [ "$VPN" = "none" ]; then
+  title "2. Admin console without a VPN (IP allowlist)"
+  echo "The admin console will be at https://$DOMAIN:8443, answering only these public IPs; everyone else is dropped."
+  echo "Find your current public IP at https://ifconfig.me. A home IP can change: then update CTRACK_ADMIN_ALLOW in $ENV"
+  echo "and run: cd /opt/ctrack && docker compose up -d caddy admin"
+  read -r -p "Allowed public IPs or CIDR ranges, space-separated (Enter keeps '$(getenv CTRACK_ADMIN_ALLOW)'): " v
+  [ -n "$v" ] && setenv CTRACK_ADMIN_ALLOW "$v"
+  setenv ADMIN_BIND 127.0.0.1
+  ufw allow 8443/tcp > /dev/null
+  echo "Second layer (recommended): in Vultr, a firewall group allowing TCP 8443 only from these IPs."
+elif [ "$VPN" = "wireguard" ]; then
   title "2. VPN for the admin console (WireGuard to your router)"
   WG=/etc/wireguard/wg0.conf
   if [ -f "$WG" ] && ! ask "A WireGuard tunnel is already set up ($(sed -n 's/^Address = //p' "$WG")). Set it up again?"; then

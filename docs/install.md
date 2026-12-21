@@ -112,6 +112,8 @@ usermod -aG docker deploy
 
 ## 5. VPN for the admin console
 
+**No VPN:** set `CTRACK_VPN="none"` (or answer `none` in `finish-setup.sh`) and list your public IPs; the console is then at `https://<domain>:8443` for those IPs only (server-hardening.md, "Admin console without a VPN").
+
 **WireGuard on a router you already run (e.g. MikroTik)** instead of Tailscale: set `CTRACK_VPN="wireguard"` in the first-boot script, or install `wireguard-tools` by hand. `finish-setup.sh` then asks for the server's address in your WireGuard subnet, the router's address, public key and public endpoint, and which networks may reach the admin console. It writes `/etc/wireguard/wg0.conf` (the server dials out with a 25-second keepalive, so no port opens on the server), starts the tunnel before Docker (the admin console binds to the tunnel address), allows TCP 8081 and 22 only on `wg0`, and prints the one MikroTik command to add the server as a peer:
 
 ```

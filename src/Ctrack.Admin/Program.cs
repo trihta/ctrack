@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Ctrack.Admin;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +32,7 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.Cookie.Name = "ctrack_admin";
     o.Cookie.HttpOnly = true;
     o.Cookie.SameSite = SameSiteMode.Strict;
-    // Served over the VPN, which may be plain HTTP inside the tunnel.
+    // Over a VPN it may be plain HTTP inside the tunnel; through Caddy (IP allowlist) it is HTTPS and the cookie is Secure.
     o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
     o.LoginPath = "/Login";
     o.AccessDeniedPath = "/Login";
@@ -60,6 +61,19 @@ var keysPath = builder.Configuration["DataProtection:KeysPath"];
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ctrack-admin");
 if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
+// Behind Caddy (admin by IP allowlist, docs/server-hardening.md): trust its X-Forwarded-* headers so the
+// app sees HTTPS and the client's address. Only Caddy can reach the container then (no published port).
+var behindProxy = bool.TryParse(builder.Configuration["Admin:TrustProxyHeaders"], out var trust) && trust; // empty = false
+if (behindProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -74,6 +88,7 @@ if (isCli)
     return await AdminCli.CreateAdminAsync(app.Services, args[1]);
 }
 
+if (behindProxy) app.UseForwardedHeaders();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
