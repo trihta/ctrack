@@ -77,7 +77,7 @@ jobs:
         run: |
           mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/ci && sudo mkdir -p /root/.ssh
           sudo cp ~/.ssh/ci.pub /root/.ssh/authorized_keys
-          sed 's/^CTRACK_DOMAIN=.*/CTRACK_DOMAIN="ci.example.org"/' deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
+          sed 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
           sudo bash /tmp/user-data.sh
       - name: Check the result
         run: |
