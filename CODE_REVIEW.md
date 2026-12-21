@@ -239,3 +239,107 @@ The regression test `Concurrent_uploads_cannot_exceed_the_storage_quota` starts 
 - End-to-end encryption is still not implemented; financial data remains readable by the server/database trust boundary.
 - The disabled-user cache creates a documented maximum 30-second delay before a disable action is observed by every API process.
 - The review remains static. No live deployment penetration test, external IdP exercise, dependency vulnerability scan, or independent runtime test was performed.
+
+
+---
+
+# Dependency and platform security review — 2026-12-21
+
+**Reviewed branch:** `main`  
+**Reviewed commit:** `0e4817a20066eb9ef721a0e613dc402489e245f8`  
+**Evidence:** GitHub Actions build logs for the functional-test PR, central package versions, project files, .NET release metadata, NuGet package pages, and Six Labors release/security notes.  
+**Scope:** Dependency advisory triage and current-release recommendations. This is not a complete transitive-dependency/SBOM audit.
+
+## Executive summary
+
+The CI build emitted NuGet vulnerability warnings for dependencies currently resolved as:
+
+- `SixLabors.ImageSharp 3.1.11`: multiple moderate/high advisories.
+- `Microsoft.Extensions.Identity.Core 10.0.0`: moderate and high advisories.
+- `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.0`: moderate advisory.
+
+These are dependency warnings, not the cause of the test compilation failure. They are nevertheless actionable, especially because ImageSharp decodes user-supplied receipt images.
+
+## F-06 — High: ImageSharp is behind security-fixed releases
+
+**Current:** `SixLabors.ImageSharp 3.1.11`  
+**Latest stable release checked:** `4.1.4` (2026-11-24)  
+**Recommended low-risk remediation:** `3.2.1` (2026-11-24), staying on major version 3.
+
+The CI log reports the following advisories against 3.1.11:
+
+- [GHSA-gwg2-r3hj-4w44](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-gwg2-r3hj-4w44)
+- [GHSA-j3p4-wp97-rph4](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-j3p4-wp97-rph4)
+- [GHSA-j9gm-c75j-xc9q](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-j9gm-c75j-xc9q)
+- [GHSA-jjfr-hcj7-qf5w](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-jjfr-hcj7-qf5w)
+- [GHSA-v76p-62qx-wwq2](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-v76p-62qx-wwq2)
+- [GHSA-wmxv-xphr-5c9g](https://github.com/SixLabors/ImageSharp/security/advisories/GHSA-wmxv-xphr-5c9g)
+
+ImageSharp 3.2.0 backported V3 security fixes; 3.2.1 adds further decoder hardening for BMP, TIFF and PNG issues disclosed on 2026-11-24. NuGet no longer flags 3.2.1 with the vulnerabilities shown for 3.1.11.
+
+**Why recommend 3.2.1 rather than immediately selecting latest 4.1.4?**
+
+ImageSharp 4 is a major release. It introduces API changes and build-time license-key enforcement for direct package dependencies. The published licensing terms include a commercial-license threshold for commercial applications whose organization exceeds USD 1 million in annual gross revenue. The receipt agent references ImageSharp directly, so this needs an explicit licensing decision rather than being treated as a routine patch.
+
+The ImageSharp support policy says the previous major receives security updates for 12 months after the next major's first stable release. V3 is therefore still within its stated support window at this review date. Recommend 3.2.1 now; assess 4.1.4 separately with API compatibility tests and licensing approval.
+
+**Required verification:**
+1. Update the central package version to 3.2.1.
+2. Run restore and confirm no ImageSharp NU1902/NU1903 warnings remain.
+3. Exercise receipt-agent image decode/resize paths with representative JPEG, PNG, WebP and TIFF inputs, plus malformed/oversized inputs.
+4. Run all .NET tests, E2E and all Docker builds.
+
+## F-07 — High: .NET 10 dependencies and runtime are still on the initial 10.0.0 patch
+
+**Current central versions:** Microsoft package family 10.0.0.  
+**Latest .NET 10 servicing release checked:** 10.0.16, released 2026-12-08.  
+**Latest .NET 10 SDK checked:** 10.0.405 (also SDK 10.0.116 is published for the 10.0.16 runtime).
+
+The CI log specifically reports:
+
+- `Microsoft.Extensions.Identity.Core 10.0.0`: [GHSA-fq9x-gv3c-8fxr](https://github.com/advisories/GHSA-fq9x-gv3c-8fxr) (high) and [GHSA-47j5-f64q-w7xc](https://github.com/advisories/GHSA-47j5-f64q-w7xc) (moderate).
+- `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.0`: [GHSA-47j5-f64q-w7xc](https://github.com/advisories/GHSA-47j5-f64q-w7xc) (moderate).
+
+The Identity Core package is part of the Identity dependency graph; update the parent package and confirm the resolved transitive version rather than assuming a central version declaration alone will override it.
+
+**Recommended remediation:**
+- Move the Microsoft 10.0 package family in `Directory.Packages.props` from 10.0.0 to 10.0.16, including:
+  - `Microsoft.AspNetCore.Authentication.OpenIdConnect`
+  - `Microsoft.AspNetCore.Identity.EntityFrameworkCore`
+  - `Microsoft.Extensions.Hosting`
+  - `Microsoft.AspNetCore.Mvc.Testing`
+- Confirm the resolved `Microsoft.Extensions.Identity.Core` is 10.0.16 in the restore graph.
+- Update `global.json` from SDK 10.0.100 to 10.0.405 so local/CI SDK selection is explicit and current.
+- Rebuild all images and verify the resulting runtime image contains the 10.0.16 ASP.NET Core runtime. The Dockerfile currently uses floating `10.0` tags; consider patch-pinning the SDK/runtime image tags or documenting the rebuild cadence.
+
+.NET 11.0.1 is also available, but this application targets .NET 10. .NET 10 remains the supported LTS line, so the recommended action is to patch within .NET 10 rather than perform an unnecessary major-version migration.
+
+## F-08 — Medium: Dependency warning visibility and regression prevention
+
+The current CI logs show NuGet vulnerability warnings, but the workflow still allows a successful build when warnings are present. That makes it easy for known high-severity issues to persist unnoticed.
+
+**Recommended remediation:**
+1. Add a dedicated dependency-audit step (for example, `dotnet list package --vulnerable --include-transitive`) to CI.
+2. Fail CI on newly introduced high/critical advisories; document any time-limited, reviewed exception.
+3. Generate and retain an SBOM for release artifacts.
+4. Review both direct and transitive dependencies, not only `Directory.Packages.props`.
+5. Re-run the audit after upgrades and record the resolved package graph.
+
+## Recommended developer action order
+
+1. **Immediately:** update ImageSharp to 3.2.1 and the Microsoft .NET 10 package family to 10.0.16.
+2. Update the .NET SDK selection to 10.0.405 and confirm Docker runtime patch level.
+3. Run restore, inspect the resolved dependency graph, and require zero known high/moderate warnings for the cited packages.
+4. Run .NET tests, Playwright E2E, deployment validation and every Docker image build.
+5. Handle ImageSharp 4.1.4 as a separate planned upgrade after licensing and API compatibility are reviewed.
+
+## Sources checked
+
+- [.NET 10.0.16 release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md)
+- [.NET SDK 10.0.405 / 10.0.116 release notes](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- [NuGet: Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.16](https://www.nuget.org/packages/Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.16)
+- [NuGet: Microsoft.Extensions.Identity.Core 10.0.16](https://www.nuget.org/packages/Microsoft.Extensions.Identity.Core/10.0.16)
+- [NuGet: SixLabors.ImageSharp 3.2.1 and 4.1.4](https://www.nuget.org/packages/SixLabors.ImageSharp)
+- [ImageSharp releases](https://github.com/SixLabors/ImageSharp/releases)
+- [ImageSharp 4.0 licensing and migration notes](https://sixlabors.com/posts/announcing-imagesharp-400/)
+- [ImageSharp security policy](https://github.com/SixLabors/ImageSharp/security)
