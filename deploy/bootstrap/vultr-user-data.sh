@@ -54,7 +54,13 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 EOF
+  # sshd uses the first value it reads. If the main config sets these before including the drop-in
+  # folder (some images do), put ours at the very top of sshd_config as well.
+  if ! sshd -T | grep -i '^passwordauthentication no' > /dev/null; then
+    grep -q '^# ctrack: keys only' /etc/ssh/sshd_config || sed -i '1i # ctrack: keys only\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' /etc/ssh/sshd_config
+  fi
   sshd -t && systemctl restart ssh
+  sshd -T | grep -i '^passwordauthentication no' > /dev/null || echo "WARNING: password login is still enabled; check /etc/ssh/sshd_config"
 else
   echo "WARNING: no SSH key in /root/.ssh/authorized_keys; password login left as it is. Add a key, then rerun this script."
 fi
