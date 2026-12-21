@@ -34,4 +34,6 @@ public static class PgErrors
     public const string UniqueViolation = "23505";
     public const string InvalidAuthorization = "28000";
     public const string InvalidParameter = "22023";
+    /// <summary>SQLSTATE class 22, data exceptions (invalid text encoding, numeric or date out of range…).</summary>
+    public const string DataExceptionClass = "22";
 }

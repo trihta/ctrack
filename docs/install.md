@@ -1,84 +1,151 @@
 # Installation guide
-Summary: Step by step from an empty Vultr VM to a running ctrack with Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, and encrypted offsite backups. About an hour the first time.
-Code: deploy/, .github/workflows/release.yml, Dockerfile
-Related: deployment.md (how deploys and backups work), admin.md (day-to-day administration), receipt-agent.md
+Summary: Step by step from an empty Vultr VM to a running ctrack with HTTPS from Let's Encrypt, Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, encrypted offsite backups and the security checks. About 1–2 hours the first time. Each step ends with a check.
+Code: deploy/, .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
+Related: tls-and-dns.md (certificates, DNS), server-hardening.md (why each lock-down step), operations.md (after installation), deployment.md (how deploys work), admin.md, receipt-agent.md
 Last updated: 2026-12-21
 
-You need: a domain name you control, a GitHub account with access to this repository, and (for sign-in) a Google account and/or a Microsoft Entra tenant. Commands marked **server** run on the VM over SSH; **your computer** means your own machine.
+**You need:** a domain you control (with access to its DNS), a GitHub account with access to this repository, a Vultr account, a password manager, and for sign-in a Google account and/or a Microsoft Entra tenant. Commands marked **server** run on the VM over SSH; **your computer** means your own machine (Linux, macOS or Windows with WSL).
 
-## 1. Create the server
+Replace throughout: `budget.example.com` with your domain, `203.0.113.10` with the server's IPv4 address.
 
-1. In Vultr: **Deploy › Cloud Compute – Shared CPU**, region close to you (e.g. Frankfurt or Amsterdam), image **Ubuntu 24.04 LTS x64**, plan **1 GB RAM** (go to 2 GB if you also enable server-side receipt OCR or expect several households).
-2. Add your SSH public key under **SSH Keys** and select it. Enable **IPv4** (the IPv6-only plan cannot be reached by all users).
-3. Note the server's IPv4 address. In your DNS, create an **A record** for the ctrack name (e.g. `budget.example.com`) pointing to it.
+## Overview
 
-## 2. Prepare the server
+```
+Internet ──80/443──▶ Caddy (TLS, Let's Encrypt) ──▶ API ──▶ PostgreSQL (internal network only)
+                                    └─ web app (static files)      ▲
+                                                     Worker ───────┘ (jobs, integrations)
+VPN (Tailscale) ──8081──▶ Admin console ──▶ PostgreSQL (admin roles only)
+GitHub Actions ──SSH──▶ deploy user: copy files, docker compose pull/up
+```
+
+## 1. Accounts first
+
+Turn on two-factor sign-in for your **Vultr**, **GitHub** and **DNS provider** accounts before anything else. Whoever controls one of them controls your server, your code or your certificates.
+
+## 2. Create the server
+
+1. Vultr › **Deploy** › **Cloud Compute – Shared CPU**. Region near you (Frankfurt, Amsterdam, Warsaw…). Image **Ubuntu 24.04 LTS x64**. Plan **1 GB RAM / 25 GB** to start; choose **2 GB** if you'll enable server-side receipt OCR or have several households.
+2. **SSH Keys**: add your public key (create one with `ssh-keygen -t ed25519` on your computer if you have none) and select it.
+3. Keep **IPv4** on. IPv6 is optional; if you enable it, you'll also open it in the firewall and may add an AAAA record (tls-and-dns.md).
+4. Optional but recommended: **Products › Firewall** › add a firewall group with: SSH 22 (your IP or anywhere for now), HTTP 80 anywhere, HTTPS 443 TCP and UDP anywhere, UDP 41641 anywhere (Tailscale). Attach it to the server. This layer sits in front of the VM (server-hardening.md).
+5. Deploy. Note the IPv4 address.
+
+**Check:** `ssh root@203.0.113.10` logs you in without a password.
+
+## 3. DNS
+
+At your DNS provider, create (details and reasons in tls-and-dns.md):
+
+| Type | Name | Value |
+|---|---|---|
+| A | `budget` | `203.0.113.10` |
+| CAA | `budget` | `0 issue "letsencrypt.org"` |
+
+TTL 300 seconds while setting up. If the provider proxies traffic (Cloudflare), set the record to **DNS only**.
+
+**Check (your computer):** `dig +short budget.example.com` prints `203.0.113.10`.
+
+## 4. Prepare the server
 
 **server**, as root:
 
 ```bash
-apt-get update && apt-get -y upgrade
-apt-get -y install unattended-upgrades ufw age rclone jq
+apt-get update && apt-get -y full-upgrade
+apt-get -y install unattended-upgrades ufw age rclone jq curl ca-certificates
+
+# Security updates every day, reboot at 04:30 if a kernel update needs it (after the 03:00 backup)
 dpkg-reconfigure -f noninteractive unattended-upgrades
+cat > /etc/apt/apt.conf.d/52ctrack-reboot <<'EOF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+EOF
 
-# A deploy user that can run Docker, and no password SSH logins
+# A deploy user that runs Docker; same SSH keys as root
 adduser --disabled-password --gecos "" deploy
-mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy:deploy /home/deploy/.ssh
-sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config && systemctl restart ssh
+usermod -aG sudo deploy && echo 'deploy ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/deploy && chmod 440 /etc/sudoers.d/deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+install -m 600 -o deploy -g deploy ~/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
 
-# Swap, so the 1 GB plan has room for Postgres and the services
+# SSH: keys only
+cat > /etc/ssh/sshd_config.d/10-ctrack.conf <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+EOF
+sshd -t && systemctl restart ssh
+
+# 2 GB swap so the 1 GB plan has room for Postgres and the services
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 echo '/swapfile none swap sw 0 0' >> /etc/fstab
+echo 'vm.swappiness=10' > /etc/sysctl.d/99-ctrack.conf && sysctl --system > /dev/null
 
-# Firewall: SSH, HTTP, HTTPS only
+# Firewall: SSH, HTTP, HTTPS (TCP and UDP for HTTP/3)
+ufw default deny incoming && ufw default allow outgoing
 ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw --force enable
 ```
 
-Install Docker (official repository):
+Install Docker from Docker's repository, with log size limits:
 
 ```bash
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" \
+  > /etc/apt/sources.list.d/docker.list
 apt-get update && apt-get -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+mkdir -p /etc/docker && echo '{"log-driver": "local", "log-opts": {"max-size": "20m", "max-file": "5"}}' > /etc/docker/daemon.json
+systemctl restart docker
 usermod -aG docker deploy
 ```
 
-## 3. VPN for the admin console
+**Check:** from a second terminal, `ssh deploy@budget.example.com` works, then `docker run --rm hello-world` prints "Hello from Docker!". `ssh -o PubkeyAuthentication=no root@budget.example.com` is refused. Keep the root session open until the deploy login works.
 
-The admin console is never exposed to the internet. The simplest VPN is Tailscale:
+## 5. VPN for the admin console
+
+The admin console is never exposed to the internet. Tailscale is the simplest:
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
 tailscale up            # open the printed link and approve the server in your tailnet
 tailscale ip -4         # e.g. 100.101.102.103: this is ADMIN_BIND
+ufw allow 41641/udp     # direct VPN connections (Tailscale also works without it, slower)
 ```
 
-Install Tailscale on your own computer too, signed in to the same tailnet. (WireGuard works the same way: use the server's WireGuard address as `ADMIN_BIND`.)
+In the Tailscale admin panel: **disable key expiry** for the server; install Tailscale on your computer and phone, signed in to the same tailnet. (WireGuard works the same way: use the server's WireGuard address as `ADMIN_BIND`.)
 
-## 4. Sign-in providers
+Optional, once the VPN works: SSH only over the VPN (server-hardening.md explains the trade-off with GitHub deploys):
 
-Configure at least one. Replace `budget.example.com` with your domain.
+```bash
+ufw allow in on tailscale0 to any port 22 && ufw delete allow OpenSSH
+```
+
+**Check:** from your computer, with Tailscale on, `ping 100.101.102.103` answers.
+
+## 6. Sign-in providers
+
+Configure at least one.
 
 **Google**
-1. [Google Cloud console](https://console.cloud.google.com/) › create a project › **APIs & Services › OAuth consent screen**: type *External*, app name *ctrack*, your email; scopes `openid`, `email`, `profile`. While the app is in *Testing*, add the people who will sign in as test users (or publish the app).
-2. **Credentials › Create credentials › OAuth client ID** › *Web application*. Authorised redirect URI: `https://budget.example.com/auth/callback/google`.
-3. Copy the **Client ID** and **Client secret**.
+1. [Google Cloud console](https://console.cloud.google.com/) › create a project *ctrack* › **APIs & Services › OAuth consent screen** (Google Auth Platform): user type *External*, app name *ctrack*, support email; scopes `openid`, `email`, `profile`. While the app is in *Testing*, add the people who will sign in as test users; *Publish* the app when more people use it (these scopes need no Google review).
+2. **Clients** (or **Credentials**) › **Create client** › *Web application*. Authorised redirect URI: `https://budget.example.com/auth/callback/google`. No JavaScript origins are needed.
+3. Copy the **Client ID** and **Client secret** into your password manager.
 
 **Microsoft Entra**
-1. [Azure portal](https://portal.azure.com/) › **Microsoft Entra ID › App registrations › New registration**. Name *ctrack*. Supported account types: *this directory only* (one company), *any organisational directory*, or *… and personal Microsoft accounts*. Redirect URI: platform *Web*, `https://budget.example.com/auth/callback/entra`.
-2. **Certificates & secrets › New client secret**: copy the secret **value** (shown once).
+1. [Azure portal](https://portal.azure.com/) › **Microsoft Entra ID › App registrations › New registration**. Name *ctrack*. Supported account types: *this directory only* (one organisation), *any organisational directory*, or *… and personal Microsoft accounts*. Redirect URI: platform *Web*, `https://budget.example.com/auth/callback/entra`.
+2. **Certificates & secrets › New client secret** (24 months): copy the **Value** (shown once). Put a reminder in your calendar to rotate it before it expires (operations.md).
 3. **Token configuration › Add optional claim › ID › email**.
-4. Note the **Application (client) ID** and the tenant: your **Directory (tenant) ID** for a single directory, `organizations` for any work account, or `common` to include personal accounts. With `common`/`organizations` you can restrict sign-in to listed tenants with `ENTRA_ALLOWED_TENANT_IDS`.
+4. Note the **Application (client) ID** and the tenant: your **Directory (tenant) ID** for one directory, `organizations` for any work account, `common` to include personal accounts. With `common` or `organizations`, restrict sign-in to listed tenants with `ENTRA_ALLOWED_TENANT_IDS`.
 
-## 5. Configuration
+More about sign-in: auth.md.
+
+## 7. Configuration
 
 **server**, as `deploy`:
 
 ```bash
 sudo mkdir -p /opt/ctrack/postgres /opt/ctrack/web && sudo chown -R deploy:deploy /opt/ctrack
 cd /opt/ctrack
-curl -fsSL -H "Authorization: token <a GitHub token with read access>" \
+# .env.example from the repository (private repo: a token with read access to contents)
+curl -fsSL -H "Authorization: token <github token>" \
   https://raw.githubusercontent.com/trihta/ctrack/main/deploy/.env.example -o .env
 chmod 600 .env
 for v in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD \
@@ -88,101 +155,129 @@ done
 nano .env
 ```
 
-In `.env`, set:
-- `CTRACK_DOMAIN` (e.g. `budget.example.com`), `GITHUB_OWNER=trihta`
-- `CTRACK_ALLOWED_EMAILS`: the email addresses allowed to sign up (comma-separated), or `CTRACK_OPEN_REGISTRATION=true`
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and/or `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`
-- `ADMIN_BIND` = the Tailscale/WireGuard address from step 3
-- Optional server-side receipt OCR: `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` (otherwise users use a local receipt agent, see receipt-agent.md)
+Set in `.env`:
 
-Keep a copy of `.env` in your password manager: the database passwords and `CTRACK_WORKER_CREDENTIAL_KEY` are needed to restore a backup.
+| Setting | Value |
+|---|---|
+| `CTRACK_DOMAIN` | `budget.example.com` |
+| `CTRACK_ACME_CA` | uncomment the staging line for the first start (step 9), then comment it out again |
+| `GITHUB_OWNER` | `trihta` |
+| `CTRACK_ALLOWED_EMAILS` | the emails allowed to sign up, comma-separated (or `CTRACK_OPEN_REGISTRATION=true`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
+| `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6 |
+| `ADMIN_BIND` | the Tailscale address from step 5 |
+| `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` | optional server-side receipt OCR (photos then go to Azure); otherwise users run a local receipt agent (receipt-agent.md) |
 
-Container images in GitHub's registry are private: log the server in once with a GitHub **fine-grained token** that has *read-only Packages* permission:
+Save a copy of the whole `.env` in your password manager: the passwords must match a restored database.
+
+The container images in GitHub's registry are private. Create a GitHub **fine-grained personal access token** with *read-only* access to *Packages* (or a classic token with `read:packages` only), then:
 
 ```bash
 echo <token> | docker login ghcr.io -u <your GitHub user> --password-stdin
 ```
 
-## 6. Automatic deploys from GitHub
+**Check:** `ls -l .env` shows `-rw-------`; `grep -c '=$' .env` counts only the settings you deliberately left empty.
 
-**your computer**: create an SSH key used only by GitHub Actions, and allow it on the server:
+## 8. Automatic deploys from GitHub
+
+**your computer**: an SSH key used only by GitHub Actions:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -f ctrack-deploy -C github-actions
-ssh-copy-id -i ctrack-deploy.pub deploy@budget.example.com   # or append it to /home/deploy/.ssh/authorized_keys
-ssh-keyscan budget.example.com > known_hosts
+ssh-copy-id -i ctrack-deploy.pub deploy@budget.example.com
+ssh-keyscan -t ed25519 budget.example.com > known_hosts
 ```
 
-In GitHub: **Settings › Environments › New environment** `production` (add yourself as *required reviewer*), then add environment secrets:
+GitHub › repository › **Settings › Environments › New environment** `production`: add yourself as **required reviewer**, limit deployment branches to `main`. Add environment secrets:
 
 | Secret | Value |
 |---|---|
-| `DEPLOY_HOST` | `budget.example.com` |
+| `DEPLOY_HOST` | `budget.example.com` (or the server's Tailscale name if SSH is VPN-only and the workflow joins the tailnet) |
 | `DEPLOY_USER` | `deploy` |
 | `DEPLOY_SSH_KEY` | contents of `ctrack-deploy` (the private key) |
 | `DEPLOY_KNOWN_HOSTS` | contents of `known_hosts` |
 
-Delete the key files from your computer afterwards.
+Then **Settings › Secrets and variables › Actions › Variables** (for the security checks, step 12):
 
-## 7. First deploy
+| Variable | Value |
+|---|---|
+| `CTRACK_DOMAIN` | `budget.example.com` |
+| `CTRACK_ALLOWED_PORTS` | `22,80,443`, or `80,443` if SSH is VPN-only |
 
-GitHub › **Actions › release › Run workflow** (branch `main`), approve the `production` deployment when asked. The workflow builds the images, builds the web app, copies it and the stack files to `/opt/ctrack`, and starts everything. The first start creates the databases and roles; the migrator then creates the schema.
+Delete `ctrack-deploy` and `ctrack-deploy.pub` from your computer.
 
-Check on the **server**:
+## 9. First deploy and the certificate
 
+1. GitHub › **Actions › release › Run workflow** (branch `main`), approve the `production` deployment.
+2. The workflow builds images, builds the web app, copies the stack files to `/opt/ctrack` and starts everything. On the very first start Postgres runs `init-roles.sh` (roles and the two databases); the migrator then creates the schema.
+3. **server:** watch the certificate being issued:
+   ```bash
+   cd /opt/ctrack && docker compose logs -f caddy     # wait for "certificate obtained successfully", then Ctrl+C
+   ```
+4. With the staging CA (recommended for the first start, tls-and-dns.md): the browser warns about the certificate; that proves issuance works. Now comment out `CTRACK_ACME_CA` in `.env` and run `docker compose up -d caddy` to get the real certificate.
+
+**Check:**
 ```bash
-cd /opt/ctrack
-docker compose ps                     # all services "running"; migrator "exited (0)"
+docker compose ps                     # all running; migrator "exited (0)"
 docker compose logs --tail=50 api     # no errors
 curl -s https://budget.example.com/health
+echo | openssl s_client -servername budget.example.com -connect budget.example.com:443 2>/dev/null | openssl x509 -noout -issuer -dates
 ```
+The issuer is Let's Encrypt (not STAGING). Open `https://budget.example.com` and sign in with an allowed email.
 
-Open `https://budget.example.com` and sign in. Caddy gets the TLS certificate automatically on first visit (DNS must already point to the server).
+## 10. First admin
 
-## 8. First admin
-
-**server**:
+**server:**
 
 ```bash
 cd /opt/ctrack && docker compose run --rm admin create-admin yourname
 ```
 
-Choose a password of at least 14 characters (with a digit), add the shown secret to your authenticator app, and type the code it shows. Then, connected to the VPN, open `http://<ADMIN_BIND>:8081` and sign in. See admin.md.
+Choose a password of at least 14 characters (with a digit), add the shown secret to your authenticator app, and type the code it shows. Then, on the VPN, open `http://100.101.102.103:8081` and sign in. See admin.md.
 
-## 9. Backups
+**Check:** the console shows your user in the directory; `http://budget.example.com:8081` from outside the VPN does **not** answer.
 
-1. **your computer**: `age-keygen -o ctrack-backup-key.txt`. Keep this file offline (password manager, USB stick). Copy the printed public key (`age1…`) into `BACKUP_AGE_RECIPIENT` in the server's `.env`. The server can encrypt backups but never decrypt them.
-2. **server**: `rclone config` to add a remote for offsite storage (e.g. Vultr Object Storage or Backblaze B2, S3-compatible), and set `BACKUP_RCLONE_REMOTE=<remote>:<bucket>/ctrack` in `.env`.
-3. **server**: `crontab -e` and add `0 3 * * * /opt/ctrack/backup.sh >> /opt/ctrack/backup.log 2>&1`
-4. Run `/opt/ctrack/backup.sh` once now and check that files appear in the bucket.
+## 11. Backups
 
-**Restore test** (do it once now, then every few months), on any machine with Docker:
+1. **your computer:** `age-keygen -o ctrack-backup-key.txt`. Store this file offline (password manager attachment, USB stick); it is the only way to read backups. Copy the printed public key (`age1…`) into `BACKUP_AGE_RECIPIENT` in the server's `.env`.
+2. Offsite storage: Vultr **Object Storage** (or Backblaze B2), a bucket `ctrack-backups`, and an access key limited to that bucket. **server:** `rclone config` › new remote `offsite`, type *s3*, provider *Other* (Vultr) with its endpoint, e.g. `fra1.vultrobjects.com`. Set `BACKUP_RCLONE_REMOTE=offsite:ctrack-backups/ctrack` in `.env`.
+3. **server:** `crontab -e` and add (optionally with a healthchecks.io ping, operations.md):
+   ```
+   0 3 * * * /opt/ctrack/backup.sh >> /opt/ctrack/backup.log 2>&1
+   ```
+4. Run `/opt/ctrack/backup.sh` once now.
 
-```bash
-age -d -i ctrack-backup-key.txt ctrack-<stamp>.dump.age > ctrack.dump
-docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17
-docker exec -i restore-test createdb -U postgres ctrack_restore
-docker exec -i restore-test pg_restore -U postgres -d ctrack_restore --no-owner < ctrack.dump
-docker exec -it restore-test psql -U postgres -d ctrack_restore -c "select count(*) from app.entries"
-docker rm -f restore-test
-```
+**Check:** `rclone ls offsite:ctrack-backups/ctrack` lists two `.dump.age` files. Then do the restore test from operations.md once, now, on your computer: a backup you haven't restored is not a backup.
 
-For a real restore onto a new server: install as above (steps 1 to 7, same `.env`), stop the services (`docker compose stop api worker admin`), drop and recreate the two databases, `pg_restore` both dumps, then `docker compose up -d`.
+## 12. Security checks and monitoring
 
-## 10. Updates
+1. GitHub › **Actions › security-live › Run workflow**. It checks the certificate, HTTPS redirect, security headers, public endpoints (development sign-in off, API refusing anonymous requests), open ports, and runs an OWASP ZAP baseline scan. It runs again after every release and every Monday; failures open an issue labelled `security`.
+2. An uptime monitor on `https://budget.example.com/health` (operations.md, Monitoring).
+3. Go through the checklist at the end of server-hardening.md.
 
-- Merge changes to `main`, then run **Actions › release** (or push a tag `v…`). Database migrations run automatically before the new version starts.
-- Rollback: set `CTRACK_VERSION` in `/opt/ctrack/.env` to the previous commit SHA and run `docker compose up -d`. Migrations are forward-only and written to stay compatible with the previous version.
-- The server's OS updates itself (unattended-upgrades). Reboot occasionally: `sudo reboot` (all services restart on their own).
+**Check:** the `security-live` run is green; its summary lists every check.
 
-## Troubleshooting
+## 13. Raise the DNS TTL
+
+Once everything works, raise the A record's TTL to 3600 seconds.
+
+## Next
+
+Day-to-day running, updates, rollback, restores and incidents: operations.md. Administration in the console: admin.md. Receipt agents for users: receipt-agent.md.
+
+## Troubleshooting the installation
 
 | Symptom | Check |
 |---|---|
-| Browser shows a certificate error | DNS A record points to the server; ports 80/443 open in UFW and the Vultr firewall; `docker compose logs caddy` |
-| "Registration is closed" on sign-in | The email is not in `CTRACK_ALLOWED_EMAILS`; edit `.env`, then `docker compose up -d api` |
-| Google error `redirect_uri_mismatch` | The redirect URI in Google must be exactly `https://<domain>/auth/callback/google` |
-| Entra error `AADSTS50011` | Same for `https://<domain>/auth/callback/entra` |
-| Admin console not reachable | You are on the VPN; `ADMIN_BIND` is the server's VPN address; `docker compose ps admin` |
-| Migrator exited with an error | `docker compose logs migrator`; fix, then `docker compose up -d` |
-| Out of memory, services restarting | `free -h`; confirm swap is on; move to the 2 GB plan |
+| Certificate error in the browser, or Caddy log `timeout during connect` | tls-and-dns.md troubleshooting (DNS, ports 80/443 in UFW **and** the Vultr firewall group) |
+| `docker compose pull` says `denied` or `unauthorized` | `docker login ghcr.io` (step 7) with a token that can read packages; the token may have expired |
+| Release workflow fails at SSH | `DEPLOY_KNOWN_HOSTS` doesn't match (re-run `ssh-keyscan`); SSH is VPN-only but the runner isn't on the VPN |
+| "Registration is closed" on sign-in | The email isn't in `CTRACK_ALLOWED_EMAILS`; edit `.env`, `docker compose up -d api` |
+| Google error `redirect_uri_mismatch` | The redirect URI must be exactly `https://<domain>/auth/callback/google` |
+| Google `Access blocked: app has not completed verification` | The person isn't a test user while the app is in *Testing*: add them or publish the app |
+| Entra error `AADSTS50011` | Redirect URI must be exactly `https://<domain>/auth/callback/entra` |
+| Entra error `AADSTS700016` | Wrong client ID or tenant; check `ENTRA_TENANT_ID` |
+| Admin console not reachable | On the VPN? `ADMIN_BIND` is the server's VPN address? `docker compose ps admin`; `ss -ltnp \| grep 8081` shows the VPN address |
+| Migrator exited with an error | `docker compose logs migrator`; fix and run the release again (or roll back, operations.md) |
+| Postgres didn't create roles | `init-roles.sh` runs only on an empty data volume. After a failed first start: `docker compose down && docker volume rm ctrack_pgdata`, then deploy again (only on a fresh install!) |
+| Services restart, out of memory | `free -h`, swap on? Move to the 2 GB plan |

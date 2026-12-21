@@ -250,5 +250,11 @@ public static class Endpoints
         {
             return Results.BadRequest(e.MessageText);
         }
+        catch (PostgresException e) when (e.SqlState.StartsWith(PgErrors.DataExceptionClass, StringComparison.Ordinal))
+        {
+            // Class 22: a value PostgreSQL can't store (NUL characters in text, numbers or dates out of range).
+            // The client sent it, so it is a bad request, not a server error. The message carries no user data.
+            return Results.BadRequest("A value can't be stored: text must not contain NUL characters, and numbers and dates must be in range");
+        }
     }
 }

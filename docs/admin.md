@@ -1,7 +1,7 @@
 # Administration
 Summary: The admin console is a separate app with its own database of admin accounts (password + required authenticator), reachable only over the VPN. Admins manage people and watch the service; they cannot read anyone's finances. This page covers access, everyday tasks, and server-side operations.
 Code: src/Ctrack.Admin/, deploy/
-Related: install.md, security-privacy.md, deployment.md
+Related: install.md, operations.md, security-privacy.md, server-hardening.md
 Last updated: 2026-12-21
 
 ## What an admin can and cannot do
@@ -49,20 +49,7 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 ## Server operations
 
-```bash
-cd /opt/ctrack
-docker compose ps                         # status
-docker compose logs -f --tail=100 api     # logs (also worker, admin, caddy, postgres, migrator)
-docker compose restart api                # restart one service
-docker compose up -d                      # apply .env changes
-df -h; free -h                            # disk and memory
-tail -n 20 backup.log                     # last backups
-```
-
-- **Updates and rollback:** see install.md, section 10.
-- **Rotate a database password:** change it in `.env`, then `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` for the matching role, then `docker compose up -d`.
-- **Rotate the sign-in secrets:** create a new Google/Entra client secret, update `.env`, `docker compose up -d api`.
-- **Audit log:** `docker compose exec postgres psql -U postgres -d ctrack -c "select at, actor_kind, action, target from app.audit_log order by at desc limit 50"`. The log is append-only for the application roles.
+Logs, updates, rollback, backups and restores, rotating secrets and incident handling are in operations.md. Securing the server itself is server-hardening.md.
 
 ## Planned
 

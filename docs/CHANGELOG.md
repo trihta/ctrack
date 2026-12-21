@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Fix: the web server now forwards the receipt agent API (`/agent/…`) to the API; before, agents could not pair or fetch work on a deployed server. Found by the attack suite.
+- Fix: text with a NUL character (and numbers or dates out of range) now gets a 400 answer instead of a server error. Found by the attack suite.
+- Security testing: an attack suite in CI tries to reach other people's data (by id, through every read endpoint, via roles, CSRF, agent tokens, hostile input and uploads); a live check of the real server after every release and weekly (certificate, HTTPS, headers, public endpoints, open ports, OWASP ZAP), reporting failures as a GitHub issue.
+- Let's Encrypt pinned as the certificate authority, with a switch to its staging CA for first installs; CI validates the Caddyfile and the compose file.
+- Docs: installation guide rewritten in depth; new guides for TLS and DNS, server hardening, and an operations runbook (monitoring, rollback, Postgres upgrades, restores, rotating secrets, incidents).
 - Web app (React): dashboard, ledger, accounts and sharing, categories, inventory, pantry, shopping list, receipt scanning and review, communities, receipt agents. Built and deployed by the release workflow; Playwright end-to-end tests in CI.
 - Receipt agents: settings managed in the app and pulled by the agent (poll interval, image size, threads, context size, pause); heartbeat with status; online state and metrics (queue, read/failed, average time) shown to users.
 - Development-only email sign-in for local work and end-to-end tests.

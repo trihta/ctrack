@@ -13,8 +13,11 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 
 | File | Summary | Read it when… | Main code |
 |---|---|---|---|
-| [install.md](install.md) | Step-by-step installation on a Vultr VM: server, VPN, sign-in providers, deploys, first admin, backups, updates | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
-| [admin.md](admin.md) | What admins can do, admin accounts, everyday tasks, server operations | Running the service | `src/Ctrack.Admin/`, `deploy/` |
+| [install.md](install.md) | Step-by-step installation on a Vultr VM: accounts, server, DNS, hardening, VPN, sign-in, deploys, certificate, first admin, backups, security checks | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
+| [tls-and-dns.md](tls-and-dns.md) | Let's Encrypt certificates through Caddy, DNS and CAA records, staging CA, rate limits, certificate troubleshooting | Anything about HTTPS, certificates, DNS or the domain | `deploy/Caddyfile` |
+| [server-hardening.md](server-hardening.md) | What is exposed and why; SSH, firewalls (and Docker bypassing UFW), VPN, updates, secrets; checklist | Changing ports, firewall, SSH or where secrets live | `deploy/docker-compose.yml` |
+| [operations.md](operations.md) | Runbook: routine checks, logs, monitoring, deploy and rollback, Postgres upgrades, backups and restores, rotating secrets, incidents | Running the server after installation; something is wrong | `deploy/`, `.github/workflows/` |
+| [admin.md](admin.md) | What admins can do, admin accounts, everyday tasks in the console | Managing people and admins | `src/Ctrack.Admin/`, `deploy/` |
 | [architecture.md](architecture.md) | Services, how they talk, request flow | Adding a service, changing how parts connect | `src/*/Program.cs`, `deploy/docker-compose.yml` |
 | [data-model.md](data-model.md) | Tables, entry model, money handling | Any schema, query or ledger change | `db/migrations/`, `src/Ctrack.Api/Endpoints.cs` |
 | [security-privacy.md](security-privacy.md) | Roles, RLS, visibility, encryption plan, threat model | Anything touching permissions, sharing, admin, user data or encryption | `db/migrations/0002_security.sql` |
@@ -24,8 +27,8 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, pairing, sharing, status and metrics, settings pulled from the server, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |
-| [deployment.md](deployment.md) | How deploys, CI and backups work | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
-| [testing.md](testing.md) | Database privacy tests, in-memory HTTP tests, browser end-to-end tests | Writing or running tests | `tests/`, `web/e2e/` |
+| [deployment.md](deployment.md) | The stack on the server and the workflows: CI, release, security-live, agent | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
+| [testing.md](testing.md) | Database privacy tests, in-memory HTTP tests, browser end-to-end tests, the attack suite | Writing or running tests | `tests/`, `web/e2e/`, `web/attack/` |
 
 Decisions (ADRs, in `decisions/`):
 - 0001 Backend in .NET 10

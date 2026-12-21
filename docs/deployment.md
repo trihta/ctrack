@@ -1,36 +1,47 @@
-# Deployment and operations
-Summary: One Vultr VM (1 GB to start) running Docker Compose from /opt/ctrack. GitHub Actions builds images to GHCR and deploys over SSH. Nightly encrypted backups go offsite.
-Code: deploy/, Dockerfile, .github/workflows/
-Related: architecture.md, admin.md
+# Deployment pipeline
+Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
+Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
+Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
 Last updated: 2026-12-21
 
-## First-time server setup
+## The stack on the server
 
-The full step-by-step guide is install.md. In short:
+`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
 
-1. Create a Vultr Cloud Compute VM (Ubuntu LTS, 1 GB). Add your SSH key; disable password login.
-2. Install Docker Engine + compose plugin, `age`, `rclone`; enable unattended upgrades; firewall: allow 22 (ideally only from VPN), 80, 443, and the VPN port.
-3. Set up WireGuard or Tailscale; note the server's VPN address for `ADMIN_BIND`.
-4. `mkdir -p /opt/ctrack/postgres /opt/ctrack/web`, copy `deploy/.env.example` to `/opt/ctrack/.env`, fill it in, `chmod 600`.
-5. Point DNS for `CTRACK_DOMAIN` at the VM.
-6. In GitHub: environment `production` with secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; add yourself as required reviewer.
-7. Run the `release` workflow. Then create an admin: `cd /opt/ctrack && docker compose run --rm admin create-admin <name>`.
+| Service | Image | Networks | Published |
+|---|---|---|---|
+| postgres | `postgres:17` | backend (internal, no internet) | nothing |
+| migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits |
+| api | `ctrack-api` | backend, edge | through Caddy only |
+| worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
+| admin | `ctrack-admin` | backend, adminnet | `ADMIN_BIND:8081` (VPN address) |
+| caddy | `caddy:2` | edge | 80, 443/tcp, 443/udp |
 
-Optional: for receipt scanning, create an Azure AI Document Intelligence resource in an EU region and set `RECEIPTS_AZURE_ENDPOINT` and `RECEIPTS_AZURE_KEY`.
+The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
-GHCR images are private by default: log the server in once with a read-only token (`docker login ghcr.io`).
+All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user, and listen on 8080 inside the container.
 
-## CI/CD
+## Workflows
 
-- `ci.yml` (every push/PR): restore, build, run tests against a Postgres service, build all four images.
-- `release.yml` (manual or tag `v*`): push images tagged with the commit SHA and `latest`, build the web app (`web/dist`) and copy it with the stack files, set `CTRACK_VERSION`, `docker compose pull && up -d`. The migrator runs first; services start only if it succeeds.
-- Dependabot: weekly NuGet, Actions and Docker updates.
+| Workflow | Runs on | Does |
+|---|---|---|
+| `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
+| `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. |
+| `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
+| `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles per platform and publishes a GitHub release (receipt-agent.md). |
 
-## Backups
+Dependabot opens weekly pull requests for NuGet packages, GitHub Actions and Docker base images. Hold major .NET runtime bumps until `global.json` moves with them (issue #14).
 
-`/opt/ctrack/backup.sh` from cron (03:00): `pg_dump` of both databases, encrypted with `age` to `BACKUP_AGE_RECIPIENT` (keep the private key off the server), copied with rclone, 30-day retention. Test a restore monthly:
-`age -d -i key.txt ctrack-<stamp>.dump.age | pg_restore -d <scratch db>`.
+## Release details
 
-## Rollback
+- The deploy job runs in the GitHub environment `production`: it waits for a required reviewer, and only it can read `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The SSH host key is pinned through `DEPLOY_KNOWN_HOSTS`.
+- The web app is copied as a tarball and unpacked over the old files; stale files are removed afterwards, so open browser tabs keep loading their assets during a deploy.
+- `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older SHA (operations.md).
+- Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.
+- Images in GHCR are private; the server pulls them with a read-only token (install.md step 7).
 
-Set `CTRACK_VERSION` in `.env` to the previous SHA and `docker compose up -d`. Migrations are forward-only, so write them to be compatible with the previous app version.
+## Changing the stack
+
+- A new service or port: add it to `deploy/docker-compose.yml`, keep it off `edge` unless it must reach the internet, never publish a port without a bind address (server-hardening.md), and add the port to `CTRACK_ALLOWED_PORTS` only if it really must be public.
+- A new setting: add it to `.env.example` with a comment, map it in `docker-compose.yml` with a safe default, and document it in install.md.
+- Changes under `deploy/` reach the server only through the release workflow (it copies the files); after editing `.env` by hand, run `docker compose up -d`.

@@ -1,5 +1,5 @@
 # Testing
-Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory) and Playwright end-to-end tests of the web app against the real API. CI provides the database; locally set CTRACK_TEST_PG.
+Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
 Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, HttpTestSupport)
 Related: security-privacy.md
 Last updated: 2026-12-21
@@ -25,6 +25,21 @@ Each test creates a fresh database with the production roles and all migrations.
 `web/e2e/` (Playwright, desktop and phone sizes). CI job `e2e` creates the roles with `deploy/postgres/init-roles.sh`, runs the migrator, starts the API in Development with `Auth__DevSignIn=true`, then `npm run e2e` against `vite preview`. Each test signs in as a new user by email, so tests never share data. Screenshots of every page are uploaded as the `e2e-screenshots` artifact; look at them when changing the UI.
 
 Locally: start Postgres and the API as above, then `cd web && npx playwright install chromium && npm run e2e`.
+
+## Attack suite
+
+`web/attack/` (Playwright project `attack`, runs in the CI `e2e` job with the smoke tests; `npm run attack` locally against a running stack) plays people who must not get at someone else's data. A victim creates one of everything (account, amount-only entry, category, item, recurring cost, place, product, stock, shopping item, community, receipt agent, receipt scan), each named with a unique `SECRET-…` marker, so a leak anywhere in any response is caught, not only in the fields we thought of. Then:
+
+- **Stranger:** every read endpoint and every id-based read must contain no marker; every write, share, join, revoke and delete against the victim's ids must leave the victim's data unchanged (compared with a snapshot) and must not make the stranger a member of anything.
+- **Account member:** sees amount-only entries with the amount but without payee, note or category, on every endpoint.
+- **Viewer** can't write; **community member** can't invite, promote themselves or remove the owner, but can leave.
+- **CSRF:** writes without `X-Ctrack-Csrf` are refused and change nothing. **No session:** every endpoint answers 401.
+- **Receipt agents:** another user's agent gets no foreign work and can't submit results; pairing codes are single-use; forged and revoked tokens are refused.
+- **Hostile input:** SQL and script injection strings, control characters, huge text and bodies, bad ids and numbers: never a server error, text stored verbatim. **Uploads** are checked by content (HTML or SVG disguised as images refused), photos are served with an image content type.
+
+A setup step that fails fails the test too: a broken suite must not look like a safe app. Add a block for every new endpoint and every new kind of shared record.
+
+The live server is checked from outside by `security/live-check.sh` and the `security-live` workflow (deployment.md); it doesn't sign in and can't change data.
 
 ## What must be tested
 
