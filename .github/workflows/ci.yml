@@ -29,9 +29,13 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore ctrack.slnx   # fails on known moderate+ advisories (NuGetAudit, Directory.Build.props)
       - name: Dependency audit report
+        # The gate is the restore above (NuGetAudit honours the reviewed exceptions in Directory.Build.props);
+        # this lists every vulnerable package, suppressed or not, and fails once an exception has expired.
         run: |
-          dotnet list ctrack.slnx package --vulnerable --include-transitive | tee vulnerable.txt
-          if grep -qE '^\s+>' vulnerable.txt; then echo "::error::Vulnerable packages found (see above)"; exit 1; fi
+          dotnet list ctrack.slnx package --vulnerable --include-transitive
+          for d in $(grep -oE 'expires [0-9]{4}-[0-9]{2}-[0-9]{2}' Directory.Build.props | cut -d' ' -f2); do
+            if [[ "$(date -u +%F)" > "$d" ]]; then echo "::error::A dependency audit exception expired on $d (Directory.Build.props)"; exit 1; fi
+          done
       - run: dotnet build ctrack.slnx --no-restore -c Release
       - run: dotnet test ctrack.slnx --no-build -c Release --logger "console;verbosity=normal"
 
@@ -68,6 +72,45 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: bash -n security/live-check.sh deploy/backup.sh deploy/postgres/init-roles.sh
+
+  # The Vultr first-boot script, run for real on a fresh Ubuntu 24.04 runner VM.
+  bootstrap:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Same settings as .env.example
+        run: |
+          keys() { grep -oE '^#?[A-Z_]+=' "$1" | tr -d '#=' | sort -u; }
+          sed -n "/^  cat > \/opt\/ctrack\/.env <<EOF/,/^EOF/p" deploy/bootstrap/vultr-user-data.sh > /tmp/generated.env
+          diff <(keys deploy/.env.example) <(keys /tmp/generated.env)
+      - name: Run the first-boot script
+        run: |
+          mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/ci && sudo mkdir -p /root/.ssh
+          sudo cp ~/.ssh/ci.pub /root/.ssh/authorized_keys
+          sed 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' deploy/bootstrap/vultr-user-data.sh > /tmp/user-data.sh
+          sudo bash /tmp/user-data.sh
+      - name: Check the result
+        # No grep -q after a pipe: with pipefail, grep exiting early makes the producer fail (SIGPIPE).
+        run: |
+          set -x
+          test -f /opt/ctrack/.bootstrap-done
+          id deploy | grep docker > /dev/null
+          sudo test "$(sudo stat -c '%a %U' /opt/ctrack/.env)" = "600 deploy"
+          for k in POSTGRES_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY; do
+            sudo grep -qE "^$k=.{40,}$" /opt/ctrack/.env
+          done
+          sudo grep -q '^CTRACK_DOMAIN=ci.example.org$' /opt/ctrack/.env
+          sudo sshd -T | grep -i '^passwordauthentication no' > /dev/null
+          sudo ufw status | grep 'Status: active' > /dev/null
+          sudo ufw status | grep '443' > /dev/null
+          sudo grep -q ci@ /home/deploy/.ssh/authorized_keys || sudo grep -q "$(cut -d' ' -f2 ~/.ssh/ci.pub)" /home/deploy/.ssh/authorized_keys
+          swapon --show | grep . > /dev/null
+          command -v tailscale
+          sudo bash -n /opt/ctrack/finish-setup.sh
+          # Running it twice must be harmless and keep the generated passwords.
+          before=$(sudo sha256sum /opt/ctrack/.env)
+          sudo bash /tmp/user-data.sh > /dev/null
+          test "$before" = "$(sudo sha256sum /opt/ctrack/.env)"
 
   # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
   e2e:
