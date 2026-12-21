@@ -88,10 +88,11 @@ try
                 return 2;
             }
             Console.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl}");
-            await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
-            var model = new LlamaReceiptModel(new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(10) });
-            var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), model, config.MaxImageSide, Console.Out);
-            await runner.RunAsync(TimeSpan.FromSeconds(Math.Max(2, config.PollSeconds)), cts.Token);
+            await using var host = new LlamaModelHost(config, Console.Out);
+            var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, Console.Out);
+            // First heartbeat: fetch the settings managed in the app, then start the model with them.
+            await runner.HeartbeatAsync(cts.Token, force: true);
+            await runner.RunAsync(cts.Token);
             return 0;
         }
         default:

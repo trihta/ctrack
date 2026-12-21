@@ -31,6 +31,92 @@ jobs:
       - run: dotnet build ctrack.slnx --no-restore -c Release
       - run: dotnet test ctrack.slnx --no-build -c Release --logger "console;verbosity=normal"
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [build-test, web]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DOTNET_NOLOGO: "true"
+      PGHOST: localhost
+      PGPASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      CTRACK_OWNER_PASSWORD: e2e-owner
+      CTRACK_APP_PASSWORD: e2e-app
+      CTRACK_WORKER_PASSWORD: e2e-worker
+      CTRACK_ADMIN_DB_PASSWORD: e2e-admin
+      CTRACK_ADMIN_IDENTITY_PASSWORD: e2e-admin-identity
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Database roles and migrations
+        run: |
+          sh deploy/postgres/init-roles.sh
+          CTRACK_MIGRATOR_CS="Host=localhost;Database=ctrack;Username=ctrack_owner;Password=e2e-owner" \
+            dotnet run --project src/Ctrack.Migrator -c Release -- "$PWD/db/migrations"
+      - name: Start the API
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5080
+          Auth__DevSignIn: "true"
+          ConnectionStrings__App: Host=localhost;Database=ctrack;Username=ctrack_app;Password=e2e-app
+          DataProtection__KeysPath: ${{ runner.temp }}/keys
+        run: |
+          dotnet build src/Ctrack.Api -c Release
+          nohup dotnet run --project src/Ctrack.Api -c Release --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:5080/health && exit 0; sleep 2; done
+          cat "$RUNNER_TEMP/api.log"; exit 1
+      - name: Playwright
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: API log
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: |
+            web/screenshots
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+
   docker:
     runs-on: ubuntu-latest
     needs: build-test

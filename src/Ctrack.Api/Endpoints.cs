@@ -28,6 +28,7 @@ public static class Endpoints
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
+        app.MapLedgerExtras();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {

@@ -105,7 +105,7 @@ public class CommunityAgentTests
 
         // The agent reads both queued scans with its (fake) local model.
         var agentClient = new CtrackClient(api.CreateClient(), token);
-        var runner = new AgentRunner(agentClient, new FakeModel(), 1280, TextWriter.Null);
+        var runner = new AgentRunner(agentClient, new FakeHost(), TempConfig(), TextWriter.Null);
         Assert.True(await runner.ProcessOnceAsync(CancellationToken.None));
         Assert.True(await runner.ProcessOnceAsync(CancellationToken.None));
         Assert.False(await runner.ProcessOnceAsync(CancellationToken.None));
@@ -131,10 +131,64 @@ public class CommunityAgentTests
 
         // A PNG header with no image data: uploads fine, but cannot be decoded.
         var scan = await UploadAsync(api, ana, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13]);
-        await new AgentRunner(new CtrackClient(api.CreateClient(), token), new FakeModel(), 1280, TextWriter.Null).ProcessOnceAsync(CancellationToken.None);
+        await new AgentRunner(new CtrackClient(api.CreateClient(), token), new FakeHost(), TempConfig(), TextWriter.Null).ProcessOnceAsync(CancellationToken.None);
         var failed = await api.As(ana).GetJsonAsync($"/api/receipts/scans/{scan.Id}");
         Assert.Equal("failed", failed.GetProperty("status").GetString());
         Assert.StartsWith("Local agent:", failed.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void Agent_status_errors_never_quote_receipt_content()
+    {
+        var leaky = new System.Text.Json.JsonException("'TRGOVINA LIPA' total 16,62 is invalid after property name");
+        var shown = Ctrack.ReceiptAgent.AgentRunner.Describe(leaky);
+        Assert.DoesNotContain("LIPA", shown);
+        Assert.DoesNotContain("16", shown);
+        Assert.Equal("Reading failed (InvalidOperationException)",
+            Ctrack.ReceiptAgent.AgentRunner.Describe(new InvalidOperationException("Milk 1,29")));
+    }
+
+    [Fact]
+    public async Task Agent_pulls_settings_reports_status_and_can_be_paused()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var a = api.As(ana);
+        var code = (await a.PostJsonAsync("/api/agents/pairing", new { name = "Ana's PC" })).GetProperty("code").GetString()!;
+        var (agentId, token) = await new CtrackClient(api.CreateClient(), null).PairAsync(code, "Ana's PC");
+
+        // Settings are validated and only the owner may change them.
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/agents/{agentId}/settings", new { pollSeconds = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(luka).PutAsJsonAsync($"/api/agents/{agentId}/settings", new { threads = 2 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/agents/{agentId}/settings", new { threads = 4, maxImageSide = 1600 })).StatusCode);
+
+        // The agent pulls them with its heartbeat and applies them (model restart with 4 threads).
+        var host = new FakeHost();
+        var runner = new AgentRunner(new CtrackClient(api.CreateClient(), token), host, TempConfig(), TextWriter.Null);
+        await runner.HeartbeatAsync(CancellationToken.None, force: true);
+        Assert.Equal(4, host.Last.Threads);
+        Assert.Equal(1600, runner.MaxImageSide);
+
+        // The app shows status and metrics.
+        await UploadAsync(api, ana);
+        Assert.True(await runner.ProcessOnceAsync(CancellationToken.None));
+        await runner.HeartbeatAsync(CancellationToken.None, force: true);
+        var agent = (await a.GetJsonAsync("/api/agents")).EnumerateArray().Single();
+        Assert.True(agent.GetProperty("online").GetBoolean());
+        Assert.Equal("idle", agent.GetProperty("status").GetProperty("state").GetString());
+        Assert.Equal(1, agent.GetProperty("status").GetProperty("read").GetInt32());
+        Assert.Equal("fake-model", agent.GetProperty("status").GetProperty("model").GetString());
+        Assert.Equal(1, agent.GetProperty("stats").GetProperty("read24h").GetInt64());
+        Assert.Equal(0, agent.GetProperty("stats").GetProperty("pending").GetInt64());
+
+        // Paused: new uploads go to the server's reader and the agent takes nothing.
+        await a.PutAsJsonAsync($"/api/agents/{agentId}/settings", new { paused = true });
+        Assert.Equal("server", (await UploadAsync(api, ana)).Reader);
+        await runner.HeartbeatAsync(CancellationToken.None, force: true);
+        Assert.True(runner.Paused);
+        Assert.False(await runner.ProcessOnceAsync(CancellationToken.None));
+        Assert.Equal("paused", runner.State);
     }
 
     [Fact]
@@ -191,6 +245,18 @@ public class CommunityAgentTests
         var response = await api.As(user).PostAsync("/api/receipts/scans", new MultipartFormDataContent { { content, "file", "r.jpg" } });
         var body = await response.JsonAsync();
         return (body.Id(), body.GetProperty("reader").GetString()!);
+    }
+
+    private static AgentConfig TempConfig() => AgentConfig.Load(Path.Combine(Path.GetTempPath(), $"agent-{Guid.NewGuid():N}.json"));
+
+    private sealed class FakeHost : IModelHost
+    {
+        public IReceiptModel Model { get; } = new FakeModel();
+        public string ModelName => "fake-model";
+        public int Applied { get; private set; }
+        public (int? Threads, int? Context) Last { get; private set; }
+        public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct) { Applied++; Last = (threads, contextSize); return Task.CompletedTask; }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class FakeModel : IReceiptModel

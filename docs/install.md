@@ -126,7 +126,7 @@ Delete the key files from your computer afterwards.
 
 ## 7. First deploy
 
-GitHub › **Actions › release › Run workflow** (branch `main`), approve the `production` deployment when asked. The workflow builds the images, copies the stack files and the web page to `/opt/ctrack`, and starts everything. The first start creates the databases and roles; the migrator then creates the schema.
+GitHub › **Actions › release › Run workflow** (branch `main`), approve the `production` deployment when asked. The workflow builds the images, builds the web app, copies it and the stack files to `/opt/ctrack`, and starts everything. The first start creates the databases and roles; the migrator then creates the schema.
 
 Check on the **server**:
 

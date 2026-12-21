@@ -21,11 +21,11 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [auth.md](auth.md) | Google/Entra sign-in, sessions, CSRF, registration | Sign-in, cookies, identity linking | `src/Ctrack.Api/SignIn.cs` |
 | [sharing.md](sharing.md) | Communities, roles, what can be shared with whom | Anything about sharing, invitations, households | `0006_communities.sql`, `CommunityEndpoints.cs` |
 | [inventory.md](inventory.md) | Assets and attached costs, products, food stock, receipts and receipt scanning, shopping list, price reports | Anything about items, stock, receipts, scanning, shopping or price/waste reports | `db/migrations/0004_inventory.sql`, `0005_receipt_scanning.sql`, `src/Ctrack.Api/InventoryEndpoints.cs`, `ReceiptScanEndpoints.cs` |
-| [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, pairing, sharing, settings, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent/`, `agent/`, `AgentEndpoints.cs` |
+| [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, pairing, sharing, status and metrics, settings pulled from the server, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
-| [frontend.md](frontend.md) | UI plan, mockups, API usage rules | Building UI | `web/` |
+| [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |
 | [deployment.md](deployment.md) | How deploys, CI and backups work | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
-| [testing.md](testing.md) | Database privacy tests and in-memory HTTP tests for API and admin | Writing or running tests | `tests/` |
+| [testing.md](testing.md) | Database privacy tests, in-memory HTTP tests, browser end-to-end tests | Writing or running tests | `tests/`, `web/e2e/` |
 
 Decisions (ADRs, in `decisions/`):
 - 0001 Backend in .NET 10
@@ -36,5 +36,6 @@ Decisions (ADRs, in `decisions/`):
 - 0006 Inventory: assets and products as separate models, stock as purchase batches
 - 0007 Communities as the unit of sharing
 - 0008 Local receipt agent with a bundled vision model
+- 0009 Frontend in React with Vite
 
 History: [CHANGELOG.md](CHANGELOG.md)

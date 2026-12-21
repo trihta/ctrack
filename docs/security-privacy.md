@@ -1,6 +1,6 @@
 # Security and privacy
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
-Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, src/Ctrack.Core/Db.cs
+Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, src/Ctrack.Core/Db.cs
 Related: auth.md, admin.md, data-model.md
 Last updated: 2026-12-21
 
@@ -32,7 +32,8 @@ Last updated: 2026-12-21
 - Item cost links and receipts: part of an entry's details; hidden whenever the details are. Others still see the entry's amount, but not which item it belongs to.
 - Stock movements are append-only for users (no update or delete grants).
 - Receipt scans (photos and OCR results): only the uploader, until applied. The worker, or the user's chosen local agent, can read the image and write the result; the admin has no access. With server OCR the image goes to the OCR provider; with a local agent it goes to that agent's computer (the owner's, possibly shared within a community).
-- Receipt agents: authenticated by a 256-bit token stored hashed; may only claim scans routed to them whose uploader they still serve (`app.agent_claim`), and submit results for scans they hold. Pairing codes are single-use, hashed, 15 minutes. See receipt-agent.md.
+- Receipt agents: authenticated by a 256-bit token stored hashed; may only claim scans routed to them whose uploader they still serve (`app.agent_claim`), and submit results for scans they hold. Pairing codes are single-use, hashed, 15 minutes. Only the owner changes an agent's settings (RLS update policy). An agent's status and metrics are visible to the people it serves, so they carry counts and times only; error reasons are fixed phrases, never exception text that could quote a receipt. See receipt-agent.md.
+- Development sign-in (`/auth/dev`) exists only when `ASPNETCORE_ENVIRONMENT=Development` and `Auth:DevSignIn=true`; production runs neither.
 
 Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTests, ApiHttpTests) prove these against a real PostgreSQL.
 

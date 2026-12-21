@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Web app (React): dashboard, ledger, accounts and sharing, categories, inventory, pantry, shopping list, receipt scanning and review, communities, receipt agents. Built and deployed by the release workflow; Playwright end-to-end tests in CI.
+- Receipt agents: settings managed in the app and pulled by the agent (poll interval, image size, threads, context size, pause); heartbeat with status; online state and metrics (queue, read/failed, average time) shown to users.
+- Development-only email sign-in for local work and end-to-end tests.
+- API: categories, recent entries, cash-flow report, sign-in providers.
 - Communities (households): invitations by email, roles, accounts and shared records shared with a community.
 - Local receipt agent: all-in-one bundle (agent, llama.cpp, Qwen3-VL-2B) that reads receipts on the user's own computer; pairing, per-user choice, sharing with a community, revocation.
 - Sign-in keys persist across redeploys; Entra `organizations` tenants supported.

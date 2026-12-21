@@ -1,0 +1,59 @@
+const locale = typeof navigator !== "undefined" ? navigator.language : "sl-SI";
+
+export function money(minor: number | null | undefined, currency = "EUR"): string {
+  if (minor === null || minor === undefined) return "—";
+  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
+}
+
+/** "12,34" or "12.34" or "1.234,56" → 1234 (minor units); null if not a number. */
+export function parseMoney(text: string): number | null {
+  let s = text.replace(/[€\s]/g, "").replace(/EUR/i, "");
+  if (s.includes(",") && s.includes(".")) s = s.replace(/\./g, "");
+  s = s.replace(",", ".");
+  if (!/^-?\d+(\.\d{0,2})?$/.test(s)) return null;
+  return Math.round(parseFloat(s) * 100);
+}
+
+export function minorToInput(minor: number | null | undefined): string {
+  return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2);
+}
+
+export function date(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
+  return d.toLocaleDateString(locale, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+
+export function dateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+export function ago(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function thisMonth(): string {
+  return today().slice(0, 7);
+}
+
+export function monthName(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "short" });
+}
+
+export const visibilityLabel: Record<string, string> = {
+  account: "Everyone on account",
+  amount_only: "Amount only",
+  custom: "Chosen people",
+};
