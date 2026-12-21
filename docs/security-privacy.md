@@ -30,6 +30,7 @@ Last updated: 2026-12-21
 - Stock batches and their movements: hidden when the batch came from an entry whose details the viewer may not see, so a private purchase never shows in shared stock.
 - Item cost links and receipts: part of an entry's details; hidden whenever the details are. Others still see the entry's amount, but not which item it belongs to.
 - Stock movements are append-only for users (no update or delete grants).
+- Receipt scans (photos and OCR results): only the uploader, until applied. The worker can read the image and write the result; the admin has no access. Images are sent to the configured OCR provider.
 
 Tests in `tests/Ctrack.Tests/PrivacyTests.cs` and `InventoryTests.cs` prove these against a real PostgreSQL.
 
@@ -55,6 +56,7 @@ Decision: ADR 0005. Nothing below is built yet; the schema already has the colum
 - **Account keys:** each account has a symmetric key, sealed to each member's public key in `account_members.wrapped_account_key`. Adding a member seals the key for them; removing one rotates the key (`key_version`).
 - **What is encrypted:** amounts (`entries.enc_amount`), all details (`entry_details.enc_details`), account/category/payee/item/product/location names (`enc_meta`). Inventory reports (costs per item, prices, waste) then run in the client, like totals. Server keeps ids, dates, account links, visibility.
 - **Private details:** each entry's details use their own key. For `account` visibility it is sealed with the account key; for `amount_only` only the author holds it; for `custom` it is sealed to each viewer (`entry_viewers.wrapped_entry_key`). RLS keeps working on top as a second layer.
+- **Receipt scans:** server-side OCR cannot read an end-to-end encrypted photo; scanning then needs OCR in the client or explicit per-scan consent to send the photo unencrypted.
 - **Imports:** the worker seals new entries with the account's *public* key, so it can write but never read them back.
 - **Moves to the client:** totals, search, budgets and categorisation run in the browser on decrypted data. Server-side aggregates stop working for encrypted accounts.
 - **Recovery:** a printed recovery key at setup. Lose every passkey and the recovery key and the data is gone; that is the price of the admin being unable to read it.

@@ -18,11 +18,11 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [security-privacy.md](security-privacy.md) | Roles, RLS, visibility, encryption plan, threat model | Anything touching permissions, sharing, admin, user data or encryption | `db/migrations/0002_security.sql` |
 | [auth.md](auth.md) | Google/Entra sign-in, sessions, CSRF, registration | Sign-in, cookies, identity linking | `src/Ctrack.Api/SignIn.cs` |
 | [admin.md](admin.md) | The separate admin console and local admin accounts | Admin features, admin login | `src/Ctrack.Admin/` |
-| [inventory.md](inventory.md) | Assets and attached costs, products, food stock, receipts, shopping list, price reports | Anything about items, stock, receipts, shopping or price/waste reports | `db/migrations/0004_inventory.sql`, `src/Ctrack.Api/InventoryEndpoints.cs` |
+| [inventory.md](inventory.md) | Assets and attached costs, products, food stock, receipts and receipt scanning, shopping list, price reports | Anything about items, stock, receipts, scanning, shopping or price/waste reports | `db/migrations/0004_inventory.sql`, `0005_receipt_scanning.sql`, `src/Ctrack.Api/InventoryEndpoints.cs`, `ReceiptScanEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | UI plan, mockups, API usage rules | Building UI | `web/` |
 | [deployment.md](deployment.md) | VM setup, compose, release pipeline, backups | Deploying, ops, CI | `deploy/`, `.github/workflows/` |
-| [testing.md](testing.md) | Test strategy, privacy tests | Writing or running tests | `tests/` |
+| [testing.md](testing.md) | Database privacy tests and in-memory HTTP tests for API and admin | Writing or running tests | `tests/` |
 
 Decisions (ADRs, in `decisions/`):
 - 0001 Backend in .NET 10

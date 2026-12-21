@@ -8,9 +8,10 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("App")
-    ?? throw new InvalidOperationException("ConnectionStrings:App is not set");
-builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+// Resolved lazily so configuration added by hosts and tests is honoured.
+builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("App")
+    ?? throw new InvalidOperationException("ConnectionStrings:App is not set")));
 builder.Services.AddSingleton<Db>();
 
 var auth = builder.Services
@@ -46,6 +47,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
 });
+
+// Receipt photos are uploaded as multipart forms (max 10 MB, checked in the endpoint).
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 11 * 1024 * 1024);
 
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);

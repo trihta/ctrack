@@ -25,6 +25,7 @@ public static class Endpoints
     public static void MapCtrackEndpoints(this WebApplication app)
     {
         app.MapInventoryEndpoints();
+        app.MapReceiptScanEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {

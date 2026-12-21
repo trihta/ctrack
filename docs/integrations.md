@@ -1,6 +1,6 @@
 # Integrations and background jobs
 Summary: The worker runs a Postgres-backed job queue. Integrations are provider plugins that only fetch and normalise; staging, de-duplication and posting to the ledger are shared, and posting happens as the user under RLS.
-Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, db/migrations/0003_ops.sql
+Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, db/migrations/0003_ops.sql
 Related: data-model.md, security-privacy.md
 Last updated: 2026-12-21
 
@@ -24,12 +24,19 @@ Last updated: 2026-12-21
 Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.cs`, and add a way for users to create the connection (consent flow in the API). Planned providers:
 
 - **Bank sync (PSD2):** via an open-banking aggregator; check which ones accept new sign-ups when building it. Consent expires (usually 90–180 days) → status `expired`, user is asked to renew.
-- **Receipt OCR:** upload in the API, a job runs OCR and calls `app.ingest_receipt` with the lines (see inventory.md); the matching, stock and shopping-list logic already exists.
 - **Exchange rates:** daily ECB reference rates for multi-currency totals.
 
 ## Barcode lookup (job `barcode.lookup`)
 
 `BarcodeLookupJob` fetches public product data from Open Food Facts into `app.barcode_cache` (found or not found). Only the barcode is sent. Server errors retry through the job queue; duplicates exit early when the cache already has the code.
+
+## Receipt reading (job `receipt.scan`)
+
+- `ReceiptScanJob` loads the uploaded image, calls the first registered `IReceiptReader`, and stores the result for the user to review. It never applies a scan; the user does (inventory.md).
+- `AzureReceiptReader`: Azure AI Document Intelligence, `prebuilt-receipt` model, REST API `2024-11-30` (submit, then poll `Operation-Location`). Registered only when `Receipts:Azure:Endpoint` is set; key in `Receipts:Azure:Key`. Use an EU region.
+- Without a reader the scan fails with "Receipt reading is not configured on this server".
+- Privacy: the image goes to the OCR provider. Phase 2 encryption would need client-side OCR or explicit per-scan consent (security-privacy.md).
+- Another provider (e.g. a vision-capable LLM or self-hosted OCR) is one class implementing `IReceiptReader`.
 
 ## Classification
 

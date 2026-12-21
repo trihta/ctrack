@@ -56,6 +56,8 @@ services:
     environment:
       ConnectionStrings__Worker: Host=postgres;Database=ctrack;Username=ctrack_worker;Password=${CTRACK_WORKER_PASSWORD}
       Worker__CredentialKey: ${CTRACK_WORKER_CREDENTIAL_KEY:?}
+      Receipts__Azure__Endpoint: ${RECEIPTS_AZURE_ENDPOINT:-}
+      Receipts__Azure__Key: ${RECEIPTS_AZURE_KEY:-}
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge]

@@ -139,7 +139,7 @@ public class InventoryTests
 
         var admin = h.Db.ConnectionString("ctrack_admin");
         foreach (var table in new[] { "locations", "items", "entry_item_links", "products", "product_aliases", "receipts",
-                     "receipt_lines", "stock_batches", "stock_movements", "recurring_costs", "shopping_items" })
+                     "receipt_lines", "stock_batches", "stock_movements", "recurring_costs", "shopping_items", "receipt_scans" })
         {
             var ex = await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<long>(admin, null, $"select count(*) from app.{table}"));
             Assert.Equal("42501", ex.SqlState);

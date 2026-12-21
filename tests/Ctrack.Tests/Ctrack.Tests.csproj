@@ -8,9 +8,13 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Ctrack.Migrator/Ctrack.Migrator.csproj" />
+    <ProjectReference Include="../../src/Ctrack.Api/Ctrack.Api.csproj" />
+    <ProjectReference Include="../../src/Ctrack.Admin/Ctrack.Admin.csproj" />
+    <ProjectReference Include="../../src/Ctrack.Worker/Ctrack.Worker.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

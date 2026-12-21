@@ -14,6 +14,8 @@ Last updated: 2026-12-21
 6. In GitHub: environment `production` with secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; add yourself as required reviewer.
 7. Run the `release` workflow. Then create an admin: `cd /opt/ctrack && docker compose run --rm admin create-admin <name>`.
 
+Optional: for receipt scanning, create an Azure AI Document Intelligence resource in an EU region and set `RECEIPTS_AZURE_ENDPOINT` and `RECEIPTS_AZURE_KEY`.
+
 GHCR images are private by default: log the server in once with a read-only token (`docker login ghcr.io`).
 
 ## CI/CD

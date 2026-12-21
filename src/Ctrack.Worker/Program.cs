@@ -17,6 +17,11 @@ builder.Services.AddSingleton<CredentialProtector>();
 builder.Services.AddSingleton<IJobHandler, PingJob>();
 builder.Services.AddSingleton<IJobHandler, IntegrationSyncJob>();
 builder.Services.AddSingleton<IJobHandler, BarcodeLookupJob>();
+builder.Services.AddSingleton<IJobHandler, ReceiptScanJob>();
+
+// Receipt reading (OCR). Without a configured reader, scans fail with a clear message.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Receipts:Azure:Endpoint"]))
+    builder.Services.AddSingleton<IReceiptReader, AzureReceiptReader>();
 
 // One shared HttpClient for outbound calls (Open Food Facts, providers).
 builder.Services.AddSingleton(_ =>
