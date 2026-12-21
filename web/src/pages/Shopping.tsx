@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ShoppingItem } from "../api";
 import { money } from "../format";
-import { Empty, ErrorText, Loading, ShareSelect, useAction } from "../ui";
+import { Empty, ErrorText, Field, Loading, ShareSelect, useAction } from "../ui";
 
 const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
 
@@ -19,7 +19,7 @@ export function Shopping() {
     <main className="page" style={{ maxWidth: 720 }}>
       <h1>Shopping list</h1>
       <form className="fields" onSubmit={(e) => { e.preventDefault(); add.mutate({ text, communityId: community || null }, { onSuccess: () => setText("") }); }}>
-        <label className="f wide">Add<input value={text} onChange={(e) => setText(e.target.value)} required placeholder="Lemons" /></label>
+        <Field label="Add" wide><input value={text} onChange={(e) => setText(e.target.value)} required placeholder="Lemons" /></Field>
         <ShareSelect value={community} onChange={setCommunity} label="List" />
         <button className="primary" disabled={add.isPending}>Add</button>
       </form>

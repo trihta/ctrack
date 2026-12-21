@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 import { api, type Community } from "./api";
 import { money, visibilityLabel } from "./format";
 
@@ -19,8 +19,15 @@ export function Section({ title, actions, children }: { title: ReactNode; action
   );
 }
 
-export function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
-  return <label className={`f${wide ? " wide" : ""}`}>{label}{children}</label>;
+/** A labelled control. The label points at the control by id, so a select's options never become part of its name. */
+export function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return (
+    <div className={`f${wide ? " wide" : ""}`}>
+      <label htmlFor={id}>{label}</label>
+      {isValidElement(children) ? cloneElement(children, { id }) : children}
+    </div>
+  );
 }
 
 export function ErrorText({ error }: { error: unknown }) {
