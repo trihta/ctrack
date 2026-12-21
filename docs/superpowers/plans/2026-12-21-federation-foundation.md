@@ -12,11 +12,11 @@
 
 ## Global Constraints
 
-- Prerequisite: PR #12 (`0008_agent_status.sql`) is merged into `main`; work on branch `feature/federation` from `main`. The migration is `db/migrations/0009_federation.sql`; shipped migrations are never edited.
+- Prerequisite: PR #12 (`0008_agent_status.sql`) is merged into `main`; work on branch `feature/federation` from `main`. The migration is `db/migrations/0009_federation.sql`; later tasks on this branch amend it (it is not shipped until the branch merges); shipped migrations are never edited.
 - Federation is off unless `Federation:Enabled=true`: then no `/federation/*`, no `/.well-known/ctrack-instance`, no outbound calls, and `/api/federation/*` answers 404.
 - `Federation:InstanceName` matches `^[a-z0-9-]{2,32}$` and is not `local`; aliases and handles follow the same rule for aliases, `^[a-z0-9._-]{2,32}$` for handles.
 - The instance private key lives only in `/data/keys/instance-ed25519.key` (path from `Federation:KeyPath`, default `/data/keys/instance-ed25519.key`), created on first start when enabled. Never in the database, never readable by the admin console.
-- Signed components: `@method`, `@target-uri`, `content-digest` (sha-256), `date`, `x-ctrack-actor`, `x-ctrack-nonce`; reject `date` more than 5 minutes off, nonces seen in the last 10 minutes, bodies over 64 KB.
+- Signed components: `@method`, `@target-uri`, `content-digest` (sha-256), `date`, `x-ctrack-actor`, `x-ctrack-actor-id`, `x-ctrack-nonce`; reject `date` more than 5 minutes off, nonces seen in the last 10 minutes, bodies over 64 KB.
 - Fingerprint: first 16 bytes of SHA-256 of the raw public key, upper-case hex in groups of 4 joined by `-`.
 - HTTPS only between instances; `http://localhost` allowed only in Development and Testing.
 - Outbox backoff: 1 min doubling to a maximum of 6 h; after 7 days a message is `failed`. Inbox de-duplication kept 30 days. Old handles redirect for 90 days.
@@ -44,7 +44,7 @@
 **Interfaces:**
 - Produces (tables, all in schema `app`):
   - `instance_settings(key text pk, value jsonb not null)`; seeded `('federation.user_partnerships', 'true')`.
-  - `instances(id uuid pk, name text, url text unique, key_id text, public_key bytea, fingerprint text, pending_public_key bytea, first_seen_at, last_ok_at, last_error_at)`.
+  - `instances(id uuid pk, name text, url text unique, key_id text, public_key bytea, fingerprint text, pending_public_key bytea, peer_partnered bool not null default false, first_seen_at, last_ok_at, last_error_at)`.
   - `partnerships(id uuid pk, instance_id fk, scope text check in ('instance','user'), user_id uuid null fk users, alias text null, status text check in ('pending','active','suspended'), created_at)`; unique `(instance_id, scope, coalesce(user_id, '00000000-0000-0000-0000-000000000000'))`; check `(scope='instance') = (user_id is null)`.
   - `users` gains `kind text not null default 'local' check in ('local','remote')`, `instance_id uuid null fk instances`, `remote_user_id uuid null`, `remote_handle text null`, `handle text null`, `discoverable_by_partners bool not null default false`, `active bool not null default true`; `email` drops not null with check `kind = 'remote' or email is not null`; unique `(instance_id, remote_user_id)` where remote.
   - `communities` gains `handle text`, `discoverable_by_partners bool not null default false`.
@@ -91,7 +91,7 @@
 **Interfaces:**
 - Produces:
   - `sealed class InstanceKey { string KeyId; byte[] PublicKey; string Fingerprint; static InstanceKey LoadOrCreate(string path); static InstanceKey FromPrivate(byte[] seed); byte[] Sign(byte[] data); static bool Verify(byte[] publicKey, byte[] data, byte[] signature); static string FingerprintOf(byte[] publicKey); }` — file holds the 32-byte seed, created with mode 0600; `KeyId` = first 8 bytes of SHA-256 of the public key, hex.
-  - `static class HttpSignatures { void Sign(HttpRequestMessage req, InstanceKey key, string? actor); SignedParts Read(string method, Uri target, IReadOnlyDictionary<string,string> headers, byte[] body); bool Verify(SignedParts parts, byte[] publicKey, DateTimeOffset now, out string error); }` with `record SignedParts(string KeyId, byte[] Signature, string SignatureBase, DateTimeOffset Date, string Nonce, string? Actor)`. `Sign` sets `Date`, `X-Ctrack-Nonce` (16 random bytes, base64url), `X-Ctrack-Actor` (if any), `Content-Digest: sha-256=:<b64>:`, `Signature-Input: sig1=("@method" "@target-uri" "content-digest" "date" "x-ctrack-actor" "x-ctrack-nonce");keyid="<id>";alg="ed25519";created=<unix>` and `Signature: sig1=:<b64>:`, with the signature base built as RFC 9421 §2.5.
+  - `static class HttpSignatures { void Sign(HttpRequestMessage req, InstanceKey key, string? actorHandle, Guid? actorUserId); SignedParts Read(string method, Uri target, IReadOnlyDictionary<string,string> headers, byte[] body); bool Verify(SignedParts parts, byte[] publicKey, DateTimeOffset now, out string error); }` with `record SignedParts(string KeyId, byte[] Signature, string SignatureBase, DateTimeOffset Date, string Nonce, string? ActorHandle, Guid? ActorUserId)`. `Sign` sets `Date`, `X-Ctrack-Nonce` (16 random bytes, base64url), `X-Ctrack-Actor` and `X-Ctrack-Actor-Id` (empty when acting as the instance), `Content-Digest: sha-256=:<b64>:`, `Signature-Input: sig1=("@method" "@target-uri" "content-digest" "date" "x-ctrack-actor" "x-ctrack-actor-id" "x-ctrack-nonce");keyid="<id>";alg="ed25519";created=<unix>` and `Signature: sig1=:<b64>:`, with the signature base built as RFC 9421 §2.5.
   - `readonly record struct Address(string Instance, string Handle) { static bool TryParse(string s, out Address a); override string ToString(); }` — accepts `/name/handle` only.
 
 - [ ] **Step 1: Write failing tests**: `Signed_request_verifies`; `Tampered_body_fails` (error contains "digest"); `Old_date_fails` (now + 6 min → error contains "date"); `Wrong_key_fails`; `Key_file_is_created_once_and_reloaded` (same `PublicKey` on second load, file length 32); `Fingerprint_format` (`^([0-9A-F]{4}-){7}[0-9A-F]{4}$`); `Address_parsing` (`/local/janez` ok, `/ins123/kotnik-family` ok, `janez`, `/a/b/c`, `/A/b`, `/local/` rejected).
@@ -114,7 +114,7 @@
   - `sealed class FederationOptions { bool Enabled; string InstanceName; string PublicUrl; string KeyPath = "/data/keys/instance-ed25519.key"; }` bound from `Federation`; validated at startup when enabled.
   - `GET /.well-known/ctrack-instance` → `{ name, url, protocol: 1, keys: [{ id, alg: "ed25519", publicKey: base64 }] }`.
   - `app.MapGroup("/federation")` with endpoint filter `FederationAuth` that reads the signature, finds `instances` by `key_id`, verifies, checks the nonce against an in-memory cache (10 min) and that the instance has an active partnership from this side (`app.partnership_covers` with any user, or instance scope), then puts `FederationCaller(Guid InstanceId, string? ActorHandle, Guid? ActorRemoteUserId)` in `HttpContext.Items`. Exceptions: `POST /federation/hello` only needs a valid signature from the key in the body's well-known URL. Failures → 401 with a short reason; no body logging.
-  - `sealed class FederationClient(HttpClient http, InstanceKey key, FederationOptions o)`: `Task<WellKnown> FetchWellKnownAsync(string url, CancellationToken ct)`; `Task<HttpResponseMessage> SendAsync(Guid instanceId, string url, HttpMethod m, object? body, string? actorHandle, Guid? actorUserId, CancellationToken ct)` (5 s timeout; sets `X-Ctrack-Actor` to `handle` and `X-Ctrack-Actor-Id` to the user id, both signed — add `x-ctrack-actor-id` to the covered components in Task 2's list if not already).
+  - `sealed class FederationClient(HttpClient http, InstanceKey key, FederationOptions o)`: `Task<WellKnown> FetchWellKnownAsync(string url, CancellationToken ct)`; `Task<HttpResponseMessage> SendAsync(Guid instanceId, string url, HttpMethod m, object? body, string? actorHandle, Guid? actorUserId, CancellationToken ct)` (5 s timeout; signs with `HttpSignatures.Sign`).
   - Test harness `TwoInstances : IAsyncDisposable` with `ApiFactory A, B`, names `ins-a`, `ins-b`, URLs `http://ins-a.test`, `http://ins-b.test`, and a routing handler that sends `ins-a.test` requests to `A.Server.CreateHandler()` and vice versa; helper `Task ConnectAsync(scope)` that creates mutual partnerships through the real endpoints (available after Task 4).
 
 - [ ] **Step 1: Write failing tests** in `FederationHttpTests`: `Disabled_instance_hides_federation` (well-known and `/federation/hello` → 404 when `Federation:Enabled` is false); `Well_known_publishes_name_and_key`; `Unsigned_request_is_refused` (401); `Signed_request_from_stranger_is_refused` (valid signature, no partnership → 401 "not a partner"); `Replayed_nonce_is_refused`.
@@ -139,7 +139,7 @@
   - `POST /api/federation/connections/preview` `{ url }` → `{ name, url, fingerprint, conflict: bool, coveredByInstance: bool }` (fetch well-known synchronously).
   - `POST /api/federation/connections` `{ url, alias?, fingerprint }` → creates user-scope partnership; 409 when the fingerprint no longer matches, the name/alias conflicts, or user partnerships are disabled; 409 "already connected for everyone" when an active instance-scope partnership exists. Sends hello. Status `active` at once if the other side answered `partnered: true`, else `pending`.
   - `PUT /api/federation/connections/{id}` `{ alias }`, `DELETE /api/federation/connections/{id}`, `POST /api/federation/connections/{id}/accept-key` (moves `pending_public_key` to `public_key` after the user re-confirms the fingerprint; user scope only; instance scope via admin).
-  - Activation: whenever a hello arrives or a partnership is added, pending partnerships with that instance become `active` if the other side reports `partnered: true` (stored from hello responses) — implement as `app.instances.peer_partnered bool` set from hello responses (add to 0009 if Task 1 is not committed yet, else `0010`; prefer adding to 0009 before the branch is merged).
+  - Activation: hello responses set `app.instances.peer_partnered`; pending partnerships with that instance become `active` when it is true. Each side sends a hello whenever it adds a partnership, so the side that connects second activates both.
   - Worker job `federation.fetch_instance` payload `{ url }`: fetch well-known, upsert `instances` (pending key handling as above), send hello as the instance (no actor).
 
 - [ ] **Step 1: Write failing tests**: `Personal_connection_is_pending_until_the_other_side_connects`; `Personal_connection_is_active_at_once_when_other_side_connected_everyone`; `Cannot_add_personal_connection_when_instance_wide_exists`; `Alias_conflicts_are_rejected` (`local`, own instance name, an existing alias → 409); `User_partnerships_can_be_disabled` (setting false → 409 on add, existing ones report `suspended` in the list); `Changed_key_is_not_trusted_until_confirmed` (B rotates its key: A refuses B's requests, list shows `keyChanged: true`; after accept-key requests work).
@@ -230,7 +230,7 @@
 ### Task 9: Withdrawn trust
 
 **Files:**
-- Modify: `src/Ctrack.Api/Federation/FederationAuth.cs`, `PartnershipEndpoints.cs`, `db/migrations/0009_federation.sql` (trigger on `partnerships`/`instance_settings` that sets `users.active` for stand-ins of that instance from `partnership_covers`) — or `0010_…` if 0009 is already merged
+- Modify: `src/Ctrack.Api/Federation/FederationAuth.cs`, `PartnershipEndpoints.cs`, `db/migrations/0009_federation.sql` (trigger on `partnerships`, `instance_settings` and `community_members` deletes that sets `users.active` for stand-ins of the affected instance from `partnership_covers`)
 - Test: `tests/Ctrack.Tests/FederationMembershipTests.cs`
 
 **Interfaces:**
