@@ -18,5 +18,7 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.0" />
     <!-- Pinned transitive dependency with security fixes (CODE_REVIEW.md F-07). -->
     <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+    <!-- Pulled in by Microsoft.IdentityModel.Tokens (OpenID Connect sign-in); 10.0.2 has GHSA-jhxf-6qff-p2jg. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>
