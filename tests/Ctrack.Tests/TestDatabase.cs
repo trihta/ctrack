@@ -26,6 +26,8 @@ public sealed class TestDatabase
             await conn.OpenAsync();
             await using var cmd = new NpgsqlCommand($"""
                 do $$ begin
+                  -- Test classes run in parallel; serialise role creation.
+                  perform pg_advisory_xact_lock(4242);
                   if not exists (select from pg_roles where rolname = 'ctrack_app') then create role ctrack_app login password '{RolePassword}'; end if;
                   if not exists (select from pg_roles where rolname = 'ctrack_worker') then create role ctrack_worker login password '{RolePassword}'; end if;
                   if not exists (select from pg_roles where rolname = 'ctrack_admin') then create role ctrack_admin login password '{RolePassword}'; end if;
