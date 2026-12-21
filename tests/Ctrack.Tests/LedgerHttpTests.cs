@@ -253,4 +253,44 @@ public class LedgerHttpTests
         Assert.Equal(3, clamped.GetArrayLength());
     }
 
+
+    [Fact]
+    public async Task Account_ledger_month_filter_keeps_entries_in_the_selected_calendar_month()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var owner = await api.UserAsync("month-filter-owner");
+        var client = api.As(owner);
+        var account = (await client.PostJsonAsync("/api/accounts", new { name = "Monthly ledger" })).Id();
+
+        foreach (var (date, amount) in new[]
+        {
+            ("2026-11-30", 100L),
+            ("2026-12-01", 200L),
+            ("2026-12-31", 300L),
+            ("2027-01-01", 400L),
+        })
+        {
+            await client.PostJsonAsync("/api/entries", new
+            {
+                accountId = account,
+                kind = "expense",
+                occurredOn = date,
+                amountMinor = amount,
+                payee = $"Purchase {amount}",
+            });
+        }
+
+        var december = (await client.GetJsonAsync($"/api/accounts/{account}/entries?month=2026-12"))
+            .EnumerateArray().ToList();
+        Assert.Equal(2, december.Count);
+        Assert.Equal(new long[] { 300, 200 }, december.Select(e => e.GetProperty("amountMinor").GetInt64()).ToArray());
+        Assert.All(december, e => Assert.StartsWith("2026-12-", e.GetProperty("occurredOn").GetString()));
+
+        var november = (await client.GetJsonAsync($"/api/accounts/{account}/entries?month=2026-11"))
+            .EnumerateArray().ToList();
+        Assert.Single(november);
+        Assert.Equal(100L, november[0].GetProperty("amountMinor").GetInt64());
+    }
+
 }
