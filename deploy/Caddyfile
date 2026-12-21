@@ -17,7 +17,7 @@
 		-Server
 	}
 
-	@backend path /api/* /auth/* /health
+	@backend path /api/* /auth/* /agent/* /health
 	handle @backend {
 		reverse_proxy api:8080
 	}
