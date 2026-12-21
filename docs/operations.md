@@ -1,0 +1,136 @@
+# Operations runbook
+Summary: Running ctrack after installation: routine checks, logs, monitoring, updates and rollback, backups and restores, rotating secrets, and what to do when something goes wrong (server down, disk full, lost keys, suspected break-in).
+Code: deploy/ (docker-compose.yml, backup.sh, Caddyfile), .github/workflows/release.yml, .github/workflows/security-live.yml
+Related: install.md, deployment.md, server-hardening.md, tls-and-dns.md, admin.md
+Last updated: 2026-12-21
+
+All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
+
+## Routine
+
+| When | What |
+|---|---|
+| After every deploy | GitHub › Actions: `release` green, then `security-live` green. Open the app, sign in. |
+| Weekly (automatic) | `security-live` runs Monday morning; a failure opens an issue labelled `security`. |
+| Weekly | `tail -n 7 backup.log`: seven `backup … done` lines. Merge Dependabot pull requests that pass CI. |
+| Monthly | Release (picks up base image updates). `df -h`, `free -h`. Skim `docker compose logs --since 720h api \| grep -c ' fail'`. |
+| Every 3 months | Restore test (below). Review admins in the console and devices in the VPN. |
+| Yearly | Rotate the backup key and deploy key; check the Ubuntu LTS version. |
+
+## Looking at the system
+
+```bash
+docker compose ps                               # every service running; migrator "exited (0)"
+docker compose logs -f --tail=100 api           # also: worker, admin, caddy, postgres, migrator
+docker compose logs --since 1h api | grep -iE 'error|fail|exception'
+docker stats --no-stream                        # memory per container
+df -h / ; free -h ; uptime
+curl -s https://$(grep ^CTRACK_DOMAIN .env | cut -d= -f2)/health
+docker compose exec postgres psql -U postgres -d ctrack -c "select status, count(*) from app.jobs group by status"
+# Audit log (append-only for the application roles)
+docker compose exec postgres psql -U postgres -d ctrack -c "select at, actor_kind, action, target from app.audit_log order by at desc limit 50"
+```
+
+Logs never contain amounts, payees or notes (security-privacy.md); they do contain user ids, paths and errors.
+
+## Monitoring
+
+- **Uptime:** point a free external monitor (UptimeRobot, Better Stack, Healthchecks) at `https://<domain>/health` every 5 minutes. It answers 200 only when the API can reach the database.
+- **Certificate and exposure:** the `security-live` workflow (after deploys and weekly): certificate days left, HTTPS redirect, headers, open ports, public endpoints, OWASP ZAP baseline. Set the repository variable `CTRACK_DOMAIN` to enable it.
+- **Backups:** make the cron job ping a dead-man's switch so silence is noticed: create a check at healthchecks.io (free) and change the cron line to `0 3 * * * /opt/ctrack/backup.sh >> /opt/ctrack/backup.log 2>&1 && curl -fsS -m 10 --retry 3 https://hc-ping.com/<uuid>`. You get an email when a night is missed.
+- **Disk:** the backup cron output and Docker logs are the usual growers (server-hardening.md sets log limits). Alert yourself if `/` passes 80%: Healthchecks can also receive `df` output, or Vultr's monitoring can alert on disk.
+
+## Deploying and updating
+
+- Merge to `main`, then GitHub › Actions › **release** › Run workflow, and approve `production`. The workflow builds images tagged with the commit SHA, builds the web app, copies stack files and the web app to `/opt/ctrack`, sets `CTRACK_VERSION=<sha>` in `.env`, pulls and restarts. The migrator runs first; the API, worker and admin start only if it succeeds. See deployment.md for the details.
+- Downtime: a few seconds while containers restart. Open browser tabs keep working (the web app is unpacked in place).
+- Configuration-only change (`.env`): `docker compose up -d` recreates only the services whose settings changed.
+- Base images (`postgres:17`, `caddy:2`): `docker compose pull postgres caddy && docker compose up -d postgres caddy`. Minor Postgres updates are safe this way; **a major version (17 → 18) needs a dump and restore**, see below.
+
+### Rollback
+
+1. Find the previous good commit SHA (GitHub › Actions › release runs, or `git log`).
+2. `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
+3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
+4. Fix forward on `main`, release again.
+
+### Postgres major upgrade
+
+1. Backup now: `./backup.sh`.
+2. `docker compose stop api worker admin`
+3. `docker compose exec -T postgres pg_dumpall -U postgres > /tmp/all.sql` (roles and both databases)
+4. Change the image to `postgres:18` in `docker-compose.yml` (in the repo, then release), remove the old volume: `docker compose down && docker volume rm ctrack_pgdata`
+5. `docker compose up -d postgres` (the first start creates the roles and empty databases again), then `docker compose exec -T postgres psql -U postgres < /tmp/all.sql`. Errors saying a role or database *already exists* are expected; anything else is not.
+6. `docker compose up -d`; check `/health`; delete `/tmp/all.sql`.
+
+## Backups and restores
+
+What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
+
+Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep `.env` in your password manager: the passwords in it must match a restored database.
+
+### Restore test (every 3 months, on your computer)
+
+```bash
+rclone copy <remote>:<bucket>/ctrack ./restore --include "ctrack-<stamp>.dump.age"
+age -d -i ctrack-backup-key.txt restore/ctrack-<stamp>.dump.age > ctrack.dump
+docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17
+sleep 5
+docker exec -i restore-test createdb -U postgres ctrack_restore
+docker exec -i restore-test pg_restore -U postgres -d ctrack_restore --no-owner < ctrack.dump
+docker exec -it restore-test psql -U postgres -d ctrack_restore \
+  -c "select (select count(*) from app.users) users, (select count(*) from app.entries) entries, (select max(created_at) from app.entries) newest"
+docker rm -f restore-test && rm ctrack.dump
+```
+
+The newest entry should be from the day before the backup. Write the date of the test in issue #13 or your notes.
+
+### Real restore
+
+On the same server (data loss, bad manual change):
+
+```bash
+docker compose stop api worker admin
+age -d -i key.txt ctrack-<stamp>.dump.age > ctrack.dump        # decrypt on your computer, then scp the .dump over
+docker compose exec -T postgres psql -U postgres -c "drop database ctrack" -c "create database ctrack owner ctrack_owner"
+docker compose exec -T postgres pg_restore -U postgres -d ctrack < ctrack.dump
+# same for ctrack_admin (owner ctrack_admin_identity) if needed
+docker compose up -d && rm ctrack.dump
+```
+
+On a new server (server lost): install.md steps 1–6 with the **same `.env`**, run the release once (creates the roles and an empty schema), then restore as above. Users' sessions and agents keep working if the domain is the same; receipt agents reconnect by themselves.
+
+## Rotate secrets
+
+| Secret | How |
+|---|---|
+| A database role's password | New value in `.env`; `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` (matching role); `docker compose up -d` |
+| Google / Entra client secret | Create a new secret at the provider, put it in `.env`, `docker compose up -d api`, then delete the old secret at the provider |
+| Sign-in cookie keys (log everyone out) | `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
+| Worker credential key | Not rotatable in place yet: bank tokens would become unreadable. Users reconnect their banks after a change. |
+| Deploy SSH key | New key pair (install.md step 6), replace `DEPLOY_SSH_KEY` in GitHub, remove the old public key from `/home/deploy/.ssh/authorized_keys` |
+| Backup key | New `age-keygen`, new `BACKUP_AGE_RECIPIENT`; keep the old private key as long as old backups exist (30 days) |
+| GHCR pull token | New fine-grained token, `docker login ghcr.io` again, revoke the old token |
+
+## Incidents
+
+### The site is down
+1. `curl -sI https://<domain>/health` from your computer. Certificate error → tls-and-dns.md troubleshooting.
+2. SSH in (or the Vultr console). `docker compose ps`: a stopped or restarting service? `docker compose logs --tail=200 <service>`.
+3. `df -h` (disk full → `docker system prune -f`, shorten logs, delete old `/var/backups/ctrack` files) and `free -h` (out of memory → see below).
+4. `docker compose up -d` to start what is missing. If the migrator failed after a release, roll back (above) and read its log.
+
+### Out of memory
+Symptoms: services restart, `dmesg | grep -i oom`. Check swap is on (`swapon --show`). Move to the 2 GB plan in Vultr (resize keeps the disk; a reboot is enough), or turn off server-side receipt OCR.
+
+### Lost access
+- **SSH key lost:** Vultr panel › server › View Console, log in as root with the root password from the Vultr panel (reset it there if needed), add a new key to `/home/deploy/.ssh/authorized_keys`.
+- **All admins locked out of the console:** `docker compose run --rm admin create-admin <name>` on the server.
+- **Backup key lost:** existing backups are unreadable. Create a new key (rotate above) and run a backup now.
+
+### Suspected break-in
+1. Don't wipe anything yet. Take a Vultr snapshot of the server (evidence and a fallback).
+2. Close the doors: in GitHub remove the `production` environment secrets; in Vultr restrict the firewall group to your own IP; revoke all agent tokens (`docker compose exec postgres psql -U postgres -d ctrack -c "update app.ocr_agents set revoked_at = now() where revoked_at is null"`).
+3. Look: `last`, `/var/log/auth.log`, `docker compose logs`, `app.audit_log`, unknown keys in `authorized_keys`, unknown containers (`docker ps -a`).
+4. Rebuild on a **new** server from the last backup made before the break-in, with **all** secrets rotated (table above) and a new deploy key. Point DNS at the new server.
+5. Tell the people who use the instance what happened and what data could have been read. Under GDPR a breach of personal data must be assessed and, if it is a risk to people, reported to the supervisory authority (in Slovenia, the Information Commissioner) within 72 hours.

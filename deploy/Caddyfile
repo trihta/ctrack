@@ -1,3 +1,9 @@
+# Caddy gets and renews the TLS certificate from Let's Encrypt by itself (docs/tls-and-dns.md).
+# CTRACK_ACME_CA switches to Let's Encrypt's staging CA for first tests; leave it empty in production.
+{
+	acme_ca {$CTRACK_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+}
+
 {$CTRACK_DOMAIN} {
 	encode zstd gzip
 

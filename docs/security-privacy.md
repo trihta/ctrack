@@ -52,6 +52,14 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
 | Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h sliding; CSRF header required | passkey re-unlock for key access |
 
+## Security testing
+
+- Database privacy tests (xUnit) prove each RLS rule from the side of the person who must not see the data, and that `ctrack_admin` reads no financial table.
+- The attack suite (testing.md) attacks a full copy of the stack in CI on every pull request: cross-user access by id, amount-only leaks found by unique markers, roles, CSRF, agent tokens, hostile input, uploads.
+- The live check (`security-live` workflow) tests the real server from outside after each release and weekly: certificate (Let's Encrypt no longer emails before expiry), HTTPS and headers, public endpoints, open ports, OWASP ZAP baseline.
+- None of this replaces a review by a person who knows security; plan one once the app is in real use.
+- The server's own protection (SSH, firewalls, VPN, updates, secrets) is in server-hardening.md.
+
 ## Phase 2: end-to-end encryption (planned)
 
 Decision: ADR 0005. Nothing below is built yet; the schema already has the columns.

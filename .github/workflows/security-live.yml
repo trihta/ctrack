@@ -1,0 +1,101 @@
+name: security-live
+
+# Outside check of the real server, without signing in: certificate, HTTPS, security headers, what the
+# public can reach, open ports, and an OWASP ZAP baseline (passive) scan. Runs after each successful
+# release, weekly, and by hand. Opens or updates an issue labelled "security" when something fails,
+# and closes it when everything passes again.
+#
+# Setup: Settings > Secrets and variables > Actions > Variables:
+#   CTRACK_DOMAIN         budget.example.com (required; without it this workflow does nothing)
+#   CTRACK_ALLOWED_PORTS  ports that may be open, default 22,80,443 (use 80,443 when SSH is VPN-only)
+#   CTRACK_FEDERATION     on | off (default off)
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: security-live
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      vars.CTRACK_DOMAIN != '' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    env:
+      DOMAIN: ${{ vars.CTRACK_DOMAIN }}
+      ALLOWED_PORTS: ${{ vars.CTRACK_ALLOWED_PORTS || '22,80,443' }}
+      FEDERATION: ${{ vars.CTRACK_FEDERATION || 'off' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Give a fresh deploy a moment
+        if: github.event_name == 'workflow_run'
+        run: sleep 60
+
+      - name: Outside checks
+        id: live
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -qq nmap > /dev/null
+          REPORT=live-check.md security/live-check.sh "$DOMAIN"
+
+      - name: OWASP ZAP baseline scan (passive)
+        id: zap
+        continue-on-error: true
+        run: |
+          mkdir -p zap && chmod 777 zap
+          cp security/zap-rules.tsv zap/
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "https://$DOMAIN" -c zap-rules.tsv -J zap.json -r zap.html -m 3 -I || true
+          # Fail on Medium or High findings that are not marked IGNORE in security/zap-rules.tsv.
+          jq -r '.site[].alerts[] | select((.riskcode|tonumber) >= 2) | "- \(.riskdesc): \(.name) (rule \(.pluginid), \(.count) URL(s))"' zap/zap.json > zap/findings.md
+          {
+            echo ""
+            echo "### OWASP ZAP baseline"
+            if [ -s zap/findings.md ]; then cat zap/findings.md; else echo "- ✅ no medium or high findings"; fi
+            echo ""
+            echo "Low and informational findings are in the zap report artifact."
+          } >> live-check.md
+          test ! -s zap/findings.md
+
+      - name: Report
+        if: always()
+        run: cat live-check.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-live-report
+          path: |
+            live-check.md
+            zap/zap.html
+            zap/zap.json
+
+      - name: Open, update or close the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILED: ${{ steps.live.outcome == 'failure' || steps.zap.outcome == 'failure' }}
+        run: |
+          title="Live security check failed"
+          existing=$(gh issue list --state open --label security --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          { cat live-check.md; echo; echo "Run: $RUN_URL"; } > body.md
+          if [ "$FAILED" = "true" ]; then
+            gh label create security --color d93f0b --description "Privacy and security" 2>/dev/null || true
+            if [ -n "$existing" ]; then gh issue comment "$existing" --body-file body.md
+            else gh issue create --title "$title" --label security --body-file body.md; fi
+            exit 1
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "All checks pass again. $RUN_URL"
+          fi

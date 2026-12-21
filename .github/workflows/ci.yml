@@ -46,6 +46,23 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  # The production stack files must parse: compose with the example .env, and the Caddyfile.
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        working-directory: deploy
+        run: |
+          sed 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' .env.example > .env
+          docker compose config --quiet
+      - name: caddy validate
+        run: |
+          docker run --rm -e CTRACK_DOMAIN=budget.example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: shell scripts
+        run: bash -n security/live-check.sh deploy/backup.sh deploy/postgres/init-roles.sh
+
   # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
   e2e:
     runs-on: ubuntu-latest

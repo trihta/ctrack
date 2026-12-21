@@ -86,6 +86,7 @@ services:
     restart: unless-stopped
     environment:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
+      CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
     ports:
       - "80:80"
       - "443:443"
