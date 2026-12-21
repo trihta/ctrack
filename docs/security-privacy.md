@@ -1,6 +1,6 @@
 # Security and privacy
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
-Code: db/migrations/0002_security.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, src/Ctrack.Core/Db.cs
+Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, src/Ctrack.Core/Db.cs
 Related: auth.md, admin.md, data-model.md
 Last updated: 2026-12-21
 
@@ -25,14 +25,16 @@ Last updated: 2026-12-21
 - Entry details: the author always; everyone on the account when `visibility = 'account'`; listed people when `custom`; nobody else when `amount_only`.
 - Writes: only as yourself (`created_by = current user`); contributors and up may add entries; owners/managers manage members but can never change the owner row.
 - Categories and payees: yours, or shared with an account you are on.
-- Users: yourself and people you share an account with.
-- Inventory records (items, products, locations, recurring costs, shopping list): the owner, plus members of `shared_account_id` (contributors and up may edit). Helpers: `can_view_scope`, `can_edit_scope`.
+- Users: yourself and people you share an account or a community with.
+- Communities: members see the community and its members; owners/admins manage members and invitations; invitations are visible to the invitee's email. Community membership extends `member_role` (accounts shared with the community) and `can_view_shared`/`can_edit_shared` (shared records). See sharing.md.
+- Shared records (categories, payees, items, products, locations, recurring costs, shopping list): the owner, plus members of `shared_account_id` or `community_id` (contributors/members and up may edit). Helpers: `can_view_shared`, `can_edit_shared`.
 - Stock batches and their movements: hidden when the batch came from an entry whose details the viewer may not see, so a private purchase never shows in shared stock.
 - Item cost links and receipts: part of an entry's details; hidden whenever the details are. Others still see the entry's amount, but not which item it belongs to.
 - Stock movements are append-only for users (no update or delete grants).
-- Receipt scans (photos and OCR results): only the uploader, until applied. The worker can read the image and write the result; the admin has no access. Images are sent to the configured OCR provider.
+- Receipt scans (photos and OCR results): only the uploader, until applied. The worker, or the user's chosen local agent, can read the image and write the result; the admin has no access. With server OCR the image goes to the OCR provider; with a local agent it goes to that agent's computer (the owner's, possibly shared within a community).
+- Receipt agents: authenticated by a 256-bit token stored hashed; may only claim scans routed to them whose uploader they still serve (`app.agent_claim`), and submit results for scans they hold. Pairing codes are single-use, hashed, 15 minutes. See receipt-agent.md.
 
-Tests in `tests/Ctrack.Tests/PrivacyTests.cs` and `InventoryTests.cs` prove these against a real PostgreSQL.
+Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTests, ApiHttpTests) prove these against a real PostgreSQL.
 
 ## Audit log
 
@@ -43,7 +45,8 @@ Tests in `tests/Ctrack.Tests/PrivacyTests.cs` and `InventoryTests.cs` prove thes
 | Threat | Mitigation now | Phase 2 |
 |---|---|---|
 | Bug in an API endpoint | RLS still filters; tests cover the rules | same |
-| Admin console compromised | admin role has no financial grants; separate DB for admin accounts; VPN only | same |
+| Admin console compromised | admin role has no financial grants (nor communities, agents, scans); separate DB for admin accounts; VPN only | same |
+| Agent token stolen | attacker can only read scans routed to that agent from then on; owner revokes it in one call | same |
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
 | Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h sliding; CSRF header required | passkey re-unlock for key access |

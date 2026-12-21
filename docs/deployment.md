@@ -6,6 +6,8 @@ Last updated: 2026-12-21
 
 ## First-time server setup
 
+The full step-by-step guide is install.md. In short:
+
 1. Create a Vultr Cloud Compute VM (Ubuntu LTS, 1 GB). Add your SSH key; disable password login.
 2. Install Docker Engine + compose plugin, `age`, `rclone`; enable unattended upgrades; firewall: allow 22 (ideally only from VPN), 80, 443, and the VPN port.
 3. Set up WireGuard or Tailscale; note the server's VPN address for `ADMIN_BIND`.

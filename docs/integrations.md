@@ -36,7 +36,8 @@ Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.c
 - `AzureReceiptReader`: Azure AI Document Intelligence, `prebuilt-receipt` model, REST API `2024-11-30` (submit, then poll `Operation-Location`). Registered only when `Receipts:Azure:Endpoint` is set; key in `Receipts:Azure:Key`. Use an EU region.
 - Without a reader the scan fails with "Receipt reading is not configured on this server".
 - Privacy: the image goes to the OCR provider. Phase 2 encryption would need client-side OCR or explicit per-scan consent (security-privacy.md).
-- Another provider (e.g. a vision-capable LLM or self-hosted OCR) is one class implementing `IReceiptReader`.
+- Another server-side provider is one class implementing `IReceiptReader`.
+- Users can instead run a local agent on their own computer; those scans never reach the worker (receipt-agent.md).
 
 ## Classification
 

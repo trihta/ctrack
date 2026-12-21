@@ -57,7 +57,11 @@ try
             var model = new LlamaReceiptModel(new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(10) });
             var started = DateTime.UtcNow;
             var result = await model.ReadAsync(ImagePrep.ForModel(bytes, type, config.MaxImageSide), cts.Token);
-            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // show č, š, ž as they are
+            }));
             Console.WriteLine($"Read in {(DateTime.UtcNow - started).TotalSeconds:0} s");
             return 0;
         }
@@ -79,7 +83,7 @@ try
         {
             if (config.Token.Length == 0 || config.ServerUrl.Length == 0)
             {
-                Console.Error.WriteLine("This agent is not paired yet. In ctrack, open Settings › Receipt agent › Pair, then run:");
+                Console.Error.WriteLine("This agent is not paired yet. Get a pairing code in ctrack's receipt agent settings, then run:");
                 Console.Error.WriteLine("  ctrack-agent pair https://your-ctrack-server <code>");
                 return 2;
             }

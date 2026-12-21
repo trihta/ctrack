@@ -15,7 +15,8 @@ Last updated: 2026-12-21
 
 - Google subject: `sub`. Entra subject: `tid:oid` (stable per person across apps).
 - Linking by email happens only when the provider says the email is verified (Google). Entra emails are not treated as verified, so an Entra login never takes over an existing account by email.
-- Multi-tenant Entra (`TenantId=common`) validates the issuer against `AllowedTenantIds` when set.
+- Multi-tenant Entra (`TenantId=common` or `organizations`) validates the issuer against `AllowedTenantIds` when set.
+- Data Protection keys (which protect the cookie) are persisted to a Docker volume (`DataProtection:KeysPath`), so redeploys keep users signed in.
 
 ## Registration
 
@@ -29,5 +30,4 @@ Closed by default: a first-time login is accepted only if its email is in `Auth:
 
 ## Known gaps
 
-- Data Protection keys are not persisted yet, so a redeploy signs everyone out. Persist them (volume or database) before real use.
 - A disabled user keeps their current session until it expires; add a per-request status check or a session table.

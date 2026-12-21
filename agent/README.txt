@@ -15,7 +15,7 @@ What is in this folder
      ctrack-agent read sample-receipt.png
 
 2. Pair it with your account
-   In ctrack open Settings > Receipt agent > Pair a new agent. You get a code such as ABCD-2345.
+   Get a pairing code in ctrack (receipt agent settings). It looks like ABCD-2345.
      ctrack-agent pair https://your-ctrack-server ABCD-2345 --name "Home PC"
    Your receipts are now sent to this agent. You can switch back, or share the agent with a
    community, in ctrack's settings.
