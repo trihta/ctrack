@@ -11,7 +11,7 @@ Last updated: 2026-12-21
 | TCP 80 | everyone | Caddy: redirect to HTTPS, Let's Encrypt HTTP-01 challenge |
 | TCP 443, UDP 443 | everyone | Caddy: the web app, `/api`, `/auth`, `/agent`, `/health` (UDP is HTTP/3) |
 | TCP 22 | you, ideally only over the VPN | SSH |
-| UDP 41641 (Tailscale) or your WireGuard port | everyone | the VPN |
+| UDP 41641 (Tailscale only) | everyone | the VPN; with WireGuard to your own router nothing opens here (the server connects out) |
 | TCP 8081 | **only the VPN address** (`ADMIN_BIND`) | admin console |
 | everything else | nobody | Postgres (5432) has no published port at all and sits on an internal Docker network without internet access |
 
@@ -34,7 +34,7 @@ The `security-live` workflow scans the server after each deploy and weekly and f
 
 ## VPN
 
-- Tailscale (install.md step 3) or WireGuard. The admin console listens only on the server's VPN address; SSH can too.
+- Tailscale, or WireGuard to a router you run (install.md step 5). The admin console listens only on the server's VPN address; SSH can too. With WireGuard, UFW allows 8081 and 22 only on `wg0`, and Docker starts after the tunnel.
 - With Tailscale, use the admin panel's access controls (ACLs) to let only your own devices reach the server's port 8081 and 22, and disable key expiry for the server node (so it never drops off the VPN) while keeping it on for laptops and phones.
 - Remove lost or old devices from the tailnet right away.
 

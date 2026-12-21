@@ -27,7 +27,7 @@ GitHub Actions ──SSH──▶ deploy user: copy files, docker compose pull/u
 3. Run `sudo bash /opt/ctrack/finish-setup.sh`. It checks DNS (and uses Let's Encrypt staging until DNS points to the server), connects Tailscale and sets `ADMIN_BIND`, asks for the Google/Entra IDs and secrets (typed on the server, hidden), logs in to GitHub's registry, sets up backups (age public key, S3 bucket, nightly cron, optional healthchecks.io ping), and creates the deploy SSH key and prints the exact GitHub secrets and variables to add.
 4. Continue with step 9 (first deploy), 10 (first admin) and 12 (security checks). Save `/opt/ctrack/.env` in your password manager.
 
-The script is tested in CI on a fresh Ubuntu 24.04 machine (job `bootstrap`). The manual steps below do the same thing by hand and explain each part.
+The script is tested in CI on fresh Ubuntu 24.04 and 26.04 machines, with each VPN choice (job `bootstrap`). The manual steps below do the same thing by hand and explain each part.
 
 ## 1. Accounts first
 
@@ -111,6 +111,14 @@ usermod -aG docker deploy
 **Check:** from a second terminal, `ssh deploy@budget.example.com` works, then `docker run --rm hello-world` prints "Hello from Docker!". `ssh -o PubkeyAuthentication=no root@budget.example.com` is refused. Keep the root session open until the deploy login works.
 
 ## 5. VPN for the admin console
+
+**WireGuard on a router you already run (e.g. MikroTik)** instead of Tailscale: set `CTRACK_VPN="wireguard"` in the first-boot script, or install `wireguard-tools` by hand. `finish-setup.sh` then asks for the server's address in your WireGuard subnet, the router's address, public key and public endpoint, and which networks may reach the admin console. It writes `/etc/wireguard/wg0.conf` (the server dials out with a 25-second keepalive, so no port opens on the server), starts the tunnel before Docker (the admin console binds to the tunnel address), allows TCP 8081 and 22 only on `wg0`, and prints the one MikroTik command to add the server as a peer:
+
+```
+/interface wireguard peers add interface=<your-wg-interface> public-key="<server public key>" allowed-address=<server VPN address>/32 comment="ctrack server"
+```
+
+The router's WireGuard interface needs an address in that subnet, and its firewall must forward from your LAN and WireGuard clients to the server's VPN address on TCP 8081 and 22. The rest of this step describes Tailscale.
 
 The admin console is never exposed to the internet. Tailscale is the simplest:
 
