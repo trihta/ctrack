@@ -27,7 +27,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet restore ctrack.slnx
+      - run: dotnet restore ctrack.slnx   # fails on known moderate+ advisories (NuGetAudit, Directory.Build.props)
+      - name: Dependency audit report
+        run: |
+          dotnet list ctrack.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -qE '^\s+>' vulnerable.txt; then echo "::error::Vulnerable packages found (see above)"; exit 1; fi
       - run: dotnet build ctrack.slnx --no-restore -c Release
       - run: dotnet test ctrack.slnx --no-build -c Release --logger "console;verbosity=normal"
 
@@ -44,6 +48,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: npm audit (high and critical fail the build)
+        run: npm audit --audit-level=high
       - run: npm run build
 
   # The production stack files must parse: compose with the example .env, and the Caddyfile.
@@ -147,6 +153,7 @@ jobs:
         with:
           context: .
           build-args: PROJECT=${{ matrix.project }}
+          pull: true   # always the newest patch of the .NET base images
           push: false
           cache-from: type=gha,scope=${{ matrix.project }}
           cache-to: type=gha,mode=max,scope=${{ matrix.project }}

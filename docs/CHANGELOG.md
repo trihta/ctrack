@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Security (dependency review F-06 to F-08): ImageSharp 3.2.1, Microsoft .NET 10 packages 10.0.16, SDK 10.0.405; builds fail on known moderate+ advisories (direct and transitive); npm audit in CI; base images pulled fresh on every build; SBOM and provenance on release images; the receipt agent refuses decompression-bomb photos and caps decoder memory.
 - Fix (follow-up review F-05): concurrent receipt uploads can no longer exceed the per-user storage quota.
 - Security fixes from the code review (CODE_REVIEW.md): emails count only when the provider vouches for them (Google verified, trusted Entra tenants) and accounts are never linked by email (closes an account-takeover path); community viewers can no longer share accounts with the community; disabled users are refused on every request and their agents stop; receipt scans can be deleted, photos are removed 30 days after applying and unused scans after 90 days, with a per-user storage quota and an upload rate limit.
 - Fix: the web server now forwards the receipt agent API (`/agent/…`) to the API; before, agents could not pair or fetch work on a deployed server. Found by the attack suite.

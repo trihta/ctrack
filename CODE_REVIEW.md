@@ -343,3 +343,13 @@ The current CI logs show NuGet vulnerability warnings, but the workflow still al
 - [ImageSharp releases](https://github.com/SixLabors/ImageSharp/releases)
 - [ImageSharp 4.0 licensing and migration notes](https://sixlabors.com/posts/announcing-imagesharp-400/)
 - [ImageSharp security policy](https://github.com/SixLabors/ImageSharp/security)
+
+## Remediation of F-06 to F-08 (2026-12-21)
+
+Fixed in the pull request that closes #39, #40 and #41.
+
+| Finding | Fix |
+|---|---|
+| F-06 | `SixLabors.ImageSharp` 3.2.1 (staying on major 3; version 4 needs a licensing decision). Additionally, the agent reads the image header first and refuses photos over 100 megapixels (decompression bombs) and caps decoder memory at 1 GB; a test feeds garbage, a truncated PNG and a 50,000 × 50,000 PNG header. The agent workflow now runs (including the real-model smoke test) when `Directory.Packages.props` or `global.json` change. |
+| F-07 | Microsoft 10.0 package family 10.0.16; `Microsoft.Extensions.Identity.Core` pinned to 10.0.16 with central transitive pinning; SDK 10.0.405 in `global.json`; image builds use `pull: true` so the floating `10.0` base images bring the newest runtime patch. |
+| F-08 | NuGet audit (all packages, moderate and above) with NU1902–NU1904 as errors; a CI step listing vulnerable direct and transitive packages that fails if any; `npm audit --audit-level=high` for the web app; SBOM and provenance attestations on release images. Documented in `docs/deployment.md`, including how to record a reviewed exception. |

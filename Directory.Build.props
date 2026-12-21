@@ -6,5 +6,12 @@
     <LangVersion>latest</LangVersion>
     <AnalysisLevel>latest</AnalysisLevel>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Dependency vulnerability audit on every restore (CODE_REVIEW.md F-08): direct and transitive packages,
+         moderate and above. Known advisories fail the build; a reviewed, time-limited exception is a
+         <NuGetAuditSuppress Include="advisory URL" /> item here with a comment saying why and until when. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>moderate</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1902;NU1903;NU1904</WarningsAsErrors>
   </PropertyGroup>
 </Project>
