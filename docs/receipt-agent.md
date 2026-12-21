@@ -1,0 +1,71 @@
+# Local receipt agent
+Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
+Code: src/Ctrack.ReceiptAgent/, agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
+Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
+Last updated: 2026-12-21
+
+## How it works
+
+1. You upload a receipt photo in ctrack. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
+2. The agent, running on your computer, asks the server every 10 seconds for waiting scans (`GET /agent/jobs/next`). It only makes outgoing HTTPS requests; nothing listens on your computer.
+3. It reads the photo with the bundled model and sends back store, date, total and lines. The scan shows as *read*; you review and apply it as usual.
+4. If your computer is off, scans wait. If the agent stops mid-scan, the scan is handed out again after 10 minutes.
+
+## Bundle
+
+Download from the repository's GitHub Releases (`agent-v…`), one file per platform:
+
+| File | For |
+|---|---|
+| `ctrack-agent-<version>-win-x64.zip` | Windows 10/11, 64-bit |
+| `ctrack-agent-<version>-linux-x64.tar.gz` | Linux x64 (glibc) |
+| `ctrack-agent-<version>-osx-arm64.tar.gz` | macOS on Apple silicon |
+
+Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB) and a sample receipt. Needs about 3 GB free RAM; a modern 4-core CPU reads a receipt in roughly 15 to 60 seconds. No installation and no administrator rights.
+
+## Setup
+
+1. Unpack the bundle anywhere (e.g. `C:\ctrack-agent` or `~/ctrack-agent`). macOS: `xattr -dr com.apple.quarantine ~/ctrack-agent` first.
+2. Optional test: `ctrack-agent read sample-receipt.png` (the first start loads the model, about a minute).
+3. Get a pairing code: in the app's receipt-agent settings once the frontend has them, until then `POST /api/agents/pairing`. You get a code like `ABCD-2345`, valid 15 minutes.
+4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux/macOS). Your receipt reader switches to this agent.
+5. `ctrack-agent run` and leave it running. `ctrack-agent status` checks settings and the connection.
+
+### Start at login
+
+- **Windows:** Task Scheduler › Create task › *At log on* › action `C:\ctrack-agent\ctrack-agent.exe` with argument `run`, *Start in* `C:\ctrack-agent`.
+- **Linux (systemd user service):** `~/.config/systemd/user/ctrack-agent.service` with `ExecStart=%h/ctrack-agent/ctrack-agent run`, `WorkingDirectory=%h/ctrack-agent`, `Restart=on-failure`; then `systemctl --user enable --now ctrack-agent`.
+- **macOS:** a LaunchAgent plist in `~/Library/LaunchAgents` running `ctrack-agent run` with `RunAtLoad` and `KeepAlive`.
+
+## Choosing and sharing
+
+- Each user chooses their reader (`GET/PUT /api/preferences`): `server` (Azure OCR if the server has it) or `agent` with a specific agent.
+- The owner can share an agent with one community (`PUT /api/agents/{id}` with `communityId`). Its members can then choose it. **Their receipt photos are then processed on the owner's computer**, so share only where that is welcome.
+- Revoke an agent (`POST /api/agents/{id}/revoke`) when a computer is retired or lost; its token stops working at once. Users who had chosen it fall back to the server reader for new scans.
+
+## Settings (`agent.json`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `serverUrl`, `token` | set by `pair` | ctrack address and this agent's secret |
+| `pollSeconds` | 10 | how often to ask for new scans |
+| `maxImageSide` | 1280 | photos are shrunk to this many pixels on the long side (faster; raise for tiny print) |
+| `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only) |
+| `llama.threads` | 0 | CPU threads (0 = automatic) |
+| `llama.extraArgs` | `[]` | extra llama-server arguments, e.g. `["-ngl", "99"]` with a GPU build of llama.cpp |
+| `llama.externalUrl` | null | use an already running OpenAI-compatible server (e.g. a bigger model in LM Studio or llama.cpp on a GPU machine) instead of the bundled one |
+
+## Limits
+
+- Photos (JPEG, PNG, TIFF). PDF and HEIF are reported as failed scans with a clear message; set the phone camera to JPEG ("Most Compatible").
+- A 2B model reads clear receipts well; long, crumpled or faded ones need more corrections in the review step. Bigger models can be used through `externalUrl`.
+
+## Security
+
+- Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
+- The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
+- Results are validated and trimmed by the server; they still go through the user's review before anything is created.
+
+## Building the bundle
+
+`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform (macOS on a Mac runner so the binary is signed), downloads the newest llama.cpp release that has binaries for the platform, downloads the model files pinned with SHA-256 in `agent/bundle.json`, and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.

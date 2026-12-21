@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Communities (households): invitations by email, roles, accounts and shared records shared with a community.
+- Local receipt agent: all-in-one bundle (agent, llama.cpp, Qwen3-VL-2B) that reads receipts on the user's own computer; pairing, per-user choice, sharing with a community, revocation.
+- Sign-in keys persist across redeploys; Entra `organizations` tenants supported.
+- Docs: installation guide, administration guide, sharing, receipt agent.
 - Receipt scanning: upload a photo, the worker reads it (Azure AI Document Intelligence), review and correct, then apply to create the entry, receipt lines and stock. OCR-tolerant matching of store names and lines. Payee endpoints.
 - HTTP-level tests for the API and the admin console login (including the authenticator step).
 - Inventory: assets with attached and recurring costs, value and total cost of ownership; consumables and food with stock batches, expiry, opening, waste; receipts with learned line matching; shared shopping list with cheapest-store hints; barcode lookup; price, store, food-spending and personal inflation reports; net worth including assets.

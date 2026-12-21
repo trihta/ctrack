@@ -10,7 +10,7 @@ namespace Ctrack.Api;
 public sealed record ScanLine(string Text, decimal? Qty, long TotalMinor);
 public sealed record ScanResult(string? Store, DateOnly? PurchasedOn, long? TotalMinor, string? Currency, ScanLine[] Lines);
 public sealed record ApplyScanBody(Guid? AccountId, string? Visibility, Guid? CategoryId, Guid? CardId);
-public sealed record PayeeBody(string Name, Guid? DefaultCategoryId, Guid? DefaultItemId, Guid? SharedAccountId);
+public sealed record PayeeBody(string Name, Guid? DefaultCategoryId, Guid? DefaultItemId, Guid? SharedAccountId, Guid? CommunityId = null);
 
 /// <summary>
 /// Receipt scanning: upload a photo → the worker reads it → the user reviews/corrects the result
@@ -48,7 +48,7 @@ public static class ReceiptScanEndpoints
         api.MapGet("/payees", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, name, default_category_id as "defaultCategoryId", default_item_id as "defaultItemId",
-                       shared_account_id as "sharedAccountId"
+                       shared_account_id as "sharedAccountId", community_id as "communityId"
                 from app.payees order by name
                 """).RowsAsync())));
 
@@ -58,10 +58,11 @@ public static class ReceiptScanEndpoints
             return Run(ctx, db, async (c, t) =>
             {
                 var id = await Cmd(c, t, """
-                    insert into app.payees (owner_id, shared_account_id, name, default_category_id, default_item_id)
-                    values (@me, @shared, @name, @cat, @item) returning id
+                    insert into app.payees (owner_id, shared_account_id, community_id, name, default_category_id, default_item_id)
+                    values (@me, @shared, @community, @name, @cat, @item) returning id
                     """)
                     .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
+                    .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                     .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("cat", b.DefaultCategoryId, NpgsqlDbType.Uuid)
                     .P("item", b.DefaultItemId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 return Results.Created($"/api/payees/{id}", new { id });
@@ -71,9 +72,11 @@ public static class ReceiptScanEndpoints
         api.MapPut("/payees/{id:guid}", (Guid id, PayeeBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await Cmd(c, t, """
-                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item, shared_account_id = @shared
+                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item, shared_account_id = @shared,
+                    community_id = @community
                 where id = @id
                 """)
+                .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                 .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("cat", b.DefaultCategoryId, NpgsqlDbType.Uuid)
                 .P("item", b.DefaultItemId, NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
                 .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
@@ -97,9 +100,9 @@ public static class ReceiptScanEndpoints
                     """)
                     .P("entry", entryId, NpgsqlDbType.Uuid).P("type", contentType, NpgsqlDbType.Text)
                     .P("image", bytes, NpgsqlDbType.Bytea).ExecuteScalarAsync())!;
-                await Cmd(c, t, "insert into app.jobs (kind, payload) values ('receipt.scan', jsonb_build_object('scanId', @id::text))")
-                    .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-                return Results.Accepted($"/api/receipts/scans/{id}", new { id, status = "pending" });
+                // To the user's local agent if they chose one, otherwise to the server's reader.
+                var routedTo = (string)(await Cmd(c, t, "select app.route_scan(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
+                return Results.Accepted($"/api/receipts/scans/{id}", new { id, status = "pending", reader = routedTo });
             });
         }).DisableAntiforgery(); // CSRF is covered by the X-Ctrack-Csrf header requirement for all /api writes
 

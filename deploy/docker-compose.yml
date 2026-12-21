@@ -46,6 +46,9 @@ services:
       Auth__Entra__ClientSecret: ${ENTRA_CLIENT_SECRET:-}
       Auth__Entra__TenantId: ${ENTRA_TENANT_ID:-common}
       Auth__Entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
+      DataProtection__KeysPath: /data/keys
+    volumes:
+      - apikeys:/data/keys
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge]
@@ -69,6 +72,9 @@ services:
     environment:
       ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
       ConnectionStrings__AppDirectory: Host=postgres;Database=ctrack;Username=ctrack_admin;Password=${CTRACK_ADMIN_DB_PASSWORD}
+      DataProtection__KeysPath: /data/keys
+    volumes:
+      - adminkeys:/data/keys
     ports:
       - "${ADMIN_BIND:-127.0.0.1}:8081:8080"
     depends_on:
@@ -100,5 +106,7 @@ networks:
 
 volumes:
   pgdata: {}
+  apikeys: {}
+  adminkeys: {}
   caddy_data: {}
   caddy_config: {}

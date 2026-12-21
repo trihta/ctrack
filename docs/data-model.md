@@ -1,6 +1,6 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql
 Related: security-privacy.md, integrations.md
 Last updated: 2026-12-21
 
@@ -16,6 +16,8 @@ Last updated: 2026-12-21
 - `entry_viewers`: for `visibility = 'custom'`, who else sees details.
 - `entry_splits`: each person's share of an entry, and when it was settled.
 - `jobs`, `integration_connections`, `import_staging`, `audit_log`: see integrations.md and security-privacy.md.
+- Communities (`communities`, `community_members`, `community_invites`; `community_id` on accounts and shared records): see sharing.md.
+- Receipt agents (`ocr_agents`, `ocr_agent_pairings`, `user_preferences`; `agent_id`, `lease_until` on `receipt_scans`): see receipt-agent.md.
 - Inventory (`items`, `entry_item_links`, `products`, `stock_batches`, `stock_movements`, `receipts`, `receipt_lines`, `product_aliases`, `recurring_costs`, `shopping_items`, `locations`, `barcode_cache`, `receipt_scans`): see inventory.md. `payees.default_item_id` attaches a payee's entries to an item.
 
 ## Money

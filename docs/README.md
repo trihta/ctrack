@@ -1,8 +1,8 @@
 # ctrack documentation (overview)
 
-ctrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. Several people can share accounts, and each entry can hide its details from others while its amount still counts.
+ctrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts.
 
-It runs as four .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, and a **migrator**. Caddy serves the frontend and terminates TLS.
+It runs as four .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, and a **migrator**. Caddy serves the frontend and terminates TLS. Optionally, users run a **local receipt agent** on their own computer.
 
 Non-negotiable rules:
 - **PostgreSQL row-level security is the final guard** on who sees what. API checks are a convenience, never the only check.
@@ -13,15 +13,18 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 
 | File | Summary | Read it when… | Main code |
 |---|---|---|---|
+| [install.md](install.md) | Step-by-step installation on a Vultr VM: server, VPN, sign-in providers, deploys, first admin, backups, updates | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
+| [admin.md](admin.md) | What admins can do, admin accounts, everyday tasks, server operations | Running the service | `src/Ctrack.Admin/`, `deploy/` |
 | [architecture.md](architecture.md) | Services, how they talk, request flow | Adding a service, changing how parts connect | `src/*/Program.cs`, `deploy/docker-compose.yml` |
 | [data-model.md](data-model.md) | Tables, entry model, money handling | Any schema, query or ledger change | `db/migrations/`, `src/Ctrack.Api/Endpoints.cs` |
 | [security-privacy.md](security-privacy.md) | Roles, RLS, visibility, encryption plan, threat model | Anything touching permissions, sharing, admin, user data or encryption | `db/migrations/0002_security.sql` |
 | [auth.md](auth.md) | Google/Entra sign-in, sessions, CSRF, registration | Sign-in, cookies, identity linking | `src/Ctrack.Api/SignIn.cs` |
-| [admin.md](admin.md) | The separate admin console and local admin accounts | Admin features, admin login | `src/Ctrack.Admin/` |
+| [sharing.md](sharing.md) | Communities, roles, what can be shared with whom | Anything about sharing, invitations, households | `0006_communities.sql`, `CommunityEndpoints.cs` |
 | [inventory.md](inventory.md) | Assets and attached costs, products, food stock, receipts and receipt scanning, shopping list, price reports | Anything about items, stock, receipts, scanning, shopping or price/waste reports | `db/migrations/0004_inventory.sql`, `0005_receipt_scanning.sql`, `src/Ctrack.Api/InventoryEndpoints.cs`, `ReceiptScanEndpoints.cs` |
+| [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, pairing, sharing, settings, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | UI plan, mockups, API usage rules | Building UI | `web/` |
-| [deployment.md](deployment.md) | VM setup, compose, release pipeline, backups | Deploying, ops, CI | `deploy/`, `.github/workflows/` |
+| [deployment.md](deployment.md) | How deploys, CI and backups work | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
 | [testing.md](testing.md) | Database privacy tests and in-memory HTTP tests for API and admin | Writing or running tests | `tests/` |
 
 Decisions (ADRs, in `decisions/`):
@@ -31,5 +34,7 @@ Decisions (ADRs, in `decisions/`):
 - 0004 Integrations in a separate worker with a Postgres job queue
 - 0005 Encryption: plan for end-to-end now, add it later
 - 0006 Inventory: assets and products as separate models, stock as purchase batches
+- 0007 Communities as the unit of sharing
+- 0008 Local receipt agent with a bundled vision model
 
 History: [CHANGELOG.md](CHANGELOG.md)

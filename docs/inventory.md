@@ -6,7 +6,7 @@ Last updated: 2026-12-21
 
 ## Scope (who sees it)
 
-Every inventory record has an owner and, optionally, `shared_account_id`: shared with that account's members (the household), like categories. Members with contributor rights or higher can edit shared records. Rules that go further are in security-privacy.md.
+Every inventory record has an owner and, optionally, `shared_account_id` (that account's members) or `community_id` (a community, see sharing.md). Members with contributor/member rights or higher can edit shared records. Rules that go further are in security-privacy.md.
 
 ## Assets (`items`)
 
@@ -44,7 +44,7 @@ Every inventory record has an owner and, optionally, `shared_account_id`: shared
 ## Receipt scanning
 
 1. `POST /api/receipts/scans` (multipart `file`, optional `entryId`): JPEG, PNG, HEIF, TIFF or PDF up to 10 MB. The type is checked from the file's bytes. Stored in `app.receipt_scans`, private to the uploader; a `receipt.scan` job is queued.
-2. The worker reads it with the configured `IReceiptReader` (Azure AI Document Intelligence, see integrations.md) and stores `result`: store, date, total, currency, lines. Status `read` (or `failed` with the reason).
+2. `app.route_scan` sends it to the user's chosen reader: their local agent (receipt-agent.md) or the server worker's `IReceiptReader` (Azure AI Document Intelligence, see integrations.md). The reader stores `result`: store, date, total, currency, lines. Status `read` (or `failed` with the reason). The upload response says which (`reader`).
 3. `GET /api/receipts/scans/{id}` (+ `/image`) shows it; `PUT /api/receipts/scans/{id}` corrects the result.
 4. `POST /api/receipts/scans/{id}/apply` (`accountId`, optional `visibility`, `categoryId`, `cardId`) runs `app.apply_receipt_scan`: creates an expense with `source='receipt'` (or uses the scan's `entryId`), takes a known payee's name and default category when the store matches, attaches items by payee, then ingests the lines.
 

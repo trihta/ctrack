@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Ctrack.Admin;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,11 @@ builder.Services.AddRazorPages(o =>
 builder.Services.AddSingleton(sp => new AdminData(NpgsqlDataSource.Create(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("AppDirectory")
     ?? throw new InvalidOperationException("ConnectionStrings:AppDirectory is not set"))));
+
+// Keys that protect sign-in cookies. Persisted (Docker volume) so a redeploy does not sign everyone out.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ctrack-admin");
+if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 var app = builder.Build();
 

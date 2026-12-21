@@ -14,5 +14,7 @@ ENV CTRACK_ENTRY="${PROJECT}.dll" \
     DOTNET_gcServer=0
 WORKDIR /app
 COPY --from=build /out .
+# Writable folder for persisted keys (a Docker volume is mounted here).
+RUN mkdir -p /data/keys && chown "$APP_UID" /data/keys
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$CTRACK_ENTRY\" \"$@\"", "--"]
