@@ -117,3 +117,14 @@ This confirms the existing suite passes; it does not disprove the findings above
 ## Scope and limitations
 
 Reviewed the current `main` tree at the commit listed above, focusing on authentication, authorization/RLS migrations, API endpoints, admin/session handling, receipt processing/agents, deployment configuration, workflows, and the existing tests. This review did not include a live-server scan, external identity-provider configuration review, runtime fuzzing, dependency CVE analysis, or a full manual review of every UI interaction. No application code was modified.
+
+## Remediation (2026-12-21)
+
+All four findings are fixed in migration `0009_review_fixes.sql` and the API, worker and web changes of the pull request that closes #30, #31, #32 and #33, with regression tests in `tests/Ctrack.Tests/ReviewFixTests.cs` and the CI attack suite.
+
+| Finding | Fix |
+|---|---|
+| F-01 | Emails are trusted only when the provider vouches for them: Google `email_verified`, Entra only for trusted tenants (the configured tenant id and `AllowedTenantIds`). Closed registration needs a trusted, allowlisted email. Accounts are never linked by email any more (`resolve_user`), which also closes the takeover path through duplicate rows. Email invitations (`my_email`) and adding people by email (`find_user_by_email`, which refuses to choose between two accounts) use trusted emails only. The Entra issuer check compares the tenant id exactly. Existing Google users were marked verified. |
+| F-02 | `accounts_update` requires community role owner, admin or member, like `accounts_insert`. |
+| F-03 | `ActiveUserMiddleware` checks `app.session_user_active` on every signed-in request (cached 30 s per user), answers 401 and removes the cookie. `agent_authenticate` requires an active owner. |
+| F-04 | `DELETE /api/receipts/scans/{id}` for the uploader. The worker purges photos of applied scans after 30 days and deletes unapplied scans after 90 (configurable). Per-user storage quota (200 MB, 413) and upload rate limit (30 per hour, 429). |

@@ -133,7 +133,7 @@ Configure at least one.
 1. [Azure portal](https://portal.azure.com/) › **Microsoft Entra ID › App registrations › New registration**. Name *ctrack*. Supported account types: *this directory only* (one organisation), *any organisational directory*, or *… and personal Microsoft accounts*. Redirect URI: platform *Web*, `https://budget.example.com/auth/callback/entra`.
 2. **Certificates & secrets › New client secret** (24 months): copy the **Value** (shown once). Put a reminder in your calendar to rotate it before it expires (operations.md).
 3. **Token configuration › Add optional claim › ID › email**.
-4. Note the **Application (client) ID** and the tenant: your **Directory (tenant) ID** for one directory, `organizations` for any work account, `common` to include personal accounts. With `common` or `organizations`, restrict sign-in to listed tenants with `ENTRA_ALLOWED_TENANT_IDS`.
+4. Note the **Application (client) ID** and your **Directory (tenant) ID**. Use the tenant ID as `ENTRA_TENANT_ID` (recommended). With `organizations` or `common` instead, list the tenants you trust in `ENTRA_ALLOWED_TENANT_IDS`: only people from trusted tenants can sign up with an allowlisted email or be invited by email (auth.md explains why). For personal Microsoft accounts, add the consumer tenant `9188040d-6c67-4c5b-b112-36a304b66dad`.
 
 More about sign-in: auth.md.
 
@@ -164,7 +164,8 @@ Set in `.env`:
 | `GITHUB_OWNER` | `trihta` |
 | `CTRACK_ALLOWED_EMAILS` | the emails allowed to sign up, comma-separated (or `CTRACK_OPEN_REGISTRATION=true`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
-| `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6 |
+| `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6; the tenant must be trusted (a tenant ID, not just `common`) or Microsoft users can't sign up |
+| `RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS`, `RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS`, `RECEIPTS_MAX_STORED_MB`, `RECEIPTS_UPLOADS_PER_HOUR` | optional; receipt photo retention and limits (inventory.md), defaults 30, 90, 200, 30 |
 | `ADMIN_BIND` | the Tailscale address from step 5 |
 | `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` | optional server-side receipt OCR (photos then go to Azure); otherwise users run a local receipt agent (receipt-agent.md) |
 
@@ -272,7 +273,7 @@ Day-to-day running, updates, rollback, restores and incidents: operations.md. Ad
 | Certificate error in the browser, or Caddy log `timeout during connect` | tls-and-dns.md troubleshooting (DNS, ports 80/443 in UFW **and** the Vultr firewall group) |
 | `docker compose pull` says `denied` or `unauthorized` | `docker login ghcr.io` (step 7) with a token that can read packages; the token may have expired |
 | Release workflow fails at SSH | `DEPLOY_KNOWN_HOSTS` doesn't match (re-run `ssh-keyscan`); SSH is VPN-only but the runner isn't on the VPN |
-| "Registration is closed" on sign-in | The email isn't in `CTRACK_ALLOWED_EMAILS`; edit `.env`, `docker compose up -d api` |
+| "Registration is closed" on sign-in | The email isn't in `CTRACK_ALLOWED_EMAILS` (edit `.env`, `docker compose up -d api`). With Microsoft: the person's tenant isn't trusted (`ENTRA_TENANT_ID` / `ENTRA_ALLOWED_TENANT_IDS`) |
 | Google error `redirect_uri_mismatch` | The redirect URI must be exactly `https://<domain>/auth/callback/google` |
 | Google `Access blocked: app has not completed verification` | The person isn't a test user while the app is in *Testing*: add them or publish the app |
 | Entra error `AADSTS50011` | Redirect URI must be exactly `https://<domain>/auth/callback/entra` |

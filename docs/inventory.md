@@ -1,6 +1,6 @@
 # Inventory
 Summary: Assets (apartment, car, appliances) with attached costs, recurring costs and value over time; consumables and food as products with stock batches, expiry and waste; receipts with learned line matching; a shared shopping list; price and inflation reports.
-Code: db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Api/ReceiptScanEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs
+Code: db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Api/ReceiptScanEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, src/Ctrack.Worker/ReceiptRetention.cs
 Related: data-model.md, security-privacy.md, integrations.md
 Last updated: 2026-12-21
 
@@ -48,6 +48,10 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 3. `GET /api/receipts/scans/{id}` (+ `/image`) shows it; `PUT /api/receipts/scans/{id}` corrects the result.
 4. `POST /api/receipts/scans/{id}/apply` (`accountId`, optional `visibility`, `categoryId`, `cardId`) runs `app.apply_receipt_scan`: creates an expense with `source='receipt'` (or uses the scan's `entryId`), takes a known payee's name and default category when the store matches, attaches items by payee, then ingests the lines.
 
+5. `DELETE /api/receipts/scans/{id}`: the uploader deletes a scan (photo and read result); a receipt and entry already created from it stay.
+
+Photo retention and limits (CODE_REVIEW.md F-04): the worker's `ReceiptRetention` service (every 6 hours, `app.purge_receipt_scans`) removes the photo of an applied scan after `Receipts:KeepAppliedPhotosDays` (default 30; the scan then has `imagePurgedAt`, `/image` answers 410) and deletes scans never applied after `Receipts:KeepUnappliedScansDays` (default 90). Uploads are limited per user to `Receipts:MaxStoredMegabytes` of kept photos (default 200, answer 413) and `Receipts:UploadsPerHour` (default 30, answer 429). Settings in `.env`: `RECEIPTS_*`.
+
 Matching is tolerant of OCR: store names are normalised (`app.normalize_store`: "MERCATOR, D.D." = "Mercator") and lines match an alias exactly or by trigram similarity ≥ 0.5 (`app.match_line`, pg_trgm), so "MLEKO 3.5% 1L" finds the product learned as "MLEKO 3,5% 1L".
 
 Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default category and default item.
@@ -69,4 +73,4 @@ Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default cat
 
 ## Not built yet
 
-Notifications (expiry, low stock, recurring due), keeping receipt photos as attachments of entries, consumption-rate forecasts ("coffee runs out in ~6 days"), unit conversion between products.
+Notifications (expiry, low stock, recurring due), keeping a receipt photo with its entry beyond the retention period (documents, issue #25), consumption-rate forecasts ("coffee runs out in ~6 days"), unit conversion between products.

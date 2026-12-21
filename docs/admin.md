@@ -39,7 +39,7 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **Let a new person in.** Add their email to `CTRACK_ALLOWED_EMAILS` in `/opt/ctrack/.env` and run `docker compose up -d api` (or set `CTRACK_OPEN_REGISTRATION=true`). They sign in with Google or Microsoft; their ctrack account is created on first sign-in. Sharing with other people is done by the users themselves (communities, see sharing.md).
 
-**Disable a user.** Overview › Users › *Disable*. Sign-in is refused from then on; their current session can last until it expires (at most 8 hours). Their data is kept and nobody else gains access to it. *Enable* restores access. Every change is in the audit log.
+**Disable a user.** Overview › Users › *Disable*. Sign-in is refused from then on; an open session is refused within 30 seconds, and their receipt agents stop at once. Their data is kept and nobody else gains access to it. *Enable* restores access. Every change is in the audit log.
 
 **Delete a user's data** (on request, GDPR): there is no button yet. Coordinate with the people they share accounts with, then remove the user in the database; shared accounts stay with their other members. Ask before doing this and keep a backup.
 

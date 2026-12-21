@@ -100,6 +100,7 @@ export interface ScanResult { store: string | null; purchasedOn: string | null; 
 export interface Scan {
   id: string; status: "pending" | "reading" | "read" | "failed" | "applied"; reader?: string | null; result?: ScanResult | null;
   error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null;
+  imagePurgedAt?: string | null;
 }
 export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }
 

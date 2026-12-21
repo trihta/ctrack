@@ -1,6 +1,6 @@
 # Security and privacy
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
-Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, src/Ctrack.Core/Db.cs
+Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, src/Ctrack.Core/Db.cs
 Related: auth.md, admin.md, data-model.md
 Last updated: 2026-12-21
 
@@ -51,6 +51,13 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
 | Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h sliding; CSRF header required | passkey re-unlock for key access |
+
+## Review fixes (CODE_REVIEW.md, 2026-12-21)
+
+- F-01: emails are trusted only when the provider vouches for them (Google verified, Entra trusted tenants); accounts are never linked by email; only trusted emails count for sign-up, invitations and adding to accounts (auth.md).
+- F-02: attaching an account to a community needs community role owner, admin or member, on insert and on update (`accounts_update` policy, 0009).
+- F-03: disabled users are refused on every request within 30 seconds, and their agents at once (auth.md).
+- F-04: uploaders can delete scans; photos are purged after retention; per-user storage quota and upload rate limit (inventory.md).
 
 ## Security testing
 
