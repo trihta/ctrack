@@ -13,7 +13,9 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageVersion Include="SixLabors.ImageSharp" Version="3.2.1" />
+    <!-- Held at 3.1.11: 3.2.0+ needs a Six Labors licence key at build time. Known advisories are suppressed
+         until 2027-01-31 in Directory.Build.props while the licence decision is made (issue #39). -->
+    <PackageVersion Include="SixLabors.ImageSharp" Version="3.1.11" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.0" />
     <!-- Pinned transitive dependency with security fixes (CODE_REVIEW.md F-07). -->
