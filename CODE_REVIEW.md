@@ -190,3 +190,52 @@ I reviewed the current source for the four remediations and the directly affecte
 ## Remediation of F-05 (2026-12-21)
 
 Fixed in the pull request that closes #35. The upload handler takes a transaction-scoped advisory lock per user (`pg_advisory_xact_lock` on a hash of the user id) before summing stored photos and inserting, so concurrent uploads by one user are serialised and can't all pass the check. Regression test `Concurrent_uploads_cannot_exceed_the_storage_quota` fires 20 uploads at once with room for 4 and asserts exactly 4 succeed and the stored total stays within the quota. `deployment.md` now states that the API must run as a single instance while the rate limiter and the disabled-user cache are in memory.
+
+
+---
+
+# Follow-up review 2 — quota remediation
+
+**Review date:** 2026-12-21  
+**Reviewed commit:** `05f1bdbfe9cdad065d6360331988297147b0e98c`  
+**Scope:** Re-reviewed the F-05 fix at the current `main` HEAD, including the upload transaction, per-user quota calculation, advisory lock, regression test, deployment constraints, and CI run.
+
+## Result: F-05 closed
+
+The upload transaction now obtains a PostgreSQL transaction-scoped advisory lock before calculating the user's retained receipt-image total:
+
+```sql
+select pg_advisory_xact_lock(
+  hashtextextended('receipt-quota:' || app.current_user_id()::text, 0)
+)
+```
+
+The lock key is namespaced and derived from the authenticated database user id. It is held until the transaction commits or rolls back, so concurrent uploads by the same user serialize their quota check and insert. Different users do not intentionally contend for the same key, apart from the theoretical possibility of a 64-bit hash collision.
+
+The regression test `Concurrent_uploads_cannot_exceed_the_storage_quota` starts 20 concurrent uploads with quota for four images, expects exactly four successful uploads and verifies the stored byte total remains within the configured limit.
+
+**F-05 is closed based on the code and regression test.** This is a source-level verification; I did not independently run the test outside GitHub Actions.
+
+## Current findings
+
+| Finding | Current status |
+|---|---|
+| F-01 — Unverified Entra email trust | Fixed |
+| F-02 — Community viewer account sharing | Fixed |
+| F-03 — Disabled-user session revocation | Fixed, with documented 30-second cache window |
+| F-04 — Receipt deletion and retention | Fixed |
+| F-05 — Concurrent upload quota bypass | Fixed |
+
+**No additional high- or medium-severity finding was confirmed in this focused follow-up.** This is not a claim that the entire application is vulnerability-free; the scope was the quota fix and the previously identified remediation paths, not a fresh exhaustive audit of every feature and dependency.
+
+## Deployment and CI notes
+
+- The CI workflow for `05f1bdb` (run #70) passed all jobs: .NET build/tests, web build, end-to-end tests, deployment configuration validation, and all four Docker image builds.
+- The deployment documentation now explicitly requires a single API instance because the upload rate limiter and disabled-user cache remain process-local. Do not horizontally scale the API until those controls use shared infrastructure.
+- The advisory-lock fix is database-coordinated and therefore protects the quota check across multiple API processes, but it does not make the other in-memory controls distributed.
+
+## Remaining architectural limitations
+
+- End-to-end encryption is still not implemented; financial data remains readable by the server/database trust boundary.
+- The disabled-user cache creates a documented maximum 30-second delay before a disable action is observed by every API process.
+- The review remains static. No live deployment penetration test, external IdP exercise, dependency vulnerability scan, or independent runtime test was performed.
