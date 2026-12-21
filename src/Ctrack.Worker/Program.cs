@@ -35,5 +35,7 @@ builder.Services.AddSingleton(_ =>
 // builder.Services.AddSingleton<IIntegrationProvider, SomeBankProvider>();
 
 builder.Services.AddHostedService<JobRunner>();
+builder.Services.AddSingleton<ReceiptRetention>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceiptRetention>());
 
 await builder.Build().RunAsync();

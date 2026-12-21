@@ -47,13 +47,12 @@ public static class SignIn
             var allowedTenants = Split(section["AllowedTenantIds"]);
             if (scheme == "entra" && (authority.Contains("/common/", StringComparison.Ordinal) || authority.Contains("/organizations/", StringComparison.Ordinal)))
             {
-                // Multi-tenant (common/organizations): each tenant has its own issuer. Accept only listed tenants (or any, if none listed).
+                // Multi-tenant (common/organizations): each tenant has its own issuer. Accept only listed tenants
+                // (or any, if none listed: then only already-known people and open registration get in, see SignInPolicy).
                 o.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
-                {
-                    var ok = issuer.StartsWith("https://login.microsoftonline.com/", StringComparison.Ordinal)
-                             && (allowedTenants.Count == 0 || allowedTenants.Any(t => issuer.Contains(t, StringComparison.OrdinalIgnoreCase)));
-                    return ok ? issuer : throw new Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException("Tenant not allowed");
-                };
+                    SignInPolicy.EntraIssuerAllowed(issuer, allowedTenants)
+                        ? issuer
+                        : throw new Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException("Tenant not allowed");
             }
 
             o.Events.OnTokenValidated = ctx => OnTokenValidated(ctx, scheme, config);
@@ -71,21 +70,18 @@ public static class SignIn
 
         var email = p.FindFirst("email")?.Value ?? p.FindFirst("preferred_username")?.Value ?? "";
         var name = p.FindFirst("name")?.Value ?? "";
-        // Only Google vouches for the email address; Entra's email claim is not verified.
-        var emailVerified = scheme == "google" && p.FindFirst("email_verified")?.Value == "true";
+        var emailVerified = SignInPolicy.EmailVerified(scheme, p.FindFirst("email_verified")?.Value, p.FindFirst("tid")?.Value, config);
 
         var data = ctx.HttpContext.RequestServices.GetRequiredService<NpgsqlDataSource>();
 
-        if (!config.GetValue<bool>("Auth:OpenRegistration"))
+        await using (var check = data.CreateCommand("select app.identity_exists(@p, @s)"))
         {
-            var allowed = Split(config["Auth:AllowedEmails"]);
-            await using var check = data.CreateCommand("select app.identity_exists(@p, @s)");
             check.Parameters.AddWithValue("p", scheme);
             check.Parameters.AddWithValue("s", subject);
             var known = (bool)(await check.ExecuteScalarAsync())!;
-            if (!known && !allowed.Contains(email, StringComparer.OrdinalIgnoreCase))
+            if (!known && SignInPolicy.RegistrationRefusal(scheme, emailVerified, email, config) is { } refusal)
             {
-                ctx.Fail("Registration is closed");
+                ctx.Fail(refusal);
                 return;
             }
         }
@@ -110,6 +106,6 @@ public static class SignIn
         }
     }
 
-    private static List<string> Split(string? value) =>
+    internal static List<string> Split(string? value) =>
         (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 }

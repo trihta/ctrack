@@ -20,6 +20,7 @@ public sealed record PayeeBody(string Name, Guid? DefaultCategoryId, Guid? Defau
 public static class ReceiptScanEndpoints
 {
     public const int MaxImageBytes = 10 * 1024 * 1024;
+    public const string UploadPolicy = "receipt-uploads";
     private static readonly JsonSerializerOptions Camel = new(JsonSerializerDefaults.Web);
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
@@ -84,7 +85,7 @@ public static class ReceiptScanEndpoints
         }));
 
         // ---------- receipt scans ----------
-        api.MapPost("/receipts/scans", async (IFormFile file, [FromForm] Guid? entryId, HttpContext ctx, Db db) =>
+        api.MapPost("/receipts/scans", async (IFormFile file, [FromForm] Guid? entryId, HttpContext ctx, Db db, IConfiguration config) =>
         {
             if (file.Length == 0 || file.Length > MaxImageBytes) return Results.BadRequest("The file must be between 1 byte and 10 MB");
             var bytes = new byte[file.Length];
@@ -93,8 +94,16 @@ public static class ReceiptScanEndpoints
             var contentType = SniffContentType(bytes);
             if (contentType is null) return Results.BadRequest("Upload a JPEG, PNG, HEIF, TIFF or PDF");
 
+            var quotaBytes = config.GetValue("Receipts:MaxStoredMegabytes", 200) * 1024L * 1024L;
             return await Run(ctx, db, async (c, t) =>
             {
+                // Per-user storage quota for photos still kept (RLS limits the sum to the caller's own scans).
+                var stored = (long)(await Cmd(c, t, "select coalesce(sum(octet_length(image)), 0)::bigint from app.receipt_scans")
+                    .ExecuteScalarAsync())!;
+                if (stored + bytes.Length > quotaBytes)
+                    return Results.Problem($"Receipt photo storage is full ({quotaBytes / 1024 / 1024} MB). Delete old scans or apply them; applied photos are removed automatically.",
+                        statusCode: StatusCodes.Status413PayloadTooLarge);
+
                 var id = (Guid)(await Cmd(c, t, """
                     insert into app.receipt_scans (entry_id, content_type, image) values (@entry, @type, @image) returning id
                     """)
@@ -104,12 +113,21 @@ public static class ReceiptScanEndpoints
                 var routedTo = (string)(await Cmd(c, t, "select app.route_scan(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
                 return Results.Accepted($"/api/receipts/scans/{id}", new { id, status = "pending", reader = routedTo });
             });
-        }).DisableAntiforgery(); // CSRF is covered by the X-Ctrack-Csrf header requirement for all /api writes
+        }).DisableAntiforgery() // CSRF is covered by the X-Ctrack-Csrf header requirement for all /api writes
+          .RequireRateLimiting(UploadPolicy);
+
+        // The uploader deletes a scan: the photo and what was read from it. A receipt and entry already
+        // created from it stay (they belong to the ledger now).
+        api.MapDelete("/receipts/scans/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.receipt_scans where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
 
         api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor",
-                       created_at as "createdAt", receipt_id as "receiptId", error
+                       created_at as "createdAt", receipt_id as "receiptId", error, image_purged_at as "imagePurgedAt"
                 from app.receipt_scans order by created_at desc limit 50
                 """).RowsAsync())));
 
@@ -117,7 +135,8 @@ public static class ReceiptScanEndpoints
         {
             var row = await Cmd(c, t, """
                 select id, status, reader, result, error, entry_id as "entryId", receipt_id as "receiptId",
-                       created_at as "createdAt", read_at as "readAt", applied_at as "appliedAt"
+                       created_at as "createdAt", read_at as "readAt", applied_at as "appliedAt",
+                       image_purged_at as "imagePurgedAt"
                 from app.receipt_scans where id = @id
                 """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
             return row is null ? Results.NotFound() : Results.Ok(row);
@@ -128,6 +147,7 @@ public static class ReceiptScanEndpoints
             await using var cmd = Cmd(c, t, "select content_type, image from app.receipt_scans where id = @id").P("id", id, NpgsqlDbType.Uuid);
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return Results.NotFound();
+            if (r.IsDBNull(1)) return Results.Problem("The photo was deleted after the receipt was applied (retention)", statusCode: StatusCodes.Status410Gone);
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(r.GetFieldValue<byte[]>(1), r.GetString(0));
         }));

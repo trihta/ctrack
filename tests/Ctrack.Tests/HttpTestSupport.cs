@@ -20,17 +20,21 @@ namespace Ctrack.Tests;
 /// test scheme that trusts an X-Test-User header carrying a ctrack user id; everything else
 /// (CSRF check, rate limiting, row-level security) is the production code path.
 /// </summary>
-public sealed class ApiFactory(TestDatabase db) : WebApplicationFactory<CsrfHeaderMiddleware>
+public sealed class ApiFactory(TestDatabase db, IReadOnlyDictionary<string, string?>? settings = null) : WebApplicationFactory<CsrfHeaderMiddleware>
 {
     public TestDatabase Db => db;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
+        builder.ConfigureAppConfiguration(c =>
         {
-            ["ConnectionStrings:App"] = db.ConnectionString("ctrack_app"),
-        }));
+            c.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:App"] = db.ConnectionString("ctrack_app"),
+            });
+            if (settings is not null) c.AddInMemoryCollection(settings);
+        });
         builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(o =>

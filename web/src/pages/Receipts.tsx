@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
-import { dateTime, minorToInput, money, parseMoney, today } from "../format";
+import { date, dateTime, minorToInput, money, parseMoney, today } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
@@ -40,7 +40,7 @@ export function Receipts() {
       <div className="card">
         <label className="f wide" style={{ fontSize: 15 }}>
           <b>Scan a receipt</b>
-          <span className="muted">Take a photo or choose one (JPEG, PNG; PDF with the server reader). Flat, well lit, the whole receipt.</span>
+          <span className="muted">Take a photo or choose one (JPEG, PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</span>
           <input type="file" accept="image/*,application/pdf" capture="environment" disabled={uploading}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
         </label>
@@ -68,13 +68,13 @@ export function Receipts() {
             </div>
           ) : <Empty>No receipts scanned yet.</Empty>}
         </Section>
-        {selected ? <Review id={selected} key={selected} /> : <Section title="Review"><p className="muted">Choose a scan to review it.</p></Section>}
+        {selected ? <Review id={selected} key={selected} onDeleted={() => setSelected(null)} /> : <Section title="Review"><p className="muted">Choose a scan to review it.</p></Section>}
       </div>
     </main>
   );
 }
 
-function Review({ id }: { id: string }) {
+function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const scan = useQuery({
     queryKey: ["scan", id],
     queryFn: () => api.get<Scan>(`/api/receipts/scans/${id}`),
@@ -102,6 +102,7 @@ function Review({ id }: { id: string }) {
   }, [scan.data?.result]);
 
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
+  const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
   const apply = useAction(
     (b: object) => api.post<{ lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b),
     [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"]],
@@ -116,8 +117,28 @@ function Review({ id }: { id: string }) {
   });
 
   return (
-    <Section title="Review" actions={<span className={statusChip[s.status]}>{s.status}</span>}>
-      <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />
+    <Section
+      title="Review"
+      actions={
+        <span className="row">
+          <span className={statusChip[s.status]}>{s.status}</span>
+          <button
+            type="button"
+            className="small danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (window.confirm("Delete this scan and its photo? An entry already added to the ledger stays.")) remove.mutate(undefined, { onSuccess: onDeleted });
+            }}
+          >
+            Delete
+          </button>
+        </span>
+      }
+    >
+      {s.imagePurgedAt
+        ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
+        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
+      <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
       {(s.status === "read" || s.status === "applied") && !applied && (

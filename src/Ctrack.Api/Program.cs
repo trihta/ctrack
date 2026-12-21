@@ -39,6 +39,12 @@ builder.Services.AddRateLimiter(o =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
+    // Receipt uploads are large; a stricter limit per user on top of the global one.
+    var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 30);
+    o.AddPolicy(ReceiptScanEndpoints.UploadPolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerHour, Window = TimeSpan.FromHours(1) }));
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -60,10 +66,13 @@ var keysPath = builder.Configuration["DataProtection:KeysPath"];
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ctrack-api");
 if (!string.IsNullOrWhiteSpace(keysPath)) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
+builder.Services.AddMemoryCache();
+
 var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseAuthentication();
+app.UseMiddleware<ActiveUserMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseMiddleware<CsrfHeaderMiddleware>();

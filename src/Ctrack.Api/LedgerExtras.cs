@@ -34,7 +34,8 @@ public static class LedgerExtras
         app.MapGet("/auth/dev", async (string email, string? returnUrl, HttpContext ctx, NpgsqlDataSource data, IConfiguration config, IHostEnvironment env) =>
         {
             if (!DevSignInEnabled(config, env) || !email.Contains('@')) return Results.NotFound();
-            await using var cmd = data.CreateCommand("select app.resolve_user('dev', @e, @e, @n, false)");
+            // Development only: the typed email counts as verified, so test users can accept invitations.
+            await using var cmd = data.CreateCommand("select app.resolve_user('dev', @e, @e, @n, true)");
             cmd.Parameters.AddWithValue("e", email.Trim().ToLowerInvariant());
             cmd.Parameters.AddWithValue("n", email.Split('@')[0]);
             var uid = (Guid)(await cmd.ExecuteScalarAsync())!;
