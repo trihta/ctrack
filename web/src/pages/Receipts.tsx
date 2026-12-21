@@ -1,0 +1,223 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
+import { dateTime, minorToInput, money, parseMoney, today } from "../format";
+import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
+
+const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
+
+export function Receipts() {
+  const scans = useQuery({
+    queryKey: ["scans"],
+    queryFn: () => api.get<Scan[]>("/api/receipts/scans"),
+    refetchInterval: (q) => (q.state.data?.some((s) => s.status === "pending" || s.status === "reading") ? 4000 : false),
+  });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<unknown>(null);
+  const [uploading, setUploading] = useState(false);
+  const [lastReader, setLastReader] = useState<string | null>(null);
+
+  const upload = async (file: File) => {
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const r = await api.post<{ id: string; reader: string }>("/api/receipts/scans", form);
+      setLastReader(r.reader);
+      setSelected(r.id);
+      await scans.refetch();
+    } catch (e) {
+      setUploadError(e);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <main className="page">
+      <h1>Receipts</h1>
+      <div className="card">
+        <label className="f wide" style={{ fontSize: 15 }}>
+          <b>Scan a receipt</b>
+          <span className="muted">Take a photo or choose one (JPEG, PNG; PDF with the server reader). Flat, well lit, the whole receipt.</span>
+          <input type="file" accept="image/*,application/pdf" capture="environment" disabled={uploading}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+        </label>
+        {uploading && <p className="muted">Uploading…</p>}
+        {lastReader && <p className="muted">Sent to {lastReader === "agent" ? "your receipt agent" : "the server's reader"}. It appears below when it has been read.</p>}
+        <ErrorText error={uploadError} />
+      </div>
+      <div className="grid">
+        <Section title="Scans">
+          {scans.isLoading ? <Loading /> : scans.data?.length ? (
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Uploaded</th><th>Store</th><th className="num">Total</th><th>Status</th></tr></thead>
+                <tbody>
+                  {scans.data.map((s) => (
+                    <tr key={s.id} className={`clickable${selected === s.id ? " selected" : ""}`} onClick={() => setSelected(s.id)}>
+                      <td>{dateTime(s.createdAt)}</td>
+                      <td>{s.store ?? "—"}</td>
+                      <td className="num">{money(s.totalMinor ?? null)}</td>
+                      <td><span className={statusChip[s.status]}>{s.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Empty>No receipts scanned yet.</Empty>}
+        </Section>
+        {selected ? <Review id={selected} key={selected} /> : <Section title="Review"><p className="muted">Choose a scan to review it.</p></Section>}
+      </div>
+    </main>
+  );
+}
+
+function Review({ id }: { id: string }) {
+  const scan = useQuery({
+    queryKey: ["scan", id],
+    queryFn: () => api.get<Scan>(`/api/receipts/scans/${id}`),
+    refetchInterval: (q) => (q.state.data?.status === "pending" || q.state.data?.status === "reading" ? 3000 : false),
+  });
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
+  const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
+
+  const [store, setStore] = useState("");
+  const [on, setOn] = useState(today());
+  const [total, setTotal] = useState("");
+  const [lines, setLines] = useState<{ text: string; qty: string; total: string }[]>([]);
+  const [accountId, setAccountId] = useState("");
+  const [visibility, setVisibility] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [applied, setApplied] = useState<AppliedLine[] | null>(null);
+
+  useEffect(() => {
+    const r = scan.data?.result;
+    if (!r) return;
+    setStore(r.store ?? "");
+    setOn(r.purchasedOn ?? today());
+    setTotal(minorToInput(r.totalMinor));
+    setLines(r.lines.map((l: ScanLine) => ({ text: l.text, qty: String(l.qty), total: minorToInput(l.totalMinor) })));
+  }, [scan.data?.result]);
+
+  const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
+  const apply = useAction(
+    (b: object) => api.post<{ lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b),
+    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"]],
+  );
+
+  if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
+  const s = scan.data;
+  const sum = lines.reduce((t, l) => t + (parseMoney(l.total) ?? 0), 0);
+  const result = () => ({
+    store, purchasedOn: on, totalMinor: parseMoney(total), currency: s.result?.currency ?? "EUR",
+    lines: lines.filter((l) => l.text.trim()).map((l) => ({ text: l.text, qty: parseFloat(l.qty.replace(",", ".")) || 1, totalMinor: parseMoney(l.total) ?? 0 })),
+  });
+
+  return (
+    <Section title="Review" actions={<span className={statusChip[s.status]}>{s.status}</span>}>
+      <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />
+      {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
+      {s.status === "failed" && <p className="error">{s.error}</p>}
+      {(s.status === "read" || s.status === "applied") && !applied && (
+        <>
+          <div className="fields">
+            <Field label="Store" wide><input value={store} onChange={(e) => setStore(e.target.value)} disabled={s.status === "applied"} /></Field>
+            <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
+            <Field label="Total"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead><tr><th>Line</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <tr key={i}>
+                    <td><input value={l.text} aria-label={`Line ${i + 1} text`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.qty} inputMode="decimal" aria-label={`Line ${i + 1} quantity`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.total} inputMode="decimal" aria-label={`Line ${i + 1} amount`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td>{s.status === "read" && <button className="small" type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Lines add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the lines" : ""}</p>
+          {s.status === "read" && (
+            <>
+              <div className="row">
+                <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add line</button>
+                <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
+              </div>
+              <div className="fields">
+                <Field label="Pay from account">
+                  <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                    <option value="">Choose…</option>
+                    {accounts.data?.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Category">
+                  <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                    <option value="">From the store, if known</option>
+                    {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Who sees the details">
+                  <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
+                    <option value="">Account default</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>
+                  </select>
+                </Field>
+                <button
+                  className="primary"
+                  disabled={!accountId || apply.isPending}
+                  onClick={async () => {
+                    await save.mutateAsync(result());
+                    const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null });
+                    setApplied(r.lines);
+                  }}
+                >
+                  Add to ledger
+                </button>
+              </div>
+            </>
+          )}
+          <ErrorText error={save.error ?? apply.error} />
+        </>
+      )}
+      {applied && <Matched lines={applied} />}
+    </Section>
+  );
+}
+
+/** After applying: lines the app did not recognise can be matched to a product once; it learns them for this store. */
+function Matched({ lines }: { lines: AppliedLine[] }) {
+  const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
+  const [state, setState] = useState(lines);
+  const match = useAction((b: { lineId: number; productId: string }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true }), [["stock"], ["products"], ["shopping"]]);
+  return (
+    <div className="stack">
+      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} lines recognised.</p>
+      <div className="list">
+        {state.map((l) => (
+          <div key={l.id}>
+            <span>{l.text} <span className="muted">{money(l.totalMinor)}</span></span>
+            {l.matched ? <span className="chip green">{l.productName}</span> : (
+              <select aria-label={`Product for ${l.text}`} defaultValue="" style={{ width: "auto" }}
+                onChange={(e) => {
+                  const productId = e.target.value;
+                  if (!productId) return;
+                  match.mutate({ lineId: l.id, productId }, {
+                    onSuccess: () => setState(state.map((x) => (x.id === l.id ? { ...x, matched: true, productName: products.data?.find((p) => p.id === productId)?.name ?? "" } : x))),
+                  });
+                }}>
+                <option value="">Match to product…</option>
+                {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            )}
+          </div>
+        ))}
+      </div>
+      <ErrorText error={match.error} />
+    </div>
+  );
+}

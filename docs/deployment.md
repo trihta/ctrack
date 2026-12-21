@@ -23,7 +23,7 @@ GHCR images are private by default: log the server in once with a read-only toke
 ## CI/CD
 
 - `ci.yml` (every push/PR): restore, build, run tests against a Postgres service, build all four images.
-- `release.yml` (manual or tag `v*`): push images tagged with the commit SHA and `latest`, copy stack files and the web folder, set `CTRACK_VERSION`, `docker compose pull && up -d`. The migrator runs first; services start only if it succeeds.
+- `release.yml` (manual or tag `v*`): push images tagged with the commit SHA and `latest`, build the web app (`web/dist`) and copy it with the stack files, set `CTRACK_VERSION`, `docker compose pull && up -d`. The migrator runs first; services start only if it succeeds.
 - Dependabot: weekly NuGet, Actions and Docker updates.
 
 ## Backups

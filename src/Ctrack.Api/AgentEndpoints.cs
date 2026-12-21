@@ -13,6 +13,8 @@ public sealed record AgentUpdateBody(string Name, Guid? CommunityId);
 public sealed record PreferencesBody(string ReceiptReader, Guid? ReceiptAgentId);
 public sealed record AgentPairBody(string Code, string? Name);
 public sealed record AgentErrorBody(string Message);
+/// <summary>Settings the owner manages in the app; the agent pulls them with every heartbeat. Null = agent's own default.</summary>
+public sealed record AgentSettings(int? PollSeconds, int? MaxImageSide, int? Threads, int? ContextSize, bool? Paused);
 
 /// <summary>
 /// Local receipt agents. Users pair an agent with a one-time code, choose it as their receipt reader,
@@ -61,10 +63,36 @@ public static class AgentEndpoints
             Results.Ok(await Cmd(c, t, """
                 select a.id, a.name, (a.owner_id = app.current_user_id()) as mine, u.display_name as owner,
                        a.community_id as "communityId", a.created_at as "createdAt", a.last_seen_at as "lastSeenAt",
-                       a.version, a.revoked_at as "revokedAt"
-                from app.ocr_agents a join app.users u on u.id = a.owner_id
+                       a.version, a.revoked_at as "revokedAt", a.settings, a.settings_version as "settingsVersion",
+                       a.status, a.last_heartbeat_at as "lastHeartbeatAt",
+                       (a.revoked_at is null and a.last_heartbeat_at > now() - interval '3 minutes') as online,
+                       json_build_object('pending', st.pending, 'reading', st.reading, 'read24h', st.read_24h,
+                                         'failed24h', st.failed_24h, 'read7d', st.read_7d, 'failed7d', st.failed_7d,
+                                         'avgSeconds7d', st.avg_seconds_7d, 'lastReadAt', st.last_read_at) as stats
+                from app.ocr_agents a
+                join app.users u on u.id = a.owner_id
+                cross join lateral app.agent_stats(a.id) st
                 order by a.revoked_at nulls first, a.name
                 """).RowsAsync())));
+
+        api.MapPut("/agents/{id:guid}/settings", (Guid id, AgentSettings b, HttpContext ctx, Db db) =>
+        {
+            if (ValidateSettings(b) is { } problem) return Task.FromResult(Results.BadRequest(problem));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var json = JsonSerializer.Serialize(new Dictionary<string, object?>
+                {
+                    ["pollSeconds"] = b.PollSeconds, ["maxImageSide"] = b.MaxImageSide, ["threads"] = b.Threads,
+                    ["contextSize"] = b.ContextSize, ["paused"] = b.Paused,
+                }.Where(kv => kv.Value is not null).ToDictionary(), Camel);
+                var n = await Cmd(c, t, """
+                    update app.ocr_agents set settings = @s::jsonb, settings_version = settings_version + 1
+                    where id = @id and revoked_at is null and owner_id = app.current_user_id()
+                    """).P("s", json, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "agent.settings", id.ToString(), b);
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
 
         // Shows a code to type into the agent (valid 15 minutes).
         api.MapPost("/agents/pairing", (PairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
@@ -135,6 +163,20 @@ public static class AgentEndpoints
             }
         });
 
+        // Every minute and on state changes: the agent reports its status and gets its current settings.
+        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data) =>
+        {
+            if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();
+            var raw = status.GetRawText();
+            if (status.ValueKind != JsonValueKind.Object || raw.Length > 8192) return Results.BadRequest("Status must be a small JSON object");
+            await using var cmd = data.CreateCommand("select r_settings::text, r_settings_version from app.agent_heartbeat(@a, @s::jsonb)");
+            cmd.Parameters.AddWithValue("a", agentId);
+            cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Text) { Value = raw });
+            await using var r = await cmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync()) return Results.Unauthorized();
+            return Results.Ok(new { settingsVersion = r.GetInt32(1), settings = JsonDocument.Parse(r.GetString(0)).RootElement.Clone() });
+        });
+
         agent.MapGet("/jobs/next", async (HttpContext ctx, NpgsqlDataSource data) =>
         {
             if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();
@@ -182,6 +224,15 @@ public static class AgentEndpoints
         cmd.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
         return (bool)(await cmd.ExecuteScalarAsync())! ? Results.NoContent() : Results.Conflict("This scan is not leased to this agent");
     }
+
+    public static string? ValidateSettings(AgentSettings b) => b switch
+    {
+        { PollSeconds: < 2 or > 300 } => "pollSeconds must be between 2 and 300",
+        { MaxImageSide: < 640 or > 4000 } => "maxImageSide must be between 640 and 4000",
+        { Threads: < 0 or > 128 } => "threads must be between 0 (automatic) and 128",
+        { ContextSize: < 2048 or > 65536 } => "contextSize must be between 2048 and 65536",
+        _ => null,
+    };
 
     private static string? Trim(string? s, int max) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim() is var t && t.Length > max ? t[..max] : s.Trim();

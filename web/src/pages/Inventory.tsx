@@ -1,0 +1,150 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, type Item, type ItemDetail } from "../api";
+import { date, money, parseMoney, today } from "../format";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction } from "../ui";
+
+export function Inventory() {
+  const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
+  const [selected, setSelected] = useState<string | null>(null);
+
+  // Parents first, children indented under them.
+  const ordered: { item: Item; depth: number }[] = [];
+  const add = (parent: string | null, depth: number) =>
+    items.data?.filter((i) => i.parentId === parent).forEach((i) => { ordered.push({ item: i, depth }); add(i.id, depth + 1); });
+  add(null, 0);
+
+  return (
+    <main className="page">
+      <h1>Inventory</h1>
+      <div className="grid">
+        <Section title="Assets">
+          {items.isLoading ? <Loading /> : ordered.length ? (
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Item</th><th className="num">Value</th><th className="num">Per month</th></tr></thead>
+                <tbody>
+                  {ordered.map(({ item, depth }) => (
+                    <tr key={item.id} className={`clickable${selected === item.id ? " selected" : ""}`} onClick={() => setSelected(item.id)}>
+                      <td style={{ paddingLeft: 8 + depth * 18 }}>
+                        {depth > 0 && "↳ "}<b>{item.name}</b> <span className="muted">{item.category}</span>
+                        {item.status !== "active" && <span className="chip" style={{ marginLeft: 6 }}>{item.status}</span>}
+                      </td>
+                      <td className="num"><Money minor={item.valueMinor} currency={item.currency} /></td>
+                      <td className="num">{item.monthlyCostMinor ? money(item.monthlyCostMinor, item.currency) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Empty>No assets yet. Add your apartment, car or appliances, then attach costs to them.</Empty>}
+          <NewItem items={items.data ?? []} />
+        </Section>
+        {selected ? <ItemPanel id={selected} /> : <Section title="Details"><p className="muted">Choose an item to see its costs.</p></Section>}
+      </div>
+    </main>
+  );
+}
+
+function NewItem({ items }: { items: Item[] }) {
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  const [parentId, setParentId] = useState("");
+  const [purchasedOn, setPurchasedOn] = useState(today());
+  const [price, setPrice] = useState("");
+  const [life, setLife] = useState("");
+  const [community, setCommunity] = useState("");
+  const create = useAction((b: object) => api.post("/api/items", b), [["items"], ["networth"]]);
+  return (
+    <details className="card">
+      <summary><b>Add an item</b></summary>
+      <form
+        className="fields"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const months = parseInt(life, 10);
+          create.mutate(
+            {
+              name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price),
+              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null, communityId: community || null,
+            },
+            { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
+          );
+        }}
+      >
+        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Apartment, Fridge…" /></Field>
+        <Field label="Category"><input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="property" /></Field>
+        <Field label="Inside">
+          <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
+            <option value="">—</option>
+            {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Bought on"><input type="date" value={purchasedOn} onChange={(e) => setPurchasedOn(e.target.value)} /></Field>
+        <Field label="Price"><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <Field label="Lifetime (months)"><input inputMode="numeric" value={life} onChange={(e) => setLife(e.target.value)} placeholder="value drops evenly" /></Field>
+        <ShareSelect value={community} onChange={setCommunity} />
+        <button className="primary" disabled={create.isPending}>Add</button>
+      </form>
+      <ErrorText error={create.error} />
+    </details>
+  );
+}
+
+function ItemPanel({ id }: { id: string }) {
+  const detail = useQuery({ queryKey: ["item", id], queryFn: () => api.get<ItemDetail>(`/api/items/${id}`) });
+  const [name, setName] = useState("");
+  const [unit, setUnit] = useState("month");
+  const [count, setCount] = useState("1");
+  const [due, setDue] = useState(today());
+  const [expected, setExpected] = useState("");
+  const addRecurring = useAction((b: object) => api.post("/api/recurring", b), [["item", id]]);
+  const done = useAction((rid: string) => api.post(`/api/recurring/${rid}/done`, {}), [["item", id]]);
+
+  if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
+  const { item, costs, attachedCosts, recurring, children } = detail.data;
+  return (
+    <Section title={item.name}>
+      <div className="metrics">
+        <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} /></div></div>
+        <div><span className="muted small">Per month (12 m)</span><div className="num">{money(costs.monthlyMinor)}</div></div>
+        <div><span className="muted small">Total cost of owning</span><div className="num">{money(costs.totalCostMinor)}</div></div>
+        <div><span className="muted small">Bought</span><div className="num">{date(item.purchasedOn)}</div></div>
+      </div>
+      {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
+      <h3>Attached costs</h3>
+      {attachedCosts.length ? (
+        <div className="list">
+          {attachedCosts.map((c) => (
+            <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor)}</span></div>
+          ))}
+        </div>
+      ) : <p className="muted">No costs attached yet. Give a payee this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
+      <h3>Recurring</h3>
+      {recurring.map((r) => (
+        <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
+          <span>{r.name} <span className="muted">every {r.intervalCount > 1 ? `${r.intervalCount} ` : ""}{r.intervalUnit}{r.intervalCount > 1 ? "s" : ""} · next {date(r.nextDue)}</span></span>
+          <span className="row">{r.expectedMinor ? money(r.expectedMinor) : ""}<button className="small" onClick={() => done.mutate(r.id)}>Done</button></span>
+        </div>
+      ))}
+      <form
+        className="fields"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addRecurring.mutate(
+            { name, intervalUnit: unit, intervalCount: parseInt(count, 10) || 1, nextDue: due, expectedMinor: parseMoney(expected), itemId: id },
+            { onSuccess: () => { setName(""); setExpected(""); } },
+          );
+        }}
+      >
+        <Field label="Recurring cost" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Insurance" /></Field>
+        <Field label="Every"><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>
+        <Field label="Unit"><select value={unit} onChange={(e) => setUnit(e.target.value)}><option>day</option><option>week</option><option>month</option><option>year</option></select></Field>
+        <Field label="Next due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+        <Field label="Expected"><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
+        <button disabled={addRecurring.isPending}>Add</button>
+      </form>
+      <ErrorText error={addRecurring.error ?? done.error} />
+    </Section>
+  );
+}

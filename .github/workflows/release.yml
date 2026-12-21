@@ -59,13 +59,27 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web app
+        working-directory: web
+        run: npm ci && npm run build
       - name: Copy stack files
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
         run: |
           scp deploy/docker-compose.yml deploy/Caddyfile deploy/backup.sh "$TARGET:/opt/ctrack/"
           scp deploy/postgres/init-roles.sh "$TARGET:/opt/ctrack/postgres/"
-          scp -r web/. "$TARGET:/opt/ctrack/web/"
+          # Unpack the new build over the old one (index.html points at the new hashed files at once), then delete stale files.
+          tar -C web/dist -czf web.tgz .
+          scp web.tgz "$TARGET:/opt/ctrack/web.tgz"
+          ssh "$TARGET" 'cd /opt/ctrack && mkdir -p web && tar -xzf web.tgz -C web \
+            && tar -tzf web.tgz | grep -v "/$" | sed "s#^\./##" | sort > web.list \
+            && (cd web && find . -type f | sed "s#^\./##" | sort | comm -23 - ../web.list | xargs -r rm -f --) \
+            && rm -f web.tgz web.list'
       - name: Pull and restart
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}

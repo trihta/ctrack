@@ -39,6 +39,16 @@ public sealed class CtrackClient
         return (body.GetProperty("agentId").GetGuid(), body.GetProperty("token").GetString()!);
     }
 
+    /// <summary>Reports status; returns the settings version and the settings managed in the app.</summary>
+    public async Task<(int Version, JsonElement Settings)> HeartbeatAsync(object status, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("agent/heartbeat", status, Json, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
+        return (body.GetProperty("settingsVersion").GetInt32(), body.GetProperty("settings").Clone());
+    }
+
     /// <summary>The next scan to read, or null when there is nothing to do.</summary>
     public async Task<AgentJob?> NextAsync(CancellationToken ct = default)
     {

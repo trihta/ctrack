@@ -43,7 +43,25 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 - The owner can share an agent with one community (`PUT /api/agents/{id}` with `communityId`). Its members can then choose it. **Their receipt photos are then processed on the owner's computer**, so share only where that is welcome.
 - Revoke an agent (`POST /api/agents/{id}/revoke`) when a computer is retired or lost; its token stops working at once. Users who had chosen it fall back to the server reader for new scans.
 
-## Settings (`agent.json`)
+## Status, metrics and settings in the app
+
+The **Receipt agents** page shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+
+The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
+
+| Setting | Range | Meaning |
+|---|---|---|
+| `pollSeconds` | 2–300 | how often to ask for new scans |
+| `maxImageSide` | 640–4000 | long side of the image given to the model |
+| `threads` | 0–128 | CPU threads for the model (0 = automatic) |
+| `contextSize` | 2048–65536 | model context size |
+| `paused` | true/false | a paused agent gets no work; new uploads go to the server's reader |
+
+A setting left empty uses the value in `agent.json`. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes.
+
+The status is visible to everyone the agent is shared with, so it holds no receipt content: errors are reported as a short reason ("The model's answer could not be understood"), never the exception text. The details stay in the agent's own console log on the owner's computer. Metrics are counts and times only (`app.agent_stats`), for the owner and members of the community it is shared with.
+
+## Local settings (`agent.json`)
 
 | Key | Default | Meaning |
 |---|---|---|

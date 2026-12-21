@@ -1,0 +1,118 @@
+// Thin client for the ctrack API. Same origin, cookie session; every write carries the CSRF header.
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  let payload: BodyInit | undefined;
+  if (method !== "GET") headers["X-Ctrack-Csrf"] = "1";
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
+  if (!res.ok) {
+    let message = await res.text();
+    try {
+      const problem = JSON.parse(message);
+      message = typeof problem === "string" ? problem : problem.detail ?? problem.title ?? message;
+    } catch {
+      /* plain text */
+    }
+    if (res.status === 403 && !message) message = "You are not allowed to do that.";
+    throw new ApiError(res.status, message || res.statusText);
+  }
+  if (res.status === 204) return undefined as T;
+  const type = res.headers.get("content-type") ?? "";
+  return (type.includes("json") ? await res.json() : await res.text()) as T;
+}
+
+export const api = {
+  get: <T>(url: string) => request<T>("GET", url),
+  post: <T = unknown>(url: string, body: unknown = {}) => request<T>("POST", url, body),
+  put: <T = unknown>(url: string, body: unknown) => request<T>("PUT", url, body),
+  del: <T = unknown>(url: string) => request<T>("DELETE", url),
+};
+
+// ---------- types (as the API returns them) ----------
+export type Visibility = "account" | "amount_only" | "custom";
+
+export interface Me { id: string; name: string; email: string }
+export interface Account {
+  id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
+  role: string; defaultVisibility: Visibility; balanceMinor: number; communityId: string | null;
+}
+export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
+export interface Entry {
+  id: string; kind: "expense" | "income" | "transfer"; occurredOn: string; amountMinor: number | null; currency: string;
+  accountId: string; toAccountId: string | null; createdBy: string; visibility: Visibility; source: string;
+  details: EntryDetails | null;
+}
+export interface RecentEntry {
+  id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;
+  accountName: string; visibility: Visibility; source: string; createdByName: string; hasDetails: boolean;
+  payee: string | null; category: string | null;
+}
+export interface Category { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null }
+export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
+export interface Networth { accountsMinor: number; assetsMinor: number; netWorthMinor: number }
+
+export interface Member { userId: string; name: string; email: string; role: string }
+export interface Community { id: string; name: string; myRole: string; members: Member[] }
+export interface Invitation { id: string; communityId: string; communityName: string; role: string; invitedBy: string; expiresAt: string }
+
+export interface Item {
+  id: string; name: string; category: string; status: string; parentId: string | null; communityId: string | null;
+  purchasedOn: string | null; purchaseMinor: number | null; currency: string; warrantyUntil: string | null;
+  valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number;
+}
+export interface ItemDetail {
+  item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null };
+  costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null };
+  children: { id: string; name: string; status: string }[];
+  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; payee: string | null; category: string | null; item: string }[];
+  recurring: Recurring[];
+}
+export interface Recurring {
+  id: string; name: string; kind: string; intervalUnit: string; intervalCount: number; nextDue: string;
+  daysLeft?: number; expectedMinor: number | null; itemName?: string | null; productName?: string | null;
+}
+export interface Location { id: string; name: string; kind: string; communityId: string | null }
+export interface Product {
+  id: string; name: string; brand: string | null; category: string; isFood: boolean; unit: string; trackMode: "stock" | "spending";
+  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; communityId: string | null; onHand: number; low: boolean;
+}
+export interface Batch {
+  id: string; productId: string; productName: string; unit: string; isFood: boolean; qtyLeft: number; bestBefore: string | null;
+  daysLeft: number | null; openedOn: string | null; location: string | null; purchasedOn: string; store: string | null;
+}
+export interface ShoppingItem {
+  id: string; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
+  unit: string | null; cheapestStore: string | null; cheapestPricePerBaseMinor: number | null;
+}
+export interface ScanLine { text: string; qty: number; totalMinor: number }
+export interface ScanResult { store: string | null; purchasedOn: string | null; totalMinor: number | null; currency: string | null; lines: ScanLine[] }
+export interface Scan {
+  id: string; status: "pending" | "reading" | "read" | "failed" | "applied"; reader?: string | null; result?: ScanResult | null;
+  error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null;
+}
+export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }
+
+export interface AgentStatus {
+  state: string; version: string; os: string; arch: string; cpuCount: number; memoryTotalMb: number; model: string;
+  threads: number; contextSize: number; maxImageSide: number; uptimeSeconds: number; read: number; failed: number;
+  lastSeconds: number | null; lastError: string | null;
+}
+export interface AgentSettings { pollSeconds?: number | null; maxImageSide?: number | null; threads?: number | null; contextSize?: number | null; paused?: boolean | null }
+export interface Agent {
+  id: string; name: string; mine: boolean; owner: string; communityId: string | null; createdAt: string; lastSeenAt: string | null;
+  version: string | null; revokedAt: string | null; settings: AgentSettings; settingsVersion: number; status: AgentStatus | null;
+  lastHeartbeatAt: string | null; online: boolean | null;
+  stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
+}
+export interface Preferences { receiptReader: "server" | "agent"; receiptAgentId: string | null }
