@@ -73,12 +73,17 @@ jobs:
       - name: shell scripts
         run: bash -n security/live-check.sh deploy/backup.sh deploy/postgres/init-roles.sh
 
-  # The Vultr first-boot script, run for real on a fresh Ubuntu 24.04 runner VM.
+  # The Vultr first-boot script, run for real on fresh Ubuntu 24.04 and 26.04 runner VMs.
   bootstrap:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        vpn: [tailscale, wireguard]
+        include:
+          - { os: ubuntu-24.04, vpn: tailscale }
+          - { os: ubuntu-24.04, vpn: wireguard }
+          - { os: ubuntu-26.04, vpn: wireguard }
+          - { os: ubuntu-26.04, vpn: tailscale }
     steps:
       - uses: actions/checkout@v4
       - name: Same settings as .env.example
