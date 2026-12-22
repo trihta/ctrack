@@ -33,9 +33,8 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         // The reverse of Quote.
         var program = Regex.Match(unit, @"^ExecStart=""((?:[^""\\]|\\.)*)""", RegexOptions.Multiline);
-        return program.Success
-            ? Path.GetDirectoryName(Regex.Replace(program.Groups[1].Value, @"\\(.)|%(%)", "$1$2"))
-            : null;
+        var path = Regex.Replace(program.Groups[1].Value, @"\\(.)|%(%)", "$1$2");
+        return path.LastIndexOf('/') is > 0 and var end ? path[..end] : null;
     }
 
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) =>

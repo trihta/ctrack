@@ -174,8 +174,9 @@ jobs:
       - name: Reads the sample receipt
         shell: pwsh
         run: |
-          New-Item -ItemType Directory "D:\mapa č ž" | Out-Null
-          tar -xf (Get-ChildItem dl\*.zip).FullName -C "D:\mapa č ž"
+          New-Item -ItemType Directory D:\unpacked, "D:\mapa č ž" | Out-Null
+          tar -xf (Get-ChildItem dl\*.zip).FullName -C D:\unpacked   # it can't unpack into such a folder itself
+          Move-Item D:\unpacked\* "D:\mapa č ž"
           Set-Location (Get-ChildItem "D:\mapa č ž").FullName
           .\ctrack-agent.exe read sample-receipt.png | Tee-Object -Variable out
           if ($LASTEXITCODE -ne 0 -or -not ($out -match '"totalMinor": 1662')) { throw "The model did not read the total 16.62" }
