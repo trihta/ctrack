@@ -16,7 +16,7 @@ const paths = {
   overview: <><rect x="3" y="3" width="8" height="10" rx="1.5" /><rect x="13" y="3" width="8" height="6" rx="1.5" /><rect x="3" y="16" width="8" height="5" rx="1.5" /><rect x="13" y="12" width="8" height="9" rx="1.5" /></>,
   money: <><path d="M4 4h16v16H4z" /><path d="M4 9h16M9 9v11M13 13h4M13 16.5h4" /></>,
   receipts: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9.5 8h5M9.5 12h5" /></>,
-  home: <><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-6h4v6" /></>,
+  inventory: <><path d="M4 8l8-4 8 4v8.5l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8.5M8 6l8 4" /></>,
   communities: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6" /><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.6c1.9.9 3 2.9 3 5.4" /></>,
   settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" /></>,

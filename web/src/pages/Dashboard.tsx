@@ -79,7 +79,7 @@ export function Dashboard() {
               </div>
             ) : <Empty>Nothing recorded yet.</Empty>}
           </Section>
-          <Section title="Home">
+          <Section title="Inventory">
             <div className="list">
               <Link to="/consumables" style={{ color: "inherit", textDecoration: "none" }}>
                 <span><b>Use soon</b><br /><span className="muted">expires within 3 days</span></span>

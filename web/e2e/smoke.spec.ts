@@ -322,6 +322,16 @@ test("the UPN QR parser refuses anything that is not a whole, unchanged payment 
   expect(parseUpn(latin2("https://example.test/pay"))).toBeNull();
 });
 
+test("the menu names the modules", async ({ page }) => {
+  await signIn(page, "mina");
+  const menu = page.getByRole("navigation", { name: "Main" });
+  await menu.getByRole("link", { name: "Inventory" }).click();
+  await expect(page.getByRole("heading", { name: "Assets", exact: true })).toBeVisible();
+  await menu.getByRole("link", { name: "Finance" }).click();
+  await expect(page).toHaveURL(/\/ledger$/);
+  await shot(page, "menu");
+});
+
 test("the account menu holds the profile and sign out", async ({ page }) => {
   const email = await signIn(page, "gina");
   await page.getByRole("button", { name: "Your account" }).click();
