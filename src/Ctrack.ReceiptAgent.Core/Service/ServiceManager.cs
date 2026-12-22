@@ -13,33 +13,58 @@ public static class ServiceManager
         : OperatingSystem.IsLinux() ? new SystemdServiceManager(user)
         : throw new PlatformNotSupportedException("The background service is supported on Windows and Linux only.");
 
+    /// <summary>On Linux the installing user: with sudo or doas that is not the user this process runs as (root).</summary>
     public static string InstallingUser(Func<string, string?> environment, string current) =>
-        environment("SUDO_USER") is { Length: > 0 } sudo ? sudo : current;
+        environment("SUDO_USER") is { Length: > 0 } sudo ? sudo
+        : environment("DOAS_USER") is { Length: > 0 } doas ? doas
+        : current;
 
-    public static string? RunAll(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) => null;
+    /// <summary>Runs the steps in order and stops at the first that fails: null, or what to tell the person.</summary>
+    public static string? RunAll(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null)
+    {
+        foreach (var command in commands)
+        {
+            var result = (run ?? Run)(command);
+            if (result.ExitCode == 0) continue;
+            // Already in the wanted state (also the stop before a removal).
+            if (command.FileName.EndsWith(@"\sc.exe", StringComparison.OrdinalIgnoreCase)
+                && result.ExitCode is WindowsServiceManager.AlreadyRunning or WindowsServiceManager.NotRunning) continue;
+            return $"{command.FileName} {string.Join(' ', command.Arguments)} failed ({result.ExitCode}):{Environment.NewLine}{result.Output.Trim()}";
+        }
+        return null;
+    }
 
+    /// <summary><see cref="RunAll"/> for an installation, which can fail with part of it already done.</summary>
     public static string? RunInstall(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) =>
-        RunAll(commands, run);
+        RunAll(commands, run) is { } error
+            ? $"{error}{Environment.NewLine}Run `ctrack-agent service uninstall` before trying again."
+            : null;
 
-    /// <summary>Writes the command's file, runs the program and waits. A program that can't be started is a failure.</summary>
+    /// <summary>
+    /// Writes the command's file, runs the program and waits. A file that can't be written or a program that can't be
+    /// started is a failure.
+    /// </summary>
     public static ServiceResult Run(ServiceCommand command)
     {
-        if (command.WriteFile is { } path)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (command.FileContents is { } contents) File.WriteAllText(path, contents);
-            else if (!File.Exists(path)) new FileStream(path, FileMode.CreateNew).Dispose();
-        }
         var psi = new ProcessStartInfo(command.FileName) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in command.Arguments) psi.ArgumentList.Add(argument);
         try
         {
+            if (command.WriteFile is { } path)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (command.FileContents is { } contents) File.WriteAllText(path, contents);
+                else if (!File.Exists(path)) new FileStream(path, FileMode.CreateNew).Dispose();
+            }
             using var process = Process.Start(psi)!;
             var error = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
             return new ServiceResult(process.ExitCode, output + error.GetAwaiter().GetResult());
         }
-        catch (Win32Exception ex) { return new ServiceResult(-1, $"{command.FileName}: {ex.Message}"); }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return new ServiceResult(-1, ex.Message);
+        }
     }
 }

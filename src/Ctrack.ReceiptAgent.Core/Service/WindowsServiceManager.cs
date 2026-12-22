@@ -14,6 +14,9 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
     private const int NoSuchService = 1060;
     private readonly Func<ServiceCommand, ServiceResult> _run = run ?? ServiceManager.Run;
 
+    // Full paths: a bare name is looked for in the program's folder and the current one before the system's.
+    private readonly string _system = (systemDirectory ?? Environment.SystemDirectory).TrimEnd('\\');
+
     public bool NeedsElevation => true;
 
     public ServiceState Query()
@@ -32,10 +35,13 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir)
     {
         var dir = agentDir.TrimEnd('\\');
+        // A drive root would be granted to the service as a whole ("C:" even means the current folder on C).
+        if (dir is [_, ':'])
+            throw new InvalidOperationException("The service can't be installed in the root of a drive: move the agent to a folder of its own.");
         // The agent can't create files in its folder, so those it writes are made now and never deleted or replaced
         // (which would drop the permission): see AgentStatusFile and InstanceLock.
         ServiceCommand Grant(string path, string rights, string? create = null) =>
-            new("icacls", [path, "/grant", $"{Account}:{rights}"], create);
+            new($@"{_system}\icacls.exe", [path, "/grant", $"{Account}:{rights}"], create);
         ServiceCommand Writable(string file) => Grant($@"{dir}\{file}", "M", $@"{dir}\{file}");
         return
         [
@@ -45,7 +51,7 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
             Sc("failure", ServiceManager.Name, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/300000"),
             Grant(dir, "(OI)(CI)RX"),
             Grant($@"{dir}\logs", "(OI)(CI)M", $@"{dir}\logs\.keep"),
-            Grant($@"{dir}\agent.json", "M"), // ships with the bundle; never created empty
+            // No right to write agent.json: it names the llama-server program, and the service only reads it.
             Writable(AgentStatusFile.FileName),
             Writable(InstanceLock.FileName),
         ];
@@ -55,5 +61,5 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
     public ServiceCommand Start() => Sc("start", ServiceManager.Name);
     public ServiceCommand Stop() => Sc("stop", ServiceManager.Name);
 
-    private static ServiceCommand Sc(params string[] arguments) => new("sc.exe", arguments);
+    private ServiceCommand Sc(params string[] arguments) => new($@"{_system}\sc.exe", arguments);
 }

@@ -32,18 +32,24 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
     public IReadOnlyList<ServiceCommand> UninstallCommands() =>
     [
         Systemctl("disable", "--now", ServiceManager.Name),
-        new("rm", ["-f", unitPath]),
+        new(Program("rm"), ["-f", unitPath]),
         Systemctl("daemon-reload"),
     ];
 
     public ServiceCommand Start() => Systemctl("start", ServiceManager.Name);
     public ServiceCommand Stop() => Systemctl("stop", ServiceManager.Name);
 
-    private static ServiceCommand Systemctl(params string[] arguments) => new("systemctl", arguments);
+    private static ServiceCommand Systemctl(params string[] arguments) => new(Program("systemctl"), arguments);
+
+    // Full paths: under sudo a bare name would be looked for in the program's folder and the current one first.
+    private static string Program(string name) => File.Exists($"/usr/bin/{name}") ? $"/usr/bin/{name}" : $"/bin/{name}";
 
     // DOTNET_BUNDLE_EXTRACT_BASE_DIR: the single-file program may have to unpack parts of itself, by default under
     // the home folder, which the service can't write to.
-    private string Unit(string agentExe, string agentDir) => string.Join('\n',
+    private string Unit(string agentExe, string agentDir) => user is "" or "root"
+        // As root the program that decodes untrusted photos could do anything.
+        ? throw new InvalidOperationException("The service doesn't run as root. Run `sudo ./ctrack-agent service install` from the account that should own it.")
+        : string.Join('\n',
         "[Unit]",
         "Description=ctrack receipt agent",
         "Wants=network-online.target",
@@ -55,6 +61,7 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         $"Environment={Quote($"DOTNET_BUNDLE_EXTRACT_BASE_DIR={agentDir.TrimEnd('/')}/.net")}",
         "Restart=always",
         "RestartSec=60",
+        "RestartPreventExitStatus=2 3", // not paired, or the token refused: starting again can't help
         "NoNewPrivileges=true",
         "ProtectSystem=strict",
         $"ReadWritePaths={Quote(agentDir)}",

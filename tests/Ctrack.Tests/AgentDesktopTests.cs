@@ -284,7 +284,7 @@ public sealed class AgentDesktopTests : IDisposable
         File.WriteAllText(exe, "#!/bin/sh\n");
         File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         var path = Path.Combine(_dir, "ctrack-agent.service");
-        var unit = Unit(Environment.UserName, dir);
+        var unit = Unit(Environment.UserName == "root" ? "nobody" : Environment.UserName, dir);
 
         string Complaints(string contents)
         {
