@@ -90,6 +90,8 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         "RestartPreventExitStatus=2 3", // not paired, or the token refused: starting again can't help
         "NoNewPrivileges=true",
         "ProtectSystem=strict",
+        // "strict" leaves the home folders writable; found by installing the service for real (tests/backup-service).
+        "ProtectHome=read-only",
         $"ReadWritePaths={Quote(agentDir)}",
         .. alsoWritable is null ? (string[])[] : [$"ReadWritePaths={Quote("-" + alsoWritable)}"],
         // "-": a missing one is no reason not to start.

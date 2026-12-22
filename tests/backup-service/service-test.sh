@@ -14,7 +14,7 @@ trap 'kill $server 2>/dev/null || true; $sudo "$program" service uninstall > /de
 for i in $(seq 1 20); do curl -fsS localhost:$port/state > /dev/null 2>&1 && break; sleep 0.5; done
 state() { curl -fsS localhost:$port/state | $python -c "import json,sys; s=json.load(sys.stdin); print($1)" | tr -d '\r'; }
 set_() { $python -c 'import json,sys; print(json.dumps({"folder": sys.argv[1], "requestedAt": sys.argv[2]}))' "$(native "$1")" "$2" | curl -fsS -d @- localhost:$port/set > /dev/null; }
-becomes() { local what="$1"; shift; for i in $(seq 1 90); do if "$@"; then echo "ok: $what"; return; fi; sleep 1; done; echo "::error::Not within 90 seconds: $what"; exit 1; }
+becomes() { local what="$1"; shift; for i in $(seq 1 90); do if "$@"; then echo "ok: $what"; return; fi; sleep 1; done; echo "::error::Not within 90 seconds: $what"; curl -fsS localhost:$port/state || true; echo; exit 1; }
 copies() { [ "$(find "$1/cTrack backups" -name 'ctrack-data-*.zip' 2>/dev/null | wc -l)" -ge "$2" ]; }
 is() { "$program" service status | grep -q "Service: $1"; }
 
@@ -24,9 +24,12 @@ set_ "$work/first" 2026-12-22T10:00:00Z
 $sudo "$program" service install
 becomes "the service runs" is Running
 becomes "it saved a copy" copies "$work/first" 1
-if ! $win; then
-  systemctl cat ctrack-backup; systemctl show ctrack-backup -p ProtectSystem -p ReadWritePaths -p ReadOnlyPaths -p User; sudo systemd-analyze verify /etc/systemd/system/ctrack-backup.service || true
-  pid=$(systemctl show ctrack-backup -p MainPID --value); sudo grep -n " / \|home" /proc/$pid/mountinfo; sudo readlink /proc/$pid/ns/mnt /proc/1/ns/mnt; systemctl --version | head -1; sudo journalctl -u ctrack-backup --no-pager | tail -20
+if ! $win; then # from inside the service: only its own folder and the allowed one can be written, not the rest of the home folder
+  pid=$(systemctl show ctrack-backup -p MainPID --value)
+  try() { sudo nsenter -t "$pid" -m -- sudo -u "$USER" touch "$1/probe" 2> /dev/null; }
+  for d in "$HOME" "$work" "$work/first" "$work/second"; do if try "$d"; then echo "::error::The service can write to $d"; exit 1; fi; done
+  try "$work/first/cTrack backups" || { echo "::error::The service can't write to its folder"; exit 1; }
+  rm "$work/first/cTrack backups/probe"; echo "ok: the rest of the home folder is closed to it"
 fi
 f=$(find "$work/first/cTrack backups" -name 'ctrack-data-*.zip' | head -1)
 [ "$($sudo cat "$f" | wc -c)" -eq 130000 ]

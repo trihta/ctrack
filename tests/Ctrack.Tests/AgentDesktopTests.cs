@@ -255,6 +255,7 @@ public sealed class AgentDesktopTests : IDisposable
         var lines = commands[0].FileContents!.Split('\n');
         Assert.Contains("User=ana", lines);
         Assert.Contains("ProtectSystem=strict", lines);
+        Assert.Contains("ProtectHome=read-only", lines); // strict leaves /home writable
         Assert.Contains("NoNewPrivileges=true", lines);
         Assert.Contains("Restart=always", lines);
         Assert.Contains("RestartSec=60", lines);
