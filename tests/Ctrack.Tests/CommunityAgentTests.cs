@@ -191,6 +191,62 @@ public class CommunityAgentTests
         Assert.Equal("paused", runner.State);
     }
 
+    /// <summary>Projects (issue #56): totals follow the chosen offers, a finished one is read-only, and access follows its home.</summary>
+    [Fact]
+    public async Task Projects_add_up_and_follow_their_home()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l, e) = (api.As(ana), api.As(luka), api.As(eve));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await JoinAsync(api, ana, home, luka, "luka@example.com");
+
+        var id = (await a.PostJsonAsync("/api/projects", new { name = "Kitchen", currency = "EUR", budgetMinor = 500000, reservePercent = 10 })).Id();
+        var section = (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("sections")[0].Id();
+        var windows = (await a.PostJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Windows", qty = 3, state = "decided" })).Id();
+        await a.PostJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Paint", qty = 2.5, unitPriceMinor = 1999 });
+        object Offers(int chosen) => new { offers = new[] { new { name = "A", unitPriceMinor = 10000, chosen = chosen == 0 }, new { name = "B", unitPriceMinor = 15000, chosen = chosen == 1 } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(2))).StatusCode); // none chosen
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+        async Task<long> Total(string what) => (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("project").GetProperty(what).GetInt64();
+        Assert.Equal(49998, await Total("chosenMinor"));
+        Assert.Equal(34998, await Total("lowMinor"));
+        Assert.Equal(54998, await Total("withReserveMinor"));
+        Assert.Equal(45000, await Total("decidedMinor"));
+        await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(0));
+        Assert.Equal(34998, await Total("chosenMinor"));
+
+        // Bad input: a link that could run something, a section of another project, an unknown currency.
+        foreach (var link in new[] { "javascript:alert(1)", "example.com", "httpx://a" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "x", link })).StatusCode);
+        var evesProject = (await e.PostJsonAsync("/api/projects", new { name = "Eve", currency = "EUR" })).Id();
+        Assert.Equal(HttpStatusCode.BadRequest, (await e.PostAsJsonAsync($"/api/projects/{evesProject}/lines", new { sectionId = section, text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/projects", new { name = "x", currency = "QQQ" })).StatusCode);
+
+        // Private until it is shared.
+        Assert.Equal(HttpStatusCode.NotFound, (await l.GetAsync($"/api/projects/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await l.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+        object Project(string status, Guid? community) => new { name = "Kitchen", currency = "EUR", budgetMinor = 500000, reservePercent = 10, status, communityId = community };
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/projects/{id}", Project("active", home))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await l.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Lamp", unitPriceMinor = 100 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/projects/{id}")).StatusCode);
+
+        // Finished is read-only, for everyone, until it is opened again.
+        await a.PutAsJsonAsync($"/api/projects/{id}", Project("done", home));
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/project-lines/{windows}", new { sectionId = section, text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+
+        // Handed over, it stays with the community; Luka loses it when he leaves.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "project", recordId = id })).StatusCode);
+        Assert.Equal(1, (await a.GetJsonAsync($"/api/communities/{home}/owned")).GetProperty("projects").GetInt32());
+        await l.DeleteAsync($"/api/communities/{home}/members/{luka}");
+        Assert.Empty((await l.GetJsonAsync("/api/projects")).EnumerateArray());
+        Assert.Equal(3, (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("lines").GetArrayLength());
+    }
+
     /// <summary>Purchase lists (issue #59): a line shares the fate of its list, order and ticks are kept, strangers get nothing.</summary>
     [Fact]
     public async Task Purchase_lists_carry_their_lines_when_shared_moved_and_handed_over()

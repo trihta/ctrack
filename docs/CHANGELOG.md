@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Projects: estimate a renovation, wedding or holiday before spending the money. Sections and lines with quantity and price, several offers per line with one chosen, cheapest and most expensive totals, a reserve and what is left of the budget. Private, shared or a community's own.
 - cTrack can be installed on a phone like an app, and on Android other apps can share photos and PDFs with it.
 - Scanning inside the app: the camera outlines the receipt, takes the photo by itself when it lies still, and cuts it out. Several receipts in a row; a payment slip is recognised by its QR code without a photo.
 - Several purchase lists: private, shared or a community's own. Lines have quantities, can be rearranged and moved between lists; ticked ones are crossed out and stay until deleted. "General" still fills by itself with what runs low.

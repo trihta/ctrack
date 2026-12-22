@@ -12,7 +12,7 @@ type Victim = {
   secrets: string[];
   ids: {
     account: string; category: string; entry: string; item: string; recurring: string; location: string; locationType: string;
-    product: string; batch: string; shopping: string; list: string; community: string; agent: string; scan: string;
+    product: string; batch: string; shopping: string; list: string; project: string; section: string; line: string; community: string; agent: string; scan: string;
   };
   agentToken: string;
 };
@@ -38,6 +38,9 @@ async function setupVictim(user: Actor): Promise<Victim> {
   const location = (await ok(p, "POST", "/api/locations", { name: s.location, typeId: locationType })).id;
   const product = (await ok(p, "POST", "/api/products", { name: s.product, unit: "pcs", trackMode: "stock", isFood: true, minQty: 1 })).id;
   const batch = (await ok(p, "POST", "/api/stock", { productId: product, qty: 3, totalMinor: 300, locationId: location })).id;
+  const project = (await ok(p, "POST", "/api/projects", { name: s.shopping, currency: "EUR", budgetMinor: 100000 })).id;
+  const section = (await call(p, "GET", `/api/projects/${project}`)).json.sections[0].id;
+  const line = (await ok(p, "POST", `/api/projects/${project}/lines`, { sectionId: section, text: s.shopping, unitPriceMinor: 100 })).id;
   const list = (await ok(p, "POST", "/api/shopping-lists", { name: s.shopping })).id;
   const shopping = (await ok(p, "POST", "/api/shopping", { text: s.shopping, listId: list })).id;
   const community = (await ok(p, "POST", "/api/communities", { name: s.community })).id;
@@ -50,7 +53,7 @@ async function setupVictim(user: Actor): Promise<Victim> {
 
   return {
     user, secrets: Object.values(s),
-    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, list, community, agent: paired.agentId, scan: scan.json.id },
+    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, list, project, section, line, community, agent: paired.agentId, scan: scan.json.id },
     agentToken: paired.token,
   };
 }
@@ -130,6 +133,17 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["POST", "/api/shopping", { text: "pwned", listId: i.list }],
     ["PUT", `/api/shopping-lists/${i.list}`, { name: "pwned" }],
     ["DELETE", `/api/shopping-lists/${i.list}`],
+    ["GET", `/api/projects/${i.project}`],
+    ["PUT", `/api/projects/${i.project}`, { name: "pwned", currency: "EUR" }],
+    ["DELETE", `/api/projects/${i.project}`],
+    ["POST", `/api/projects/${i.project}/sections`, { name: "pwned" }],
+    ["PUT", `/api/project-sections/${i.section}`, { name: "pwned" }],
+    ["DELETE", `/api/project-sections/${i.section}`],
+    ["POST", `/api/projects/${i.project}/lines`, { sectionId: i.section, text: "pwned" }],
+    ["PUT", `/api/projects/${i.project}/lines/order`, { ids: [i.line] }],
+    ["PUT", `/api/project-lines/${i.line}`, { sectionId: i.section, text: "pwned" }],
+    ["PUT", `/api/project-lines/${i.line}/offers`, { offers: [{ name: "pwned", unitPriceMinor: 1, chosen: true }] }],
+    ["DELETE", `/api/project-lines/${i.line}`],
     ["PUT", `/api/receipts/scans/${i.scan}`, { store: "pwned", purchasedOn: today(), totalMinor: 1, lines: [] }],
     ["POST", `/api/receipts/scans/${i.scan}/apply`, { accountId: i.account }],
     ["DELETE", `/api/receipts/scans/${i.scan}`],
