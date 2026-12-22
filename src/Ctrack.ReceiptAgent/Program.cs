@@ -26,9 +26,11 @@ if (nameIndex >= 0 && nameIndex + 1 < argList.Count)
 
 var config = AgentConfig.Load(configPath);
 var command = argList.Count > 0 ? argList[0] : "run";
-using var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
+// Not disposed: Ctrl+C and process-exit handlers can run after Main has returned.
+var cts = new CancellationTokenSource();
+void Stop() { try { cts.Cancel(); } catch (ObjectDisposedException) { } }
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
+AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
 
 try
 {
@@ -87,11 +89,18 @@ try
                 Console.Error.WriteLine("  ctrack-agent pair https://your-ctrack-server <code>");
                 return 2;
             }
-            Console.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl}");
-            await using var host = new LlamaModelHost(config, Console.Out);
-            var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, Console.Out);
+            using var log = new AgentLog(Console.Out, config.Resolve(config.LogDirectory));
+            log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
+            await using var host = new LlamaModelHost(config, log);
+            var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log);
             // First heartbeat: fetch the settings managed in the app, then start the model with them.
-            await runner.HeartbeatAsync(cts.Token, force: true);
+            // If the server can't be reached yet, start the model with local settings and keep retrying.
+            try { await runner.HeartbeatAsync(cts.Token, force: true); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cts.IsCancellationRequested)
+            {
+                log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
+                await host.ApplyAsync(null, null, cts.Token);
+            }
             await runner.RunAsync(cts.Token);
             return 0;
         }

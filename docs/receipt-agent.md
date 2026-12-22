@@ -61,6 +61,18 @@ A setting left empty uses the value in `agent.json`. Settings are versioned (`se
 
 The status is visible to everyone the agent is shared with, so it holds no receipt content: errors are reported as a short reason ("The model's answer could not be understood"), never the exception text. The details stay in the agent's own console log on the owner's computer. Metrics are counts and times only (`app.agent_stats`), for the owner and members of the community it is shared with.
 
+## Running: connection, retries and logs
+
+- The console shows connection changes: `connected to …`, `server not reachable; retrying in …s`, `reconnected to …`. The status sent to the app includes `connectedSince`.
+- It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. If the local model process stops, it is started again before the next receipt. Only a revoked or wrong token stops the agent (exit code 3).
+- If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
+- Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons, never stores, items or amounts: a shared agent reads other people's receipts.
+- Windows: start it as `.\ctrack-agent run` in PowerShell (PowerShell doesn't run programs from the current folder without `.\`).
+
+## GPU
+
+The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
+
 ## Local settings (`agent.json`)
 
 | Key | Default | Meaning |

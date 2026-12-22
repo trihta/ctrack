@@ -6,6 +6,7 @@ namespace Ctrack.ReceiptAgent;
 public sealed class LlamaServer : IAsyncDisposable
 {
     private Process? _process;
+    public bool HasExited => _process is null || _process.HasExited;
 
     public Uri BaseAddress { get; private set; } = new("http://127.0.0.1/");
 

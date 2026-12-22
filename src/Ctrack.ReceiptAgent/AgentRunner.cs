@@ -20,11 +20,15 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private int _read, _failed;
     private double? _lastSeconds;
     private string? _lastError;
+    private string _connection = "connecting";
+    private DateTime? _connectedSince;
 
     public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(2, _settings.PollSeconds ?? config.PollSeconds));
     public int MaxImageSide => _settings.MaxImageSide ?? config.MaxImageSide;
     public bool Paused => _settings.Paused == true;
     public string State => _state;
+    /// <summary>connecting, connected, or offline (server not reachable, retrying).</summary>
+    public string Connection => _connection;
 
     public object Status() => new
     {
@@ -44,7 +48,16 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         failed = _failed,
         lastSeconds = _lastSeconds,
         lastError = _lastError,
+        connectedSince = _connectedSince,
     };
+
+    private void Connected()
+    {
+        if (_connection == "connected") return;
+        log.WriteLine(_connection == "offline" ? $"{DateTime.Now:HH:mm:ss} reconnected to {config.ServerUrl}" : $"{DateTime.Now:HH:mm:ss} connected to {config.ServerUrl}");
+        _connection = "connected";
+        _connectedSince = DateTime.UtcNow;
+    }
 
     /// <summary>Reports status and applies new settings from the server (restarting the model if needed).</summary>
     public async Task HeartbeatAsync(CancellationToken ct, bool force = false)
@@ -52,6 +65,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         if (!force && DateTime.UtcNow - _lastHeartbeat < TimeSpan.FromSeconds(60)) return;
         var (version, settings) = await server.HeartbeatAsync(Status(), ct);
         _lastHeartbeat = DateTime.UtcNow;
+        Connected();
         if (version == _settingsVersion) return;
         var first = _settingsVersion < 0;
         _settingsVersion = version;
@@ -68,7 +82,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         await HeartbeatAsync(ct);
         if (Paused) { _state = "paused"; return false; }
         var job = await server.NextAsync(ct);
+        Connected();
         if (job is null) { _state = "idle"; return false; }
+        await host.EnsureRunningAsync(ct);
 
         _state = "reading";
         var started = DateTime.UtcNow;
@@ -80,14 +96,14 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             _read++;
             _lastError = null;
             _lastSeconds = Math.Round((DateTime.UtcNow - started).TotalSeconds, 1);
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result.Store ?? "?"}, {result.Lines.Count} lines, " +
-                          $"total {(result.TotalMinor is { } t ? (t / 100m).ToString("0.00") : "?")} ({_lastSeconds:0}s)");
+            // No store or amounts in the log: an agent shared with a community reads other people's receipts.
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result.Lines.Count} lines ({_lastSeconds:0}s)");
         }
         catch (Exception ex) when (ex is not AgentUnauthorizedException && !ct.IsCancellationRequested)
         {
             _failed++;
             _lastError = Describe(ex);
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {ex.Message}");
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {_lastError}");
             await server.SubmitErrorAsync(job.ScanId, ex.Message, ct);
         }
         _state = "idle";
@@ -124,11 +140,19 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 break;
             }
-            catch (HttpRequestException ex)
+            catch (AgentUnauthorizedException)
             {
-                // Server unreachable (offline, restarting): try again later, up to every 5 minutes.
+                throw; // revoked or wrong token: retrying can't help
+            }
+            catch (Exception ex)
+            {
+                // Server unreachable or restarting, a timeout, an unexpected answer, the local model stopping:
+                // never give up, retry with backoff up to every 5 minutes.
                 backoff = backoff == TimeSpan.Zero ? TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(Math.Min(300, backoff.TotalSeconds * 2));
-                log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable ({ex.Message}); retrying in {backoff.TotalSeconds:0}s");
+                var what = ex is HttpRequestException or TaskCanceledException ? "server not reachable" : $"error ({ex.GetType().Name})";
+                if (_connection != "offline" || backoff.TotalSeconds >= 300)
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; retrying in {backoff.TotalSeconds:0}s");
+                if (ex is HttpRequestException or TaskCanceledException) _connection = "offline";
                 try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { break; }
             }
         }
