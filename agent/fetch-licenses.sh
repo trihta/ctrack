@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the licences of the native libraries inside the agent program (OpenCV with what it contains, zxing-cpp) into a folder.
-# Usage: agent/fetch-licenses.sh <folder>     Needs gh (with GH_TOKEN) and curl. Fails if an expected licence isn't found.
+# Usage: agent/fetch-licenses.sh <folder>     Needs gh (with GH_TOKEN), curl and the restored NuGet
+# packages (after dotnet publish). Each licence is the one of the version used. Fails if one isn't found.
 set -euo pipefail
 mkdir -p "$1"
 DEST=$(cd "$1" && pwd)
@@ -11,13 +12,17 @@ OPENCV=$(echo "$OPENCVSHARP" | cut -d. -f1-3)
 # licences <name> <owner/repo> <ref> <path pattern>: every licence file below the pattern
 licences() {
   local paths p
+  if [ -z "$3" ]; then echo "No version of $1 found"; exit 1; fi
+  echo "$1: $2 $3"
   paths=$(gh api "repos/$2/git/trees/$3?recursive=1" --jq '.tree[] | select(.type == "blob") | .path' | grep -E "^$4([^/]*_)?(LICENSE|LICENCE|COPYING|COPYRIGHT)[^/]*$" || true)
   if [ -z "$paths" ]; then echo "No licence of $1 in $2 $3 at $4"; exit 1; fi
   for p in $paths; do
     gh api "repos/$2/contents/$p?ref=$3" -H "Accept: application/vnd.github.raw" > "$DEST/$1-$(echo "$p" | tr / -)"
   done
 }
-licences opencvsharp shimat/opencvsharp HEAD ""
+# The commit a NuGet package was built from.
+commit() { sed -n 's/.*<repository [^>]*commit="\([0-9a-f]*\)".*/\1/p' ${NUGET_PACKAGES:-~/.nuget/packages}/"$1/$2/$1.nuspec"; }
+licences opencvsharp shimat/opencvsharp "$(commit opencvsharp4 "$OPENCVSHARP")" ""
 licences opencv opencv/opencv "$OPENCV" "(modules/(core|features2d)/(.*/)?)?"
 # The libraries its slim build contains (Cv2.GetBuildInformation, "3rdparty dependencies").
 for lib in include/opencl libjpeg-turbo libpng libtiff libwebp openexr openjpeg zlib; do
@@ -46,8 +51,10 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON A
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 BSD
-licences zxing-cpp zxing-cpp/zxing-cpp HEAD "(core/(.*/)?)?"
-licences zint zint/zint HEAD "" # zxing-cpp's barcode writer
+ZXING=$(commit zxingcpp "$(sed -n 's/.*Include="ZXingCpp" Version="\([^"]*\)".*/\1/p' "$PACKAGES")")
+licences zxing-cpp zxing-cpp/zxing-cpp "$ZXING" "(core/(.*/)?)?"
+# Its barcode writer, a submodule.
+licences zint zint/zint "$(gh api "repos/zxing-cpp/zxing-cpp/contents/zint?ref=$ZXING" --jq .sha)" ""
 
 # Intel IPP comes to OpenCV as an archive that holds its licence.
 CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$OPENCV" -H "Accept: application/vnd.github.raw")
