@@ -24,9 +24,13 @@ public static partial class CalculationRow
         var (first, second) = (Units.Contains(m.Groups["ua"].Value), Units.Contains(m.Groups["ub"].Value));
         if (first == second) return null;
         if (Number(m.Groups["a"].Value) is not { } a || Number(m.Groups["b"].Value) is not { } b) return null;
-        // Weights and prices are printed rounded: each may be off by half of its last decimal, and the total by a cent.
-        var tolerance = .01m + a.Value * b.HalfStep + b.Value * a.HalfStep;
-        if (Math.Abs(a.Value * b.Value - Math.Abs(totalMinor) / 100m) > tolerance) return null;
+        try
+        {
+            // Weights and prices are printed rounded: each may be off by half of its last decimal, and the total by a cent.
+            var tolerance = .01m + a.Value * b.HalfStep + b.Value * a.HalfStep;
+            if (Math.Abs(a.Value * b.Value - Math.Abs(totalMinor) / 100m) > tolerance) return null;
+        }
+        catch (OverflowException) { return null; } // numbers no receipt has
         var quantity = first ? a.Value : b.Value;
         return quantity > 0 ? quantity : null;
     }
