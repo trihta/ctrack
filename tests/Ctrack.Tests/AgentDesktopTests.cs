@@ -749,7 +749,7 @@ public sealed class AgentDesktopTests : IDisposable
             TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
 
     /// <summary>The /agent API, in memory, with failures on demand.</summary>
-    private sealed class FakeServer : HttpMessageHandler
+    internal sealed class FakeServer : HttpMessageHandler
     {
         /// <summary>Scans left to hand out.</summary>
         public int Jobs { get; set; } = 1;
@@ -790,7 +790,7 @@ public sealed class AgentDesktopTests : IDisposable
             new(code) { Content = body is null ? null : JsonContent.Create(body) };
     }
 
-    private sealed class HookHost : IModelHost, IReceiptModel
+    internal sealed class HookHost : IModelHost, IReceiptModel
     {
         public Action? OnRead { get; init; }
         /// <summary>Reading lasts until this is done.</summary>

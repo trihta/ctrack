@@ -8,6 +8,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
@@ -17,6 +18,7 @@
     <ProjectReference Include="../../src/Ctrack.Worker/Ctrack.Worker.csproj" />
     <ProjectReference Include="../../src/Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />
     <ProjectReference Include="../../src/Ctrack.ReceiptAgent/Ctrack.ReceiptAgent.csproj" />
+    <ProjectReference Include="../../src/Ctrack.ReceiptAgent.Desktop/Ctrack.ReceiptAgent.Desktop.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
