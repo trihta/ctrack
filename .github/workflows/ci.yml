@@ -1,9 +1,8 @@
 name: ci
 
 # Cost: runs once per pull request (and on main), not for every push to a branch as well; a newer push
-# cancels the older run. Linux jobs run on vars.CTRACK_RUNNER (a self-hosted runner label) when set,
-# else on GitHub's machines. The bootstrap job always uses GitHub's machines: it rewrites users, SSH and
-# the firewall of the machine it runs on.
+# cancels the older run. Always on GitHub's machines, never on a self-hosted runner: the repository is public,
+# so anyone's pull request runs its code here (SECURITY_REVIEW_2026-12-22.md, F-09).
 on:
   push:
     branches: [main]
@@ -41,7 +40,7 @@ jobs:
           fi
 
   build-test:
-    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:17
@@ -72,7 +71,7 @@ jobs:
       - run: dotnet test ctrack.slnx --no-build -c Release --logger "console;verbosity=normal"
 
   web:
-    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
@@ -90,7 +89,7 @@ jobs:
 
   # The production stack files must parse: compose with the example .env, and the Caddyfile.
   deploy-config:
-    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: docker compose config
@@ -167,7 +166,7 @@ jobs:
 
   # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
   e2e:
-    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     needs: [build-test, web]
     services:
       postgres:
@@ -239,7 +238,7 @@ jobs:
   # Image builds are checked on pull requests; the release workflow builds the real ones.
   docker:
     if: github.event_name == 'pull_request'
-    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     needs: build-test
     strategy:
       matrix:

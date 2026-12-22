@@ -50,7 +50,7 @@ The repository is private, so GitHub Actions minutes count against the account's
 - `ci` runs once per pull request and on `main`, not again for every push to the branch; a newer push cancels the running one.
 - The fresh-machine bootstrap tests (three VMs doing a full system upgrade) run only when `deploy/bootstrap/` or `ci.yml` change; Docker image builds only on pull requests.
 - The agent workflow builds only the Linux bundle on pull requests; no macOS bundle at all.
-- **Self-hosted runner (optional):** set the repository variable `CTRACK_RUNNER` to a runner label (e.g. `self-hosted`) and the Linux jobs of `ci`, `release` and `agent` run there for free. The runner needs Linux with Docker (WSL2 with Ubuntu and Docker on Windows works). The bootstrap tests always stay on GitHub's machines because they rewrite the users, SSH and firewall of the machine they run on. Never use a self-hosted runner if the repository becomes public: anyone's pull request could then run code on it.
+- **No self-hosted runner.** The repository is public, so anyone's pull request runs its code in `ci`. All workflows name GitHub's machines directly; there is no setting that could send them elsewhere.
 
 ## Release details
 
