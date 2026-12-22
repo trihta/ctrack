@@ -20,6 +20,7 @@ jobs:
   # Which expensive jobs are needed: the bootstrap tests only when the first-boot script or this file changed.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       bootstrap: ${{ steps.diff.outputs.bootstrap }}
     steps:
@@ -41,6 +42,7 @@ jobs:
 
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -72,6 +74,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
@@ -90,6 +93,7 @@ jobs:
   # The production stack files must parse: compose with the example .env, and the Caddyfile.
   deploy-config:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: docker compose config
@@ -110,16 +114,17 @@ jobs:
           bash deploy/unpack-web.test.sh
           docker run --rm -v "$PWD/deploy:/d:ro" ubuntu:26.04 bash /d/unpack-web.test.sh
 
-  # The Vultr first-boot script, run for real on fresh Ubuntu 24.04 and 26.04 runner VMs.
+  # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
     needs: changes
     if: needs.changes.outputs.bootstrap == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15 # normally 3 to 7; a stuck package download must not hang for hours
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, vpn: tailscale }
+          - { os: ubuntu-26.04, vpn: tailscale }
           - { os: ubuntu-26.04, vpn: wireguard }
           - { os: ubuntu-26.04, vpn: none }
     steps:
@@ -131,6 +136,8 @@ jobs:
           diff <(keys deploy/.env.example) <(keys /tmp/generated.env)
       - name: Run the first-boot script
         run: |
+          # The runners' own mirror was down to a few KB/s on 2026-12-22; a real server uses Ubuntu's or its provider's.
+          { sudo grep -rl 'azure\.archive\.ubuntu\.com' /etc/apt || true; } | sudo xargs -r sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g'
           mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/ci && sudo mkdir -p /root/.ssh
           sudo cp ~/.ssh/ci.pub /root/.ssh/authorized_keys
           sed -e 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' -e 's/^CTRACK_VPN="[^"]*"/CTRACK_VPN="${{ matrix.vpn }}"/' \
@@ -167,6 +174,7 @@ jobs:
   # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [build-test, web]
     services:
       postgres:
@@ -239,6 +247,7 @@ jobs:
   docker:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: build-test
     strategy:
       matrix:
