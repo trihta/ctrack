@@ -7,7 +7,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace Ctrack.Tests;
 
-/// <summary>What the agent's processes share through files in the agent folder: status.json and the lock.</summary>
+/// <summary>What the agent's processes share through files in the agent folder, and the background service.</summary>
 public sealed class AgentDesktopTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("ctrack-agent-").FullName;
@@ -194,6 +194,244 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Null(InstanceLock.TryAcquire(_dir));
     }
 
+    private const string WindowsDir = @"C:\Users\Ana\My Files\ctrack agent";
+    private const string Account = @"NT SERVICE\ctrack-agent";
+
+    private static string ValueAfter(ServiceCommand command, string key) =>
+        command.Arguments[command.Arguments.ToList().IndexOf(key) + 1];
+
+    [Fact]
+    public void Windows_service_uses_a_virtual_account_and_quotes_paths()
+    {
+        var commands = new WindowsServiceManager().InstallCommands(WindowsDir + @"\ctrack-agent.exe", WindowsDir);
+
+        var create = Assert.Single(commands, c => c.Arguments.Contains("create"));
+        Assert.Equal("sc.exe", create.FileName);
+        Assert.Equal(Account, ValueAfter(create, "obj="));
+        Assert.Equal($"\"{WindowsDir}\\ctrack-agent.exe\" run --service", ValueAfter(create, "binPath="));
+        Assert.Equal("auto", ValueAfter(create, "start="));
+        Assert.Equal("ctrack receipt agent", ValueAfter(create, "DisplayName="));
+        var failure = Assert.Single(commands, c => c.Arguments.Contains("failure"));
+        Assert.Equal("86400", ValueAfter(failure, "reset="));
+        Assert.Equal("restart/60000/restart/60000/restart/300000", ValueAfter(failure, "actions="));
+        Assert.DoesNotContain(commands, c => c.Arguments.Any(a => a.Contains("LocalSystem", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public void Windows_service_may_only_write_logs_and_the_files_the_agent_keeps()
+    {
+        var commands = new WindowsServiceManager().InstallCommands(WindowsDir + @"\ctrack-agent.exe", WindowsDir);
+        var grants = commands.Where(c => c.FileName == "icacls").ToList();
+        Assert.Equal(
+            [
+                (WindowsDir, $"{Account}:(OI)(CI)RX"),
+                (WindowsDir + @"\logs", $"{Account}:(OI)(CI)M"),
+                (WindowsDir + @"\agent.json", $"{Account}:M"),
+                (WindowsDir + @"\status.json", $"{Account}:M"),
+                (WindowsDir + @"\agent.lock", $"{Account}:M"),
+            ],
+            grants.Select(c => (c.Arguments[0], ValueAfter(c, "/grant"))));
+        // What is granted must exist first, and a file that is there already is left as it is (no contents).
+        Assert.Equal([null, WindowsDir + @"\logs\.keep", null, WindowsDir + @"\status.json", WindowsDir + @"\agent.lock"],
+            grants.Select(c => c.WriteFile));
+        Assert.All(grants, c => Assert.Null(c.FileContents));
+    }
+
+    private static string Unit(string user, string dir) =>
+        Assert.Single(new SystemdServiceManager(user).InstallCommands(dir + "/ctrack-agent", dir), c => c.WriteFile is not null).FileContents!;
+
+    [Fact]
+    public void Systemd_unit_runs_as_the_user_and_can_only_write_its_folder()
+    {
+        var commands = new SystemdServiceManager("ana").InstallCommands("/opt/ctrack agent/ctrack-agent", "/opt/ctrack agent");
+        Assert.Equal("/etc/systemd/system/ctrack-agent.service", commands[0].WriteFile);
+        Assert.Equal([["daemon-reload"], ["enable", "--now", "ctrack-agent"]], commands.Select(c => c.Arguments.ToArray()));
+        Assert.All(commands, c => Assert.Equal("systemctl", c.FileName));
+        var lines = commands[0].FileContents!.Split('\n');
+        Assert.Contains("User=ana", lines);
+        Assert.Contains("ProtectSystem=strict", lines);
+        Assert.Contains("NoNewPrivileges=true", lines);
+        Assert.Contains("Restart=always", lines);
+        Assert.Contains("RestartSec=60", lines);
+        Assert.Contains("ExecStart=\"/opt/ctrack agent/ctrack-agent\" run --service", lines);
+        // Quoted: systemd splits this setting at spaces.
+        Assert.Contains("ReadWritePaths=\"/opt/ctrack agent\"", lines);
+        Assert.Contains("Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/ctrack agent/.net\"", lines);
+    }
+
+    [Fact]
+    public void Systemd_unit_escapes_what_systemd_would_expand()
+    {
+        var lines = Unit("ana", "/opt/100% \"mine\"").Split('\n');
+        Assert.Contains("ExecStart=\"/opt/100%% \\\"mine\\\"/ctrack-agent\" run --service", lines);
+        Assert.Contains("ReadWritePaths=\"/opt/100%% \\\"mine\\\"\"", lines);
+        Assert.Throws<InvalidOperationException>(() => Unit("ana", "/opt/a\nUser=root"));
+    }
+
+    [Fact]
+    public void Systemd_itself_accepts_the_unit()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/systemd-analyze")) return;
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, "my 100% agent")).FullName;
+        var exe = Path.Combine(dir, "ctrack-agent");
+        File.WriteAllText(exe, "#!/bin/sh\n");
+        File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var path = Path.Combine(_dir, "ctrack-agent.service");
+        var unit = Unit(Environment.UserName, dir);
+
+        string Complaints(string contents)
+        {
+            File.WriteAllText(path, contents);
+            var result = ServiceManager.Run(new ServiceCommand("/usr/bin/systemd-analyze", ["verify", path]));
+            return string.Join('\n', result.Output.Split('\n').Where(l => l.Contains("ctrack-agent")));
+        }
+
+        Assert.Equal("", Complaints(unit));
+        // The check does notice a path split at its space.
+        Assert.Contains("ReadWritePaths", Complaints(unit.Replace($"ReadWritePaths=\"{dir.Replace("%", "%%")}\"",
+            $"ReadWritePaths={dir.Replace("%", "%%")}")));
+    }
+
+    [Fact]
+    public void Service_commands_start_stop_and_remove()
+    {
+        var windows = new WindowsServiceManager();
+        Assert.True(windows.NeedsElevation);
+        Assert.Equal(["start", "ctrack-agent"], windows.Start().Arguments);
+        Assert.Equal(["stop", "ctrack-agent"], windows.Stop().Arguments);
+        Assert.Equal([["stop", "ctrack-agent"], ["delete", "ctrack-agent"]], windows.UninstallCommands().Select(c => c.Arguments.ToArray()));
+
+        var linux = new SystemdServiceManager("ana");
+        Assert.True(linux.NeedsElevation);
+        Assert.Equal(["start", "ctrack-agent"], linux.Start().Arguments);
+        Assert.Equal(["stop", "ctrack-agent"], linux.Stop().Arguments);
+        Assert.Equal(
+            [
+                ["systemctl", "disable", "--now", "ctrack-agent"],
+                ["rm", "-f", "/etc/systemd/system/ctrack-agent.service"],
+                ["systemctl", "daemon-reload"],
+            ],
+            linux.UninstallCommands().Select(c => c.Arguments.Prepend(c.FileName).ToArray()));
+    }
+
+    [Theory]
+    [InlineData(1060, "", ServiceState.NotInstalled)]
+    [InlineData(0, "        STATE              : 4  RUNNING\r\n", ServiceState.Running)]
+    [InlineData(0, "        STATE              : 1  STOPPED\r\n", ServiceState.Stopped)]
+    [InlineData(0, "        STATE              : 3  STOP_PENDING\r\n", ServiceState.Unknown)]
+    [InlineData(5, "Access is denied.", ServiceState.Unknown)]
+    public void Windows_service_state_comes_from_sc_query(int exitCode, string output, ServiceState expected) =>
+        Assert.Equal(expected, new WindowsServiceManager(_ => new ServiceResult(exitCode, output)).Query());
+
+    [Theory]
+    [InlineData("active\n", ServiceState.Running)]
+    [InlineData("inactive\n", ServiceState.Stopped)]
+    [InlineData("failed\n", ServiceState.Stopped)]
+    [InlineData("activating\n", ServiceState.Unknown)]
+    public void Systemd_service_state_comes_from_is_active(string output, ServiceState expected)
+    {
+        var unit = Path.Combine(_dir, "ctrack-agent.service");
+        var manager = new SystemdServiceManager("ana", _ => new ServiceResult(0, output), unit);
+        Assert.Equal(ServiceState.NotInstalled, manager.Query());
+        File.WriteAllText(unit, "");
+        Assert.Equal(expected, manager.Query());
+    }
+
+    [Fact]
+    public void Running_a_service_command_writes_its_file_first()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(_dir, "sub", "file");
+        Assert.Equal(0, ServiceManager.Run(new ServiceCommand("true", [], path)).ExitCode);
+        Assert.Equal("", File.ReadAllText(path));
+        File.WriteAllText(path, "keep");
+        ServiceManager.Run(new ServiceCommand("true", [], path)); // only makes sure it exists
+        Assert.Equal("keep", File.ReadAllText(path));
+        ServiceManager.Run(new ServiceCommand("true", [], path, "new"));
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.NotEqual(0, ServiceManager.Run(new ServiceCommand("/no/such/program", [])).ExitCode);
+    }
+
+    /// <summary>The Windows service may write status.json but not create files next to it.</summary>
+    [Fact]
+    public void Status_is_written_in_place_when_the_folder_allows_no_new_files()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        AgentStatusFile.Write(_dir, Sample(DateTime.UtcNow) with { Read = 1 });
+        MakeReadOnly();
+        AgentStatusFile.Write(_dir, Sample(DateTime.UtcNow) with { Read = 7 });
+        Assert.Equal(7, AgentStatusFile.Read(_dir)!.Read);
+    }
+
+    /// <summary>A deleted and re-made file would lose the permission the Windows service was given on it.</summary>
+    [Fact]
+    public void Lock_file_stays_after_the_agent_stops()
+    {
+        InstanceLock.TryAcquire(_dir)!.Dispose();
+        Assert.True(File.Exists(Path.Combine(_dir, InstanceLock.FileName)));
+        using var again = InstanceLock.TryAcquire(_dir);
+        Assert.NotNull(again);
+    }
+
+    private Process Agent(params string[] args)
+    {
+        var psi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "ctrack-agent.dll"));
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        return Process.Start(psi)!;
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> FinishAsync(Process process)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var error = process.StandardError.ReadToEndAsync(timeout.Token);
+        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        try { await process.WaitForExitAsync(timeout.Token); }
+        finally { if (!process.HasExited) process.Kill(true); }
+        return (process.ExitCode, await output, await error);
+    }
+
+    /// <summary>systemd stops a service with SIGTERM.</summary>
+    [Fact]
+    public async Task Service_run_stops_cleanly_on_sigterm()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var config = Config();
+        config.ServerUrl = "http://127.0.0.1:9";
+        config.Token = "ctra_test";
+        config.Llama.ExternalUrl = "http://127.0.0.1:9";
+        config.Save();
+
+        using var process = Agent("run", "--service", "--config", config.Path);
+        var finished = FinishAsync(process);
+        try
+        {
+            var running = await WaitForAsync(s => s.NextRetryAt is not null, 30);
+            Assert.Equal("service", running.RunMode);
+            Assert.Equal(0, ServiceManager.Run(new ServiceCommand("kill", ["-TERM", process.Id.ToString()])).ExitCode);
+            var (exitCode, _, _) = await finished;
+            Assert.Equal(0, exitCode);
+            AssertStopped();
+        }
+        finally { if (!process.HasExited) process.Kill(true); }
+    }
+
+    [Fact]
+    public async Task Cli_service_commands_need_administrator_rights()
+    {
+        // Never as root: that would really install the service.
+        if (!OperatingSystem.IsLinux() || Environment.IsPrivilegedProcess) return;
+        foreach (var action in new[] { "install", "uninstall", "start", "stop" })
+        {
+            using var process = Agent("service", action);
+            var (exitCode, _, error) = await FinishAsync(process);
+            Assert.Equal(5, exitCode);
+            Assert.Contains("Run this with sudo.", error);
+        }
+        using var unknown = Agent("service", "restart");
+        Assert.Equal(2, (await FinishAsync(unknown)).ExitCode);
+    }
+
     [Fact]
     public async Task Failed_submit_with_the_server_down_reports_idle_and_offline()
     {
@@ -323,9 +561,9 @@ public sealed class AgentDesktopTests : IDisposable
         }
     }
 
-    private async Task<AgentStatus> WaitForAsync(Func<AgentStatus, bool> ready)
+    private async Task<AgentStatus> WaitForAsync(Func<AgentStatus, bool> ready, int seconds = 10)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
         while (DateTime.UtcNow < deadline)
         {
             if (AgentStatusFile.Read(_dir) is { } status && ready(status)) return status;
