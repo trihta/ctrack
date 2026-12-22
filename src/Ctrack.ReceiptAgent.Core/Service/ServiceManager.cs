@@ -13,6 +13,14 @@ public static class ServiceManager
         : OperatingSystem.IsLinux() ? new SystemdServiceManager(user)
         : throw new PlatformNotSupportedException("The background service is supported on Windows and Linux only.");
 
+    public static string InstallingUser(Func<string, string?> environment, string current) =>
+        environment("SUDO_USER") is { Length: > 0 } sudo ? sudo : current;
+
+    public static string? RunAll(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) => null;
+
+    public static string? RunInstall(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) =>
+        RunAll(commands, run);
+
     /// <summary>Writes the command's file, runs the program and waits. A program that can't be started is a failure.</summary>
     public static ServiceResult Run(ServiceCommand command)
     {

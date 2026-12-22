@@ -6,7 +6,7 @@ namespace Ctrack.ReceiptAgent;
 /// The Windows service <c>ctrack-agent</c>, under its own virtual account (never LocalSystem: it decodes untrusted
 /// photos). That account may read the agent folder and write only the logs and a few named files in it.
 /// </summary>
-public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? run = null) : IServiceManager
+public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? run = null, string? systemDirectory = null) : IServiceManager
 {
     public const string Account = @"NT SERVICE\" + ServiceManager.Name;
     /// <summary>sc.exe exit codes that mean there is nothing left to do.</summary>
