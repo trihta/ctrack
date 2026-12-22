@@ -23,7 +23,7 @@ All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReade
 6. **Read** by the model: store, date, total and lines. The model also copies calculation rows like `4.65 * 2.00 KOS = 9.30`, and the agent takes the number at the unit (KOS, KG, L) as the quantity if the two numbers multiply to the line total (`CalculationRow`), because the model mixes up price and quantity.
 7. **Doubt check**: without a fiscal code, and when the date is missing, in the future or more than 31 days old, the model is asked once more for the date alone. The second answer counts only if it is within the last 31 days; otherwise the first stays and the app warns about it.
 
-How well this works is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`): the default settings when the agent's code changes, all variants when started by hand with *full*. Full comparison of 2026-12-22, 9 receipts with 63 items, on a GitHub runner's CPU:
+How well this works is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`): the default settings when the agent's code changes, all variants when started by hand with *full*. Full comparison of 2026-12-22, 9 receipts with 63 items, on GitHub-hosted runners (4 virtual CPU cores, no GPU):
 
 | Variant | Date by the model alone | Lines | Quantities | Seconds per receipt |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ Download from the repository's GitHub Releases (`agent-v…`), one file per plat
 | `ctrack-agent-<version>-win-x64.zip` | Windows 10/11, 64-bit |
 | `ctrack-agent-<version>-linux-x64.tar.gz` | Linux x64 (glibc) |
 
-Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB) and a sample receipt. Needs about 3 GB free RAM; a modern 4-core CPU reads a receipt in roughly 15 to 60 seconds. No installation and no administrator rights.
+Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB) and a sample receipt. Needs about 3 GB free RAM; reading time depends on the CPU: on a GitHub-hosted runner (4 virtual CPU cores, no GPU) a receipt takes about 95 seconds, one with 26 items 2 to 2.5 minutes. Desktop computers have not been measured; the app shows the average of yours. No installation and no administrator rights.
 
 ## Setup
 
@@ -114,7 +114,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 ## GPU
 
-The Windows and Linux bundles use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
+The Windows and Linux bundles use the CPU only; how long that takes is under *Bundle*. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
 
 ## Local settings (`agent.json`)
 
