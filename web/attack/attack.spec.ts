@@ -12,9 +12,9 @@ type Victim = {
   secrets: string[];
   ids: {
     account: string; category: string; entry: string; item: string; recurring: string; location: string; locationType: string;
-    product: string; batch: string; shopping: string; list: string; project: string; section: string; line: string; community: string; agent: string; scan: string;
+    product: string; batch: string; shopping: string; list: string; project: string; section: string; line: string; community: string; agent: string; backup: string; scan: string;
   };
-  agentToken: string;
+  agentToken: string; backupToken: string;
 };
 
 let victim: Victim;
@@ -48,13 +48,15 @@ async function setupVictim(user: Actor): Promise<Victim> {
   const pairing = await ok(p, "POST", "/api/agents/pairing", { name: s.agent });
   const paired = await ok(p, "POST", "/agent/pair", { code: pairing.code, name: s.agent });
   await ok(p, "PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: paired.agentId });
+  const backupCode = (await ok(p, "POST", "/api/backups/pairing", { name: s.agent })).code;
+  const backup = await ok(p, "POST", "/agent/backup/pair", { code: backupCode });
   const scan = await upload(p, "/api/receipts/scans", PNG, "receipt.png", "image/png");
   expect(scan.status, scan.text).toBeLessThan(300);
 
   return {
     user, secrets: Object.values(s),
-    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, list, project, section, line, community, agent: paired.agentId, scan: scan.json.id },
-    agentToken: paired.token,
+    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, list, project, section, line, community, agent: paired.agentId, backup: backup.agentId, scan: scan.json.id },
+    agentToken: paired.token, backupToken: backup.token,
   };
 }
 
@@ -162,6 +164,9 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/agents/${i.agent}`, { name: "pwned", communityId: null }],
     ["PUT", `/api/agents/${i.agent}/settings`, { paused: true }],
     ["POST", `/api/agents/${i.agent}/revoke`, {}],
+    ["PUT", `/api/backups/${i.backup}`, { name: "pwned", folder: "/tmp", every: "day", weekday: 1, monthDay: 1, at: "03:00", keepLast: 3, keepMonths: 0, paused: true }],
+    ["POST", `/api/backups/${i.backup}/now`, {}],
+    ["POST", `/api/backups/${i.backup}/revoke`, {}],
     ["PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: i.agent }],
     ["PUT", "/api/preferences/defaults", { defaultCurrency: "EUR", defaultAccountId: i.account, defaultCommunityId: i.community }],
   ];
@@ -263,6 +268,23 @@ test("receipt agents only get their own work, and revoked tokens stop working", 
   const own = await call(victim.user.page, "GET", "/agent/jobs/next", undefined, { headers: { Authorization: `Bearer ${victim.agentToken}` } });
   expect(own.status).toBe(200);
   expect(own.json.scanId).toBe(victim.ids.scan);
+});
+
+test("a backup token fetches its owner's data only, and nothing else works with it", async ({ browser }) => {
+  const attacker = await actor(browser, "backupthief");
+  const pairing = await ok(attacker.page, "POST", "/api/backups/pairing", { name: "thief" });
+  const mine = await ok(attacker.page, "POST", "/agent/backup/pair", { code: pairing.code });
+  const anon = await anonymous(browser);
+  const get = (url: string, token: string) => call(anon, "GET", url, undefined, { headers: { Authorization: `Bearer ${token}` } });
+  expect((await get("/agent/backup/download", mine.token)).status).toBe(200);
+  refused(await call(anon, "POST", "/agent/backup/pair", { code: pairing.code }), "backup code used twice");
+  refused(await get("/agent/backup/download", "ctrb_forged"), "forged backup token");
+  refused(await get("/agent/backup/download", victim.agentToken), "a receipt agent's token fetches a backup");
+  refused(await get("/agent/jobs/next", mine.token), "a backup token fetches receipts");
+  refused(await get("/api/accounts", mine.token), "a backup token reads the API");
+  refused(await get("/api/export", mine.token), "a backup token uses the user's export");
+  await ok(attacker.page, "POST", `/api/backups/${mine.agentId}/revoke`, {});
+  refused(await get("/agent/backup/download", mine.token), "revoked backup token");
 });
 
 test("hostile input is stored as text and never breaks the server", async ({ browser }) => {

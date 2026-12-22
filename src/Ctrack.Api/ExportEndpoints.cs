@@ -88,6 +88,44 @@ public static class ExportEndpoints
             """),
     ];
 
+    /// <summary>
+    /// The same data once more as stored, with its ids, so that a backup can be put back later. New tables that hold users' data belong here;
+    /// a test compares this list with the database.
+    /// </summary>
+    public static readonly (string Table, string Where)[] Raw =
+    [
+        ("accounts", "x.owner_id = @me"),
+        ("cards", "x.owner_id = @me"),
+        ("categories", "x.owner_id = @me"),
+        ("payees", "x.owner_id = @me"),
+        ("entries", "(x.created_by = @me or exists (select 1 from app.accounts a where a.id in (x.account_id, x.to_account_id) and a.owner_id = @me))"),
+        ("entry_details", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and a.owner_id = @me)))"),
+        ("entry_splits", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and a.owner_id = @me)))"),
+        ("entry_viewers", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and a.owner_id = @me)))"),
+        ("entry_item_links", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and a.owner_id = @me)))"),
+        ("location_types", "x.owner_id = @me"),
+        ("locations", "x.owner_id = @me"),
+        ("items", "x.owner_id = @me"),
+        ("products", "x.owner_id = @me"),
+        ("product_aliases", "exists (select 1 from app.products p where p.id = x.product_id and p.owner_id = @me)"),
+        ("stock_batches", "x.added_by = @me or exists (select 1 from app.products p where p.id = x.product_id and p.owner_id = @me)"),
+        ("stock_movements", "x.by_user = @me or exists (select 1 from app.stock_batches b join app.products p on p.id = b.product_id where b.id = x.batch_id and (b.added_by = @me or p.owner_id = @me))"),
+        ("recurring_costs", "x.owner_id = @me"),
+        ("shopping_lists", "x.owner_id = @me"),
+        ("shopping_items", "x.owner_id = @me or x.added_by = @me"),
+        ("projects", "x.owner_id = @me"),
+        ("project_sections", "exists (select 1 from app.projects p where p.id = x.project_id and p.owner_id = @me)"),
+        ("project_lines", "exists (select 1 from app.projects p where p.id = x.project_id and p.owner_id = @me)"),
+        ("project_offers", "exists (select 1 from app.project_lines l join app.projects p on p.id = l.project_id where l.id = x.line_id and p.owner_id = @me)"),
+        ("project_entries", "exists (select 1 from app.projects p where p.id = x.project_id and p.owner_id = @me)"),
+        ("receipts", "x.created_by = @me"),
+        ("receipt_lines", "exists (select 1 from app.receipts r where r.id = x.receipt_id and r.created_by = @me)"),
+        ("receipt_scans", "x.created_by = @me"),
+        ("user_preferences", "x.user_id = @me"),
+        ("communities", "exists (select 1 from app.community_members m where m.community_id = x.id and m.user_id = @me)"),
+        ("community_members", "x.user_id = @me"),
+    ];
+
     public static void MapExportEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
@@ -95,30 +133,53 @@ public static class ExportEndpoints
         // decimalComma: spreadsheets in many countries expect "12,50" and semicolons between the columns.
         api.MapGet("/export", async (bool? decimalComma, HttpContext ctx, Db db) =>
         {
-            // On disk, not in memory: photos can add up. The file disappears when the response has been sent.
-            var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
-                UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            });
-            try
-            {
-                await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
-                {
-                    using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true)) await WriteAsync(zip, c, t, ctx.User.UserId(), decimalComma ?? false);
-                    await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export");
-                    return true;
-                }, ctx.RequestAborted);
-                file.Position = 0;
-            }
-            catch
-            {
-                await file.DisposeAsync();
-                throw;
-            }
+            var file = await CreateAsync(db, ctx.User.UserId(), decimalComma ?? false, raw: false,
+                (c, t) => Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export"), ctx.RequestAborted);
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file, "application/zip", $"ctrack-export-{DateTime.UtcNow:yyyy-MM-dd}.zip");
         }).RequireRateLimiting(RatePolicy);
+    }
+
+    /// <summary>The ZIP as an open temporary file at its start; it disappears when it is closed.</summary>
+    internal static async Task<FileStream> CreateAsync(Db db, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
+    {
+        // On disk, not in memory: photos can add up.
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
+            UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        });
+        try
+        {
+            await db.AsUserAsync(user, async (c, t) =>
+            {
+                using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    await WriteAsync(zip, c, t, user, decimalComma);
+                    if (raw) await WriteRawAsync(zip, c, t, user);
+                }
+                await audit(c, t);
+                return true;
+            }, ct, System.Data.IsolationLevel.RepeatableRead); // everything as of one moment, also when someone writes meanwhile
+            file.Position = 0;
+            return file;
+        }
+        catch
+        {
+            await file.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task WriteRawAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me)
+    {
+        foreach (var (table, where) in Raw)
+        {
+            // One row per line. The names come from the list above, never from a request.
+            await using var w = new StreamWriter(zip.CreateEntry($"restore/{table}.jsonl").Open(), new UTF8Encoding(false));
+            await using var r = await Cmd(c, t, $"select (to_jsonb(x) - 'image')::text from app.{table} x where {where}").P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
+            while (await r.ReadAsync()) await w.WriteLineAsync(r.GetString(0));
+        }
     }
 
     private static async Task WriteAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me, bool decimalComma)

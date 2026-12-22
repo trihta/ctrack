@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ctrack.Core;
+using Npgsql;
+using NpgsqlTypes;
+using static Ctrack.Api.Sql;
+
+namespace Ctrack.Api;
+
+public sealed record BackupPairingBody(string? Name);
+/// <param name="Folder">Absolute folder on the user's computer; null while not chosen (nothing is saved then).</param>
+/// <param name="At">Time of day on that computer, HH:mm.</param>
+/// <param name="Weekday">1 = Monday, for weekly backups.</param>
+/// <param name="KeepMonths">Besides the newest copies, one per month for this many months.</param>
+public sealed record BackupSettingsBody(string Name, string? Folder, string Every, int Weekday, int MonthDay, string At, int KeepLast, int KeepMonths, bool Paused);
+public sealed record BackupReportBody(long? Bytes, int? Copies, string? Error);
+
+/// <summary>
+/// A user's own backups. A small program on their computer, paired with a one-time code, fetches a full copy of their data and
+/// stores it there. Users set folder, schedule and retention in the app; the program talks to /agent/backup/* with its own token,
+/// which can fetch its owner's export and report how it went, nothing else.
+/// </summary>
+public static class BackupEndpoints
+{
+    public const string TokenPrefix = "ctrb_";
+    private static readonly string[] Errors = ["folder", "space", "network", "checksum", "other"];
+
+    private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
+        Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
+
+    private static async Task<(Guid Agent, Guid Owner)?> AuthenticateAsync(HttpContext ctx, NpgsqlDataSource data)
+    {
+        var header = ctx.Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer " + TokenPrefix, StringComparison.Ordinal)) return null;
+        await using var cmd = data.CreateCommand("select r_agent, r_owner from app.backup_agent_authenticate(@h)");
+        cmd.Parameters.Add(new NpgsqlParameter("h", NpgsqlDbType.Bytea) { Value = AgentEndpoints.Hash(header["Bearer ".Length..].Trim()) });
+        await using var r = await cmd.ExecuteReaderAsync();
+        return await r.ReadAsync() ? (r.GetGuid(0), r.GetGuid(1)) : null;
+    }
+
+    /// <summary>An absolute Windows path (C:\x or \\nas\x) or Linux path, without ".." and control characters.</summary>
+    internal static bool IsFolder(string path)
+    {
+        if (path.Length is 0 or > 400 || path.Any(char.IsControl) || path.Split('/', '\\').Contains("..")) return false;
+        var drive = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
+        return drive || path.StartsWith(@"\\", StringComparison.Ordinal) && path.Length > 4 || path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal);
+    }
+
+    public static void MapBackupEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/backups").RequireAuthorization();
+
+        // "late": the last good copy is older than the schedule allows, with two days of grace for a computer that was off.
+        api.MapGet("", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select a.id, a.name, a.created_at as "createdAt", a.revoked_at as "revokedAt", a.folder, a.every, a.weekday, a.month_day as "monthDay",
+                       to_char(a.at_time, 'HH24:MI') as at, a.keep_last as "keepLast", a.keep_months as "keepMonths", a.paused, a.requested_at as "requestedAt",
+                       a.version, a.status, a.last_heartbeat_at as "lastHeartbeatAt", coalesce(a.last_heartbeat_at > now() - interval '5 minutes', false) as online,
+                       ok.at as "lastGoodAt", ok.bytes as "lastGoodBytes", ok.copies,
+                       (a.revoked_at is null and not a.paused
+                        and coalesce(ok.at, a.created_at) < now() - ('1 ' || a.every)::interval - interval '2 days') as late,
+                       coalesce((select json_agg(json_build_object('at', r.at, 'bytes', r.bytes, 'error', r.error) order by r.id desc)
+                                 from (select * from app.backup_runs where agent_id = a.id order by id desc limit 10) r), '[]') as runs
+                from app.backup_agents a
+                left join lateral (select at, bytes, copies from app.backup_runs where agent_id = a.id and error is null order by id desc limit 1) ok on true
+                where a.revoked_at is null order by a.created_at
+                """).RowsAsync())));
+
+        api.MapPost("/pairing", (BackupPairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var code = AgentEndpoints.NewCode();
+            var expires = await Cmd(c, t, "insert into app.backup_agent_pairings (code_hash, name) values (@h, @n) returning expires_at")
+                .P("h", AgentEndpoints.Hash(AgentEndpoints.NormalizeCode(code)), NpgsqlDbType.Bytea).P("n", b.Name?.Trim(), NpgsqlDbType.Text).ExecuteScalarAsync();
+            return Results.Ok(new { code, expiresAt = expires });
+        }));
+
+        api.MapPut("/{id:guid}", (Guid id, BackupSettingsBody b, HttpContext ctx, Db db) =>
+        {
+            var folder = string.IsNullOrWhiteSpace(b.Folder) ? null : b.Folder.Trim();
+            if (string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100) return Task.FromResult(Results.BadRequest("Give the backup a name"));
+            if (folder is not null && !IsFolder(folder)) return Task.FromResult(Results.BadRequest(@"Enter the full folder, like C:\Backups or /home/ana/backups"));
+            if (!TimeOnly.TryParseExact(b.At, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) return Task.FromResult(Results.BadRequest("Enter the time as HH:mm"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var n = await Cmd(c, t, """
+                    update app.backup_agents set name = @name, folder = @folder, every = @every, weekday = @weekday, month_day = @monthDay, at_time = @at,
+                      keep_last = @last, keep_months = @months, paused = @paused where id = @id and revoked_at is null
+                    """).P("name", b.Name.Trim(), NpgsqlDbType.Text).P("folder", folder, NpgsqlDbType.Text).P("every", b.Every, NpgsqlDbType.Text)
+                    .P("weekday", b.Weekday, NpgsqlDbType.Integer).P("monthDay", b.MonthDay, NpgsqlDbType.Integer).P("at", at, NpgsqlDbType.Time)
+                    .P("last", b.KeepLast, NpgsqlDbType.Integer).P("months", b.KeepMonths, NpgsqlDbType.Integer).P("paused", b.Paused, NpgsqlDbType.Boolean)
+                    .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "backup.settings", id.ToString());
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
+
+        api.MapPost("/{id:guid}/now", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            await Cmd(c, t, "update app.backup_agents set requested_at = now() where id = @id and revoked_at is null").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync() == 0
+                ? Results.NotFound() : Results.NoContent()));
+
+        api.MapPost("/{id:guid}/revoke", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.backup_agents set revoked_at = now() where id = @id and revoked_at is null").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "backup.revoke", id.ToString());
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // ---------- for the program (bearer token, no user session) ----------
+        var agent = app.MapGroup("/agent/backup");
+
+        agent.MapPost("/pair", async (AgentPairBody b, NpgsqlDataSource data) =>
+        {
+            var code = AgentEndpoints.NormalizeCode(b.Code ?? "");
+            if (code.Length != 8) return Results.BadRequest("The pairing code has 8 characters, like ABCD-2345");
+            var token = TokenPrefix + AgentEndpoints.Base64Url(RandomNumberGenerator.GetBytes(32));
+            try
+            {
+                await using var cmd = data.CreateCommand("select app.backup_agent_pair(@c, @n, @t)");
+                cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Bytea) { Value = AgentEndpoints.Hash(code) });
+                cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = (object?)b.Name?.Trim() ?? DBNull.Value });
+                cmd.Parameters.Add(new NpgsqlParameter("t", NpgsqlDbType.Bytea) { Value = AgentEndpoints.Hash(token) });
+                var agentId = (Guid)(await cmd.ExecuteScalarAsync())!;
+                return Results.Ok(new { agentId, token }); // shown once, stored hashed
+            }
+            catch (PostgresException e) when (e.SqlState == PgErrors.InvalidAuthorization)
+            {
+                return Results.Problem("The pairing code is invalid or has expired", statusCode: StatusCodes.Status401Unauthorized);
+            }
+        });
+
+        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data) =>
+        {
+            if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            var raw = status.GetRawText();
+            if (status.ValueKind != JsonValueKind.Object || raw.Length > 4096) return Results.BadRequest("Status must be a small JSON object");
+            var version = ctx.Request.Headers["X-Agent-Version"].ToString();
+            await using var cmd = data.CreateCommand("select app.backup_agent_heartbeat(@a, @v, @s::jsonb)::text");
+            cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Uuid) { Value = who.Agent });
+            cmd.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = version.Length is > 0 and <= 40 ? version : DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Text) { Value = raw });
+            return await cmd.ExecuteScalarAsync() is string settings ? Results.Content(settings, "application/json") : Results.Unauthorized();
+        });
+
+        // The owner's full copy, built as the owner, so row-level security decides what is in it. The checksum lets the program verify the file.
+        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db) =>
+        {
+            if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            var file = await ExportEndpoints.CreateAsync(db, who.Owner, decimalComma: false, raw: true,
+                (c, t) => Audit.WriteAsync(c, t, "user", who.Owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted);
+            ctx.Response.RegisterForDisposeAsync(file);
+            ctx.Response.Headers["X-Content-SHA256"] = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ctx.RequestAborted));
+            file.Position = 0;
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(file, "application/zip", "ctrack-backup.zip");
+        }).RequireRateLimiting(ExportEndpoints.RatePolicy);
+
+        agent.MapPost("/runs", async (BackupReportBody b, HttpContext ctx, NpgsqlDataSource data) =>
+        {
+            if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            if (b.Error is null ? b.Bytes is not >= 0 : !Errors.Contains(b.Error)) return Results.BadRequest("Report bytes, or one of the known errors");
+            if (b.Copies is < 0) return Results.BadRequest("Copies can't be negative");
+            await using var cmd = data.CreateCommand("select app.backup_agent_report(@a, @b, @c, @e)");
+            cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Uuid) { Value = who.Agent });
+            cmd.Parameters.Add(new NpgsqlParameter("b", NpgsqlDbType.Bigint) { Value = (object?)b.Bytes ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Integer) { Value = (object?)b.Copies ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Text) { Value = (object?)b.Error ?? DBNull.Value });
+            await cmd.ExecuteNonQueryAsync();
+            return Results.NoContent();
+        });
+    }
+}

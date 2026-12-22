@@ -40,7 +40,7 @@ public static class AgentEndpoints
     public static string NormalizeCode(string code) =>
         new(code.ToUpperInvariant().Where(ch => CodeAlphabet.Contains(ch)).ToArray());
 
-    private static string NewCode()
+    internal static string NewCode()
     {
         var chars = Enumerable.Range(0, 8).Select(_ => CodeAlphabet[RandomNumberGenerator.GetInt32(CodeAlphabet.Length)]).ToArray();
         return new string(chars, 0, 4) + "-" + new string(chars, 4, 4);
@@ -296,6 +296,6 @@ public static class AgentEndpoints
     private static string? Trim(string? s, int max) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim() is var t && t.Length > max ? t[..max] : s.Trim();
 
-    private static string Base64Url(byte[] bytes) =>
+    internal static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

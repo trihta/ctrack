@@ -490,7 +490,7 @@ public class CommunityAgentTests
         if (TestDatabase.SuperConnectionString is null) return;
         var db = await TestDatabase.CreateAsync();
         var admin = db.ConnectionString("ctrack_admin");
-        foreach (var table in new[] { "communities", "community_members", "community_invites", "ocr_agents", "ocr_agent_pairings", "user_preferences" })
+        foreach (var table in new[] { "communities", "community_members", "community_invites", "ocr_agents", "ocr_agent_pairings", "user_preferences", "backup_agents", "backup_agent_pairings", "backup_runs" })
         {
             var ex = await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<long>(admin, null, $"select count(*) from app.{table}"));
             Assert.Equal("42501", ex.SqlState);

@@ -16,7 +16,7 @@ const modules: Module[] = [
   { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase lists"]] },
   { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
-  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
+  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"], ["/settings/backups", "Backups"]] },
 ];
 
 // The phone bar has room for four modules and the add button; the others are in the account menu there.
@@ -32,6 +32,8 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   const go = useNavigate();
   // Something shared from another app while signed out is picked up after signing in.
   useEffect(() => { void hasShared().then((yes) => { if (yes && window.location.pathname !== "/receipts") go("/receipts?shared=1", { replace: true }); }); }, [go]);
+  // On phones the sections scroll sideways: bring the open one into view.
+  useEffect(() => { document.querySelector(".topbar nav [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [pathname]);
   const current = modules.find((m) => m.sections.some(([path]) => (path === "/" ? pathname === "/" : pathname.startsWith(path))));
   return (
     <div className="shell">
