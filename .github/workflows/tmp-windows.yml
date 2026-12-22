@@ -1,0 +1,70 @@
+name: tmp-windows
+# Temporary: what the Windows bundle needs, tried with the bundle of an earlier run. Removed before this round ends.
+on:
+  push:
+    branches: [feature/agent-desktop]
+    paths: [.github/workflows/tmp-windows.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle
+        shell: pwsh
+        run: |
+          gh run download 51113420197 -n ctrack-agent-0.3.0-win-x64.zip -D D:\dl
+          tar -xf D:\dl\ctrack-agent-0.3.0-win-x64.zip -C D:\dl
+          New-Item -ItemType Directory D:\plain, "D:\mapa č ž" | Out-Null
+          Move-Item D:\dl\ctrack-agent-0.3.0-win-x64 D:\plain\agent
+          New-Item -ItemType Junction -Path "D:\mapa č ž\link" -Target D:\plain | Out-Null
+          Get-ChildItem D:\plain\agent, D:\plain\agent\llama | Format-Table Name, Length -AutoSize | Out-String -Width 200
+      - name: Imports
+        shell: bash
+        run: |
+          pip install --quiet pefile
+          dotnet restore src/Ctrack.ReceiptAgent.Desktop -r win-x64 > /dev/null
+          cat > /tmp/imp.py <<'P'
+          import pefile, sys, glob, os
+          files = glob.glob("D:/plain/agent/llama/*.dll") + glob.glob("D:/plain/agent/llama/llama-server.exe")
+          for p in ["opencvsharp4*", "zxingcpp", "bblanchon.pdfium.win32", "skiasharp*win32", "harfbuzz*win32", "avalonia.angle*"]:
+              files += glob.glob(os.path.expanduser("~/.nuget/packages/" + p + "/**/win-x64/**/*.dll"), recursive=True)
+          files += glob.glob("D:/plain/agent/*.exe")
+          for f in files:
+              pe = pefile.PE(f, fast_load=True); pe.parse_data_directories()
+              names = [e.dll.decode() for e in getattr(pe, "DIRECTORY_ENTRY_IMPORT", []) + getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", [])]
+              print(os.path.basename(f), "|", " ".join(n for n in names if not n.lower().startswith("api-ms-")))
+          P
+          python /tmp/imp.py
+      - name: Where the runner has the Visual C++ files
+        shell: pwsh
+        run: |
+          Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter vcruntime140*.dll -ErrorAction SilentlyContinue | Where-Object FullName -match 'x64' | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" }
+          Get-ChildItem C:\Windows\System32 -Include msvcp140*.dll, vcruntime140*.dll, concrt140.dll, vcomp140.dll -Recurse -Depth 0 | ForEach-Object { "$($_.FullName) $($_.VersionInfo.FileVersion)" }
+      - name: Real model, plain folder
+        shell: pwsh
+        run: |
+          Set-Location D:\plain\agent; Measure-Command { .\ctrack-agent.exe read sample-receipt.png 2>&1 | Out-Host } | Select-Object TotalSeconds; "exit $LASTEXITCODE"; exit 0
+      - name: Real model, folder with č and ž
+        shell: pwsh
+        run: |
+          Rename-Item D:\plain\agent agent2; Move-Item D:\plain\agent2 "D:\mapa č ž\agent"
+          Set-Location "D:\mapa č ž\agent"; .\ctrack-agent.exe read sample-receipt.png 2>&1 | Out-Host; "exit $LASTEXITCODE"; exit 0
+      - name: Without the Visual C++ files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory D:\plain\x | Out-Null; Move-Item "D:\mapa č ž\agent" D:\plain\agent
+          foreach ($f in Get-ChildItem C:\Windows\System32 -Include msvcp140*.dll, vcruntime140*.dll -Recurse -Depth 0) {
+            takeown /f $f.FullName | Out-Null; icacls $f.FullName /grant "*S-1-5-32-544:F" | Out-Null; Rename-Item $f.FullName "$($f.Name).away" }
+          Get-ChildItem C:\Windows\System32\*140*.away | Select-Object -ExpandProperty Name
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          Set-Location D:\plain\agent
+          .\ctrack-agent.exe read sample-receipt.png 2>&1 | Out-Host; "exit $LASTEXITCODE"
+          .\llama\llama-server.exe --version 2>&1 | Out-Host; "llama exit $LASTEXITCODE"
+          exit 0
