@@ -1,5 +1,5 @@
 # Local receipt agent
-Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally, with a desktop app or from the command line. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
+Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos and PDFs locally, with a desktop app or from the command line. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
 Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), src/Ctrack.ReceiptAgent.Desktop/ (desktop app), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
 Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
 Last updated: 2026-12-22
@@ -22,6 +22,18 @@ All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReade
 5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged, and to at most 2.2 megapixels: llama.cpp shows the model no more than 2116 tokens of 32 × 32 pixels. Any picture fits the default context together with the question and an answer of 4096 tokens (about 60 items).
 6. **Read** by the model: store, date, total and lines. The model also copies calculation rows like `4.65 * 2.00 KOS = 9.30`, and the agent takes the number at the unit (KOS, KG, L) as the quantity if the two numbers multiply to the line total (`CalculationRow`), because the model mixes up price and quantity.
 7. **Doubt check**: without a fiscal code, and when the date is missing, in the future or more than 31 days old, the model is asked once more for the date alone. The second answer counts only if it is within the last 31 days; otherwise the first stays and the app warns about it.
+
+### PDF receipts
+
+A PDF is opened in a process of its own (`PdfWorker`): the program starts itself once more, hands the file over and gets the pages back as pictures (`PdfPages`). PDFium draws them: 200 dots per inch, at most 4000 pixels on the long side, as a viewer shows them (`/Rotate`, stamps). Then:
+
+1. Pages with nothing on them are left out. On the others the fiscal code is looked for, and they are shrunk like photos; finding the receipt and lighting are not needed.
+2. **Text:** if the page has text that can be seen and makes sense, the model gets it together with the picture. Invisible text (a scanner's own text recognition) is not used, nor text that doesn't fit the context size beside the picture and the answer.
+3. Each page is read by the model on its own, so a PDF takes as long as that many photos. Joined (`ReceiptReader.Join`): the store from the first page that names one, the total from the last page that shows one, the lines of all pages in order. Lines that a page repeats from the end of the one before count once, unless the total says that they were really bought twice. The date comes from a page with a fiscal code, else from the first page with a likely one; the doubt check looks at one page.
+
+At most 5 pages. More pages, a password, a damaged or empty file, or one that takes more than 60 seconds or 1.5 GB of memory to open give a fixed message and no partial result.
+
+### Measured
 
 How well this works is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`): the default settings when the agent's code changes, all variants when started by hand with *full*. Full comparison of 2026-12-22, 9 receipts with 63 items, on GitHub-hosted runners (4 virtual CPU cores, no GPU; each variant on its own, and they differ in speed by up to two times):
 
@@ -49,7 +61,7 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 ## Setup
 
 1. Unpack the bundle in a folder of its own (e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent`).
-2. Optional test: `ctrack-agent read sample-receipt.png` (the first start loads the model, about a minute).
+2. Optional test: `ctrack-agent read sample-receipt.png` (any photo or PDF; the first start loads the model, about a minute).
 3. Get a pairing code: in the app's receipt-agent settings once the frontend has them, until then `POST /api/agents/pairing`. You get a code like `ABCD-2345`, valid 15 minutes.
 4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux). Your receipt reader switches to this agent.
 5. `ctrack-agent run` and leave it running, or install it as a background service (below). `ctrack-agent status` checks settings and the connection.
@@ -152,7 +164,7 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 ## Limits
 
-- Photos (JPEG, PNG, TIFF). PDF and HEIF are reported as failed scans with a clear message; set the phone camera to JPEG ("Most Compatible").
+- Photos (JPEG, PNG, TIFF) and PDFs of up to 5 pages without a password. HEIF is reported as a failed scan with a clear message; set the phone camera to JPEG ("Most Compatible").
 - A 2B model reads clear receipts well; long, crumpled or faded ones need more corrections in the review step. Bigger models can be used through `externalUrl`.
 
 ## Security
@@ -160,8 +172,9 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 - Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
 - The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
 - Photos are untrusted (they can come from other community members): the agent reads the image header first (JPEG, PNG or TIFF, nothing else) and refuses photos over 100 megapixels, or whose size it can't tell for certain, before decoding; the decoder has the same limit set once more. This also bounds the memory for decoding. Pictures are decoded by OpenCV (OpenCvSharp4, slim runtime) and QR codes read by zxing-cpp, native code that is part of the agent program: share an agent only with people you trust, and prefer the background service, whose account can change little.
+- PDFs are opened by PDFium in a separate process, one at a time, that ends with the file, because PDFium ends its process when memory runs out and can't be interrupted. That process limits itself to 1.5 GB of memory (Linux: `RLIMIT_DATA`, Windows: a job object), is ended after 60 seconds, and leaves no crash dump; what comes back from it is checked. Scripts, actions, forms and embedded files are never run or opened: the build has no JavaScript and the agent only asks for pictures and text. It is not a sandbox: the process has the same rights as the agent.
 - Results are validated and trimmed by the server; they still go through the user's review before anything is created.
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. There it also starts the desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and on the same receipt as a PDF, and checks that it reads the total. There it also starts the desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.

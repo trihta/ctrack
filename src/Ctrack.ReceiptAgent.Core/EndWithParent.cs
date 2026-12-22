@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Ctrack.ReceiptAgent;
@@ -14,53 +13,13 @@ namespace Ctrack.ReceiptAgent;
 [SupportedOSPlatform("windows")]
 internal static class EndWithParent
 {
-    private const int ExtendedLimitInformation = 9;
-    private const uint KillOnJobClose = 0x2000;
-    private static readonly Lazy<IntPtr> Job = new(Create); // never closed: Windows does that with the process
+    private static readonly Lazy<IntPtr> Job = new(WindowsJob.CreateKillOnClose); // never closed: Windows does that with the process
 
     /// <summary>False when Windows refused, or the job object couldn't be made. A process that has ended needs no protection.</summary>
     public static bool Add(Process process)
     {
-        try { return Job.Value != IntPtr.Zero && AssignProcessToJobObject(Job.Value, process.Handle) || process.HasExited; }
+        try { return Job.Value != IntPtr.Zero && WindowsJob.Add(Job.Value, process) || process.HasExited; }
         catch (InvalidOperationException) { return true; } // it has ended already
         catch (Win32Exception) { return false; }
     }
-
-    private static IntPtr Create()
-    {
-        var job = CreateJobObjectW(IntPtr.Zero, null);
-        var limits = new ExtendedLimits { Basic = { LimitFlags = KillOnJobClose } };
-        return job != IntPtr.Zero && SetInformationJobObject(job, ExtendedLimitInformation, in limits, (uint)Marshal.SizeOf<ExtendedLimits>())
-            ? job : IntPtr.Zero;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BasicLimits
-    {
-        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public nuint MinimumWorkingSetSize, MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public nuint Affinity;
-        public uint PriorityClass, SchedulingClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ExtendedLimits
-    {
-        public BasicLimits Basic;
-        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
-        public nuint ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr CreateJobObjectW(IntPtr attributes, string? name);
-
-    [DllImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetInformationJobObject(IntPtr job, int kind, in ExtendedLimits limits, uint size);
-
-    [DllImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 }

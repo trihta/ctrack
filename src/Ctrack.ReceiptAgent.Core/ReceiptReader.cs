@@ -27,7 +27,20 @@ public static class ReceiptReader
     /// </summary>
     internal static ReceiptResult Join(IReadOnlyList<ReceiptResult> pages)
     {
-        return pages[0];
+        if (pages.Count == 1) return pages[0];
+        var total = pages.LastOrDefault(p => p.TotalMinor is not (null or 0))?.TotalMinor ?? pages.LastOrDefault(p => p.TotalMinor is not null)?.TotalMinor;
+        List<ResultLine> all = [.. pages.SelectMany(p => p.Lines)], lines = [];
+        foreach (var page in pages)
+        {
+            // Lines that a page repeats from the end of the one before (or a whole second copy) count once.
+            var repeated = Enumerable.Range(0, Math.Min(lines.Count, page.Lines.Count) + 1)
+                .Last(n => lines.TakeLast(n).SequenceEqual(page.Lines.Take(n)));
+            lines.AddRange(page.Lines.Skip(repeated));
+        }
+        // Unless the same item was really bought again: then the sum is right only with all of them.
+        if (lines.Count < all.Count && all.Sum(l => l.TotalMinor) == total) lines = all;
+        return new ReceiptResult(pages.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Store))?.Store, null, total,
+            pages.FirstOrDefault(p => p.Currency is not null)?.Currency, lines);
     }
 
     /// <summary>

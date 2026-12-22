@@ -20,6 +20,10 @@
     <PackageVersion Include="OpenCvSharp4.official.runtime.linux-x64.slim" Version="4.14.0.20261127" />
     <!-- Receipt agent: reads the fiscal QR code (the zxing-cpp project's own package). -->
     <PackageVersion Include="ZXingCpp" Version="0.5.6" />
+    <!-- Receipt agent: draws the pages of PDF receipts (PDFium without JavaScript, native libraries only). Update both
+         together, to a version whose release is on GitHub: its licences come from there (agent/fetch-licenses.sh). -->
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="161.0.8218" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="161.0.8218" />
     <!-- Receipt agent desktop app. The newest 11.x; they belong together. -->
     <PackageVersion Include="Avalonia" Version="11.3.24" />
     <PackageVersion Include="Avalonia.Desktop" Version="11.3.24" />

@@ -99,7 +99,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null, in
     public async Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct)
     {
         var question = prompt ?? Prompt;
-        if (false && text is not null && Tokens(text) <= contextSize - MaxAnswerTokens - QuestionTokens - PictureTokens(jpeg)) question += TextPrompt + text;
+        if (text is not null && Tokens(text) <= contextSize - MaxAnswerTokens - QuestionTokens - PictureTokens(jpeg)) question += TextPrompt + text;
         return Parse(await AskAsync(jpeg, question, "receipt", Schema, MaxAnswerTokens, ct));
     }
 

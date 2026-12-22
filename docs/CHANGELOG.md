@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent reads PDF receipts: up to 5 pages, joined into one receipt, with the file's own text beside the picture. PDFs are opened (PDFium) in a process of their own with limits for time and memory.
 - Receipt agent: a local model that stopped is noticed before a receipt is taken, shown (state *no model*) and started again, also while the server is unreachable; a receipt it stopped at is read once more, and is not reported as failed because the model can't be started; a model server left behind by a killed agent is no longer mistaken for the new one, and on Windows none is left behind.
 - Receipt agent desktop app (`ctrack-agent-gui`, Windows and Linux): pairs the computer, shows connection, state and today's log, runs the agent while you are signed in (tray icon) or installs it as a background service. `pair` now refuses `http://` addresses that only begin with localhost.
 - Receipt agent: it stays online in the app while a long receipt is read; new settings are applied right after that receipt. An answer of the model that isn't JSON is no longer reported as a photo that can't be opened, absurdly long numbers no longer fail a receipt, and a preparation step that fails is named in the log.

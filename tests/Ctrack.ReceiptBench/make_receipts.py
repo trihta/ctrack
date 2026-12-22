@@ -2,7 +2,9 @@
 """Draws made-up receipts in a dot-matrix style and "photographs" them, to measure how well the agent reads.
 
 Everything here is invented (stores, tax numbers, items); never put a real receipt in this repository.
-Usage: make_receipts.py <output folder>   writes NN-name.jpg and expected.json. The result is always the same.
+Also two PDFs: an invoice with real text on two pages, and a scanned receipt (a picture only).
+Usage: make_receipts.py <output folder>   writes NN-name.jpg with expected.json, and pdf-NN-name.pdf with
+expected-pdf.json. The pictures are always the same.
 """
 import json
 import sys
@@ -191,6 +193,97 @@ def photograph(paper, seed, share, tilt, table_kind, perspective=.025, shadow=No
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
+# ---------- PDFs ----------
+
+INVOICE = dict(store="PAPIRNICA VRBA d.o.o.", when="2026-12-17", items=[
+    ("Pisarniški papir A4 80 g", 5, "kos", 489), ("Kemični svinčnik moder", 12, "kos", 85), ("Mapa s sponko siva", 4, "kos", 329),
+    ("Toner črn 26X", 1, "kos", 11890), ("Lepilni trak 19 mm", 6, "kos", 115), ("Zvezek A5 črtast", 10, "kos", 149),
+    ("Koledar stenski 2027", 2, "kos", 790), ("Kuverte C5 bele 100/1", 3, "kos", 645), ("Barvni kartoni A3", 2.5, "m2", 312),
+    ("Flomaster za tablo", 8, "kos", 175), ("Škarje pisarniške", 2, "kos", 560), ("Baterije AA 4/1", 3, "kos", 399)])
+SCANNED = dict(name="scan", store="CVETLIČARNA SPOMINČICA", when="2026-12-11 15:21:19", items=[
+    ("ŠOPEK MEŠANI", 1, "KOS", 1850, "pq"), ("ORHIDEJA BELA", 2, "KOS", 1290, "pq"), ("ZEMLJA ZA ROŽE 5L", 3, "KOS", 345, "pq"),
+    ("GNOJILO TEKOČE", 1, "KOS", 599, "pq")])
+
+
+def comma(cents):
+    """1.234,56, as Slovenian invoices print amounts."""
+    return f"{cents / 100:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
+def invoice_pdf(path):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen.canvas import Canvas
+    pdfmetrics.registerFont(TTFont("Body", FONT.replace("SansMono", "Sans")))
+    c = Canvas(path, pagesize=A4)
+    y, m, d = INVOICE["when"].split("-")
+    amounts = [line_total(i) for i in INVOICE["items"]]
+
+    def rows(first, last, top):
+        c.setFont("Body", 9)
+        for x, text in ((40, "Zap."), (70, "Naziv"), (330, "Količina"), (385, "EM"), (420, "Cena"), (500, "Znesek")):
+            c.drawString(x, top, text)
+        c.line(40, top - 4, 555, top - 4)
+        for n in range(first, last):
+            text, qty, unit, price = INVOICE["items"][n]
+            at = top - 20 - (n - first) * 18
+            c.drawString(40, at, f"{n + 1}.")
+            c.drawString(70, at, text)
+            c.drawRightString(370, at, f"{qty:.2f}".replace(".", ","))
+            c.drawString(385, at, unit)
+            c.drawRightString(450, at, comma(price))
+            c.drawRightString(555, at, comma(amounts[n]))
+        return top - 20 - (last - first) * 18
+
+    c.setFont("Body", 15)
+    c.drawString(40, 790, INVOICE["store"])
+    c.setFont("Body", 9)
+    for n, text in enumerate(("Vzorčna cesta 7, 2000 Maribor", f"ID za DDV: SI{TAX}", "", "Kupec: Janez Primer, Vzorčna ulica 1, 1000 Ljubljana", "",
+                              "Račun št. 2026-0817", f"Datum izdaje: {d}.{m}.{y}", f"Datum storitve: {d}.{m}.{y}", "Rok plačila: 16.01.2027")):
+        c.drawString(40, 772 - n * 13, text)
+    at = rows(0, 8, 630)
+    c.drawRightString(555, at - 8, "Prenos na naslednjo stran: " + comma(sum(amounts[:8])))
+    c.drawRightString(555, 30, "Stran 1 od 2")
+    c.showPage()
+    c.setFont("Body", 9)
+    c.drawString(40, 800, INVOICE["store"] + "   Račun št. 2026-0817")
+    at = rows(8, len(amounts), 770)
+    total = sum(amounts)
+    vat = int(round(total * 22 / 122))
+    for n, (text, amount) in enumerate((("Osnova za DDV 22 %", total - vat), ("DDV 22 %", vat), ("ZA PLAČILO EUR", total))):
+        c.setFont("Body", 11 if n == 2 else 9)
+        c.drawString(330, at - 20 - n * 18, text)
+        c.drawRightString(555, at - 20 - n * 18, comma(amount))
+    c.setFont("Body", 9)
+    c.drawString(40, at - 110, "Znesek nakažite na račun SI56 0000 0000 0000 000, sklic SI00 2026-0817. Hvala za zaupanje.")
+    c.drawRightString(555, 30, "Stran 2 od 2")
+    c.save()
+    return total
+
+
+def scanned_pdf(path):
+    """The receipt on the glass of a scanner: A4, 200 dots per inch, slightly turned, with a little noise."""
+    paper, _, total = draw(SCANNED, 77, 70)
+    w, h = 1654, 2339
+    scale = 640 / paper.shape[1]  # 80 mm wide
+    m = cv2.getRotationMatrix2D((paper.shape[1] / 2, 0), 1.2, scale)
+    m[:, 2] += (w / 2 - paper.shape[1] / 2, 90)
+    page = cv2.warpAffine(cv2.GaussianBlur(paper, (0, 0), .45 / scale), m, (w, h), flags=cv2.INTER_LINEAR, borderValue=250)
+    page = np.clip(page + np.random.default_rng(77).normal(0, 3, page.shape), 0, 255).astype(np.uint8)
+    Image.fromarray(page).save(path, "PDF", resolution=200, quality=85)
+    return total
+
+
+def pdfs(out):
+    expected = []
+    for name, write, r in (("pdf-01-invoice.pdf", invoice_pdf, INVOICE), ("pdf-02-scan.pdf", scanned_pdf, SCANNED)):
+        total = write(str(out / name))
+        expected.append(dict(file=name, store=r["store"], date=r["when"][:10], totalMinor=total,
+                             lines=[dict(text=i[0], qty=i[1], totalMinor=line_total(i)) for i in r["items"]]))
+    (out / "expected-pdf.json").write_text(json.dumps(expected, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main(folder):
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -204,6 +297,7 @@ def main(folder):
         expected.append(dict(file=name, store=r["store"], date=r["when"][:10], totalMinor=total, 
                              lines=[dict(text=i[0], qty=i[1], totalMinor=line_total(i)) for i in r["items"]]))
     (out / "expected.json").write_text(json.dumps(expected, ensure_ascii=False, indent=1), encoding="utf-8")
+    pdfs(out)
 
 
 if __name__ == "__main__":

@@ -5,11 +5,13 @@ using Ctrack.ReceiptAgent;
 // ctrack receipt agent: reads receipt photos for ctrack with a local model on this computer.
 //   ctrack-agent pair <server-url> <code> [--name "Home PC"]   link this agent to your ctrack account
 //   ctrack-agent run                                         wait for receipts and read them (default)
-//   ctrack-agent read <image>                                read one image and print the result (test)
+//   ctrack-agent read <image or PDF>                         read one receipt and print the result (test)
 //   ctrack-agent status                                      show settings and check the server
 //   ctrack-agent service install|uninstall|start|stop|status run in the background without anyone signed in
 // "run --service" is how the installed service starts the agent.
 // Options: --config <path to agent.json>
+
+if (PdfWorker.Run(args) is { } pdfExitCode) return pdfExitCode; // this start only opens a PDF
 
 var argList = args.ToList();
 string? configPath = null;
@@ -60,11 +62,11 @@ try
         }
         case "read":
         {
-            if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent read <image>"); return 2; }
+            if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent read <image or PDF>"); return 2; }
             var bytes = await File.ReadAllBytesAsync(argList[1], cts.Token);
-            var type = argList[1].EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+            var type = bytes.AsSpan().StartsWith("%PDF-"u8) ? PdfPages.ContentType : "image/jpeg"; // pictures tell their kind themselves
             await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
-            var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress));
+            var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress), contextSize: config.Llama.ContextSize);
             var started = DateTime.UtcNow;
             var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token, Console.Error);
             Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)

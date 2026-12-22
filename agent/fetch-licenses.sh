@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the licences of the native libraries inside the agent program (OpenCV with what it contains, zxing-cpp) into a folder.
+# Puts the licences of the native libraries inside the agent program (OpenCV and PDFium with what they contain, zxing-cpp) into a folder.
 # Usage: agent/fetch-licenses.sh <folder>     Needs gh (with GH_TOKEN), curl and the restored NuGet
 # packages (after dotnet publish). Each licence is the one of the version used. Fails if one isn't found.
 set -euo pipefail
@@ -58,6 +58,14 @@ ZXING=$(commit zxingcpp "$(sed -n 's/.*Include="ZXingCpp" Version="\([^"]*\)".*/
 licences zxing-cpp zxing-cpp/zxing-cpp "$ZXING" "(core/(.*/)?)?"
 # Its barcode writer, a submodule.
 licences zint zint/zint "$(gh api "repos/zxing-cpp/zxing-cpp/contents/zint?ref=$ZXING" --jq .sha)" ""
+
+# PDFium: the release its NuGet package was made from holds its licence and those of everything in it.
+PDFIUM=$(sed -n 's/.*Include="bblanchon.PDFium.Linux" Version="[0-9]*\.[0-9]*\.\([0-9]*\)".*/\1/p' "$PACKAGES")
+WORK=$(mktemp -d)
+curl -fsSL --retry 3 -o "$WORK/pdfium.tgz" "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$PDFIUM/pdfium-linux-x64.tgz"
+tar xzf "$WORK/pdfium.tgz" -C "$WORK" --wildcards '*LICENSE*' '*licenses/*' || { echo "No licences of PDFium $PDFIUM:"; tar tzf "$WORK/pdfium.tgz"; exit 1; }
+(cd "$WORK" && find . -type f ! -name '*.tgz' | while read -r p; do cp "$p" "$DEST/pdfium-$(basename "$p")"; done)
+[ -s "$DEST/pdfium-LICENSE" ] && [ -s "$DEST/pdfium-freetype.txt" ] || { echo "PDFium's licences are not where they were"; ls "$WORK"; exit 1; }
 
 # Intel IPP comes to OpenCV as an archive that holds its licence.
 CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$OPENCV" -H "Accept: application/vnd.github.raw")

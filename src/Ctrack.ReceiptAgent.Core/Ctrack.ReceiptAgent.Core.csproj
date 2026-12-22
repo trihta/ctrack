@@ -13,5 +13,7 @@
     <PackageReference Include="OpenCvSharp4.runtime.win.slim" />
     <PackageReference Include="OpenCvSharp4.official.runtime.linux-x64.slim" />
     <PackageReference Include="ZXingCpp" />
+    <PackageReference Include="bblanchon.PDFium.Win32" />
+    <PackageReference Include="bblanchon.PDFium.Linux" />
   </ItemGroup>
 </Project>

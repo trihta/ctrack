@@ -1,7 +1,7 @@
 ctrack receipt agent
 ====================
 
-Reads your receipt photos for ctrack on this computer, with a local model. Receipt photos
+Reads your receipt photos and PDFs for ctrack on this computer, with a local model. Receipt photos
 never go to a cloud service; only the agent's own connection to your ctrack server is used.
 
 What is in this folder
@@ -14,6 +14,7 @@ What is in this folder
 
 1. Test it (optional, takes a minute the first time)
      ctrack-agent read sample-receipt.png
+   Any receipt works: a photo (JPEG, PNG, TIFF) or a PDF of up to 5 pages without a password.
 
 2. Pair it with your account
    Get a pairing code in ctrack (receipt agent settings). It looks like ABCD-2345.

@@ -63,7 +63,7 @@ jobs:
         run: |
           cp agent/README.txt bundle/README.txt
           cp agent/samples/receipt-sl.png bundle/sample-receipt.png
-          echo "Model: $(jq -r .model.name agent/bundle.json), license $(jq -r .model.license agent/bundle.json) (Qwen). llama.cpp: MIT. Inside the agent program: OpenCvSharp and OpenCV (Apache-2.0) with the libraries it contains, zxing-cpp (Apache-2.0)." > bundle/licenses/README.txt
+          echo "Model: $(jq -r .model.name agent/bundle.json), license $(jq -r .model.license agent/bundle.json) (Qwen). llama.cpp: MIT. Inside the agent program: OpenCvSharp and OpenCV (Apache-2.0) with the libraries it contains, zxing-cpp (Apache-2.0), PDFium (BSD-3-Clause and Apache-2.0) with the libraries it contains, as built by pdfium-binaries (MIT)." > bundle/licenses/README.txt
 
       - name: Smoke test (the real model reads the sample receipt)
         if: matrix.rid == 'linux-x64'
@@ -71,6 +71,16 @@ jobs:
           chmod +x bundle/ctrack-agent bundle/llama/llama-server
           timeout 1200 bundle/ctrack-agent read bundle/sample-receipt.png | tee /tmp/read.txt
           grep -q '"totalMinor": 1662' /tmp/read.txt || { echo "The model did not read the total 16.62"; exit 1; }
+
+      - name: Smoke test (the same receipt in a PDF)
+        if: matrix.rid == 'linux-x64'
+        # The published file starts itself once more for this, with PDFium unpacked from it.
+        run: |
+          set -o pipefail
+          pip install --quiet --break-system-packages pillow
+          python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGB").save(sys.argv[2], "PDF", resolution=200)' bundle/sample-receipt.png "$RUNNER_TEMP/sample.pdf"
+          timeout 1200 bundle/ctrack-agent read "$RUNNER_TEMP/sample.pdf" | tee /tmp/read-pdf.txt
+          grep -q '"totalMinor": 1662' /tmp/read-pdf.txt || { echo "The model did not read the total 16.62"; exit 1; }
 
       - name: The desktop app runs the model and ends it on SIGTERM
         if: matrix.rid == 'linux-x64'
