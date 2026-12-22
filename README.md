@@ -16,3 +16,7 @@ dotnet build ctrack.slnx
 export CTRACK_TEST_PG="Host=localhost;Username=postgres;Password=postgres;Database=postgres"
 dotnet test ctrack.slnx
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The receipt agent bundles also contain llama.cpp (MIT) and the Qwen3-VL model under its own licence (see `licenses/` in each bundle).
