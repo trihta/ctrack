@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { parseUpn } from "../src/bill";
 import { call, ok, PNG, upload } from "../attack/helpers";
 
 // Every page runs under the production Content-Security-Policy (vite preview sends it); any violation fails the test.
@@ -228,7 +229,7 @@ test("the plus button on a phone scans one receipt from any page", async ({ page
   await signIn(page, "ivan");
   await page.locator(".addbox button").click();
   await shot(page, "plus-menu");
-  await page.getByLabel("Scan receipt").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
+  await page.getByLabel("Scan receipt or bill").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
   // It is sent and opened for review at once.
   await expect(page).toHaveURL(/\/receipts$/);
   await expect(page.getByAltText("Receipt photo")).toBeVisible();
@@ -243,6 +244,82 @@ test("several receipts are sent in one go; a bad file does not stop the rest", a
   await expect(page.getByText(/note\.png: Upload a JPEG/)).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await shot(page, "receipts-batch");
+});
+
+test("a payment slip is read from its QR code: to pay, then paid; a duplicate is noticed", async ({ page }) => {
+  await signIn(page, "klara");
+  await ok(page, "POST", "/api/accounts", { name: "Card" });
+  const sentScans: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/receipts/scans")) sentScans.push(r.url()); });
+
+  await page.goto("/receipts");
+  await page.getByLabel("Add files").setInputFiles("e2e/fixtures/upn.png");
+  await expect(page.getByText("1 payment slip found.")).toBeVisible();
+  await page.getByRole("link", { name: "Review it" }).click();
+  const slip = page.getByRole("form", { name: "Payment slip" });
+  await expect(slip.getByLabel("To")).toHaveValue("Elektro Žarek d.o.o.");
+  await expect(slip.getByLabel("Amount")).toHaveValue(/^86[.,]42$/);
+  await expect(slip.getByLabel("Due")).toHaveValue("2027-01-15");
+  await expect(slip.getByLabel("Purpose")).toHaveValue("Električna energija november");
+  expect(new URL(page.url()).search).toBe(""); // nothing of the bill in the address
+  await shot(page, "bill");
+  await slip.getByRole("button", { name: "Add to planned" }).click();
+  await expect(slip).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Elektro Žarek/ })).toBeVisible();
+  expect(sentScans, "a payment slip's photo must stay on the device").toEqual([]);
+  await shot(page, "planned");
+
+  // The same slip again.
+  await page.goto("/receipts");
+  await page.getByLabel("Add files").setInputFiles("e2e/fixtures/upn.png");
+  await page.getByRole("link", { name: "Review it" }).click();
+  await slip.getByRole("button", { name: "Add to planned" }).click();
+  await expect(slip.getByText("This bill is already in Planned.")).toBeVisible();
+  await expect(slip.getByRole("button", { name: "Add anyway" })).toBeVisible();
+  await slip.getByRole("button", { name: "Close" }).click();
+
+  // Paying writes the expense and takes it off the list.
+  await page.getByRole("button", { name: /^Pay Elektro/ }).click();
+  await page.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(page.getByRole("row", { name: /Elektro Žarek/ })).toHaveCount(0);
+  await page.goto("/ledger");
+  await expect(page.getByRole("row", { name: /Elektro Žarek/ })).toBeVisible();
+});
+
+test("planned: a monthly cost moves to the next month when paid and shows on the overview", async ({ page }) => {
+  await signIn(page, "leon");
+  await ok(page, "POST", "/api/accounts", { name: "Card" });
+  const now = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  await page.goto("/planned");
+  await page.getByRole("button", { name: "New planned cost" }).click();
+  const form = page.getByRole("form", { name: "New planned cost" });
+  await form.getByLabel("What").fill("Internet");
+  await form.getByLabel("Amount").fill("34,90");
+  await form.getByLabel("Due").fill(now);
+  await form.getByLabel("Repeats").selectOption("month");
+  await form.getByRole("button", { name: "Save" }).click();
+  const row = page.getByRole("row", { name: /Internet/ });
+  await expect(row).toContainText("Today");
+  await page.goto("/");
+  await expect(page.getByRole("row", { name: /Internet/ }).first()).toBeVisible();
+  await shot(page, "overview-coming-up");
+  await page.goto("/planned");
+  await page.getByRole("button", { name: "Pay Internet" }).click();
+  await page.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("Today");
+});
+
+test("the UPN QR parser refuses anything that is not a whole, unchanged payment slip", () => {
+  const fields = ["UPNQR", "", "", "", "", "Janez", "Ulica 1", "Ljubljana", "00000008642", "", "", "ENRG", "Račun", "31.02.2027", "SI56020360253863406", "SI99", "Žarek", "Cesta 9", "Ljubljana"];
+  const latin2 = (s: string) => Uint8Array.from([...s].map((c) => ({ "č": 0xe8, "Ž": 0xae })[c] ?? c.charCodeAt(0)));
+  const sum = fields.reduce((n, f) => n + f.length + 1, 0);
+  const slip = (f: string[], s: number) => latin2([...f, String(s).padStart(3, "0"), ""].join("\n"));
+  const bill = parseUpn(slip(fields, sum));
+  expect(bill).toMatchObject({ recipient: "Žarek", purpose: "Račun", amountMinor: 8642, dueOn: null, iban: "SI56020360253863406" }); // 31 February is no date
+  expect(parseUpn(slip(fields, sum + 1))).toBeNull();
+  expect(parseUpn(slip(fields.slice(0, 18), sum))).toBeNull();
+  expect(parseUpn(latin2("https://example.test/pay"))).toBeNull();
 });
 
 test("the account menu holds the profile and sign out", async ({ page }) => {

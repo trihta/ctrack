@@ -25,6 +25,7 @@ public static class Endpoints
     public static void MapCtrackEndpoints(this WebApplication app)
     {
         app.MapInventoryEndpoints();
+        app.MapPlannedEndpoints();
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();

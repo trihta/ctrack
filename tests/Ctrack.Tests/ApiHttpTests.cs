@@ -134,6 +134,104 @@ public class ApiHttpTests
     }
 
     [Fact]
+    public async Task Paying_a_planned_cost_writes_the_entry_once_and_moves_on()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 100000 })).Id();
+        var loan = (await a.PostJsonAsync("/api/accounts", new { name = "Home loan", type = "loan", openingMinor = -5000000 })).Id();
+        async Task<JsonElement> Only() => (await a.GetJsonAsync("/api/planned")).EnumerateArray().Single();
+
+        // A monthly instalment is a transfer to the loan and moves to the next month.
+        var instalment = (await a.PostJsonAsync("/api/planned", new { name = "Instalment", nextDue = "2027-01-31", expectedMinor = 51200, intervalUnit = "month", toAccountId = loan, accountId = card })).Id();
+        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2027-01-30", amountMinor = 51200 };
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
+        Assert.Equal("2027-02-28", (await Only()).GetProperty("nextDue").GetString());
+        // The same click again, or a partner's: refused, nothing booked twice.
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
+        var balances = (await a.GetJsonAsync("/api/accounts")).EnumerateArray().ToDictionary(x => x.Id(), x => x.GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(100000 - 51200, balances[card]);
+        Assert.Equal(-5000000 + 51200, balances[loan]);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/planned/{instalment}")).StatusCode);
+
+        // A one-off bill leaves the list; the same bill again is recognised, also after it was paid.
+        var bill = new { name = "Elektro", nextDue = "2027-01-15", expectedMinor = 8642, iban = "SI56 0203 6025 3863 406", reference = "SI12 1234567890", note = "November" };
+        var id = (await a.PostJsonAsync("/api/planned", bill)).Id();
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync("/api/planned", bill)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{id}/pay", new { dueOn = "2027-01-15", accountId = card, paidOn = "2027-01-10", amountMinor = 8642 })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/planned")).EnumerateArray());
+        var again = await a.PostAsJsonAsync("/api/planned", bill);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Contains("already paid", await again.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/planned/{Guid.NewGuid()}/pay", pay)).StatusCode);
+        var entry = (await a.GetJsonAsync($"/api/accounts/{card}/entries?month=2027-01")).EnumerateArray().Single(e => e.GetProperty("kind").GetString() == "expense");
+        Assert.Equal("Elektro", entry.GetProperty("details").GetProperty("payee").GetString());
+        Assert.Equal("November", entry.GetProperty("details").GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task Planned_costs_are_seen_and_paid_only_by_those_they_are_shared_with()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await a.PostJsonAsync($"/api/communities/{home}/invites", new { email = "luka@example.com", role = "viewer" });
+        var invite = (await l.GetJsonAsync("/api/invitations")).EnumerateArray().Single();
+        await l.PostJsonAsync($"/api/invitations/{invite.Id()}/accept", new { });
+        var shared = (await a.PostJsonAsync("/api/planned", new { name = "Rent", nextDue = "2027-01-05", expectedMinor = 70000, intervalUnit = "month", communityId = home })).Id();
+        await a.PostJsonAsync("/api/planned", new { name = "Surprise party", nextDue = "2027-01-05", expectedMinor = 9000 });
+
+        var seen = (await l.GetJsonAsync("/api/planned")).EnumerateArray().Single();
+        Assert.Equal("Rent", seen.GetProperty("name").GetString());
+        Assert.False(seen.GetProperty("canEdit").GetBoolean());
+        Assert.Empty((await api.As(eve).GetJsonAsync("/api/planned")).EnumerateArray());
+
+        // A viewer may look, not pay: no entry is left behind in their own account either.
+        var own = (await l.PostJsonAsync("/api/accounts", new { name = "Luka's" })).Id();
+        var pay = new { dueOn = "2027-01-05", accountId = own, paidOn = "2027-01-05", amountMinor = 70000 };
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(eve).PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).StatusCode);
+        Assert.Empty((await l.GetJsonAsync($"/api/accounts/{own}/entries?month=2027-01")).EnumerateArray());
+        // Nor can it be paid from an account that isn't one's own.
+        Assert.False((await a.PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Records_can_be_shared_only_with_ones_own_accounts_and_communities()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var home = (await api.As(ana).PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        var account = (await api.As(ana).PostJsonAsync("/api/accounts", new { name = "Ana's" })).Id();
+        var app = api.Db.ConnectionString("ctrack_app");
+        // Table, and its columns besides the owner.
+        foreach (var (table, columns, values) in new[]
+                 {
+                     ("categories", "name", "'x'"), ("payees", "name", "'x'"), ("locations", "name", "'x'"), ("items", "name", "'x'"), ("products", "name", "'x'"),
+                     ("recurring_costs", "name, next_due", "'x', '2027-01-01'"), ("shopping_items", "text", "'x'"),
+                 })
+        {
+            foreach (var (share, id) in new[] { ("community_id", home), ("shared_account_id", account) })
+            {
+                var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                    Q.Exec(app, luka, $"insert into app.{table} (owner_id, {columns}, {share}) values ('{luka}', {values}, '{id}')"));
+                Assert.Equal("42501", ex.SqlState);
+                ex = await Assert.ThrowsAsync<PostgresException>(async () =>
+                {
+                    await Q.Exec(app, luka, $"insert into app.{table} (owner_id, {columns}) values ('{luka}', {values})");
+                    await Q.Exec(app, luka, $"update app.{table} set {share} = '{id}' where owner_id = '{luka}'");
+                });
+                Assert.Equal("42501", ex.SqlState);
+                await Q.Exec(app, ana, $"insert into app.{table} (owner_id, {columns}, {share}) values ('{ana}', {values}, '{id}')");
+            }
+        }
+    }
+
+    [Fact]
     public async Task Only_the_author_edits_an_entry_and_managers_can_delete_it()
     {
         if (TestDatabase.SuperConnectionString is null) return;

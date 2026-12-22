@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Account, type Batch, type CashflowMonth, type Networth, type RecentEntry, type ShoppingItem } from "../api";
+import { api, type Account, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
 import { Icon } from "../icons";
-import { date, money, monthName } from "../format";
+import { addDays, date, money, monthName, today } from "../format";
+import { dueUntil, sumDue } from "../planned";
 import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
 
 export function Dashboard() {
@@ -27,6 +28,7 @@ export function Dashboard() {
         <div><span>Out this month</span><b>{money(month?.expenseMinor ?? 0)}</b></div>
         <div><span>Savings rate</span><b>{rate === null ? "—" : `${rate} %`}</b></div>
       </div>
+      <ComingUp />
       <MyCommunities accounts={accounts.data ?? []} />
         <div className="grid">
           <Section title="Cash flow">
@@ -95,6 +97,27 @@ export function Dashboard() {
           </Section>
         </div>
     </main>
+  );
+}
+
+/** The next payments, overdue ones first. */
+function ComingUp() {
+  const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
+  const due = dueUntil(plans.data ?? [], addDays(today(), 30));
+  if (!due.length) return null;
+  return (
+    <Section title="Coming up" actions={<Link to="/planned">All planned</Link>}>
+      <div className="scroll">
+        <table>
+          <tbody>
+            {due.slice(0, 5).map(({ plan, on }) => (
+              <tr key={plan.id + on}><td className="nowrap">{date(on)}{on < today() && <span className="neg small"> late</span>}</td><td><b>{plan.name}</b></td><td className="num">{money(plan.expectedMinor, plan.currency)}</td></tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th scope="row" colSpan={2}>Due in 30 days{due.length > 5 ? `, ${due.length} payments` : ""}</th><td className="num">{sumDue(due)}</td></tr></tfoot>
+        </table>
+      </div>
+    </Section>
   );
 }
 

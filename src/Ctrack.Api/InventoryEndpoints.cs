@@ -218,6 +218,7 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/recurring", (RecurringBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            if (string.IsNullOrEmpty(b.IntervalUnit)) return Results.BadRequest("Choose how often it repeats; one-off costs go to /api/planned");
             var id = await Cmd(c, t, """
                 insert into app.recurring_costs (owner_id, shared_account_id, community_id, item_id, product_id, name, kind,
                     interval_unit, interval_count, next_due, expected_minor, category_id, payee_text)
