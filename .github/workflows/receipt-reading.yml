@@ -61,7 +61,7 @@ jobs:
       - name: Read them
         run: |
           mkdir /tmp/rows
-          lscpu | grep -E '^(CPU\(s\)|Model name)'   # what the seconds are worth
+          lscpu | grep -E '^(CPU\(s\)|Model name)'   # runners differ in speed by up to two times
           N=${{ matrix.variant }}
           dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json "$N" "/tmp/rows/summary-$N.md" "/tmp/rows/details-$N.md"
       - uses: actions/upload-artifact@v4
