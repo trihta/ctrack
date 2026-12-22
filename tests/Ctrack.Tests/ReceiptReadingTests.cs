@@ -101,17 +101,27 @@ public sealed class ReceiptReadingTests
         return photo;
     }
 
-    /// <summary>The centres of the red squares: top left, top right, bottom left, bottom right. Fails if one is missing.</summary>
-    private static Point2d[] Markers(Mat image)
+    /// <summary>The centres of the red squares that are to be seen.</summary>
+    private static List<Point2d> RedSquares(Mat image)
     {
         using var red = new Mat();
-        Cv2.InRange(image, new Scalar(0, 0, 70), new Scalar(70, 70, 255), red);
+        using var green = new Mat();
+        Cv2.ExtractChannel(image, red, 2);
+        Cv2.ExtractChannel(image, green, 1);
+        Cv2.Subtract(red, green, red); // also red in the shade; print is grey and the table brown
+        Cv2.Threshold(red, red, 80, 255, ThresholdTypes.Binary);
         using var labels = new Mat();
         using var stats = new Mat();
         using var centres = new Mat();
         var n = Cv2.ConnectedComponentsWithStats(red, labels, stats, centres);
-        var found = Enumerable.Range(1, n - 1).Where(i => stats.At<int>(i, 4) > 150)
-            .Select(i => new Point2d(centres.At<double>(i, 0), centres.At<double>(i, 1))).ToList();
+        return [.. Enumerable.Range(1, n - 1).Where(i => stats.At<int>(i, 4) > 150)
+            .Select(i => new Point2d(centres.At<double>(i, 0), centres.At<double>(i, 1)))];
+    }
+
+    /// <summary>All four: top left, top right, bottom left, bottom right.</summary>
+    private static Point2d[] Markers(Mat image)
+    {
+        var found = RedSquares(image);
         Assert.Equal(4, found.Count);
         return [.. found.OrderBy(p => p.Y).Take(2).OrderBy(p => p.X), .. found.OrderBy(p => p.Y).Skip(2).OrderBy(p => p.X)];
     }
@@ -150,10 +160,7 @@ public sealed class ReceiptReadingTests
         using var receipt = ReceiptStraightener.Straighten(photo);
         Assert.NotNull(receipt);
         Assert.InRange(TextTilt.Measure(receipt) ?? 90, -.7, .7);
-        using var red = new Mat();
-        Cv2.InRange(receipt, new Scalar(0, 0, 70), new Scalar(70, 70, 255), red);
-        using var labels = new Mat();
-        Assert.Equal(1 + 3, Cv2.ConnectedComponents(red, labels)); // background and the three squares that are left
+        Assert.Equal(3, RedSquares(receipt).Count); // the ones that aren't folded away
     }
 
     [Fact]
