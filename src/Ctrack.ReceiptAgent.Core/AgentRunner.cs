@@ -183,7 +183,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             _failed++;
             _lastError = Describe(ex);
             log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {_lastError}");
-            await server.SubmitErrorAsync(job.ScanId, ex.Message, ct);
+            // Only what the agent itself says about the format or size of the photo helps the person who sent it.
+            await server.SubmitErrorAsync(job.ScanId, ex is NotSupportedException ? ex.Message : _lastError, ct);
         }
         finally
         {

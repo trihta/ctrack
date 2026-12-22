@@ -27,7 +27,8 @@ public static class ReceiptFinder
         var scale = WorkingSize / Math.Max(photo.Width, photo.Height);
         if (scale >= 1) return null;                       // too small to read anything better cut out
         using var small = new Mat();
-        Cv2.Resize(photo, small, new Size(), scale, scale, InterpolationFlags.Area);
+        Cv2.Resize(photo, small, new Size(Math.Max(1, (int)Math.Round(photo.Width * scale)), Math.Max(1, (int)Math.Round(photo.Height * scale))),
+            0, 0, InterpolationFlags.Area);
         using var view = new View(small);
         if (view.Brightest is not { } brightest) return null;
 

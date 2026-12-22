@@ -26,7 +26,15 @@ public static class ImagePrep
     /// </summary>
     private const double ModelPixels = 2116 * 32 * 32;
 
-    public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide, PrepSteps steps = PrepSteps.All)
+    public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide, PrepSteps steps = PrepSteps.All) =>
+        Prepare(input, contentType, maxSide,
+            steps.HasFlag(PrepSteps.FindReceipt) ? ReceiptStraightener.Straighten : _ => null,
+            FiscalCodeReader.Read,
+            steps.HasFlag(PrepSteps.EvenLighting) ? Lighting.Even : _ => null);
+
+    /// <summary>With the steps given. One that returns null or fails is left out: the photo can still be read without it.</summary>
+    public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide,
+        Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light)
     {
         if (contentType == "application/pdf")
             throw new NotSupportedException("PDF receipts are not supported by the local agent yet; upload a photo instead.");
@@ -34,11 +42,17 @@ public static class ImagePrep
             throw new NotSupportedException("HEIF/HEIC photos are not supported by the local agent; set the phone camera to JPEG (\"Most Compatible\").");
 
         using var photo = Decode(input);
-        using var receipt = steps.HasFlag(PrepSteps.FindReceipt) ? ReceiptStraightener.Straighten(photo) : null;
-        var code = FiscalCodeReader.Read(photo, receipt);
-        using var even = steps.HasFlag(PrepSteps.EvenLighting) ? Lighting.Even(receipt ?? photo) : null;
+        using var receipt = OrNull(() => find(photo));
+        var code = OrNull(() => readCode(photo, receipt));
+        using var even = OrNull(() => light(receipt ?? photo));
         using var shrunk = Shrink(even ?? receipt ?? photo, maxSide);
         return new PreparedPhoto(shrunk.ToBytes(".jpg", new ImageEncodingParam(ImwriteFlags.JpegQuality, 88)), code);
+    }
+
+    private static T? OrNull<T>(Func<T?> step) where T : class
+    {
+        try { return step(); }
+        catch (Exception) { return null; } // unusual pictures make the native libraries fail in many ways
     }
 
     /// <summary>Upright and in colour. Photos come from other people's phones (shared agents): refuse decompression bombs before decoding.</summary>
