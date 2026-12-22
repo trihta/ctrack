@@ -211,6 +211,7 @@ def comma(cents):
 
 
 def invoice_pdf(path):
+    """Small print (6.5 points), as many invoices have: where the picture alone gets hard to read."""
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -221,7 +222,7 @@ def invoice_pdf(path):
     amounts = [line_total(i) for i in INVOICE["items"]]
 
     def rows(first, last, top):
-        c.setFont("Body", 9)
+        c.setFont("Body", 6.5)
         for x, text in ((40, "Zap."), (70, "Naziv"), (330, "Količina"), (385, "EM"), (420, "Cena"), (500, "Znesek")):
             c.drawString(x, top, text)
         c.line(40, top - 4, 555, top - 4)
@@ -238,7 +239,7 @@ def invoice_pdf(path):
 
     c.setFont("Body", 15)
     c.drawString(40, 790, INVOICE["store"])
-    c.setFont("Body", 9)
+    c.setFont("Body", 6.5)
     for n, text in enumerate(("Vzorčna cesta 7, 2000 Maribor", f"ID za DDV: SI{TAX}", "", "Kupec: Janez Primer, Vzorčna ulica 1, 1000 Ljubljana", "",
                               "Račun št. 2026-0817", f"Datum izdaje: {d}.{m}.{y}", f"Datum storitve: {d}.{m}.{y}", "Rok plačila: 16.01.2027")):
         c.drawString(40, 772 - n * 13, text)
@@ -246,16 +247,16 @@ def invoice_pdf(path):
     c.drawRightString(555, at - 8, "Prenos na naslednjo stran: " + comma(sum(amounts[:8])))
     c.drawRightString(555, 30, "Stran 1 od 2")
     c.showPage()
-    c.setFont("Body", 9)
+    c.setFont("Body", 6.5)
     c.drawString(40, 800, INVOICE["store"] + "   Račun št. 2026-0817")
     at = rows(8, len(amounts), 770)
     total = sum(amounts)
     vat = int(round(total * 22 / 122))
     for n, (text, amount) in enumerate((("Osnova za DDV 22 %", total - vat), ("DDV 22 %", vat), ("ZA PLAČILO EUR", total))):
-        c.setFont("Body", 11 if n == 2 else 9)
+        c.setFont("Body", 8 if n == 2 else 6.5)
         c.drawString(330, at - 20 - n * 18, text)
         c.drawRightString(555, at - 20 - n * 18, comma(amount))
-    c.setFont("Body", 9)
+    c.setFont("Body", 6.5)
     c.drawString(40, at - 110, "Znesek nakažite na račun SI56 0000 0000 0000 000, sklic SI00 2026-0817. Hvala za zaupanje.")
     c.drawRightString(555, 30, "Stran 2 od 2")
     c.save()

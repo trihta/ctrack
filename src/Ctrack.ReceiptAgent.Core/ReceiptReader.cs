@@ -38,7 +38,7 @@ public static class ReceiptReader
             lines.AddRange(page.Lines.Skip(repeated));
         }
         // Unless the same item was really bought again: then the sum is right only with all of them.
-        if (lines.Count < all.Count && all.Sum(l => l.TotalMinor) == total) lines = all;
+        if (lines.Count < all.Count && all.Sum(l => (decimal)l.TotalMinor) == total) lines = all;
         return new ReceiptResult(pages.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Store))?.Store, null, total,
             pages.FirstOrDefault(p => p.Currency is not null)?.Currency, lines);
     }
