@@ -97,7 +97,6 @@ jobs:
           set -euo pipefail
           APP="$RUNNER_TEMP/app"
           cp -al bundle "$APP"
-          rm "$APP/agent.json"
           echo '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up" }' > "$APP/agent.json"
           sudo apt-get install -y -qq xvfb xdotool > /dev/null
           export DISPLAY=:7
@@ -130,8 +129,8 @@ jobs:
           for f in "ctrack-agent$EXE" "ctrack-agent-gui$EXE" "llama/llama-server$EXE"; do
             chmod +x "bundle/$f"   # fails if it isn't there
           done
-          jq -e '.token == "" and .serverUrl == ""' bundle/agent.json
-          for f in status.json agent.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
+          # Not agent.json either: unpacking a new version over an old one would overwrite the pairing.
+          for f in agent.json status.json agent.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
           ls -l bundle bundle/licenses
           NAME="ctrack-agent-$VERSION-$RID"
           mv bundle "$NAME"
@@ -142,7 +141,6 @@ jobs:
           echo "FILE=$F" >> "$GITHUB_ENV"
 
       - name: Keep the bundle for a try by hand
-        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.FILE }}
@@ -160,3 +158,36 @@ jobs:
             --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA_RELEASE and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md." \
             || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$FILE" --clobber
+
+  # The Windows bundle with the real model, from a folder with letters outside the old character sets; then on a Windows
+  # without the Visual C++ files, which is how many computers are.
+  windows:
+    needs: bundle
+    runs-on: windows-latest   # never self-hosted: the repository is public
+    timeout-minutes: 30       # usually about 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-win-x64.zip"
+          merge-multiple: true
+          path: dl
+      - name: Reads the sample receipt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "D:\mapa č ž" | Out-Null
+          tar -xf (Get-ChildItem dl\*.zip).FullName -C "D:\mapa č ž"
+          Set-Location (Get-ChildItem "D:\mapa č ž").FullName
+          .\ctrack-agent.exe read sample-receipt.png | Tee-Object -Variable out
+          if ($LASTEXITCODE -ne 0 -or -not ($out -match '"totalMinor": 1662')) { throw "The model did not read the total 16.62" }
+      - name: Says what is missing without the Visual C++ files
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem C:\Windows\System32\msvcp140*.dll, C:\Windows\System32\vcruntime140*.dll) {
+            takeown /f $f.FullName | Out-Null; icacls $f.FullName /grant "*S-1-5-32-544:F" | Out-Null; Rename-Item $f.FullName "$($f.Name).away" }
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          Set-Location (Get-ChildItem "D:\mapa č ž").FullName
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = .\ctrack-agent.exe read sample-receipt.png 2>&1 | Out-String; $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or $out -notmatch 'Microsoft Visual C\+\+ Redistributable') { throw "exit code $code" }
+          exit 0

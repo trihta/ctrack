@@ -10,6 +10,6 @@ public static class HiddenProgram
 {
     public static ProcessStartInfo Info(string file, params IEnumerable<string> arguments) => new(file, arguments)
     {
-        UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
     };
 }

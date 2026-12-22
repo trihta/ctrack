@@ -54,6 +54,9 @@
           <Button Content="Remove service" Command="{Binding RemoveService}" IsVisible="{Binding Service, Converter={x:Static app:MainView.IsInstalled}}" />
         </Panel>
       </Grid>
+      <Border Classes="note warning" IsVisible="{Binding ServiceElsewhere, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="{Binding ServiceElsewhere}" TextWrapping="Wrap" />
+      </Border>
       <Border Classes="note warning" IsVisible="{Binding FolderWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
         <TextBlock Text="{Binding FolderWarning}" TextWrapping="Wrap" />
       </Border>

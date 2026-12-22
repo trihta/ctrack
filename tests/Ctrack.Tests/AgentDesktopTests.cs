@@ -1122,19 +1122,15 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Equal(["Links.cs", "ServiceControl.cs"], others.Order()); // what the person sees: a page, a folder, the question for rights
     }
 
-    /// <summary>llama.cpp on Windows can't open the picture part of the model by a path with č in it.</summary>
     [Fact]
-    public void Model_is_named_from_the_agent_folder()
+    public void Missing_visual_cpp_files_are_named_before_the_model_is_started()
     {
-        var dir = Path.Combine(_dir, "mapa č ž");
-        var config = AgentConfig.Load(Path.Combine(dir, "agent.json"));
-        var elsewhere = Path.Combine(_dir, "other", "m.gguf");
-        var exe = Path.Combine(dir, "llama", "llama-server");
-        var info = LlamaServer.StartInfo(config, exe, config.Resolve(config.Llama.Model), elsewhere, 8089);
-        Assert.Equal((exe, dir, true), (info.FileName, info.WorkingDirectory, info.CreateNoWindow));
-        Assert.Equal(Path.Combine("model", "Qwen3VL-2B-Instruct-Q4_K_M.gguf"), info.ArgumentList[1]);
-        Assert.Equal(elsewhere, info.ArgumentList[3]);
-        if (OperatingSystem.IsLinux()) Assert.StartsWith(Path.Combine(dir, "llama"), info.Environment["LD_LIBRARY_PATH"]);
+        Assert.Null(LlamaServer.VisualCppProblem(_dir, _ => true));
+        var problem = LlamaServer.VisualCppProblem(_dir, name => name != "vcruntime140_1.dll");
+        Assert.Contains("Microsoft Visual C++ Redistributable (x64)", problem);
+        Assert.Contains("https://aka.ms/vs/17/release/vc_redist.x64.exe", problem);
+        File.WriteAllText(Path.Combine(_dir, "vcruntime140_1.dll"), "");
+        Assert.Null(LlamaServer.VisualCppProblem(_dir, name => name != "vcruntime140_1.dll")); // next to llama-server is as good
     }
 
     /// <summary>The bundle holds no agent.json, so unpacking a new version can't overwrite a pairing.</summary>

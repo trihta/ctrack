@@ -1,4 +1,6 @@
+using System.Security;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace Ctrack.ReceiptAgent;
 
@@ -33,7 +35,20 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
         };
     }
 
-    public string? InstalledIn() => commandLine is null ? null : null;
+    /// <summary>From the registry: `sc qc` prints in the console's old character set, which has no č.</summary>
+    public string? InstalledIn()
+    {
+        var program = Regex.Match((commandLine ?? InstalledCommandLine)() ?? "", @"^\s*(?:""([^""]+)""|(\S+))");
+        var path = program.Groups[1].Value + program.Groups[2].Value;
+        return path.LastIndexOf('\\') is > 0 and var end ? path[..end] : null;
+    }
+
+    private static string? InstalledCommandLine()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try { return Registry.GetValue($@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\{ServiceManager.Name}", "ImagePath", null) as string; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException) { return null; }
+    }
 
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir)
     {

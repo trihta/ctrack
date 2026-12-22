@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 
 namespace Ctrack.ReceiptAgent;
 
@@ -62,10 +63,20 @@ public sealed class LlamaServer : IAsyncDisposable
         foreach (var (what, path) in new[] { ("llama-server", exe), ("model", model), ("vision projector", mmproj) })
             if (!File.Exists(path)) throw new FileNotFoundException($"The {what} was not found at {path}. Is the bundle complete?");
 
+        if (OperatingSystem.IsWindows() && VisualCppProblem(Path.GetDirectoryName(exe)!, name => NativeLibrary.TryLoad(name, out _)) is { } problem)
+            throw new InvalidOperationException(problem);
+
         // One left behind by an agent that was killed may still have the usual port, and would answer in our model's place.
         var port = FreePort(o.Port);
         if (port != o.Port) log.WriteLine($"Port {o.Port} is in use; the local model uses {port}.");
-        var psi = StartInfo(config, exe, model, mmproj, port);
+        var psi = HiddenProgram.Info(exe, "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", port.ToString(),
+            "-c", o.ContextSize.ToString(), "--jinja");
+        psi.WorkingDirectory = Path.GetDirectoryName(exe)!;
+        if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
+        foreach (var a in o.ExtraArgs) psi.ArgumentList.Add(a);
+        // Bundled shared libraries live next to the server binary.
+        if (OperatingSystem.IsLinux())
+            psi.Environment["LD_LIBRARY_PATH"] = psi.WorkingDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
 
         log.WriteLine($"Starting local model ({Path.GetFileName(model)}) ...");
         server._process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
@@ -79,19 +90,13 @@ public sealed class LlamaServer : IAsyncDisposable
         return server;
     }
 
-    internal static ProcessStartInfo StartInfo(AgentConfig config, string exe, string model, string mmproj, int port)
-    {
-        var o = config.Llama;
-        var psi = HiddenProgram.Info(exe, "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", port.ToString(),
-            "-c", o.ContextSize.ToString(), "--jinja");
-        psi.WorkingDirectory = Path.GetDirectoryName(exe)!;
-        if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
-        foreach (var a in o.ExtraArgs) psi.ArgumentList.Add(a);
-        // Bundled shared libraries live next to the server binary.
-        if (OperatingSystem.IsLinux())
-            psi.Environment["LD_LIBRARY_PATH"] = Path.GetDirectoryName(exe) + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
-        return psi;
-    }
+    /// <summary>
+    /// What to tell when Windows lacks the Visual C++ files that llama.cpp and the QR code reader need; they don't come with
+    /// Windows. Without this llama-server just ends, with nothing but a number.
+    /// </summary>
+    internal static string? VisualCppProblem(string serverDir, Func<string, bool> loads) =>
+        new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" }.All(name => loads(name) || File.Exists(Path.Combine(serverDir, name))) ? null
+            : "This computer lacks the Microsoft Visual C++ Redistributable (x64). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, then start the agent again.";
 
     /// <summary>The port, or the next one that nothing listens on. Only looks: the agent itself never listens.</summary>
     private static int FreePort(int first)

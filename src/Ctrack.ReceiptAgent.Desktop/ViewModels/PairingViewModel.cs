@@ -56,11 +56,11 @@ public sealed class PairingViewModel : Observable
         Busy = true;
         try
         {
-            if (LoadToChange() is not { } config)
-            {
-                Error = "agent.json in the agent's folder can't be read or changed, so the pairing couldn't be kept.";
-                return false;
-            }
+            AgentConfig config;
+            try { config = AgentConfig.Load(_configPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { Error = SettingsChange.CannotSave; return false; }
+            using var held = SettingsChange.Begin(config, out var problem);
+            if (held is null) { Error = problem; return false; }
             var name = ComputerName.Trim();
             using var client = _client(ServerUrl);
             var (_, token) = await client.PairAsync(Code.Trim(), name.Length > 0 ? name : Environment.MachineName, ct);
@@ -76,18 +76,6 @@ public sealed class PairingViewModel : Observable
         finally { Busy = false; }
         await Paired();
         return true;
-    }
-
-    /// <summary>Before the request: a code works once, and would be lost if the token couldn't be saved.</summary>
-    private AgentConfig? LoadToChange()
-    {
-        try
-        {
-            var config = AgentConfig.Load(_configPath);
-            if (File.Exists(_configPath)) new FileStream(_configPath, FileMode.Open, FileAccess.ReadWrite).Dispose();
-            return config;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
     private static string Explain(Exception ex) => ex switch

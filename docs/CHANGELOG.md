@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent: no console windows on Windows; the download no longer holds `agent.json`, so unpacking a new version can't overwrite a pairing (*Upgrading* in receipt-agent.md); a service installed from another folder is named; pairing is refused while an agent runs; warnings for a folder other accounts may change and for a missing Visual C++ Redistributable.
 - Receipt agent 0.3.0: one download for Windows or Linux with the desktop app and the command line program. The lines about the receipt agent below, down to `status.json`, are part of it.
 - Receipt agent: a finished result is no longer thrown away when the server is away for a moment. It waits in memory and is sent again for up to 10 minutes.
 - Receipt agent bundle: llama.cpp is an exact release, and every downloaded file is checked against its SHA-256; the licences of the desktop app's libraries are included.

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Ctrack.ReceiptAgent;
 
 /// <summary>
@@ -24,7 +26,17 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         };
     }
 
-    public string? InstalledIn() => null;
+    public string? InstalledIn()
+    {
+        string unit;
+        try { unit = File.ReadAllText(unitPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        // The reverse of Quote.
+        var program = Regex.Match(unit, @"^ExecStart=""((?:[^""\\]|\\.)*)""", RegexOptions.Multiline);
+        return program.Success
+            ? Path.GetDirectoryName(Regex.Replace(program.Groups[1].Value, @"\\(.)|%(%)", "$1$2"))
+            : null;
+    }
 
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) =>
     [

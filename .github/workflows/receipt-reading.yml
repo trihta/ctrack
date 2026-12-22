@@ -56,9 +56,7 @@ jobs:
           path: ~/model-cache
           key: model-${{ hashFiles('agent/bundle.json') }}
       - name: llama.cpp and the model
-        run: |
-          agent/fetch-runtime.sh linux-x64 /tmp/agent
-          cp agent/agent.json /tmp/agent/
+        run: agent/fetch-runtime.sh linux-x64 /tmp/agent
       - name: Read them
         run: |
           mkdir /tmp/rows

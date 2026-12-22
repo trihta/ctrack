@@ -51,6 +51,15 @@ try
             if (argList.Count < 3) { Console.Error.WriteLine("Usage: ctrack-agent pair <server-url> <code> [--name \"Home PC\"]"); return 2; }
             var serverUrl = argList[1];
             if (ServerAddress.Problem(serverUrl) is { } problem) { Console.Error.WriteLine(problem); return 2; }
+            // A file of root's could not be read by the agent, which runs as the person.
+            if (!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess
+                && ServiceManager.InstallingUser(Environment.GetEnvironmentVariable, "root") is not "root" and var person)
+            {
+                Console.Error.WriteLine($"Run this without sudo, as {person}.");
+                return 2;
+            }
+            using var held = SettingsChange.Begin(config, out var refused);
+            if (held is null) { Console.Error.WriteLine(refused); return refused == SettingsChange.StopFirst ? 4 : 1; }
             var (agentId, token) = await CtrackClient.For(serverUrl, null).PairAsync(argList[2], name ?? Environment.MachineName, cts.Token);
             config.ServerUrl = ServerAddress.Clean(serverUrl);
             config.Token = token;

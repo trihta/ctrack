@@ -51,12 +51,44 @@ public sealed class AgentConfig
         return config;
     }
 
+    private string NewPath => Path + ".new";
+
+    /// <summary>Writes a new file and puts it in the place of the old one, so that a crash can't leave half a file.</summary>
     public void Save()
     {
-        File.WriteAllText(Path, JsonSerializer.Serialize(this, Json));
-        // The token is a secret: keep the file readable by this user only where the OS supports it.
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using (var file = CreateNew())
+        {
+            JsonSerializer.Serialize(file, this, Json);
+            file.Flush(flushToDisk: true);
+        }
+        for (var tries = 1; ; tries++)
+        {
+            try { File.Move(NewPath, Path, overwrite: true); return; }
+            // Windows: another program (the app, looking every 2 seconds) has the old one open for a moment.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && OperatingSystem.IsWindows() && tries < 20) { Thread.Sleep(50); }
+        }
+    }
+
+    /// <summary>Whether <see cref="Save"/> would work now.</summary>
+    public bool CanSave()
+    {
+        try
+        {
+            CreateNew().Dispose();
+            File.Delete(NewPath);
+            if (File.Exists(Path)) new FileStream(Path, FileMode.Open, FileAccess.ReadWrite).Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private FileStream CreateNew()
+    {
+        File.Delete(NewPath);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        // The token is a secret: the file is readable by this user only where the OS supports it.
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(NewPath, options);
     }
 
     /// <summary>A path from the config, resolved against the agent folder.</summary>

@@ -14,7 +14,10 @@ public static class SettingsChange
     /// </summary>
     public static InstanceLock? Begin(AgentConfig config, out string? problem)
     {
-        problem = null;
-        return InstanceLock.TryAcquire(config.BaseDirectory)!;
+        var held = InstanceLock.TryAcquire(config.BaseDirectory);
+        problem = held is null ? StopFirst : config.CanSave() ? null : CannotSave;
+        if (problem is null) return held;
+        held?.Dispose();
+        return null;
     }
 }
