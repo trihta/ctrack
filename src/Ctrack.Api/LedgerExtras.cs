@@ -15,7 +15,7 @@ public sealed record CategoryBody(string Name, string? Kind, string? Group, long
 public sealed record CategoryEditBody(string Name, string? Group, long? MonthlyBudgetMinor, Guid? CommunityId, bool Archived = false);
 
 /// <summary>What can change on an entry. Its kind and accounts can't: delete it and add a new one.</summary>
-public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note);
+public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null);
 
 /// <summary>Endpoints the web app needs besides the ledger basics: categories, recent entries, cash flow, sign-in options.</summary>
 public static class LedgerExtras
@@ -92,9 +92,9 @@ public static class LedgerExtras
             return Run(ctx, db, async (c, t) =>
             {
                 var n = await Cmd(c, t, """
-                    update app.entries set occurred_on = @on, amount_minor = @amount, visibility = coalesce(@vis, visibility) where id = @id
+                    update app.entries set occurred_on = @on, amount_minor = @amount, to_amount_minor = @arrived, visibility = coalesce(@vis, visibility) where id = @id
                     """)
-                    .P("on", b.OccurredOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint)
+                    .P("on", b.OccurredOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("arrived", b.ToAmountMinor, NpgsqlDbType.Bigint)
                     .P("vis", b.Visibility, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 if (n == 0) return Results.NotFound();
                 await Cmd(c, t, """
@@ -178,14 +178,15 @@ public static class LedgerExtras
                     select (a.opening_minor
                        + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                    from app.entries e where e.account_id = a.id and e.occurred_on < @to), 0)
-                       + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id and e.occurred_on < @to), 0))::bigint as "closingMinor"
+                       + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id and e.occurred_on < @to), 0))::bigint as "closingMinor"
                     from app.accounts a where a.id = @id
                     """).P("to", from.AddMonths(1), NpgsqlDbType.Date).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
                 return rows.Count == 0 ? Results.NotFound() : Results.Ok(rows[0]);
             });
         });
 
-        // Income and spending per month over the accounts the user can see (transfers excluded), in the default currency.
+        // Income and spending per month over the accounts the user can see (transfers excluded), in the default currency, each entry at
+        // the rate of its day. "leftOut" names the currencies without a rate, so a missing amount is never silent.
         api.MapGet("/reports/cashflow", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var currency = (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!;
@@ -194,12 +195,26 @@ public static class LedgerExtras
                   select generate_series(date_trunc('month', current_date) - make_interval(months => @n - 1),
                                          date_trunc('month', current_date), interval '1 month')::date as month)
                 select to_char(m.month, 'YYYY-MM') as month,
-                       coalesce(sum(e.amount_minor) filter (where e.kind = 'income'), 0)::bigint as "incomeMinor",
-                       coalesce(sum(e.amount_minor) filter (where e.kind = 'expense'), 0)::bigint as "expenseMinor"
-                from m left join app.entries e on date_trunc('month', e.occurred_on) = m.month and e.currency = @currency
+                       round(coalesce(sum(e.minor) filter (where e.kind = 'income'), 0))::bigint as "incomeMinor",
+                       round(coalesce(sum(e.minor) filter (where e.kind = 'expense'), 0))::bigint as "expenseMinor",
+                       coalesce(bool_or(e.currency <> @currency and e.minor is not null), false) as converted,
+                       coalesce(array_agg(distinct e.currency) filter (where e.minor is null and e.kind is not null), '{}') as "leftOut"
+                from m left join (
+                  -- One conversion per day and currency, not per entry.
+                  select date_trunc('month', occurred_on)::date as month, kind, currency::text as currency, app.convert(sum(amount_minor), currency::text, @currency, occurred_on) as minor
+                  from app.entries where kind in ('income', 'expense') and amount_minor is not null
+                    and occurred_on >= date_trunc('month', current_date) - make_interval(months => @n - 1)
+                  group by occurred_on, kind, currency) e on e.month = m.month
                 group by m.month order by m.month
-                """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("currency", currency, NpgsqlDbType.Char).RowsAsync());
+                """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("currency", currency, NpgsqlDbType.Text).RowsAsync());
         }));
+
+        // The rate between two currencies on a day, to suggest what arrives in a transfer. "on" is the day the rate is from.
+        api.MapGet("/rates", (string from, string to, DateOnly on, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            await Cmd(c, t, """
+                select app.convert(1, @from, @to, @on) as rate, least(app.rate_day(@from, @on), app.rate_day(@to, @on)) as on
+                """).P("from", from.ToUpperInvariant(), NpgsqlDbType.Text).P("to", to.ToUpperInvariant(), NpgsqlDbType.Text).P("on", on, NpgsqlDbType.Date).RowAsync()
+                is { } r && r["rate"] is not null ? Results.Ok(r) : Results.NotFound("There is no exchange rate for this")));
 
         // Names to choose from when recording an entry: the contact list, then whoever appears in entries the user can read.
         api.MapGet("/contacts/names", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

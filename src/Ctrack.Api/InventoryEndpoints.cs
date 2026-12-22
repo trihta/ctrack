@@ -510,7 +510,7 @@ public static partial class InventoryEndpoints
                 """).P("from", Today.AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
 
         // Net worth: account balances (loans are negative accounts) plus asset values, in the user's default currency.
-        // Amounts in other currencies can't be added without exchange rates, so they are listed apart.
+        // Other currencies are converted at the newest rate; "converted" says which and from when. Those without a rate are listed apart.
         api.MapGet("/networth", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var currency = (string)(await Cmd(c, t, DefaultCurrencySql).ExecuteScalarAsync())!;
@@ -519,7 +519,7 @@ public static partial class InventoryEndpoints
                   select a.currency::text as currency, a.type, a.opening_minor
                      + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                  from app.entries e where e.account_id = a.id), 0)
-                     + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0) as minor
+                     + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id), 0) as minor
                   from app.accounts a where not a.archived),
                 parts as (
                   select currency, minor as accounts, case when type in ('checking', 'savings', 'cash') then minor else 0 end as liquid, 0::numeric as assets from balances
@@ -529,12 +529,22 @@ public static partial class InventoryEndpoints
                        sum(accounts + assets)::bigint as "netWorthMinor"
                 from parts group by currency order by currency
                 """).RowsAsync();
-            var main = rows.FirstOrDefault(r => r["currency"] is string cur && cur == currency);
-            long Of(string key) => main?[key] is long n ? n : 0;
+            var others = rows.Where(r => (string)r["currency"]! != currency).ToList();
+            var rates = others.Count == 0 ? [] : (await Cmd(c, t, """
+                select x as currency, app.convert(1, x, @to, current_date) as rate, least(app.rate_day(x, current_date), app.rate_day(@to, current_date)) as on
+                from unnest(@from) x
+                """).P("to", currency, NpgsqlDbType.Text).P("from", others.Select(r => (string)r["currency"]!).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text).RowsAsync())
+                .Where(r => r["rate"] is decimal).ToDictionary(r => (string)r["currency"]!, r => (Rate: (decimal)r["rate"]!, On: (DateOnly?)r["on"]));
+            // Added up first, rounded once.
+            long Total(string key) => (long)Math.Round(rows.Sum(r => (long)r[key]! * ((string)r["currency"]! == currency ? 1 : rates.TryGetValue((string)r["currency"]!, out var x) ? x.Rate : 0)), MidpointRounding.AwayFromZero);
+            // The central bank publishes on working days; longer than ten days without a rate means that it has stopped.
+            var old = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10);
             return Results.Ok(new
             {
-                currency, accountsMinor = Of("accountsMinor"), liquidMinor = Of("liquidMinor"), assetsMinor = Of("assetsMinor"), netWorthMinor = Of("netWorthMinor"),
-                others = rows.Where(r => r != main && r["netWorthMinor"] is not 0L).Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"] }),
+                currency, accountsMinor = Total("accountsMinor"), liquidMinor = Total("liquidMinor"), assetsMinor = Total("assetsMinor"), netWorthMinor = Total("netWorthMinor"),
+                converted = others.Where(r => rates.ContainsKey((string)r["currency"]!) && r["netWorthMinor"] is not 0L)
+                    .Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"], rateOn = rates[(string)r["currency"]!].On, old = rates[(string)r["currency"]!].On < old }),
+                others = others.Where(r => !rates.ContainsKey((string)r["currency"]!) && r["netWorthMinor"] is not 0L).Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"] }),
             });
         }));
     }

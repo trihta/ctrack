@@ -38,4 +38,7 @@ builder.Services.AddHostedService<JobRunner>();
 builder.Services.AddSingleton<ReceiptRetention>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceiptRetention>());
 
+builder.Services.AddSingleton<ExchangeRates>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ExchangeRates>());
+
 await builder.Build().RunAsync();

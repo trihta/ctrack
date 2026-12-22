@@ -54,6 +54,8 @@ export interface Entry {
   id: string; kind: "expense" | "income" | "transfer"; occurredOn: string; amountMinor: number | null; currency: string;
   accountId: string; toAccountId: string | null; createdBy: string; visibility: Visibility; source: string;
   details: EntryDetails | null;
+  /** Transfers between currencies: what arrived, in the other account's currency. */
+  toAmountMinor: number | null;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;
@@ -64,8 +66,10 @@ export interface RecentEntry {
 export interface Home { communityId: string | null; communityOwned: boolean; mine: boolean }
 export interface Category extends Home { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; archived: boolean }
 export interface Payee extends Home { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; }
-export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
-export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number }[] }
+export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number; converted: boolean; leftOut: string[] }
+export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number }[];
+  /** Included in the totals, at the rate of that day. old: the currency has had no new rate for a while. */
+  converted: { currency: string; netWorthMinor: number; rateOn: string; old: boolean }[] }
 
 export interface Member { userId: string; name: string; email: string; role: string }
 export interface Community { id: string; name: string; myRole: string; members: Member[] }

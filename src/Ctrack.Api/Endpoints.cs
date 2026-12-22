@@ -15,11 +15,13 @@ public sealed record NewMember(string Email, string Role);
 public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
 /// <summary>Details is null when the viewer may only see the amount.</summary>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
-    Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details);
+    Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details,
+    long? ToAmountMinor);
+/// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
-    string[]? Tags, Guid? CardId, Guid? Id = null);
+    string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null);
 
 public static class Endpoints
 {
@@ -70,7 +72,7 @@ public static class Endpoints
                        a.opening_minor
                        + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                    from app.entries e where e.account_id = a.id), 0)
-                       + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0),
+                       + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id), 0),
                        a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role
                 from app.accounts a
                 where not a.archived
@@ -155,7 +157,7 @@ public static class Endpoints
                 await using var cmd = new NpgsqlCommand("""
                     select e.id, e.kind, e.occurred_on, e.amount_minor, e.currency, e.account_id, e.to_account_id,
                            e.created_by, e.visibility, e.source,
-                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id
+                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)
@@ -179,7 +181,8 @@ public static class Endpoints
                         : null;
                     list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
                         r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
-                        r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details));
+                        r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details,
+                        r.IsDBNull(16) ? null : r.GetInt64(16)));
                 }
                 return Results.Ok(list);
             }));
@@ -198,8 +201,8 @@ public static class Endpoints
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
                 await using var cmd = new NpgsqlCommand("""
-                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
-                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
+                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility)
+                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, @arrived, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
                     from app.accounts a where a.id = @a
                     on conflict (id) do nothing
                     returning id
@@ -211,6 +214,7 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("kind", body.Kind);
                 cmd.Parameters.AddWithValue("on", body.OccurredOn);
                 cmd.Parameters.AddWithValue("amount", body.AmountMinor);
+                cmd.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
                 cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
                 cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
                 if (await cmd.ExecuteScalarAsync() is not Guid entryId)
@@ -219,12 +223,14 @@ public static class Endpoints
                     // a mistake that must be heard of, or it would be lost.
                     await using var saved = new NpgsqlCommand("""
                         select account_id = @a and kind = @kind and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
+                               and coalesce(to_amount_minor, amount_minor) = coalesce(@arrived, amount_minor)
                         from app.entries where id = @id and created_by = @me
                         """, conn, tx);
                     saved.Parameters.AddWithValue("a", body.AccountId);
                     saved.Parameters.AddWithValue("kind", body.Kind);
                     saved.Parameters.AddWithValue("on", body.OccurredOn);
                     saved.Parameters.AddWithValue("amount", body.AmountMinor);
+                    saved.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
                     saved.Parameters.AddWithValue("me", me);

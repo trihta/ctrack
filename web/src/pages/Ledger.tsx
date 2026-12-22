@@ -80,7 +80,7 @@ export function Ledger() {
     const between = e.kind === "transfer" && has(e.accountId) && has(e.toAccountId);
     const incoming = e.kind === "income" || (e.kind === "transfer" && !has(e.accountId));
     // Moving money between the chosen accounts is neither income nor spending.
-    const signed = e.amountMinor === null ? null : between ? 0 : incoming ? e.amountMinor : -e.amountMinor;
+    const signed = e.amountMinor === null ? null : between ? 0 : e.kind === "transfer" && incoming ? e.toAmountMinor ?? e.amountMinor : incoming ? e.amountMinor : -e.amountMinor;
     const row = { e, signed, between, balance };
     if (balance !== undefined) balance -= signed ?? 0;
     return row;
@@ -162,7 +162,7 @@ export function Ledger() {
                       {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && ` to ${accountName(e.toAccountId)}`}</td>}
                       <td className="hide-sm muted">{e.details ? categoryName(e.details.categoryId) : "Hidden"}</td>
                       <td className="hide-sm"><VisibilityChip v={e.visibility} /></td>
-                      <td className="num">{between ? <span className="muted" title="Between the chosen accounts">{money(e.amountMinor, e.currency)}</span> : <b><Money minor={signed} currency={e.currency} signed /></b>}</td>
+                      <td className="num">{between ? <span className="muted" title="Between the chosen accounts">{money(e.amountMinor, e.currency)}{e.toAmountMinor !== null && ` = ${money(e.toAmountMinor, everyAccount.find((a) => a.id === e.toAccountId)?.currency)}`}</span> : <b><Money minor={signed} currency={currencyOf(e)} signed /></b>}</td>
                       {oneCurrency && <td className="num hide-sm muted">{balance === undefined ? "—" : money(balance, currencies[0])}</td>}
                       <td className="right">{e.createdBy === me.data?.id && <button type="button" className="small" onClick={() => setPanel(e.id)} aria-label={`Edit ${e.details?.payee || "entry"} of ${date(e.occurredOn)}`}>Edit</button>}</td>
                     </tr>
@@ -187,7 +187,7 @@ export function Ledger() {
           )}
         </div>
         {panel === "new" && canAdd && <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
-        {edited && <EditEntry key={edited.id} entry={edited} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
+        {edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
       </div>
     </main>
   );
@@ -195,8 +195,11 @@ export function Ledger() {
 
 const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"]];
 
-function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: Category[]; onClose: () => void }) {
+function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
+  const [arrived, setArrived] = useState(minorToInput(entry.toAmountMinor));
+  // Empty when both accounts have one currency, or when the other account isn't mine to see and the amounts are the same.
+  const arrivedIn = entry.kind !== "transfer" ? undefined : accounts.find((a) => a.id === entry.toAccountId && a.currency !== entry.currency)?.currency ?? (entry.toAmountMinor === null ? undefined : "the other currency");
   const [on, setOn] = useState(entry.occurredOn);
   const [payee, setPayee] = useState(entry.details?.payee ?? "");
   const [categoryId, setCategoryId] = useState(entry.details?.categoryId ?? "");
@@ -216,12 +219,15 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
       e.preventDefault();
       const minor = parseMoney(amount);
       if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
+      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${arrivedIn}`);
       setFormError("");
-      save.mutate({ occurredOn: on, amountMinor: minor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null }, { onSuccess: onClose });
+      save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null }, { onSuccess: onClose });
     }}>
       <h3>Edit entry</h3>
       <div className="fields">
-        <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        <Field label={arrivedIn ? `Left in ${entry.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        {arrivedIn && <Field label={`Arrived in ${arrivedIn}`}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
         <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
         <Field label={entry.kind === "income" ? "Received from" : entry.kind === "transfer" ? "Contact" : "Paid to"}><ContactInput value={payee} onChange={setPayee} /></Field>
         {entry.kind !== "transfer" && (
@@ -274,8 +280,16 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [formError, setFormError] = useState("");
   // One id per entry: pressing Save again after a lost connection finds the first one instead of adding another.
   const [id] = useState(() => crypto.randomUUID());
-  const targets = accounts.filter((a) => a.id !== account.id && a.currency === account.currency);
-  const others = accounts.some((a) => a.id !== account.id && a.currency !== account.currency);
+  const targets = accounts.filter((a) => a.id !== account.id);
+  const other = kind === "transfer" ? targets.find((a) => a.id === toAccount && a.currency !== account.currency)?.currency : undefined;
+  // What arrives in another currency: suggested from the central bank's rate of the day until the person types what the bank really did.
+  const [arrived, setArrived] = useState<string | null>(null);
+  const rate = useQuery({
+    queryKey: ["rates", account.currency, other, on],
+    queryFn: () => api.get<{ rate: number; on: string }>(`/api/rates?from=${account.currency}&to=${other}&on=${on}`), enabled: !!other && !!on, retry: false,
+  });
+  const sent = parseMoney(amount);
+  const suggested = rate.data && sent ? minorToInput(Math.round(sent * rate.data.rate)) : "";
 
   const save = useAction(
     async (body: object) => {
@@ -290,10 +304,12 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     const minor = parseMoney(amount);
     if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
+    const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
+    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${other}`);
     setFormError("");
     save.mutate(
       {
-        id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, visibility,
+        id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null,
@@ -316,6 +332,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         <Field label={kind === "income" ? "Into account" : "From account"}>
           <select value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
+            setArrived(null);
             setProject(noProject); // it may have another currency
             setVisibility(defaults.defaultVisibility ?? writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
           }}>
@@ -324,9 +341,9 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         </Field>
         {kind === "transfer" ? (
           <Field label="To account">
-            <select value={toAccount} onChange={(e) => setToAccount(e.target.value)}>
+            <select value={toAccount} onChange={(e) => { setToAccount(e.target.value); setArrived(null); }}>
               <option value="">Choose…</option>
-              {targets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {targets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.currency !== account.currency && ` (${a.currency})`}</option>)}
             </select>
           </Field>
         ) : (
@@ -344,8 +361,11 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           </>
         )}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
-        {kind === "transfer" && others && (
-          <p className="muted small wide">Only accounts in {account.currency}. For another currency, record an expense here and an income there.</p>
+        {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
+        {other && (
+          <p className="muted small wide">
+            {rate.data ? `Suggested from the central bank's rate of ${date(rate.data.on)}. ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
+          </p>
         )}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label="Who sees the details">
