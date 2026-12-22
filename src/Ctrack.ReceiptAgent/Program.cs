@@ -64,7 +64,7 @@ try
             var bytes = await File.ReadAllBytesAsync(argList[1], cts.Token);
             var type = argList[1].EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
             await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
-            var model = new LlamaReceiptModel(new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(10) });
+            var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress));
             var started = DateTime.UtcNow;
             var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token);
             Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)

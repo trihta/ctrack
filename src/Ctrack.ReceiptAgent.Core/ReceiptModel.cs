@@ -20,6 +20,11 @@ public interface IReceiptModel
 /// <param name="prompt">Another question than <see cref="Prompt"/>, to measure the difference.</param>
 public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : IReceiptModel
 {
+    /// <summary>
+    /// An HTTP client for the model at this address. Half an hour: a long receipt takes many minutes on a slow computer.
+    /// </summary>
+    public static HttpClient Client(Uri address) => new() { BaseAddress = address, Timeout = TimeSpan.FromMinutes(30) };
+
     public const string Prompt = """
         Read this shop receipt. Return JSON only, with:
         - store: the shop or company name at the top

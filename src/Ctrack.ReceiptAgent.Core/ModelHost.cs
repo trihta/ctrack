@@ -27,7 +27,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
         config.Llama.Threads = wanted.Item1;
         config.Llama.ContextSize = wanted.Item2;
         _server = await LlamaServer.StartAsync(config, log, ct);
-        _model = new LlamaReceiptModel(new HttpClient { BaseAddress = _server.BaseAddress, Timeout = TimeSpan.FromMinutes(10) });
+        _model = new LlamaReceiptModel(LlamaReceiptModel.Client(_server.BaseAddress));
         _running = wanted;
     }
 
