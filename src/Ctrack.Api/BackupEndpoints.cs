@@ -66,7 +66,7 @@ public static class BackupEndpoints
                 select a.id, a.name, a.created_at as "createdAt", a.revoked_at as "revokedAt", a.folder, a.every, a.weekday, a.month_day as "monthDay",
                        to_char(a.at_time, 'HH24:MI') as at, a.keep_last as "keepLast", a.keep_months as "keepMonths", a.paused, a.requested_at as "requestedAt",
                        a.version, a.status, a.last_heartbeat_at as "lastHeartbeatAt", coalesce(a.last_heartbeat_at > now() - interval '5 minutes', false) as online,
-                       ok.at as "lastGoodAt", ok.bytes as "lastGoodBytes", ok.copies,
+                       a.missing_files as "missingFiles", ok.at as "lastGoodAt", ok.bytes as "lastGoodBytes", ok.copies,
                        (a.revoked_at is null and not a.paused
                         and coalesce(ok.at, a.created_at) < now() - ('1 ' || a.every)::interval - interval '2 days') as late,
                        coalesce((select json_agg(json_build_object('at', r.at, 'bytes', r.bytes, 'error', r.error) order by r.id desc)
@@ -175,8 +175,19 @@ public static class BackupEndpoints
                 ctx.Response.Headers["X-Content-SHA256"] = copy.Sha256;
                 return Results.File(path, "application/x-tar", "ctrack-system-backup.tar", enableRangeProcessing: true);
             }
-            var file = await ExportEndpoints.CreateAsync(db, vault, owner, decimalComma: false, raw: true,
-                (c, t) => Audit.WriteAsync(c, t, "user", owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted);
+            FileStream file;
+            int missing;
+            try { (file, missing) = await ExportEndpoints.CreateAsync(db, vault, owner, decimalComma: false, raw: true,
+                (c, t) => Audit.WriteAsync(c, t, "user", owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted); }
+            catch (IOException) { return ExportEndpoints.NoSpace(); }
+            await using (var note = data.CreateCommand("select app.backup_agent_missing(@a, @n)"))
+            {
+                note.Parameters.AddWithValue("a", who.Agent);
+                note.Parameters.AddWithValue("n", missing);
+                await note.ExecuteNonQueryAsync();
+            }
+            // The program then keeps its older copies, which may still have them.
+            if (missing > 0) ctx.Response.Headers["X-Missing-Files"] = missing.ToString(CultureInfo.InvariantCulture);
             ctx.Response.RegisterForDisposeAsync(file);
             ctx.Response.Headers["X-Content-SHA256"] = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ctx.RequestAborted));
             file.Position = 0;

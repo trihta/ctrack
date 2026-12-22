@@ -66,7 +66,12 @@ create table app.file_settings (
 );
 insert into app.file_settings default values;
 
-alter table app.system_backups add column with_files boolean not null default false;
+alter table app.system_backups add column with_files boolean not null default false, add column missing_files int not null default 0;
+-- Documents that the last copy of a user's data could not hold.
+alter table app.backup_agents add column missing_files int not null default 0;
+grant select (missing_files) on app.backup_agents to ctrack_app;
+create function app.backup_agent_missing(p_agent uuid, p_missing int) returns void
+language sql security definer set search_path = app, pg_temp as $$ update app.backup_agents set missing_files = p_missing where id = p_agent $$;
 
 create trigger documents_keep_home before update on app.documents for each row execute function app.keep_home();
 
@@ -164,12 +169,21 @@ language sql stable security definer set search_path = app, pg_temp as $$
   select (select accepted_without_backup from app.file_settings)
       or exists (select 1 from app.system_backups where with_files and created_at is not null)
 $$;
--- What the current person has stored, wherever it belongs now. Their lock keeps two uploads from both fitting into the last space.
-create function app.my_file_bytes(p_lock boolean default false) returns bigint
+-- What is stored in the space a file would go to: the owner's of the document, or the community's when it owns it; without a document
+-- the caller's own. So it always counts for someone who can also delete it. The lock keeps two uploads from both fitting into the last space.
+create function app.file_bytes(p_document uuid default null, p_lock boolean default false) returns bigint
 language plpgsql security definer set search_path = app, pg_temp as $$
+declare
+  v_owner uuid := app.current_user_id();
+  v_community uuid;
 begin
-  if p_lock then perform pg_advisory_xact_lock(hashtextextended('files:' || app.current_user_id()::text, 0)); end if;
-  return (select coalesce(sum(bytes), 0) from app.document_versions where created_by = app.current_user_id());
+  if p_document is not null then
+    if not app.can_view_document(p_document) then return 0; end if;
+    select owner_id, case when owner_id is null then community_id end into v_owner, v_community from app.documents where id = p_document;
+  end if;
+  if p_lock then perform pg_advisory_xact_lock(hashtextextended('files:' || coalesce(v_owner, v_community)::text, 0)); end if;
+  return (select coalesce(sum(v.bytes), 0) from app.document_versions v join app.documents d on d.id = v.document_id
+          where d.owner_id = v_owner or (d.owner_id is null and d.community_id = v_community));
 end
 $$;
 
@@ -191,8 +205,8 @@ language sql stable security definer set search_path = app, pg_temp as $$
   where not exists (select 1 from app.document_versions v where v.storage_key = k)
     and not exists (select 1 from app.system_backups b where b.created_at is null and b.error is null and b.requested_at > now() - interval '2 hours')
 $$;
-create function app.stored_files() returns setof uuid
-language sql stable security definer set search_path = app, pg_temp as $$ select storage_key from app.document_versions where store = 'disk' $$;
+create function app.stored_files() returns table (r_key uuid, r_wrapped bytea)
+language sql stable security definer set search_path = app, pg_temp as $$ select storage_key, wrapped_key from app.document_versions where store = 'disk' $$;
 
 -- For the admin console: how much, never whose or what.
 create function app.document_usage() returns table (r_people bigint, r_files bigint, r_bytes bigint)
@@ -201,9 +215,9 @@ language sql stable security definer set search_path = app, pg_temp as $$
 $$;
 
 revoke execute on function app.can_delete_document(uuid, uuid), app.can_view_document(uuid), app.can_edit_document(uuid), app.bin_document(uuid, boolean),
-  app.files_open(), app.my_file_bytes(boolean), app.purge_documents(), app.orphaned_files(uuid[]), app.stored_files(), app.document_usage(), app.document_changed() from public;
+  app.files_open(), app.file_bytes(uuid, boolean), app.purge_documents(), app.orphaned_files(uuid[]), app.stored_files(), app.document_usage(), app.document_changed(), app.backup_agent_missing(uuid, int) from public;
 grant execute on function app.can_delete_document(uuid, uuid), app.can_view_document(uuid), app.can_edit_document(uuid), app.bin_document(uuid, boolean),
-  app.files_open(), app.my_file_bytes(boolean), app.purge_documents(), app.orphaned_files(uuid[]), app.stored_files() to ctrack_app;
+  app.files_open(), app.file_bytes(uuid, boolean), app.purge_documents(), app.orphaned_files(uuid[]), app.stored_files(), app.backup_agent_missing(uuid, int) to ctrack_app;
 grant execute on function app.files_open(), app.document_usage() to ctrack_admin;
 
 -- ---------- handing over, leaving, deleting: now with documents ----------

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Doc, type DocStatus, type RecordLink } from "./api";
 import { date, today } from "./format";
+import { useCommunities } from "./ui";
 
 export const useDocuments = (bin = false) =>
   useQuery({ queryKey: ["documents", bin ? "bin" : "all"], queryFn: () => api.get<Doc[]>(`/api/documents${bin ? "?bin=true" : ""}`) });
@@ -73,14 +74,18 @@ export function AddFiles({ label, onFiles, disabled, primary, multiple = true, c
 export function Attached({ kind, id, community }: { kind: RecordLink; id: string; community?: string | null }) {
   const documents = useDocuments();
   const status = useDocStatus();
-  const upload = useUpload({ kind, record: id, community });
+  const { data: communities } = useCommunities();
+  const theirs = communities?.find((c) => c.id === community);
+  // A viewer can't add anything to the community, so the file stays their own. The button says who will see it.
+  const shared = theirs && theirs.myRole !== "viewer" ? theirs : null;
+  const upload = useUpload({ kind, record: id, community: shared?.id });
   const here = (documents.data ?? []).filter((d) => d.links.some((l) => l.kind === kind && l.recordId === id));
   if (here.length === 0 && status.data?.closed !== null) return null;
   return (
     <div className="stack" role="group" aria-label="Documents">
       <div className="row">
         <span className="muted">Documents</span>
-        {status.data?.closed === null && <AddFiles label={upload.sending || "Add file"} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
+        {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
       </div>
       {here.map((d) => (
         <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><a className="small" href={fileUrl(d.versionId, canShow(d.contentType))} target="_blank" rel="noopener">{canShow(d.contentType) ? "Show" : "Download"}</a></span>

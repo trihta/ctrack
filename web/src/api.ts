@@ -154,7 +154,7 @@ export interface Agent {
 export interface Backup {
   id: string; name: string; createdAt: string; folder: string | null; every: "day" | "week" | "month"; weekday: number; monthDay: number; at: string;
   keepLast: number; keepMonths: number; paused: boolean; requestedAt: string | null; version: string | null; lastHeartbeatAt: string | null; online: boolean;
-  lastGoodAt: string | null; lastGoodBytes: number | null; copies: number | null; late: boolean;
+  lastGoodAt: string | null; lastGoodBytes: number | null; missingFiles: number; copies: number | null; late: boolean;
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }
 export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";

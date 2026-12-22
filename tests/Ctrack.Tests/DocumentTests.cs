@@ -222,6 +222,9 @@ public sealed class DocumentTests : IDisposable
         Assert.Equal((0, 0, 0), await tidying.RunOnceAsync(DateTime.UtcNow.AddDays(2), default));
         await Q.Exec(super, null, "delete from app.system_backups");
         Assert.Equal((0, 1, 0), await tidying.RunOnceAsync(DateTime.UtcNow.AddDays(2), default));
+        // Stored with another key than the server has now: they can't be opened, so they count as missing.
+        var other = new FileTidying(data, new FileVault(new DiskFileStore(_dir), Convert.ToBase64String(new byte[32])), NullLogger<FileTidying>.Instance);
+        Assert.Equal((0, 0, 2), await other.RunOnceAsync(DateTime.UtcNow, default));
         File.Delete(Stored()[0]);
         Assert.Equal((0, 0, 1), await tidying.RunOnceAsync(DateTime.UtcNow, default));
     }
@@ -240,8 +243,16 @@ public sealed class DocumentTests : IDisposable
         Assert.Equal(3, answers.Count(a => a.StatusCode == HttpStatusCode.Created));
         Assert.Equal(3, Stored().Length);
         Assert.Equal(9L << 20, (await c.GetJsonAsync("/api/documents/status")).GetProperty("usedBytes").GetInt64());
-        // Another person has their own space.
+        // Another person has their own space, and so has a community: what is handed over to it frees one's own.
         await StoreAsync(api.As(await api.UserAsync("luka")), content: Big(3));
+        var home = (await c.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        var given = (await c.GetJsonAsync("/api/documents"))[0].Id();
+        await c.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "document", recordId = given });
+        Assert.Equal(6L << 20, (await c.GetJsonAsync("/api/documents/status")).GetProperty("usedBytes").GetInt64());
+        for (var i = 0; i < 2; i++) await StoreAsync(c, $"/api/documents/{given}/versions", Big(3));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await SendAsync(c, $"/api/documents/{given}/versions", Big(3))).StatusCode);
+        // Never so much that the database's disk is full.
+        Assert.False(new DiskFileStore(_dir, long.MaxValue / 2).HasRoom(1));
     }
 
     [Fact]
@@ -362,7 +373,14 @@ public sealed class DocumentTests : IDisposable
         var token = (await api.As(null).PostJsonAsync("/agent/backup/pair", new { code, name = "PC" })).GetProperty("token").GetString();
         var program = api.As(null);
         program.DefaultRequestHeaders.Authorization = new("Bearer", token);
-        using var copy = new ZipArchive(new MemoryStream(await program.GetByteArrayAsync("/agent/backup/download")));
+        var binned = (await StoreAsync(a, name: "binned.pdf")).Id();
+        await a.DeleteAsync($"/api/documents/{binned}");
+        var copied = await program.GetAsync("/agent/backup/download");
+        using var copy = new ZipArchive(new MemoryStream(await copied.Content.ReadAsByteArrayAsync()));
+        Assert.NotNull(copy.GetEntry($"documents/in the bin/binned ({binned.ToString()[..8]})/1 binned.pdf"));
+        // One of them is lost, and the page and the program are told.
+        Assert.Equal("1", copied.Headers.GetValues("X-Missing-Files").Single());
+        Assert.Equal(1, (await a.GetJsonAsync("/api/backups"))[0].GetProperty("missingFiles").GetInt32());
         using var raw = new StreamReader(copy.GetEntry("restore/document_versions.jsonl")!.Open());
         var text = await raw.ReadToEndAsync();
         Assert.Contains("lease č.pdf", text);

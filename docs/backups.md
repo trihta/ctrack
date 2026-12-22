@@ -41,7 +41,9 @@ Revoking the computer or disabling the account ends all of them at once.
 
 ## What a copy holds
 
-The export (CSV per list, `data.json`, receipt photos, every version of the documents in `documents/`) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. "Own" includes what one's communities own, because such records have no other owner; details that a member keeps private stay hidden, and so does the bank's reference of other people's entries. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
+The export (CSV per list, `data.json`, receipt photos, every version of the documents in `documents/`, also of those in the bin) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. "Own" includes what one's communities own, because such records have no other owner; details that a member keeps private stay hidden, and so does the bank's reference of other people's entries. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
+
+A document the server can't read is listed in `documents/MISSING.txt`, told on the page and in `X-Missing-Files`; the program then keeps its older copies.
 
 Loading a copy back into cTrack is not possible yet.
 
@@ -55,6 +57,6 @@ Loading a copy back into cTrack is not possible yet.
 
 **Who can do what.** The backup service is the only one with the superuser's password (a role that may only read would do; it can't be made by a migration); it has no port and no internet. The API can't make or open a copy. The admin console can pair a program and start a backup, but gets encrypted data only: the key is in `.env`, not in the database, so nobody can swap it from the console. `ctrack_admin` sees the rows without an owner, never users' own backups.
 
-**Documents** go along as `files/…`, encrypted as they lie on the disk; their keys are in the encrypted dump, and the key to those is `CTRACK_FILES_KEY` from your password manager.
+**Documents** are a third part, `files.tar.age`. Inside they are encrypted once more, as they lie on the disk: their keys are in the dump, and the key to those is `CTRACK_FILES_KEY` from your password manager. A copy that lacks files the database knows says so in the console (`system_backups.missing_files`) and doesn't switch on uploads.
 
 **Restore.** `tar -xf <copy>.tar`, then for each part `age -d -i ctrack-backup-key.txt ctrack.dump.age > ctrack.dump`, and on as in operations.md, Real restore. CI does this with made-up data for every pull request (`deploy/system-backup.test.sh`).

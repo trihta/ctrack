@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, type Account, type Doc, type DocVersion, type Item, type Planned, type Project, type RecordLink } from "../api";
 import { AddFiles, canShow, closedText, fileUrl, size, standing, UploadErrors, useDocStatus, useDocuments, useUpload } from "../documents";
@@ -29,8 +29,12 @@ export function Documents({ view }: { view: View }) {
   const open = params.get("open");
   const set = (key: string, value: string | null) => setParams((p) => { if (value) p.set(key, value); else p.delete(key); return p; }, { replace: true });
   // New documents go where the filter looks, or to the user's default.
-  const upload = useUpload({ community: whose === "me" ? null : whose || defaults.defaultCommunityId });
-  const add = async (files: File[]) => { const ids = await upload.send(files); if (ids.length === 1) set("open", ids[0]); };
+  const goesTo = communities.data?.find((c) => c.id === (whose === "me" ? null : whose || defaults.defaultCommunityId) && c.myRole !== "viewer");
+  const upload = useUpload({ community: goesTo?.id });
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // Whoever has gone elsewhere meanwhile is not called back.
+  const add = async (files: File[]) => { const ids = await upload.send(files); if (ids.length === 1 && here.current) set("open", ids[0]); };
 
   const all = documents.data ?? [];
   const types = useMemo(() => [...new Set(all.map((d) => d.type).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b)), [all]);
@@ -93,6 +97,7 @@ export function Documents({ view }: { view: View }) {
             : view === "bin" ? "The bin is empty."
             : view === "expiring" ? "No document has an end date. Give a contract, an insurance or a warranty one, and it appears here."
             : canAdd ? "No documents yet. Drop files here, or choose Add files." : "No documents yet."}</Empty>}
+          {canAdd && <p className="muted small">New files are {goesTo ? <>shared with <b>{goesTo.name}</b></> : <><b>only for you</b></>}. You can change that for each document{(communities.data?.length ?? 0) > 0 && ", or choose under Belongs to before you add them"}.</p>}
           {view === "all" && status.data && <p className="muted small">You use {size(status.data.usedBytes)} of {size(status.data.quotaBytes)}. A file can have up to {size(status.data.maxFileBytes)}.</p>}
         </div>
         {selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={() => set("open", null)} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={() => set("open", null)} />)}

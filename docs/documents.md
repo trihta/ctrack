@@ -20,7 +20,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 - `document_links`: attaches a document to accounts, entries, planned costs, assets and projects. A link is visible only to someone who may see both sides; for an entry that means its details.
 - **Bin**: deleting moves a document to the bin, visible only to its owner (or the community's owner and admins). After 30 days it is deleted.
 - **Dates**: Expiring sorts by the day something has to be done (end minus notice). The Overview tells 30 days ahead.
-- **Limits**: 25 MB per file and 2 GB per person, set in the console. Counted for whoever added the file, with older versions and the bin.
+- **Limits**: 25 MB per file and 2 GB per person, set in the console. They count for the document's owner, or for the community that owns it (each has the same space), with older versions and the bin. One upload at a time per person, and none when the disk would have less than 1 GB free (`Files:KeepFreeMegabytes`).
 - Types are recognised by the first bytes, not by the name: PDF, pictures, Office files, text, ZIP. Only PDF and pictures are shown by the browser; everything else is a download, so nothing in a file runs in the app.
 
 ## Storing
@@ -29,7 +29,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 - `FileVault` encrypts in chunks of 64 KiB with AES-256-GCM. A chunk's number, whether it is the last, and the file's storage key are authenticated, so a file that was changed, shortened or exchanged is refused.
 - Each file's own key is in the database, wrapped with the server's key. The disk alone, or the database alone, gives nothing away. Whoever controls the running server can read files; only end-to-end encryption would change that (#19).
 - `IFileStore` is the only thing that knows where files lie. Today that is `DiskFileStore` on the volume `files`. S3-compatible or blob storage would be another implementation, with its name in `document_versions.store`.
-- Order: file first, then the row. `FileTidying` (in the API, daily) deletes files without a row that are older than a day, but none while a backup is being made, and logs how many documents have no file.
+- Order: file first, then the row. `FileTidying` (in the API, daily) deletes files without a row that are older than a day, but none while a backup is being made, and logs how many documents have no file or were stored with another key.
 
 ## Not built yet
 

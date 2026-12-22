@@ -61,7 +61,7 @@ public static class DocumentEndpoints
         api.MapGet("/documents/status", (HttpContext ctx, Db db, FileVault vault) => Run(ctx, db, async (c, t) =>
         {
             var s = (await Cmd(c, t, """
-                select max_file_mb * 1048576::bigint as "maxFileBytes", max_person_mb * 1048576::bigint as "quotaBytes", app.my_file_bytes() as "usedBytes", app.files_open() as open from app.file_settings
+                select max_file_mb * 1048576::bigint as "maxFileBytes", max_person_mb * 1048576::bigint as "quotaBytes", app.file_bytes() as "usedBytes", app.files_open() as open from app.file_settings
                 """).RowAsync())!;
             s["closed"] = !vault.Ready ? "key" : s["open"] is true ? null : "backup";
             s.Remove("open");
@@ -160,6 +160,18 @@ public static class DocumentEndpoints
     private static async Task<IResult> ReceiveAsync(HttpContext ctx, Db db, FileVault vault, Guid? document)
     {
         var ct = ctx.RequestAborted;
+        // One at a time per person: many at once would all be written before the space is counted.
+        var turn = Turns.GetOrAdd(ctx.User.UserId(), _ => new SemaphoreSlim(1));
+        await turn.WaitAsync(ct);
+        try { return await ReceiveOneAsync(ctx, db, vault, document); }
+        finally { turn.Release(); }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Turns = new();
+
+    private static async Task<IResult> ReceiveOneAsync(HttpContext ctx, Db db, FileVault vault, Guid? document)
+    {
+        var ct = ctx.RequestAborted;
         string name;
         try { name = CleanName(Uri.UnescapeDataString(ctx.Request.Headers[NameHeader].ToString())); }
         catch (UriFormatException) { name = ""; }
@@ -173,7 +185,7 @@ public static class DocumentEndpoints
         var allowed = false;
         var refused = await Run(ctx, db, async (c, t) =>
         {
-            var s = (await Cmd(c, t, "select max_file_mb * 1048576::bigint as file, max_person_mb * 1048576::bigint - app.my_file_bytes() as left, app.files_open() as open from app.file_settings").RowAsync())!;
+            var s = (await Cmd(c, t, "select max_file_mb * 1048576::bigint as file, max_person_mb * 1048576::bigint - app.file_bytes(@id) as left, app.files_open() as open from app.file_settings").P("id", document, NpgsqlDbType.Uuid).RowAsync())!;
             (limit, left) = ((long)s["file"]!, (long)s["left"]!);
             if (s["open"] is not true) return Results.Conflict("Files can be stored once a backup of the server includes them, or when an admin allows it without.");
             if (document is not null && await Cmd(c, t, "select app.can_edit_document(@id)").P("id", document, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not true) return Results.NotFound();
@@ -184,6 +196,9 @@ public static class DocumentEndpoints
         });
         if (!allowed) return refused;
         if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = limit + 1;
+
+        if (!vault.Store.HasRoom(ctx.Request.ContentLength ?? limit))
+            return Results.Problem("The server's disk is almost full, so no files can be stored now. Tell whoever runs the server.", statusCode: StatusCodes.Status507InsufficientStorage);
 
         var start = new byte[4096];
         var got = await ctx.Request.Body.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, ct);
@@ -202,7 +217,7 @@ public static class DocumentEndpoints
             var answer = await Run(ctx, db, async (c, t) =>
             {
                 // Again, now with the person's lock: other uploads may have arrived meanwhile.
-                var room = (long)(await Cmd(c, t, "select max_person_mb * 1048576::bigint - app.my_file_bytes(true) from app.file_settings").ExecuteScalarAsync())!;
+                var room = (long)(await Cmd(c, t, "select max_person_mb * 1048576::bigint - app.file_bytes(@id, true) from app.file_settings").P("id", document, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
                 if (Fits(stored.Bytes, limit, room) is { } full) return full;
                 var id = document;
                 if (id is null)
@@ -230,7 +245,7 @@ public static class DocumentEndpoints
         {
             // Refused after all: gone at once. If the connection to the database broke while it was saving, the row may exist, so the
             // file stays; the nightly tidying removes it if nothing refers to it.
-            if (!kept && !ct.IsCancellationRequested) await RemoveIfUnusedAsync(db, vault, stored.Key);
+            if (!kept) await RemoveIfUnusedAsync(db, vault, stored.Key);
         }
     }
 
@@ -251,7 +266,7 @@ public static class DocumentEndpoints
 
     private static IResult? Fits(long bytes, long limit, long left) =>
         bytes > limit ? Results.Problem($"The file is larger than {limit >> 20} MB.", statusCode: StatusCodes.Status413PayloadTooLarge)
-        : bytes > left ? Results.Problem("Your space for files is full. Delete some documents, or ask the admin for more.", statusCode: StatusCodes.Status413PayloadTooLarge)
+        : bytes > left ? Results.Problem("There is no more space for files here. Delete older documents, also from the bin, or ask the admin for more.", statusCode: StatusCodes.Status413PayloadTooLarge)
         : null;
 
     private static Task LinkAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid document, string kind, Guid record) =>
@@ -332,11 +347,12 @@ public sealed class FileTidying(NpgsqlDataSource data, FileVault vault, ILogger<
             deleted += orphans.Count;
         }
 
+        // On the disk, and stored with the key the server has now: only then can it be opened.
         var stored = await vault.Store.ListAsync(DateTime.MaxValue, ct).ToHashSetAsync(cancellationToken: ct);
         var missing = 0;
-        await using var all = data.CreateCommand("select k from app.stored_files() k");
+        await using var all = data.CreateCommand("select r_key, r_wrapped from app.stored_files()");
         await using (var r = await all.ExecuteReaderAsync(ct))
-            while (await r.ReadAsync(ct)) if (!stored.Contains(r.GetGuid(0))) missing++;
+            while (await r.ReadAsync(ct)) if (!stored.Contains(r.GetGuid(0)) || !vault.HasKeyFor(r.GetFieldValue<byte[]>(1))) missing++;
         return (purged, deleted, missing);
     }
 
@@ -349,7 +365,7 @@ public sealed class FileTidying(NpgsqlDataSource data, FileVault vault, ILogger<
                 await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
                 var (purged, deleted, missing) = await RunOnceAsync(DateTime.UtcNow, stoppingToken);
                 if (purged + deleted > 0) log.LogInformation("Files: {Purged} documents left the bin, {Deleted} stored files deleted", purged, deleted);
-                if (missing > 0) log.LogError("Files: {Missing} documents have no file on the disk; restore the files from a backup", missing);
+                if (missing > 0) log.LogError("Files: {Missing} stored files are missing or belong to another CTRACK_FILES_KEY; see docs/documents.md", missing);
                 await Task.Delay(TimeSpan.FromDays(1), stoppingToken);
             }
             catch (OperationCanceledException) { return; }

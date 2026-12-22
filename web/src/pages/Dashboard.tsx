@@ -10,10 +10,10 @@ import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "
 /** Backups fail in silence on a computer nobody looks at, so the first page says it. */
 function BackupNotice() {
   const backups = useQuery({ queryKey: ["backups"], queryFn: () => api.get<Backup[]>("/api/backups") });
-  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error)) ?? [];
+  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error || b.missingFiles > 0)) ?? [];
   return bad.length === 0 ? null : (
     <p className="card neg" role="status">
-      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : "the last backup failed"}. <Link to="/settings/backups">Look at it</Link>
+      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : bad.some((b) => b.runs[0]?.error) ? "the last backup failed" : "the newest backup lacks some documents"}. <Link to="/settings/backups">Look at it</Link>
     </p>
   );
 }
