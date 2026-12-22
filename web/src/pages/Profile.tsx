@@ -16,6 +16,9 @@ export function Profile() {
         </div>
         <p className="muted">Your name and email come from the account you sign in with. Change them there.</p>
       </Section>
+      <Section title="On your phone">
+        <p className="muted">Install cTrack like an app: open this site in Chrome, then menu › Add to Home screen › Install (iPhone: Safari, Share › Add to Home Screen). It gets its own icon and the whole screen, and on Android other apps can share photos and PDFs with it.</p>
+      </Section>
       <Section title="Export your data">
         <p className="muted">Downloads a ZIP file with everything you own or recorded: accounts and entries, planned costs, assets, stock, contacts, lists, receipts and receipt photos. Each list is a table (CSV) for Excel or similar, and all of it is also in one JSON file. What other people only share with you is not included.</p>
         <div className="row"><a className="btn" href={`/api/export?decimalComma=${(1.5).toLocaleString(prefs.locale ?? undefined).includes(",")}`} download>Export data</a></div>

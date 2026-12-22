@@ -288,7 +288,9 @@ test("the plus button on a phone scans one receipt from any page", async ({ page
   await signIn(page, "ivan");
   await page.locator(".addbox button").click();
   await shot(page, "plus-menu");
-  await page.getByLabel("Scan receipt or bill").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
+  await page.getByRole("link", { name: "Scan receipt or bill" }).click();
+  // No camera on this machine: the phone's own camera app or a file does it (scan.spec.ts has the live camera).
+  await page.getByLabel("Take a photo").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
   // It is sent and opened for review at once.
   await expect(page).toHaveURL(/\/receipts$/);
   await expect(page.getByAltText("Receipt photo")).toBeVisible();
