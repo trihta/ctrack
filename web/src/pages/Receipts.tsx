@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
@@ -21,6 +21,7 @@ export function Receipts() {
   const [selected, setSelected] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const [shareError, setShareError] = useState("");
+  const [offered, setOffered] = useState<File[]>([]); // shared from another app, not uploaded before the user says so
   const [uploads, setUploads] = useState<Upload[]>([]);
   const uploading = uploads.some((u) => u.state === "waiting" || u.state === "sending");
   const [bills, setBills] = useState<Bill[]>([]);
@@ -31,8 +32,8 @@ export function Receipts() {
   useEffect(() => {
     if (!shared) return;
     setParams({}, { replace: true });
-    if (shared === "failed") setShareError("The shared files could not be taken over. Add them here instead.");
-    else void takeShared().then((files) => uploadRef.current(files));
+    if (shared === "failed") setShareError("The shared files could not be taken over: photos and PDFs up to 10 MB each. Add them here instead.");
+    else void takeShared().then(setOffered);
   }, [shared, setParams]);
 
   // The camera sends a photo and then opens it here as ?scan=<id>.
@@ -43,7 +44,6 @@ export function Receipts() {
     setParams({}, { replace: true });
   }, [params, setParams]);
 
-  const uploadRef = useRef<(files: File[]) => Promise<void>>(async () => undefined);
   const upload = async (files: File[]) => {
     if (!files.length) return;
     const { sent, bills } = await sendReceipts(files, setUploads);
@@ -54,7 +54,6 @@ export function Receipts() {
     }
     await scans.refetch();
   };
-  uploadRef.current = upload;
 
   return (
     <main className="page">
@@ -66,6 +65,15 @@ export function Receipts() {
         </div>
         <p className="muted">Choose as many files as you like, one receipt or payment slip each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
         <ErrorText error={shareError} />
+        {offered.length > 0 && (
+          <div role="group" aria-label="Shared with cTrack" className="stack">
+            <p><b>Shared with cTrack:</b> {offered.map((f) => f.name).join(", ")}</p>
+            <div className="row">
+              <button type="button" className="primary" disabled={uploading} onClick={() => { const files = offered; setOffered([]); void upload(files); }}>Add {offered.length === 1 ? "it" : `all ${offered.length}`}</button>
+              <button type="button" onClick={() => setOffered([])}>Discard</button>
+            </div>
+          </div>
+        )}
         {uploads.length > 0 && (
           <div role="status">
             <p>{uploading ? `Working on ${uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1} of ${uploads.length}…` : uploads.every((u) => u.state === "bill") ? "" : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.filter((u) => u.state !== "bill").length} sent.`}

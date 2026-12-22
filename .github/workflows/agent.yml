@@ -35,7 +35,7 @@ jobs:
     steps:
       - id: m
         env:
-          RUNNER: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+          RUNNER: ubuntu-latest   # never self-hosted: the repository is public
         run: |
           linux="{\"rid\":\"linux-x64\",\"os\":\"$RUNNER\"}"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
