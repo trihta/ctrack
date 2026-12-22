@@ -166,7 +166,7 @@ public static class ExportEndpoints
                 IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
                 _ => value.ToString() ?? "",
             };
-            return text.AsSpan().IndexOfAny(['"', ',', ';', '\n', '\r']) >= 0 ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
+            return text.AsSpan().IndexOfAny(['"', separator, '\n', '\r']) >= 0 ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
         }
     }
 }
