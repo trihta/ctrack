@@ -8,6 +8,9 @@ namespace Ctrack.Api;
 public sealed record CommunityBody(string Name);
 public sealed record InviteBody(string Email, string? Role);
 public sealed record RoleBody(string Role);
+/// <param name="Kind">account, category, payee, location, location-type, item, product, planned or shopping.</param>
+public sealed record HandOverBody(string Kind, Guid RecordId);
+public sealed record NewOwnerBody(Guid UserId);
 public sealed record AccountCommunityBody(Guid? CommunityId, string? Role);
 
 /// <summary>
@@ -21,6 +24,19 @@ public static class CommunityEndpoints
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
+
+    private static async Task<Dictionary<string, object?>> OwnedAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id) =>
+        (await Cmd(c, t, """
+            select (select count(*) from app.accounts where community_id = @id and owner_id is null) as accounts,
+                   (select count(*) from app.recurring_costs where community_id = @id and owner_id is null and active) as planned,
+                   (select count(*) from app.items where community_id = @id and owner_id is null) as assets,
+                   (select count(*) from app.products where community_id = @id and owner_id is null) as items,
+                   (select count(*) from app.categories where community_id = @id and owner_id is null)
+                     + (select count(*) from app.payees where community_id = @id and owner_id is null)
+                     + (select count(*) from app.locations where community_id = @id and owner_id is null)
+                     + (select count(*) from app.location_types where community_id = @id and owner_id is null)
+                     + (select count(*) from app.shopping_items where community_id = @id and owner_id is null and done_at is null) as lists
+            """).P("id", id, NpgsqlDbType.Uuid).RowAsync())!;
 
     public static void MapCommunityEndpoints(this WebApplication app)
     {
@@ -57,11 +73,39 @@ public static class CommunityEndpoints
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
-        api.MapDelete("/communities/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        // What the community itself owns: shown before it is deleted. Counts only what the caller may see (its owner sees all).
+        api.MapGet("/communities/{id:guid}/owned", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await OwnedAsync(c, t, id))));
+
+        // Deleting takes everything the community owns with it, so it must be confirmed when there is something.
+        api.MapDelete("/communities/{id:guid}", (Guid id, bool? withEverything, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var n = await Cmd(c, t, "delete from app.communities where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.delete", id.ToString());
-            return n == 0 ? Results.NotFound() : Results.NoContent();
+            var owned = await OwnedAsync(c, t, id);
+            var role = await Cmd(c, t, "select app.community_role(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            if (role is not "owner") return Results.NotFound();
+            if (withEverything != true && owned.Values.Any(n => n is long and > 0L)) return Results.Conflict("The community still owns things. Confirm that they are deleted too.");
+            await Cmd(c, t, "select app.delete_community(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.delete", id.ToString());
+            return Results.NoContent();
+        }));
+
+        // The owner passes the community on and stays as an admin.
+        api.MapPut("/communities/{id:guid}/owner", (Guid id, NewOwnerBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var done = await Cmd(c, t, "select app.pass_on_community(@id, @user)").P("id", id, NpgsqlDbType.Uuid).P("user", b.UserId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            if (done is not true) return Results.BadRequest("Choose another member of the community");
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.owner", id.ToString(), new { b.UserId });
+            return Results.NoContent();
+        }));
+
+        // Gives one of the caller's own records to the community, for good.
+        api.MapPost("/communities/{id:guid}/hand-over", (Guid id, HandOverBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var done = await Cmd(c, t, "select app.hand_over(@kind, @record, @id)")
+                .P("kind", b.Kind, NpgsqlDbType.Text).P("record", b.RecordId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            if (done is not true) return Results.NotFound();
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.handover", b.RecordId.ToString(), new { b.Kind, communityId = id });
+            return Results.NoContent();
         }));
 
         // ---------- invitations ----------

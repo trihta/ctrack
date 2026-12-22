@@ -1,6 +1,6 @@
 # Security and privacy
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
-Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, src/Ctrack.Core/Db.cs
+Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0013_community_ownership.sql, src/Ctrack.Core/Db.cs
 Related: auth.md, admin.md, data-model.md
 Last updated: 2026-12-21
 
@@ -27,6 +27,7 @@ Last updated: 2026-12-21
 - Categories and payees: yours, or shared with an account you are on.
 - Users: yourself and people you share an account or a community with.
 - Communities: members see the community and its members; owners/admins manage members and invitations; invitations are visible to the invitee's email. Community membership extends `member_role` (accounts shared with the community) and `can_view_shared`/`can_edit_shared` (shared records). See sharing.md.
+- Community-owned records (`owner_id` empty, 0013): the community's roles alone decide; see sharing.md. Owner and home change only through `app.hand_over` (the record's owner, once), enforced by the `keep_home` trigger, not just the API; only a personal record's owner changes who it is shared with. On an account the community owns, its owner and admins see entry details from the hand-over on (`accounts.community_owned_since`), not earlier hidden ones.
 - Shared records (categories, payees, items, products, locations, location types, recurring costs, shopping list): the owner, plus members of `shared_account_id` or `community_id` (contributors/members and up may edit). Helpers: `can_view_shared`, `can_edit_shared`.
 - Stock batches and their movements: hidden when the batch came from an entry whose details the viewer may not see, so a private purchase never shows in shared stock.
 - Item cost links and receipts: part of an entry's details; hidden whenever the details are. Others still see the entry's amount, but not which item it belongs to.

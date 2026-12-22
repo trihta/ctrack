@@ -49,7 +49,8 @@ public static class ReceiptScanEndpoints
         api.MapGet("/payees", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, name, default_category_id as "defaultCategoryId", default_item_id as "defaultItemId",
-                       shared_account_id as "sharedAccountId", community_id as "communityId"
+                       shared_account_id as "sharedAccountId", community_id as "communityId",
+                       (owner_id is null) as "communityOwned", (owner_id = app.current_user_id()) is true as mine
                 from app.payees order by name
                 """).RowsAsync())));
 

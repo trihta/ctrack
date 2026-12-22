@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Community, type Invitation, type Me } from "../api";
+import { Link } from "react-router";
+import { api, type Invitation } from "../api";
 import { date } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
 
 export function Communities() {
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
   const communities = useCommunities();
   const invitations = useQuery({ queryKey: ["invitations"], queryFn: () => api.get<Invitation[]>("/api/invitations") });
   const [name, setName] = useState("");
@@ -16,7 +16,7 @@ export function Communities() {
   return (
     <main className="page">
       <h1>Communities</h1>
-      <p className="muted">A community is a household, family or flat-share. Accounts, consumables, the shopping list, assets and a receipt agent can be shared with it. Private entries stay private.</p>
+      <p className="muted">A community is any group that keeps something together: a household, a family, a building, a club. It can own accounts, assets and lists itself, and its members can share their own with it.</p>
       {invitations.data && invitations.data.length > 0 && (
         <Section title="Invitations for you">
           <div className="list">
@@ -35,7 +35,12 @@ export function Communities() {
       )}
       <div className="grid">
         {communities.isLoading ? <Loading /> : communities.data?.length ? (
-          communities.data.map((c) => <CommunityCard key={c.id} community={c} meId={me.data?.id} />)
+          communities.data.map((c) => (
+            <Section key={c.id} title={c.name} actions={<span className="chip green">you: {c.myRole}</span>}>
+              <p className="muted">{c.members.length === 1 ? "1 person" : `${c.members.length} people`}: {c.members.map((m) => m.name || m.email).join(", ")}</p>
+              <div className="row"><Link className="btn" to={`/communities/${c.id}`}>Open {c.name}</Link></div>
+            </Section>
+          ))
         ) : <Empty>You are not in a community yet. Create one, or ask someone to invite your email.</Empty>}
       </div>
       <Section title="New community">
@@ -46,56 +51,5 @@ export function Communities() {
         <ErrorText error={create.error} />
       </Section>
     </main>
-  );
-}
-
-function CommunityCard({ community, meId }: { community: Community; meId?: string }) {
-  const admin = community.myRole === "owner" || community.myRole === "admin";
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("member");
-  const keys = [["communities"], ["accounts"], ["products"], ["shopping"], ["items"]];
-  const invite = useAction((b: object) => api.post(`/api/communities/${community.id}/invites`, b), [["invites", community.id]]);
-  const remove = useAction((userId: string) => api.del(`/api/communities/${community.id}/members/${userId}`), keys);
-  const setMemberRole = useAction((b: { userId: string; role: string }) => api.put(`/api/communities/${community.id}/members/${b.userId}`, { role: b.role }), [["communities"]]);
-  const invites = useQuery({
-    queryKey: ["invites", community.id],
-    queryFn: () => api.get<{ id: string; email: string; role: string; acceptedAt: string | null; declinedAt: string | null; expiresAt: string }[]>(`/api/communities/${community.id}/invites`),
-    enabled: admin,
-  });
-  const pending = invites.data?.filter((i) => !i.acceptedAt && !i.declinedAt) ?? [];
-
-  return (
-    <Section title={community.name} actions={<span className="chip green">you: {community.myRole}</span>}>
-      <div className="list">
-        {community.members.map((m) => (
-          <div key={m.userId}>
-            <span><b>{m.name || m.email}</b><br /><span className="muted">{m.email}</span></span>
-            <span className="row">
-              {admin && m.role !== "owner" && m.userId !== meId ? (
-                <select value={m.role} aria-label={`Role of ${m.email}`} style={{ width: "auto" }} onChange={(e) => setMemberRole.mutate({ userId: m.userId, role: e.target.value })}>
-                  <option value="admin">admin</option><option value="member">member</option><option value="viewer">viewer</option>
-                </select>
-              ) : <span className="muted">{m.role}</span>}
-              {m.role !== "owner" && (admin || m.userId === meId) && (
-                <button className="small danger" onClick={() => remove.mutate(m.userId)}>{m.userId === meId ? "Leave" : "Remove"}</button>
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
-      {admin && (
-        <>
-          <form className="fields" onSubmit={(e) => { e.preventDefault(); invite.mutate({ email, role }, { onSuccess: () => setEmail("") }); }}>
-            <Field label="Invite by email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-            <Field label="As">
-              <select value={role} onChange={(e) => setRole(e.target.value)}><option value="member">member</option><option value="admin">admin</option><option value="viewer">viewer</option></select>
-            </Field>
-            <button disabled={invite.isPending}>Invite</button>
-          </form>
-          {pending.length > 0 && <p className="muted">Waiting: {pending.map((i) => `${i.email} (${i.role})`).join(", ")}. They see the invitation after signing in with that email.</p>}
-        </>
-      )}
-      <ErrorText error={invite.error ?? remove.error ?? setMemberRole.error} />
-    </Section>
   );
 }

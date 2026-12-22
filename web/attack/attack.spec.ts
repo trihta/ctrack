@@ -133,6 +133,9 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/communities/${i.community}/members/${victim.user.id}`, { role: "viewer" }],
     ["DELETE", `/api/communities/${i.community}/members/${victim.user.id}`],
     ["DELETE", `/api/communities/${i.community}`],
+    ["DELETE", `/api/communities/${i.community}?withEverything=true`],
+    ["PUT", `/api/communities/${i.community}/owner`, { userId: stranger.id }],
+    ["POST", `/api/communities/${i.community}/hand-over`, { kind: "account", recordId: i.account }],
     ["PUT", `/api/agents/${i.agent}`, { name: "pwned", communityId: null }],
     ["PUT", `/api/agents/${i.agent}/settings`, { paused: true }],
     ["POST", `/api/agents/${i.agent}/revoke`, {}],
@@ -186,6 +189,15 @@ test("a community member cannot act as its admin", async ({ browser }) => {
   refused(await call(member.page, "POST", `/api/communities/${victim.ids.community}/invites`, { email: "y@attack.test", role: "admin" }), "member invites");
   refused(await call(member.page, "PUT", `/api/communities/${victim.ids.community}/members/${member.id}`, { role: "admin" }), "member promotes self");
   refused(await call(member.page, "DELETE", `/api/communities/${victim.ids.community}/members/${victim.user.id}`), "member removes the owner");
+  refused(await call(member.page, "PUT", `/api/communities/${victim.ids.community}/owner`, { userId: member.id }), "member takes the community over");
+  refused(await call(member.page, "DELETE", `/api/communities/${victim.ids.community}?withEverything=true`), "member deletes the community");
+  // Someone else's record can't be given away, to this community or to one's own.
+  const mine = (await ok(member.page, "POST", "/api/communities", { name: "Attacker's" })).id;
+  const before = await snapshot(victim);
+  for (const to of [victim.ids.community, mine])
+    for (const [kind, id] of [["account", victim.ids.account], ["category", victim.ids.category], ["item", victim.ids.item], ["product", victim.ids.product], ["planned", victim.ids.recurring]])
+      refused(await call(member.page, "POST", `/api/communities/${to}/hand-over`, { kind, recordId: id }), `member gives away the victim's ${kind}`);
+  expect(await snapshot(victim)).toEqual(before);
   // Leaving is allowed and must work.
   expect((await call(member.page, "DELETE", `/api/communities/${victim.ids.community}/members/${member.id}`)).status).toBeLessThan(300);
 });

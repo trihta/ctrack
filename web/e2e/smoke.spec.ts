@@ -113,11 +113,26 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.goto("/communities");
   await page.getByLabel("Name").fill("Home");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await page.getByRole("link", { name: "Open Home" }).click();
+  await expect(page.getByRole("heading", { name: /^Home/ })).toBeVisible();
   await page.getByLabel("Invite by email").fill("dave@example.test");
   await page.getByRole("button", { name: "Invite" }).click();
   await expect(page.getByText(/Waiting: dave@example.test/)).toBeVisible();
   await shot(page, "communities");
+
+  // Give the apartment to the community; it then belongs to Home.
+  page.once("dialog", (d) => d.accept());
+  await page.goto("/inventory");
+  await page.getByRole("cell", { name: /Apartment/ }).click();
+  await page.getByLabel("Give to a community").selectOption({ label: "Home" });
+  await expect(page.getByText("Belongs to: Home")).toBeVisible();
+  await page.goto("/communities");
+  await page.getByRole("link", { name: "Open Home" }).click();
+  await expect(page.getByRole("row", { name: "Assets 1 0" })).toBeVisible();
+  await page.getByText("Delete Home").click();
+  await expect(page.getByText("1 asset", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete for good" })).toBeDisabled();
+  await shot(page, "community-owned");
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Home.*owner.*1 member, 0 shared accounts/ })).toBeVisible();
   await shot(page, "overview-community");

@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
 import { date, money, parseMoney, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults } from "../ui";
+import { createIn, startHome } from "../home";
+import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
@@ -54,7 +55,7 @@ function NewItem({ items }: { items: Item[] }) {
   const [price, setPrice] = useState("");
   const [life, setLife] = useState("");
   const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
-  const create = useAction((b: object) => api.post("/api/items", b), [["items"], ["networth"]]);
+  const create = useAction((b: object) => createIn("item", "/api/items", b, community), [["items"], ["networth"]]);
   return (
     <details className="card">
       <summary><b>Add an item</b></summary>
@@ -66,7 +67,7 @@ function NewItem({ items }: { items: Item[] }) {
           create.mutate(
             {
               name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price),
-              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null, communityId: community || null,
+              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null,
             },
             { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
           );
@@ -98,8 +99,9 @@ function ItemPanel({ id }: { id: string }) {
   const [count, setCount] = useState("1");
   const [due, setDue] = useState(today());
   const [expected, setExpected] = useState("");
-  const addRecurring = useAction((b: object) => api.post("/api/recurring", b), [["item", id]]);
+  const addRecurring = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(detail.data?.item, null)), [["item", id], ["planned"]]);
   const done = useAction((rid: string) => api.post(`/api/recurring/${rid}/done`, {}), [["item", id]]);
+  const home = useHomeName();
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
   const { item, costs, attachedCosts, recurring, children } = detail.data;
@@ -111,6 +113,8 @@ function ItemPanel({ id }: { id: string }) {
         <div><span className="muted small">Total cost of owning</span><div className="num">{money(costs.totalCostMinor)}</div></div>
         <div><span className="muted small">Bought</span><div className="num">{date(item.purchasedOn)}</div></div>
       </div>
+      <p className="muted">Belongs to: {home(item)}</p>
+      <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
       <h3>Attached costs</h3>
       {attachedCosts.length ? (

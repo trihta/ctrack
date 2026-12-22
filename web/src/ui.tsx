@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
-import { api, type Community, type Preferences } from "./api";
+import { Fragment, cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import { api, type Community, type Home, type Preferences } from "./api";
 import { money, visibilityLabel } from "./format";
+import { communityOf, isOwn, own, settle, type HomeChoice, type RecordKind } from "./home";
 import { Icon } from "./icons";
 
 export function Money({ minor, currency, signed, kind }: { minor: number | null | undefined; currency?: string; signed?: boolean; kind?: string }) {
@@ -72,16 +73,67 @@ export function useCommunities() {
 }
 
 /** "Personal" or one of the user's communities. */
-export function ShareSelect({ value, onChange, label = "Shared with" }: { value: string; onChange: (v: string) => void; label?: string }) {
+/**
+ * Whose a record is. Only me, shared with a community (stays mine and leaves with me), or the community's own (stays there).
+ * Give the record when editing: only its owner may change this, and handing over can't be undone.
+ */
+export function ShareSelect({ value, onChange, record, label = "Belongs to" }: { value: HomeChoice; onChange: (v: HomeChoice) => void; record?: Home | null; label?: string }) {
   const { data } = useCommunities();
+  const name = (id: string | null) => data?.find((c) => c.id === id)?.name ?? "a community";
+  const fixed = record?.communityOwned ? name(record.communityId) : record && !record.mine ? (record.communityId ? `Someone else, shared with ${name(record.communityId)}` : "Someone else") : null;
+  if (fixed) return <Field label={label} wide><select disabled value=""><option value="">{fixed}</option></select></Field>;
   return (
-    <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <Field label={label} wide>
+      <select value={value} onChange={(e) => {
+        const next = e.target.value;
+        if (record && isOwn(next) && !window.confirm(giveWarning(name(communityOf(next))))) return;
+        onChange(next);
+      }}>
         <option value="">Only me</option>
-        {data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {data?.filter((c) => c.myRole !== "viewer").map((c) => (
+          <Fragment key={c.id}>
+            <option value={c.id}>Me, shared with {c.name}</option>
+            <option value={own(c.id)}>{c.name}</option>
+          </Fragment>
+        ))}
       </select>
     </Field>
   );
+}
+
+/** Hands one of the caller's own records to a community, after a warning. Shows nothing when there is nothing to hand over or nobody to give it to. */
+export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id: string; record: Home; invalidate: QueryKey[] }) {
+  const { data } = useCommunities();
+  const give = useAction((choice: HomeChoice) => settle(kind, id, choice, record), invalidate);
+  const mayGet = data?.filter((c) => c.myRole !== "viewer") ?? [];
+  if (!record.mine || mayGet.length === 0) return null;
+  return (
+    <div className="fields">
+      <Field label="Give to a community">
+        <select value="" disabled={give.isPending} onChange={(e) => {
+          const c = mayGet.find((x) => x.id === e.target.value);
+          if (c && window.confirm(giveWarning(c.name))) give.mutate(own(c.id));
+        }}>
+          <option value="">Choose…</option>
+          {mayGet.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </Field>
+      <ErrorText error={give.error} />
+    </div>
+  );
+}
+
+const giveWarning = (name: string) => `Give this to ${name} for good? It stays there when you leave, and you can't take it back.`;
+
+/** For tables: who a record belongs to. */
+export function useHomeName() {
+  const { data } = useCommunities();
+  return (r: Home & { sharedAccountId?: string | null }) => {
+    const name = data?.find((c) => c.id === r.communityId)?.name ?? "A community";
+    if (r.communityOwned) return name;
+    if (r.communityId) return r.mine ? `Me, shared with ${name}` : `Shared with ${name}`;
+    return r.sharedAccountId ? "Shared on an account" : "Only me";
+  };
 }
 
 /** A button that opens the camera (on phones) or the file picker, which takes several files at once. */
