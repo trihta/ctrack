@@ -21,12 +21,14 @@ public static class ReceiptStraightener
             using var flatten = Cv2.GetPerspectiveTransform(c.Select(p => new Point2f((float)p.X, (float)p.Y)),
                 [new Point2f(0, 0), new Point2f((float)width, 0), new Point2f((float)width, (float)height), new Point2f(0, (float)height)]);
             var flat = Cut(photo, found.Outline, flatten);
-            if (Math.Abs(TextTilt.Measure(flat) ?? 0) <= MaxTilt) return flat;
-            flat.Dispose(); // the corners misled: a fold, a curl
+            var straight = false;
+            try { straight = Math.Abs(TextTilt.Measure(flat) ?? 0) <= MaxTilt; }
+            finally { if (!straight) flat.Dispose(); }
+            if (straight) return flat; // otherwise the corners misled: a fold, a curl
         }
 
         // Without trustworthy corners only turn it, by the rows of print; that never changes the proportions.
-        using var asIs = Mat.Eye(3, 3, MatType.CV_64FC1).ToMat();
+        using var asIs = Matrix(1, 0, 0, 0, 1, 0, 0, 0, 1);
         using var upright = Cut(photo, found.Outline, asIs);
         var (sin, cos) = Math.SinCos((TextTilt.Measure(upright, span: 20) ?? 0) * Math.PI / 180);
         using var turn = Matrix(cos, sin, 0, -sin, cos, 0, 0, 0, 1);
@@ -47,11 +49,20 @@ public static class ReceiptStraightener
         (left, top, right, bottom) = (left - margin, top - margin, right + margin, bottom + margin);
         var scale = Math.Min(1, Math.Max(photo.Width, photo.Height) / Math.Max(right - left, bottom - top));
         using var place = Matrix(scale, 0, -left * scale, 0, scale, -top * scale, 0, 0, 1);
-        using Mat whole = place * transform;
+        using var product = place * transform;
+        using var whole = product.ToMat();
         var result = new Mat();
-        Cv2.WarpPerspective(photo, result, whole, new Size(Math.Max(1, (int)((right - left) * scale)), Math.Max(1, (int)((bottom - top) * scale))),
-            InterpolationFlags.Linear, BorderTypes.Replicate);
-        return result;
+        try
+        {
+            Cv2.WarpPerspective(photo, result, whole, new Size(Math.Max(1, (int)((right - left) * scale)), Math.Max(1, (int)((bottom - top) * scale))),
+                InterpolationFlags.Linear, BorderTypes.Replicate);
+            return result;
+        }
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
     }
 
     private static Mat Matrix(params double[] values)

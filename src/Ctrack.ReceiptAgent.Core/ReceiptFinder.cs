@@ -248,7 +248,7 @@ public static class ReceiptFinder
             {
                 Cv2.MorphologyEx(_grey, print, MorphTypes.BlackHat, kernel);
                 Cv2.MorphologyEx(_grey, ground, MorphTypes.Close, kernel);
-                Cv2.Compare(print, ground * .12, print, CmpTypes.GT);
+                using (var faintest = ground * .12) Cv2.Compare(print, faintest, print, CmpTypes.GT);
                 Cv2.Compare(ground, new Scalar(.25 * Brightest!.Value), dark, CmpTypes.LE);
                 Cv2.Compare(_saturation, new Scalar(90), notPaper, CmpTypes.GT);
                 Cv2.BitwiseOr(notPaper, dark, notPaper);

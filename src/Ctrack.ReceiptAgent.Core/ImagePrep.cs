@@ -75,12 +75,19 @@ public static class ImagePrep
     {
         var bySide = (double)maxSide / Math.Max(image.Width, image.Height);
         var byPixels = Math.Sqrt(ModelPixels / ((double)image.Width * image.Height));
+        var (width, height) = byPixels < Math.Min(1, bySide)
+            ? (Math.Floor(image.Width * byPixels), Math.Floor(image.Height * byPixels))
+            : (Math.Round(image.Width * Math.Min(1, bySide)), Math.Round(image.Height * Math.Min(1, bySide)));
         var result = new Mat();
-        if (byPixels < Math.Min(1, bySide)) To(Math.Floor(image.Width * byPixels), Math.Floor(image.Height * byPixels));
-        else To(Math.Round(image.Width * Math.Min(1, bySide)), Math.Round(image.Height * Math.Min(1, bySide)));
-        return result;
-
-        void To(double width, double height) =>
+        try
+        {
             Cv2.Resize(image, result, new Size(Math.Max(1, (int)width), Math.Max(1, (int)height)), 0, 0, InterpolationFlags.Area);
+            return result;
+        }
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
     }
 }
