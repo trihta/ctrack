@@ -19,11 +19,21 @@ All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReade
 2. **Fiscal code** (`FiscalCodeReader`, `FiscalCode`): the QR code of a Slovenian fiscal receipt is looked for in the photo at full size, then in an enlarged copy of the cut-out receipt. It counts only with exactly 60 digits, a right control digit and a possible date (FURS technical documentation 2.9, chapter 11). Its date replaces the model's. Other codes (payment, web addresses) are ignored. The content is not sent anywhere and not logged.
 3. **Find the receipt** (`ReceiptFinder`, `ReceiptStraightener`): a pale sheet, brighter than what is around it, with four sides. It is cut out with a small margin and straightened. A folded corner is worked out from the sides, and the tilt is checked against the rows of print; if the corners can't be trusted the receipt is only turned. When nothing looks convincingly like a receipt (white table, receipt filling the photo) the whole photo is used.
 4. **Lighting** (`Lighting`): shadows are evened out. Greys are kept.
-5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged, and to at most 2.2 megapixels: llama.cpp shows the model no more than 2116 tokens of 32 × 32 pixels. So the full 2048 pixels are used for long, narrow receipts. Any picture fits the default context together with the question and an answer of 4096 tokens (about 60 items).
+5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged, and to at most 2.2 megapixels: llama.cpp shows the model no more than 2116 tokens of 32 × 32 pixels. Any picture fits the default context together with the question and an answer of 4096 tokens (about 60 items).
 6. **Read** by the model: store, date, total and lines. The model also copies calculation rows like `4.65 * 2.00 KOS = 9.30`, and the agent takes the number at the unit (KOS, KG, L) as the quantity (`CalculationRow`), because the model mixes up price and quantity.
 7. **Doubt check**: without a fiscal code, and when the date is missing, in the future or more than 31 days old, the model is asked once more for the date alone. The second answer counts only if it is within the last 31 days; otherwise the first stays and the app warns about it.
 
-How much each step helps is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`), which runs when the agent's code changes or by hand; the table is in the job summary.
+How well this works is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`): the default settings when the agent's code changes, all variants when started by hand with *full*. Full comparison of 2026-12-22, 9 receipts with 63 items, on a GitHub runner's CPU:
+
+| Variant | Date by the model alone | Lines | Quantities | Seconds per receipt |
+|---|---|---|---|---|
+| 1280 px, whole photo | 9/9 | 60/63 | 59/63 | 103 |
+| 2048 px, whole photo | 9/9 | 57/63 | 57/63 | 222 |
+| 2048 px, receipt found | 8/9 | 63/63 | 63/63 | 179 |
+| 2048 px, found and evenly lit | 7/9 | 63/63 | 63/63 | 193 |
+| **1280 px, found and evenly lit (default)** | 9/9 | 63/63 | 63/63 | 98 |
+
+Store, total and the final date (with the fiscal code or the second question) were right in all of them. A larger picture costs time and brought nothing here; for tiny print it can be raised.
 
 ## Bundle
 
@@ -115,7 +125,7 @@ The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use t
 |---|---|---|
 | `serverUrl`, `token` | set by `pair` | ctrack address and this agent's secret |
 | `pollSeconds` | 10 | how often to ask for new scans |
-| `maxImageSide` | 2048 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
+| `maxImageSide` | 1280 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
 | `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only) |
 | `llama.threads` | 0 | CPU threads (0 = automatic) |
 | `llama.extraArgs` | `[]` | extra llama-server arguments, e.g. `["-ngl", "99"]` with a GPU build of llama.cpp |

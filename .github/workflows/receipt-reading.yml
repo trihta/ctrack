@@ -1,9 +1,15 @@
 name: receipt-reading
 
-# Measures how well the real model reads made-up receipts, with each preparation step switched on in turn. The table
-# is in the summary of the last job. Slow (the model runs on the CPU), so only by hand or when what it measures changes.
+# Measures how well the real model reads made-up receipts. The table is in the summary of the last job. When what it
+# measures changes: the default settings only (about 15 minutes). By hand with "full": each preparation step switched
+# on in turn and two picture sizes (about 40 minutes).
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Compare all variants, not only the default
+        type: boolean
+        default: false
   push:
     paths:
       - "src/Ctrack.ReceiptAgent.Core/*.cs"
@@ -16,7 +22,7 @@ on:
 permissions:
   contents: read
 
-# Only the newest state of a branch is worth hours of reading.
+# Only the newest state of a branch is worth the time.
 concurrency:
   group: measure-${{ github.ref }}
   cancel-in-progress: true
@@ -26,7 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [0, 1, 2, 3, 4, 5]   # the list is in tests/Ctrack.ReceiptBench/Program.cs
+        # The list is in tests/Ctrack.ReceiptBench/Program.cs; 5 is the default.
+        variant: ${{ fromJSON(inputs.full && '[0, 1, 2, 3, 4, 5]' || '[5]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -61,7 +68,7 @@ jobs:
           name: rows-${{ matrix.variant }}
           path: /tmp/rows
       - uses: actions/upload-artifact@v4
-        if: matrix.variant == 0
+        if: matrix.variant == 5
         with:
           name: receipts
           path: /tmp/receipts

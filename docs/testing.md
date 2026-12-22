@@ -18,7 +18,7 @@ Each test creates a fresh database with the production roles and all migrations.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
 - `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
 - `ReceiptReadingTests`: from a photo to a result, with drawn receipts and a fake model: fiscal codes (the tax office's own examples), finding and straightening the paper, lighting, size limits, the doubt check.
-- `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts, one preparation step after the other (workflow `receipt-reading`, by hand or when the agent's code changes; about an hour; table in the job summary). Never put a real receipt in the repository.
+- `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts (workflow `receipt-reading`: the default settings when the agent's code changes, every preparation step and size by hand with *full*; table in the job summary). Never put a real receipt in the repository.
 - The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png` and must find the total 16.62.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 

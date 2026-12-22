@@ -28,8 +28,8 @@ var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.
     ("1280, new question", 1280, PrepSteps.None, null),
     ("2048 only", 2048, PrepSteps.None, null),
     ("2048 + finding", 2048, PrepSteps.FindReceipt, null),
-    ("2048 + finding + lighting (default)", 2048, PrepSteps.All, null),
-    ("1280 + finding + lighting", 1280, PrepSteps.All, null),
+    ("2048 + finding + lighting", 2048, PrepSteps.All, null),
+    ("1280 + finding + lighting (default)", 1280, PrepSteps.All, null),
 ];
 var v = variants[int.Parse(args[2], CultureInfo.InvariantCulture)];
 

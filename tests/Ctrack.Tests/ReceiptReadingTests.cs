@@ -440,12 +440,12 @@ public sealed class ReceiptReadingTests
     }
 
     [Fact]
-    public void Default_size_is_2048()
+    public void Default_size_is_1280()
     {
-        Assert.Equal(2048, new AgentConfig().MaxImageSide);
+        Assert.Equal(1280, new AgentConfig().MaxImageSide);
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(root.FullName, "ctrack.slnx"))) root = root.Parent!;
-        Assert.Equal(2048, AgentConfig.Load(Path.Combine(root.FullName, "agent", "agent.json")).MaxImageSide);
+        Assert.Equal(1280, AgentConfig.Load(Path.Combine(root.FullName, "agent", "agent.json")).MaxImageSide);
     }
 
     [Fact]

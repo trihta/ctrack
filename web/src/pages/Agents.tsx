@@ -138,7 +138,7 @@ function SettingsForm({ agent }: { agent: Agent }) {
       <p className="muted small">The agent picks these up within a minute. Empty = the agent's own default. Threads and context size restart the local model.</p>
       <div className="fields">
         <Field label="Check every (s)"><input inputMode="numeric" value={poll} onChange={(e) => setPoll(e.target.value)} placeholder="10" /></Field>
-        <Field label="Image size (px)"><input inputMode="numeric" value={side} onChange={(e) => setSide(e.target.value)} placeholder="2048" /></Field>
+        <Field label="Image size (px)"><input inputMode="numeric" value={side} onChange={(e) => setSide(e.target.value)} placeholder="1280" /></Field>
         <Field label="CPU threads"><input inputMode="numeric" value={threads} onChange={(e) => setThreads(e.target.value)} placeholder="auto" /></Field>
         <Field label="Context size"><input inputMode="numeric" value={ctx} onChange={(e) => setCtx(e.target.value)} placeholder="8192" /></Field>
         <label className="check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Paused (new receipts go to the server)</label>
