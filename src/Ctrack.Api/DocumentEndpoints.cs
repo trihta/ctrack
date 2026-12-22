@@ -262,7 +262,7 @@ public static class DocumentEndpoints
     private static Guid? GuidQuery(HttpContext ctx, string name) => Guid.TryParse(ctx.Request.Query[name].ToString(), out var id) ? id : null;
 
     /// <summary>The last part of the name, without characters that file systems or headers can't take.</summary>
-    internal static string CleanName(string name)
+    public static string CleanName(string name)
     {
         name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
         name = new string([.. name.Where(ch => !char.IsControl(ch) && !"<>:\"|?*".Contains(ch) && !char.IsSurrogate(ch) && char.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.Format)]).Trim(' ', '.');
