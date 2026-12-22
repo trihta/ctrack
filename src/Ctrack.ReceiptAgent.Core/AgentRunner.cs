@@ -35,6 +35,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>How often status.json is rewritten while waiting or busy; readers call it stale after 2 minutes.</summary>
     public TimeSpan StatusRefresh { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The first wait after a failure; it doubles up to 5 minutes.</summary>
+    public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
+
     public object Status() => new
     {
         state = _state,
@@ -206,7 +209,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 // Server unreachable or restarting, a timeout, an unexpected answer, the local model stopping:
                 // never give up, retry with backoff up to every 5 minutes.
-                backoff = backoff == TimeSpan.Zero ? TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(Math.Min(300, backoff.TotalSeconds * 2));
+                backoff = backoff == TimeSpan.Zero ? RetryDelay : TimeSpan.FromSeconds(Math.Min(300, backoff.TotalSeconds * 2));
                 var what = ex is HttpRequestException or TaskCanceledException ? "server not reachable" : $"error ({ex.GetType().Name})";
                 if (_connection != "offline" || backoff.TotalSeconds >= 300)
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; retrying in {backoff.TotalSeconds:0}s");
