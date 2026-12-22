@@ -197,7 +197,8 @@ public class LedgerHttpTests
 
         // Transfers affect balances but are not income or spending.
         var accounts = (await client.GetJsonAsync("/api/accounts")).EnumerateArray().ToList();
-        Assert.Equal(96_550L, accounts.Single(a => a.GetProperty("id").GetGuid() == account)
+        // 500.00 to begin with, plus 1200.00, less 234.50 and the 300.00 that went to savings.
+        Assert.Equal(116_550L, accounts.Single(a => a.GetProperty("id").GetGuid() == account)
             .GetProperty("balanceMinor").GetInt64());
         Assert.Equal(30_000L, accounts.Single(a => a.GetProperty("id").GetGuid() == savings)
             .GetProperty("balanceMinor").GetInt64());
