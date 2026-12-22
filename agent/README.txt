@@ -9,6 +9,7 @@ What is in this folder
   agent.json           settings (server address and this agent's secret token after pairing)
   llama/               llama.cpp model server (MIT license)
   model/               Qwen3-VL-2B-Instruct vision model (Apache-2.0)
+  licenses/            licences of the bundled programs and libraries
   sample-receipt.png   a test receipt
 
 1. Test it (optional, takes a minute the first time)

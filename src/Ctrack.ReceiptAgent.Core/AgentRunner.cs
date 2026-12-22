@@ -169,8 +169,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         var started = DateTime.UtcNow;
         try
         {
-            var jpeg = ImagePrep.ForModel(Convert.FromBase64String(job.Image), job.ContentType, MaxImageSide);
-            var result = await host.Model.ReadAsync(jpeg, ct);
+            var result = await ReceiptReader.ReadAsync(host.Model, Convert.FromBase64String(job.Image), job.ContentType, MaxImageSide,
+                DateOnly.FromDateTime(DateTime.Now), ct);
             await server.SubmitResultAsync(job.ScanId, result, ct);
             _read++;
             _lastError = null;
@@ -200,8 +200,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
-        SixLabors.ImageSharp.UnknownImageFormatException or SixLabors.ImageSharp.InvalidImageContentException or FormatException
-            => "The photo could not be opened",
+        FormatException => "The photo could not be opened",
         System.Text.Json.JsonException => "The model's answer could not be understood",
         HttpRequestException => "The local model or the server could not be reached",
         TimeoutException or TaskCanceledException => "Reading took too long",

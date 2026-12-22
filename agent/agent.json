@@ -2,7 +2,7 @@
   "serverUrl": "",
   "token": "",
   "pollSeconds": 10,
-  "maxImageSide": 1280,
+  "maxImageSide": 2048,
   "llama": {
     "executable": "llama/llama-server",
     "model": "model/Qwen3VL-2B-Instruct-Q4_K_M.gguf",

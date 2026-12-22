@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent reads better: the date comes from the fiscal QR code when there is one; the receipt is found in the photo, straightened and evenly lit; pictures are 2048 pixels instead of 1280 (new default); quantities from "price x quantity" rows; a doubtful date is asked for once more. OpenCV replaces ImageSharp, so the audit exceptions of #39 are gone.
 - Receipt agent: `service install|uninstall|start|stop|status` runs it in the background on Windows (its own low-privilege account) and Linux (systemd; it can't change the agent's programs, model or settings). `agent.lock` now stays in the folder after the agent stops, and `kill`/SIGTERM stops the agent cleanly.
 - Receipt agent: only one agent runs per folder (a second `run` exits with code 4), and a running agent writes its state to `status.json`.
 - Receipt agent 0.2.0: settings from the app, status and metrics (0.1.0 predates them, so the app showed it offline and ignored settings); no crash on exit; reconnects after any error and restarts a stopped local model; shows connection changes; daily log files (14 kept) without receipt contents; starts even when the server is unreachable.

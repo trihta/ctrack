@@ -1,0 +1,61 @@
+name: receipt-reading
+
+# Measures how well the real model reads made-up receipts, with each preparation step switched on in turn. The table
+# is in the job summary. Slow (the model runs on the CPU), so only by hand or when what it measures changes.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/Ctrack.ReceiptAgent.Core/*.cs"
+      - "tests/Ctrack.ReceiptBench/**"
+      - "agent/bundle.json"
+      - "agent/fetch-runtime.sh"
+      - ".github/workflows/receipt-reading.yml"
+      - "Directory.Packages.props"
+
+permissions:
+  contents: read
+
+# Only the newest state of a branch is worth hours of reading.
+concurrency:
+  group: receipt-reading-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_NOLOGO: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Draw the receipts
+        run: |
+          sudo apt-get install -y -q fonts-dejavu-core
+          pip install --quiet --break-system-packages opencv-python-headless==4.13.* numpy pillow
+          python3 tests/Ctrack.ReceiptBench/make_receipts.py /tmp/receipts
+      - name: Model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/model-cache
+          key: model-${{ hashFiles('agent/bundle.json') }}
+      - name: llama.cpp and the model
+        run: |
+          agent/fetch-runtime.sh linux-x64 /tmp/agent
+          cp agent/agent.json /tmp/agent/
+      - name: Read them
+        run: |
+          dotnet restore tests/Ctrack.ReceiptBench; find ~/.nuget/packages/opencvsharp4* -type f | xargs ls -la   # TEMPORARY
+          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json /tmp/table.md
+          cat /tmp/table.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: receipts-and-table
+          path: |
+            /tmp/receipts
+            /tmp/table.md

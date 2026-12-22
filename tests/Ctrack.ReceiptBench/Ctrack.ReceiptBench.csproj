@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Measures how well the real model reads made-up receipts, step by step (.github/workflows/receipt-reading.yml). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />
+  </ItemGroup>
+</Project>

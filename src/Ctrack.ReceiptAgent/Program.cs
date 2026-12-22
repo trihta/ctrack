@@ -66,7 +66,7 @@ try
             await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
             var model = new LlamaReceiptModel(new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(10) });
             var started = DateTime.UtcNow;
-            var result = await model.ReadAsync(ImagePrep.ForModel(bytes, type, config.MaxImageSide), cts.Token);
+            var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token);
             Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 WriteIndented = true,

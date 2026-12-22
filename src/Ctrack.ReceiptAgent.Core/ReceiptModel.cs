@@ -9,13 +9,16 @@ namespace Ctrack.ReceiptAgent;
 public interface IReceiptModel
 {
     Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct);
+    /// <summary>Asks for the purchase date only; null when there is no readable one.</summary>
+    Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct);
 }
 
 /// <summary>
 /// Reads a receipt with a local vision model behind an OpenAI-compatible chat API (the bundled
 /// llama-server). The answer is constrained to a JSON schema, then converted to minor units.
 /// </summary>
-public sealed class LlamaReceiptModel(HttpClient http) : IReceiptModel
+/// <param name="prompt">Another question than <see cref="Prompt"/>, to measure the difference.</param>
+public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : IReceiptModel
 {
     public const string Prompt = """
         Read this shop receipt. Return JSON only, with:
@@ -23,10 +26,26 @@ public sealed class LlamaReceiptModel(HttpClient http) : IReceiptModel
         - date: purchase date as YYYY-MM-DD, or null
         - currency: ISO code such as EUR, or null
         - total: the amount paid (often after "ZA PLAČILO", "SKUPAJ", "TOTAL"), as a number with a dot for decimals
-        - lines: one entry per purchased item, in order, with text (as printed), qty (default 1) and total (the line amount)
+        - lines: one entry per purchased item, in order, with text (the item's name as printed), qty (default 1) and total (the line amount)
+        Many receipts print a row with the calculation above or below the item's name. It belongs to that item and is not an item itself:
+          5.00 * 2.00 KOS = 10.00     price x quantity: qty 2, total 10.00
+          1.530 * 20.09 L = 30.74     price x quantity: qty 20.09, total 30.74
+          0.750 KG * 4.00 = 3.00      quantity x price: qty 0.75, total 3.00
+        The number next to the unit (KOS = pieces, KG, L) is the quantity, the other one is the price. The number after = or at the end of the row is the total.
+        qty may have decimals.
         Do not include subtotals, VAT/DDV summary rows, payment, change or loyalty lines as items.
         Use numbers with a dot as decimal separator, e.g. 2.59, never 2,59.
         """;
+
+    public const string DatePrompt = """
+        Find the purchase date on this shop receipt, often after "Datum". It is printed as day.month.year.
+        Read every digit of the day, the month and the year carefully. Return JSON only, with:
+        - date: the purchase date as YYYY-MM-DD, or null if you can't read it
+        """;
+
+    private static readonly JsonObject DateSchema = JsonNode.Parse("""
+        { "type": "object", "properties": { "date": { "type": ["string", "null"] } }, "required": ["date"] }
+        """)!.AsObject();
 
     private static readonly JsonObject Schema = JsonNode.Parse("""
         {
@@ -53,73 +72,82 @@ public sealed class LlamaReceiptModel(HttpClient http) : IReceiptModel
         }
         """)!.AsObject();
 
-    public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
+    public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
+        Parse(await AskAsync(jpeg, prompt ?? Prompt, "receipt", Schema, 2048, ct));
+
+    public async Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct)
     {
-        var withSchema = Request(jpeg, constrained: true);
-        using var response = await http.PostAsJsonAsync("v1/chat/completions", withSchema, ct);
-        HttpResponseMessage final = response;
-        HttpResponseMessage? retry = null;
-        if (response.StatusCode == HttpStatusCode.BadRequest)
-        {
-            // Older servers may not support json_schema; ask again without the constraint.
-            retry = await http.PostAsJsonAsync("v1/chat/completions", Request(jpeg, constrained: false), ct);
-            final = retry;
-        }
-        try
-        {
-            final.EnsureSuccessStatusCode();
-            var body = await final.Content.ReadFromJsonAsync<JsonElement>(ct);
-            var content = body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-            return Parse(content);
-        }
-        finally
-        {
-            retry?.Dispose();
-        }
+        var answer = await AskAsync(jpeg, DatePrompt, "date", DateSchema, 64, ct);
+        try { using var doc = Json(answer); return Date(Str(doc.RootElement, "date")); }
+        catch (Exception ex) when (ex is FormatException or JsonException) { return null; }
     }
 
-    private static JsonObject Request(byte[] jpeg, bool constrained)
+    private async Task<string> AskAsync(byte[] jpeg, string question, string name, JsonObject schema, int maxTokens, CancellationToken ct)
     {
-        var request = new JsonObject
+        var response = await http.PostAsJsonAsync("v1/chat/completions", Request(constrained: true), ct);
+        try
         {
-            ["temperature"] = 0,
-            ["max_tokens"] = 2048,
-            ["messages"] = new JsonArray
+            if (response.StatusCode == HttpStatusCode.BadRequest)
             {
-                new JsonObject { ["role"] = "system", ["content"] = "You extract data from shop receipts and answer with JSON only." },
-                new JsonObject
+                // Older servers may not support json_schema; ask again without the constraint.
+                response.Dispose();
+                response = await http.PostAsJsonAsync("v1/chat/completions", Request(constrained: false), ct);
+            }
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
+        }
+        finally { response.Dispose(); }
+
+        JsonObject Request(bool constrained)
+        {
+            var request = new JsonObject
+            {
+                ["temperature"] = 0,
+                ["max_tokens"] = maxTokens,
+                ["messages"] = new JsonArray
                 {
-                    ["role"] = "user",
-                    ["content"] = new JsonArray
+                    new JsonObject { ["role"] = "system", ["content"] = "You extract data from shop receipts and answer with JSON only." },
+                    new JsonObject
                     {
-                        new JsonObject { ["type"] = "text", ["text"] = Prompt },
-                        new JsonObject
+                        ["role"] = "user",
+                        ["content"] = new JsonArray
                         {
-                            ["type"] = "image_url",
-                            ["image_url"] = new JsonObject { ["url"] = "data:image/jpeg;base64," + Convert.ToBase64String(jpeg) },
+                            new JsonObject { ["type"] = "text", ["text"] = question },
+                            new JsonObject
+                            {
+                                ["type"] = "image_url",
+                                ["image_url"] = new JsonObject { ["url"] = "data:image/jpeg;base64," + Convert.ToBase64String(jpeg) },
+                            },
                         },
                     },
                 },
-            },
-        };
-        if (constrained)
-        {
-            request["response_format"] = new JsonObject
-            {
-                ["type"] = "json_schema",
-                ["json_schema"] = new JsonObject { ["name"] = "receipt", ["schema"] = Schema.DeepClone() },
             };
+            if (constrained)
+            {
+                request["response_format"] = new JsonObject
+                {
+                    ["type"] = "json_schema",
+                    ["json_schema"] = new JsonObject { ["name"] = name, ["schema"] = schema.DeepClone() },
+                };
+            }
+            return request;
         }
-        return request;
+    }
+
+    /// <summary>The JSON in an answer, possibly wrapped in prose or a code fence.</summary>
+    private static JsonDocument Json(string content)
+    {
+        var start = content.IndexOf('{');
+        var end = content.LastIndexOf('}');
+        if (start < 0 || end <= start) throw new FormatException("The model did not answer with JSON.");
+        return JsonDocument.Parse(content[start..(end + 1)]);
     }
 
     /// <summary>Turns the model's JSON (possibly wrapped in prose or a code fence) into a result in minor units.</summary>
     public static ReceiptResult Parse(string content)
     {
-        var start = content.IndexOf('{');
-        var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start) throw new FormatException("The model did not answer with JSON.");
-        using var doc = JsonDocument.Parse(content[start..(end + 1)]);
+        using var doc = Json(content);
         var root = doc.RootElement;
 
         var lines = new List<ResultLine>();

@@ -10,5 +10,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ctrack.Tests/Ctrack.Tests.csproj" />
+    <Project Path="tests/Ctrack.ReceiptBench/Ctrack.ReceiptBench.csproj" />
   </Folder>
 </Solution>

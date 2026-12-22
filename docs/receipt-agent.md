@@ -8,8 +8,22 @@ Last updated: 2026-12-22
 
 1. You upload a receipt photo in ctrack. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
 2. The agent, running on your computer, asks the server every 10 seconds for waiting scans (`GET /agent/jobs/next`). It only makes outgoing HTTPS requests; nothing listens on your computer.
-3. It reads the photo with the bundled model and sends back store, date, total and lines. The scan shows as *read*; you review and apply it as usual.
+3. It prepares the photo (below), reads it with the bundled model and sends back store, date, total and lines. The scan shows as *read*; you review and apply it as usual.
 4. If your computer is off, scans wait. If the agent stops mid-scan, the scan is handed out again after 10 minutes.
+
+## What happens to a photo
+
+All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReader`):
+
+1. **Decode**, turned upright, at full size. Photos over 100 megapixels are refused from their header alone.
+2. **Fiscal code** (`FiscalCodeReader`, `FiscalCode`): the QR code of a Slovenian fiscal receipt is looked for in the photo and in the cut-out receipt, in several sizes. It counts only with exactly 60 digits, a right control digit and a possible date (FURS technical documentation 2.9, chapter 11). Its date replaces the model's. Other codes (payment, web addresses) are ignored. The content is not sent anywhere and not logged.
+3. **Find the receipt** (`ReceiptFinder`, `ReceiptStraightener`): a pale sheet, brighter than what is around it, with four sides. It is cut out with a small margin and straightened. A folded corner is worked out from the sides, and the tilt is checked against the rows of print; if the corners can't be trusted the receipt is only turned. When nothing looks convincingly like a receipt (white table, receipt filling the photo) the whole photo is used.
+4. **Lighting** (`Lighting`): shadows are evened out. Greys are kept.
+5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged.
+6. **Read** by the model: store, date, total and lines, with quantities from rows like `4.65 * 2.00 KOS = 9.30`.
+7. **Doubt check**: without a fiscal code, and when the date is missing, in the future or more than 31 days old, the model is asked once more for the date alone. The second answer counts only if it is within the last 31 days; otherwise the first stays and the app warns about it.
+
+How much each step helps is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`), which runs when the agent's code changes or by hand; the table is in the job summary.
 
 ## Bundle
 
@@ -101,7 +115,7 @@ The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use t
 |---|---|---|
 | `serverUrl`, `token` | set by `pair` | ctrack address and this agent's secret |
 | `pollSeconds` | 10 | how often to ask for new scans |
-| `maxImageSide` | 1280 | photos are shrunk to this many pixels on the long side (faster; raise for tiny print) |
+| `maxImageSide` | 2048 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
 | `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only) |
 | `llama.threads` | 0 | CPU threads (0 = automatic) |
 | `llama.extraArgs` | `[]` | extra llama-server arguments, e.g. `["-ngl", "99"]` with a GPU build of llama.cpp |
@@ -116,9 +130,9 @@ The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use t
 
 - Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
 - The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
-- Photos are untrusted (they can come from other community members): the agent reads the image header first and refuses photos over 100 megapixels, and caps the image decoder's memory at 1 GB. The image library (ImageSharp 3.1.11) has known advisories that are accepted until 2027-01-31 (#39): patched versions need a licence key. Until then, share an agent only with people you trust.
+- Photos are untrusted (they can come from other community members): the agent reads the image header first (JPEG, PNG or TIFF, nothing else) and refuses photos over 100 megapixels, which also bounds the memory for decoding. Pictures are decoded by OpenCV (OpenCvSharp4, slim runtime), native code that is part of the agent program: share an agent only with people you trust, and prefer the background service, whose account can change little.
 - Results are validated and trimmed by the server; they still go through the user's review before anything is created.
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform (macOS on a Mac runner so the binary is signed), downloads the newest llama.cpp release that has binaries for the platform, downloads the model files pinned with SHA-256 in `agent/bundle.json`, and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform (macOS on a Mac runner so the binary is signed), downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.

@@ -52,56 +52,15 @@ jobs:
       - name: Agent
         run: dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
 
-      - name: llama.cpp
-        shell: bash
-        run: |
-          set -euo pipefail
-          REPO=$(jq -r .llamaCpp.repo agent/bundle.json)
-          REL=$(jq -r .llamaCpp.release agent/bundle.json)
-          PATTERN=$(jq -r --arg r "$RID" '.llamaCpp.assets[$r]' agent/bundle.json)
-          if [ "$REL" = latest ]; then
-            # The newest release that actually carries a binary for this platform (some releases only point to builds).
-            REL=$(gh api "repos/$REPO/releases?per_page=40" \
-              | jq -r --arg p "$PATTERN" '[.[] | select(.draft | not) | select(any(.assets[]; .name | test($p)))][0].tag_name // empty')
-            if [ -z "$REL" ]; then echo "No recent $REPO release has an asset matching '$PATTERN'"; exit 1; fi
-          fi
-          ASSETS=$(gh release view "$REL" --repo "$REPO" --json assets -q '.assets[].name')
-          ASSET=$(echo "$ASSETS" | grep -E "$PATTERN" | head -1 || true)
-          if [ -z "$ASSET" ]; then echo "No asset matching '$PATTERN' in $REPO $REL. Available:"; echo "$ASSETS"; exit 1; fi
-          echo "llama.cpp $REL: $ASSET"
-          echo "LLAMA_RELEASE=$REL" >> "$GITHUB_ENV"
-          mkdir -p /tmp/llama/x
-          gh release download "$REL" --repo "$REPO" --pattern "$ASSET" --dir /tmp/llama --clobber
-          cd /tmp/llama/x
-          case "$ASSET" in *.zip) unzip -q "../$ASSET" ;; *.tar.gz) tar xzf "../$ASSET" ;; esac
-          SERVER=$(find . -type f \( -name llama-server -o -name llama-server.exe \) | head -1)
-          if [ -z "$SERVER" ]; then echo "llama-server not found in $ASSET"; find . | head -50; exit 1; fi
-          mkdir -p "$GITHUB_WORKSPACE/bundle/llama"
-          cp -a "$(dirname "$SERVER")"/. "$GITHUB_WORKSPACE/bundle/llama/"
-          mkdir -p "$GITHUB_WORKSPACE/bundle/licenses"
-          gh api "repos/$REPO/contents/LICENSE" -H "Accept: application/vnd.github.raw" > "$GITHUB_WORKSPACE/bundle/licenses/llama.cpp-LICENSE.txt"
-          ls -la "$GITHUB_WORKSPACE/bundle/llama" | head -40
-
       - name: Model cache
         uses: actions/cache@v4
         with:
           path: ~/model-cache
           key: model-${{ hashFiles('agent/bundle.json') }}
 
-      - name: Model
+      - name: llama.cpp and the model
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p ~/model-cache
-          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-          jq -c '.model.files[]' agent/bundle.json | while read -r f; do
-            URL=$(echo "$f" | jq -r .url); P=$(echo "$f" | jq -r .path); SHA=$(echo "$f" | jq -r .sha256); N=$(basename "$P")
-            [ -f ~/model-cache/"$N" ] || curl -fL --retry 3 -o ~/model-cache/"$N" "$URL"
-            GOT=$(sha ~/model-cache/"$N")
-            if [ "$GOT" != "$SHA" ]; then echo "Checksum mismatch for $N: $GOT"; rm -f ~/model-cache/"$N"; exit 1; fi
-            mkdir -p "bundle/$(dirname "$P")"
-            cp ~/model-cache/"$N" "bundle/$P"
-          done
+        run: agent/fetch-runtime.sh "$RID" bundle
 
       - name: Readme and sample
         shell: bash
