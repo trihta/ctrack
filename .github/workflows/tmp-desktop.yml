@@ -11,5 +11,5 @@ jobs:
     steps:
       - run: |
           for p in avalonia avalonia.desktop avalonia.themes.fluent avalonia.skia avalonia.headless.xunit tmds.dbus.protocol; do
-            echo "$p $(curl -fsS https://api.nuget.org/v3-flatcontainer/$p/index.json | jq -r '.versions[]' | grep -v -- - | tail -14 | tr '\n' ' ')"
+            echo "$p $(curl -fsS https://api.nuget.org/v3-flatcontainer/$p/index.json | jq -r '.versions[]' | grep -v -- - | grep -E '^(11|0)\.' | tail -10 | tr '\n' ' ')"
           done
