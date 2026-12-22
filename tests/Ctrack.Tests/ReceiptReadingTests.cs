@@ -330,7 +330,7 @@ public sealed class ReceiptReadingTests
             Cv2.GaussianBlur(photo, photo, new Size(), blur);
             using var grain = new Mat(photo.Size(), MatType.CV_16SC3);
             Cv2.Randn(grain, new Scalar(0, 0, 0), new Scalar(8, 8, 8));
-            Cv2.Add(photo, grain, photo, dtype: MatType.CV_8UC3);
+            Cv2.Add(photo, grain, photo, dtype: (int)MatType.CV_8U);
         }
         // Old, but certain: the code overrides the model's date and nothing is asked again.
         Assert.Equal((new DateOnly(2015, 8, 15), 0), await ReadAsync(photo, new FakeModel(new(2026, 12, 20))));
