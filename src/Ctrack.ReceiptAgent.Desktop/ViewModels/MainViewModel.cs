@@ -21,7 +21,7 @@ public sealed class MainViewModel : Observable
     private readonly SemaphoreSlim _refreshing = new(1);
     private readonly LogTail _log = new();
     private DateTime _serviceAsked = DateTime.MinValue;
-    private bool _paired, _live, _busy, _askingToUnpair;
+    private bool _paired, _live, _busy, _askingToUnpair, _statusMissed;
     /// <summary>The operating system has said once how the service is. Until then <see cref="Service"/> means nothing.</summary>
     private bool _serviceKnown;
     private Indicator _indicator = Indicator.Grey;
@@ -119,6 +119,13 @@ public sealed class MainViewModel : Observable
             _token = config.Token;
             _paired = config.ServerUrl.Length > 0 && config.Token.Length > 0;
             ServerUrl = config.ServerUrl;
+            // Read while it was being written: what was shown stays, once.
+            if (status is null && !_statusMissed && Status is not null && File.Exists(Path.Combine(directory, AgentStatusFile.FileName)))
+            {
+                (_statusMissed, status) = (true, Status);
+                live = AgentStatusFile.IsLive(status, DateTime.UtcNow, Processes.IsAlive);
+            }
+            else _statusMissed = false;
             // A run in this program that ended knows better than the file: that may still be from a run before it.
             _live = live && !(status!.ProcessId == Environment.ProcessId && status.RunMode == "app" && !_host.IsRunning);
             Show(status);

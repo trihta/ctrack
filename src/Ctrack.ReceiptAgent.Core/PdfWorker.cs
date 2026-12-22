@@ -183,14 +183,14 @@ public static class PdfWorker
             const int cpu = 0, data = 2, core = 4;
             _ = Limit(cpu, MaxCpuSeconds);
             _ = Limit(core, 0); // no memory image with the receipt in it after a crash
-            return Limit(data, MaxMemory); // what is really written to: .NET reserves far more addresses than it uses
+            return Limit(data, MaxMemory); // memory it could write to; not its addresses, of which .NET reserves far more than it uses
         }
         return false;
 
         static bool Limit(int resource, ulong value)
         {
             if (getrlimit(resource, out var limit) != 0) return false;
-            value = Math.Min(value, limit.Maximum); // a stricter limit from outside stays
+            value = Math.Min(value, limit.Maximum); // a stricter hard limit from outside stays; a soft one is raised to ours
             limit = new ResourceLimit { Current = value, Maximum = value };
             return setrlimit(resource, in limit) == 0;
         }

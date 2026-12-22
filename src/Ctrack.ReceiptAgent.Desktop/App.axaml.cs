@@ -13,6 +13,9 @@ public sealed partial class App : Application
 {
     private PosixSignalRegistration[] _signals = []; // they end with their registration
 
+    /// <summary>Tells when the program was started a second time.</summary>
+    internal SingleWindow? Single { get; init; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -46,6 +49,7 @@ public sealed partial class App : Application
         var refresh = Task.CompletedTask;
         void Refresh(object? sender, EventArgs e)
         {
+            if (Single?.WasAsked() == true) window.Reopen();
             if (refresh.IsCompleted) refresh = shell.RefreshAsync(); // not another one while the system is slow to answer
         }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };

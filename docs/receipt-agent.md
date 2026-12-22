@@ -118,7 +118,7 @@ A window for what the command line does, in the same folder and with the same `a
 - **Today's log:** the last 500 lines, following new ones.
 - **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in cTrack too.
 
-It opens no port: it reads `agent.json`, `status.json` and the log every 2 seconds and asks the operating system about the service every 10.
+One window per folder: starting the program again brings the open window forward. It opens no port: it reads `agent.json`, `status.json` and the log every 2 seconds and asks the operating system about the service every 10.
 
 ## Background service (Windows, Linux)
 
@@ -171,7 +171,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 - The console shows connection changes: `connected to …`, `server not reachable; retrying in …s`, `reconnected to …`. The status sent to the app includes `connectedSince`.
 - It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. Before it asks for a receipt the agent checks that the local model runs, and starts it again if its process has ended. While that fails the state is *no model* and no receipts are taken; starting it is tried again at least every minute, with the settings last asked for, also while the server can't be reached (about every 2 minutes when the server doesn't refuse connections but silently drops them, because each try first waits up to 60 seconds for an answer). If the model's process ends while a receipt is read, it is started again and that receipt read once more; only if that fails too is the receipt reported as failed. If the model can't be started again, the receipt is not reported: the server hands it out again after 10 minutes, and the log says so. Only a revoked or wrong token stops the agent (exit code 3).
-- A finished result isn't thrown away when the server is away for a while (no answer, a 5xx error, too many requests): the agent keeps it in memory, never on the disk or in the log, and sends it again after 15 seconds, then with growing pauses of up to 2 minutes, for 10 minutes. It reads nothing else meanwhile, shows *reading* and goes on with its heartbeats. After that, or if the agent is stopped, the server hands the scan out again. If the server refuses the result for good (the scan was deleted or is no longer this agent's, or an earlier try did arrive), the log says so, without content; a result the server calls wrong is reported as failed.
+- A finished result isn't thrown away when the server is away for a while (no answer, a 5xx error, too many requests): the agent keeps it in memory, never on the disk or in the log, and sends it again after 15 seconds, then with growing pauses of up to 2 minutes, for 10 minutes. It reads nothing else meanwhile, shows *reading* and goes on with its heartbeats. After that, or if the agent is stopped, the server hands the scan out again. If the server refuses the result for good (the scan was deleted or is no longer this agent's, or an earlier try did arrive), the log says so, without content; a result the server calls wrong, or still answers with an error 500 after the 10 minutes, is reported as failed.
 - If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
 - Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons (for a preparation step that failed: its name and the kind of error), never stores, items or amounts: a shared agent reads other people's receipts.
 - Only one agent runs per agent folder, and pairing or unpairing is refused while it runs ("Stop the agent first."): `run` holds `agent.lock`, and a second one exits with code 4. The file stays in the folder; it counts only while an agent holds it (not after one stopped or was killed).
@@ -210,7 +210,7 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles for Windows and Linux: it publishes both programs self-contained into one folder, adds llama.cpp and the model (`agent/fetch-runtime.sh`) and the licences of everything inside (`agent/fetch-licenses.sh`, `licenses/`). On Linux it runs the real model on `agent/samples/receipt-sl.png` and on the same receipt as a PDF, and checks that it reads the total; then it starts the bundle's desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent and keeps both bundles there as artifacts for 7 days, to try them by hand (GitHub wraps each in a ZIP of its own). It publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles for Windows and Linux: it publishes both programs self-contained into one folder, adds llama.cpp and the model (`agent/fetch-runtime.sh`) and the licences of everything inside (`agent/fetch-licenses.sh`, `licenses/`). On Linux it runs the real model on `agent/samples/receipt-sl.png` and on the same receipt as a PDF, and checks that it reads the total; then it starts the bundle's desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent and keeps both bundles there as artifacts for 7 days, to try them by hand (GitHub wraps each in a ZIP of its own). For tags `agent-v<version>`, or when started by hand, a Windows computer also reads the sample receipt with the finished bundle, from a folder named with č and ž, and must say what is missing when the Visual C++ files are taken away. Only then is a release published (by hand only with *publish*).
 
 `.github/workflows/agent-windows.yml` runs the agent's own tests on Windows and opens a PDF with the published Windows programs, on pull requests that change the agent.
 
@@ -218,7 +218,7 @@ The version is in the three csproj files of the agent and in `agent.yml` (defaul
 
 ### Pinned downloads
 
-Every file the build downloads by itself is named in `agent/bundle.json` with its SHA-256, and the build fails if one doesn't match (`agent/download.sh`): llama.cpp (one exact release), the model, and the two archives only licences are taken from (PDFium's, Intel IPP's). NuGet packages and GitHub actions are not in it.
+Every binary the build downloads by itself is named in `agent/bundle.json` with its SHA-256, and the build fails if one doesn't match (`agent/download.sh`): llama.cpp (one exact release), the model, and the two archives only licences are taken from (PDFium's, Intel IPP's). NuGet packages, GitHub actions and the licence texts themselves are not in it.
 
 To update llama.cpp:
 

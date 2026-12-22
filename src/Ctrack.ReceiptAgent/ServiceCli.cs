@@ -35,8 +35,8 @@ internal static class ServiceCli
             Console.WriteLine("The service is not installed.");
             return action == "uninstall" ? 0 : 1;
         }
-        var commands = action switch { "uninstall" => manager.UninstallCommands(), "start" => [manager.Start()], _ => [manager.Stop()] };
-        if (Failed(ServiceManager.RunAll(commands))) return 1;
+        if (Failed(action == "uninstall" ? ServiceManager.RunUninstall(manager)
+            : ServiceManager.RunAll([action == "start" ? manager.Start() : manager.Stop()]))) return 1;
         Console.WriteLine(action switch { "uninstall" => "Service removed.", "start" => "Service started.", _ => "Service stopped." });
         return 0;
     }

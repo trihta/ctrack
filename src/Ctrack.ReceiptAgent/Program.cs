@@ -31,8 +31,13 @@ if (nameIndex >= 0 && nameIndex + 1 < argList.Count)
 
 var asService = argList.Remove("--service");
 
-var config = AgentConfig.Load(configPath);
 var command = argList.Count > 0 ? argList[0] : "run";
+AgentConfig config;
+var unreadable = false;
+try { config = AgentConfig.Load(configPath); }
+catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { (config, unreadable) = (AgentConfig.Defaults(configPath), true); }
+// "run" says it where it says everything (a service: in the log). A service can be stopped and removed without the settings.
+if (unreadable && command is not ("run" or "service")) { Console.Error.WriteLine(AgentConfig.Unreadable); return 2; }
 // Not disposed: Ctrl+C and process-exit handlers can run after Main has returned.
 var cts = new CancellationTokenSource();
 void Stop() { try { cts.Cancel(); } catch (ObjectDisposedException) { } }
@@ -141,6 +146,7 @@ async Task<int> RunAgentAsync(CancellationToken ct)
 
     try
     {
+        if (unreadable) { Problem(AgentConfig.Unreadable); return 2; }
         if (config.Token.Length == 0 || config.ServerUrl.Length == 0)
         {
             Problem("This agent is not paired yet. Get a pairing code in ctrack's receipt agent settings, then run:");

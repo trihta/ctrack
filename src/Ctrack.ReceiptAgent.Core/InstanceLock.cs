@@ -12,9 +12,9 @@ public sealed class InstanceLock : IDisposable
     private InstanceLock(FileStream? file) => _file = file;
 
     /// <summary>Null when another agent holds the lock. A lock file that is merely left over never counts.</summary>
-    public static InstanceLock? TryAcquire(string agentDir)
+    public static InstanceLock? TryAcquire(string agentDir, string fileName = FileName)
     {
-        var path = Path.Combine(agentDir, FileName);
+        var path = Path.Combine(agentDir, fileName);
         try
         {
             try

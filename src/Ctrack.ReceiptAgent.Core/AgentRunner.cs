@@ -360,6 +360,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                     var left = ResultPatience - waiting.Elapsed;
                     if (left <= TimeSpan.Zero)
                     {
+                        // Not away but failing on this very result: handed out again, the scan would be read for ever.
+                        if (status == HttpStatusCode.InternalServerError) throw new ResultRefusedException(ex);
                         log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the result could not be sent ({why}) and is given up. The server hands the scan out again.");
                         throw new ResultNotSentException(ex);
                     }
@@ -385,7 +387,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             || ex is HttpRequestException { StatusCode: null or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError };
     }
 
-    /// <summary>The server called a result wrong (400, 413 and the like).</summary>
+    /// <summary>The server called a result wrong (400, 413 and the like), or fails on it however often it is sent (500).</summary>
     private sealed class ResultRefusedException(Exception inner) : Exception(null, inner);
 
     /// <summary>A finished result was given up because the server could not be reached for too long.</summary>

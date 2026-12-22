@@ -30,7 +30,7 @@ All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
 | `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
-| `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model. Pull requests keep both as artifacts for 7 days; tags (or *publish*) make a GitHub release (receipt-agent.md). |
+| `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model; before a release also the Windows one. Pull requests keep both as artifacts for 7 days; tags (or *publish*) make a GitHub release (receipt-agent.md). |
 | `agent-windows.yml` | pull requests changing the agent | The agent's own tests on Windows, and a PDF opened by the published programs. |
 | `receipt-reading.yml` | pushes changing how receipts are read or the pinned model programs, by hand | Measures how well the real model reads made-up receipts (testing.md). |
 
@@ -47,7 +47,7 @@ Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub A
 
 ## Keeping Actions cheap
 
-The repository is private, so GitHub Actions minutes count against the account's allowance (on 2026-12-22 a day of heavy work used it up and every job stopped). Therefore:
+The repository is public, so GitHub's standard runners are free for it. Runs still cost time and are limited in number at once (and while the repository was private a day of heavy work used up the account's minutes). Therefore:
 
 - `ci` runs once per pull request and on `main`, not again for every push to the branch; a newer push cancels the running one.
 - The fresh-machine bootstrap tests (three VMs doing a full system upgrade) run only when `deploy/bootstrap/` or `ci.yml` change; Docker image builds only on pull requests.

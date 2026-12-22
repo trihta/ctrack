@@ -57,8 +57,26 @@ public static class ServiceManager
     /// Removes the service and returns when it has really stopped and is gone: Windows answers before that, and an
     /// installation right afterwards would fail. <paramref name="pause"/> waits between two looks (tests).
     /// </summary>
-    public static string? RunUninstall(IServiceManager manager, Func<ServiceCommand, ServiceResult>? run = null, Action? pause = null) =>
-        RunAll(manager.UninstallCommands(), run);
+    public static string? RunUninstall(IServiceManager manager, Func<ServiceCommand, ServiceResult>? run = null, Action? pause = null)
+    {
+        const int looks = 120; // a minute: a receipt being read is given up at once, the model needs a moment
+        bool Becomes(params ServiceState[] wanted)
+        {
+            for (var i = 0; i < looks; i++)
+            {
+                if (wanted.Contains(manager.Query())) return true;
+                if (pause is null) Thread.Sleep(500); else pause();
+            }
+            return false;
+        }
+
+        var commands = manager.UninstallCommands(); // the first one stops it
+        if (RunAll([commands[0]], run) is { } notStopped) return notStopped;
+        if (!Becomes(ServiceState.Stopped, ServiceState.NotInstalled)) return "The service did not stop within a minute, so it was not removed. Try again.";
+        if (RunAll([.. commands.Skip(1)], run) is { } notRemoved) return notRemoved;
+        return Becomes(ServiceState.NotInstalled) ? null
+            : "The service is marked for removal and goes when no program looks at it any more. Close the Services window, or restart the computer.";
+    }
 
     /// <summary>
     /// Writes the command's file, runs the program and waits. A file that can't be written or a program that can't be

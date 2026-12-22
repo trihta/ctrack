@@ -12,7 +12,6 @@ REPO=$(jq -r .llamaCpp.repo "$BUNDLE_JSON")
 REL=$(jq -r .llamaCpp.release "$BUNDLE_JSON")
 ASSET=$(jq -r --arg r "$RID" '.llamaCpp.assets[$r].name' "$BUNDLE_JSON")
 echo "llama.cpp $REL: $ASSET"
-if [ -n "${GITHUB_ENV:-}" ]; then echo "LLAMA_RELEASE=$REL" >> "$GITHUB_ENV"; fi
 WORK=$(mktemp -d)
 mkdir "$WORK/x"
 "$(dirname "$BUNDLE_JSON")/download.sh" "https://github.com/$REPO/releases/download/$REL/$ASSET" \

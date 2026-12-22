@@ -20,7 +20,7 @@ on:
     paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Build.props", "Directory.Packages.props", "global.json"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: agent-${{ github.event.pull_request.number || github.ref }}
@@ -34,6 +34,8 @@ jobs:
         rid: [linux-x64, win-x64]
     runs-on: ubuntu-latest   # never self-hosted: the repository is public
     timeout-minutes: 60       # usually about 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}
@@ -44,10 +46,12 @@ jobs:
           global-json-file: global.json
 
       - name: Version
+        id: version
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.3.0' }}"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
       - name: Agent and desktop app
         run: |
@@ -112,6 +116,7 @@ jobs:
           # One command per line: with "set -e", a failure on the left of && would not end the step.
           grep -q '"state": "idle"' "$APP/status.json"
           pgrep -x llama-server
+          timeout 20 "$APP/ctrack-agent-gui"   # a second start ends at once, and the first goes on
           kill -TERM $P
           CODE=0; wait $P || CODE=$?
           cat "$APP/status.json" "$APP"/logs/*.log
@@ -130,7 +135,7 @@ jobs:
             chmod +x "bundle/$f"   # fails if it isn't there
           done
           # Not agent.json either: unpacking a new version over an old one would overwrite the pairing.
-          for f in agent.json status.json agent.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
+          for f in agent.json status.json agent.lock app.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
           ls -l bundle bundle/licenses
           NAME="ctrack-agent-$VERSION-$RID"
           mv bundle "$NAME"
@@ -149,20 +154,11 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
-        shell: bash
-        run: |
-          TAG="agent-v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "cTrack receipt agent $VERSION" \
-            --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA_RELEASE and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md." \
-            || gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" "$FILE" --clobber
-
   # The Windows bundle with the real model, from a folder with letters outside the old character sets; then on a Windows
   # without the Visual C++ files, which is how many computers are.
   windows:
     needs: bundle
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest   # never self-hosted: the repository is public
     timeout-minutes: 30       # usually about 5
     steps:
@@ -192,3 +188,30 @@ jobs:
           $out
           if ($code -ne 1 -or $out -notmatch 'Microsoft Visual C\+\+ Redistributable') { throw "exit code $code" }
           exit 0
+
+  # The only job that may write to the repository. It gets the finished bundles and runs nothing from them.
+  publish:
+    needs: [bundle, windows]
+    if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "ctrack-agent-*"
+          merge-multiple: true
+          path: bundles
+      - name: Publish release
+        env:
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          TAG="agent-v$VERSION"
+          LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "cTrack receipt agent $VERSION" \
+            --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
+          gh release upload "$TAG" bundles/* --clobber

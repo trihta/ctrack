@@ -44,6 +44,9 @@ public sealed class AgentConfig
 
     public static string DefaultPath => System.IO.Path.Combine(AppContext.BaseDirectory, "agent.json");
 
+    /// <summary>The defaults, for a file that can't be read.</summary>
+    public static AgentConfig Defaults(string? path = null) => new() { Path = path ?? DefaultPath };
+
     public static AgentConfig Load(string? path = null)
     {
         path ??= DefaultPath;

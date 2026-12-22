@@ -79,6 +79,7 @@ packaged SkiaSharp LICENSE.txt THIRD-PARTY-NOTICES.txt
 packaged HarfBuzzSharp.NativeAssets.Linux LICENSE.txt THIRD-PARTY-NOTICES.txt
 packaged Avalonia.Angle.Windows.Natives LICENSE
 licences tmds-dbus tmds/Tmds.DBus "$(commit tmds.dbus.protocol "$(version Tmds.DBus.Protocol)")" ""
+# The package names no commit, so this one is from the default branch.
 gh api repos/kekekeks/MicroCom/license -H "Accept: application/vnd.github.raw" > "$DEST/microcom-LICENSE.txt"
 
 ZXING=$(commit zxingcpp "$(sed -n 's/.*Include="ZXingCpp" Version="\([^"]*\)".*/\1/p' "$PACKAGES")")
