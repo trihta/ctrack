@@ -88,3 +88,12 @@ jobs:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
         run: |
           ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${GITHUB_SHA}/' .env && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f"
+      - name: Reload the web server settings
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        # `up -d` doesn't notice a changed Caddyfile. Validate first, so a broken file fails here and the site keeps
+        # running on the old settings; reload without downtime, or restart if the running Caddy can't be reached.
+        run: |
+          ssh "$TARGET" 'cd /opt/ctrack && f=/etc/caddy/Caddyfile \
+            && docker compose exec -T caddy caddy validate --config "$f" --adapter caddyfile \
+            && { docker compose exec -T caddy caddy reload --config "$f" --adapter caddyfile || docker compose restart caddy; }'

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Releases validate and reload the web server settings (Caddyfile); before, a changed file was copied but not used until Caddy restarted.
 - Fix: the receipt photo in the review was stretched sideways.
 - New layout: modules in a menu on the left (at the bottom on phones), the sections of the open module on top, and an account menu under your initials (profile, sign out). New logo and icons. Pantry is now called Consumables; old addresses redirect. The admin console has the same look.
 - Settings > Lists: categories, items, places, stores and payees can be renamed, shared and archived (places: deleted). Archived categories keep their name on old entries. Settings > Receipt reading holds what was the Receipt agents page.
