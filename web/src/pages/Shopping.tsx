@@ -16,7 +16,7 @@ export function Shopping() {
   const remove = useAction((id: string) => api.del(`/api/shopping/${id}`), [["shopping"]]);
 
   return (
-    <main className="page" style={{ maxWidth: 720 }}>
+    <main className="page narrow">
       <h1>Shopping list</h1>
       <form className="fields" onSubmit={(e) => { e.preventDefault(); add.mutate({ text, communityId: community || null }, { onSuccess: () => setText("") }); }}>
         <Field label="Add" wide><input value={text} onChange={(e) => setText(e.target.value)} required placeholder="Lemons" /></Field>
@@ -46,8 +46,8 @@ export function Shopping() {
             </div>
           ))}
         </div>
-      ) : <Empty>The list is empty. Products below their minimum are added automatically.</Empty>}
-      <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks items off and adds them to the pantry.</p>
+      ) : <Empty>The list is empty. Items below their minimum are added automatically.</Empty>}
+      <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks items off and adds them to your consumables.</p>
     </main>
   );
 }

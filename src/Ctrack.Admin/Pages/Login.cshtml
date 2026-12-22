@@ -2,7 +2,7 @@
 @model LoginModel
 @{ ViewData["Title"] = "Sign in"; }
 <form method="post" class="card">
-    <h1 style="margin:0;font-size:22px">Admin sign-in</h1>
+    <h1>Admin sign-in</h1>
     <label>User name <input asp-for="UserName" autocomplete="username" required></label>
     <label>Password <input asp-for="Password" type="password" autocomplete="current-password" required></label>
     @if (Model.Error is not null) { <p class="warn">@Model.Error</p> }

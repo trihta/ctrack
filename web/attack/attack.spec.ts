@@ -62,6 +62,9 @@ async function snapshot(v: Victim) {
     balance: accounts.find((a: any) => a.id === v.ids.account)?.balanceMinor,
     entries: (await get(`/api/accounts/${v.ids.account}/entries?month=${today().slice(0, 7)}`)).length,
     item: JSON.stringify((await get(`/api/items/${v.ids.item}`)).item),
+    categories: (await get("/api/categories?archived=true")).map((c: any) => `${c.id}:${c.name}:${c.archived}`).sort().join(),
+    locations: (await get("/api/locations")).map((l: any) => `${l.id}:${l.name}`).sort().join(),
+    products: (await get("/api/products?archived=true")).map((x: any) => `${x.id}:${x.name}:${x.archived}`).sort().join(),
     stock: (await get("/api/stock")).map((b: any) => `${b.id}:${b.qtyLeft}`).sort().join(),
     shopping: (await get("/api/shopping")).map((x: any) => x.id).sort().join(),
     members: (await get("/api/communities")).find((c: any) => c.id === v.ids.community)?.members.length,
@@ -80,7 +83,7 @@ test("a stranger sees nothing of the victim on any read endpoint", async ({ brow
   const i = victim.ids;
   for (const url of [
     `/api/accounts/${i.account}/entries`, `/api/items/${i.item}`, `/api/receipts/scans/${i.scan}`,
-    `/api/receipts/scans/${i.scan}/image`, `/api/products/${i.product}/prices`, `/api/communities/${i.community}/invites`,
+    `/api/receipts/scans/${i.scan}/image`, `/api/products/${i.product}/prices`, `/api/accounts/${i.account}/balance?month=${today().slice(0, 7)}`, `/api/communities/${i.community}/invites`,
   ]) leaksNothing(await call(stranger.page, "GET", url), `stranger GET ${url}`, victim.secrets);
   const image = await call(stranger.page, "GET", `/api/receipts/scans/${i.scan}/image`);
   expect(image.status, "stranger got the victim's receipt photo").toBeGreaterThanOrEqual(400);
@@ -99,6 +102,10 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/entries/${i.entry}`, { occurredOn: today(), amountMinor: 1, payee: "pwned" }],
     ["DELETE", `/api/entries/${i.entry}`],
     ["PUT", `/api/items/${i.item}`, { name: "pwned" }],
+    ["PUT", `/api/categories/${i.category}`, { name: "pwned", archived: true }],
+    ["PUT", `/api/locations/${i.location}`, { name: "pwned" }],
+    ["DELETE", `/api/locations/${i.location}`],
+    ["POST", `/api/products/${i.product}/archive`, { archived: true }],
     ["POST", `/api/items/${i.item}/sell`, { soldOn: today(), soldMinor: 1 }],
     ["POST", `/api/recurring/${i.recurring}/done`, {}],
     ["PUT", `/api/products/${i.product}`, { name: "pwned" }],

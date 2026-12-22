@@ -2,7 +2,7 @@
 Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
 Code: src/Ctrack.ReceiptAgent/, agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
 Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## How it works
 
@@ -27,7 +27,7 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 
 1. Unpack the bundle anywhere (e.g. `C:\ctrack-agent` or `~/ctrack-agent`). macOS: `xattr -dr com.apple.quarantine ~/ctrack-agent` first.
 2. Optional test: `ctrack-agent read sample-receipt.png` (the first start loads the model, about a minute).
-3. Get a pairing code: in the app's receipt-agent settings once the frontend has them, until then `POST /api/agents/pairing`. You get a code like `ABCD-2345`, valid 15 minutes.
+3. Get a pairing code: in the app under Settings > Receipt reading. You get a code like `ABCD-2345`, valid 15 minutes.
 4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux/macOS). Your receipt reader switches to this agent.
 5. `ctrack-agent run` and leave it running. `ctrack-agent status` checks settings and the connection.
 
@@ -45,7 +45,7 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 
 ## Status, metrics and settings in the app
 
-The **Receipt agents** page shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+**Settings > Receipt reading** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
 
 The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
 

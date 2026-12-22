@@ -20,6 +20,7 @@ public sealed record RecurringBody(string Name, string? Kind, string IntervalUni
 public sealed record DoneBody(Guid? EntryId);
 public sealed record ProductBody(string Name, string? Brand, string? Category, bool? IsFood, string? Unit, string? TrackMode,
     decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId, Guid? CommunityId = null);
+public sealed record ArchiveBody(bool Archived);
 public sealed record StockBody(Guid ProductId, decimal Qty, long? TotalMinor, DateOnly? PurchasedOn, DateOnly? BestBefore,
     Guid? LocationId, string? Store);
 public sealed record QtyBody(decimal? Qty, string? Reason);
@@ -65,6 +66,26 @@ public static partial class InventoryEndpoints
                 .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "other", NpgsqlDbType.Text)
                 .ExecuteScalarAsync();
             return Results.Created($"/api/locations/{id}", new { id });
+        }));
+
+        api.MapPut("/locations/{id:guid}", (Guid id, NewLocation b, HttpContext ctx, Db db) =>
+        {
+            if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+                var n = await Cmd(c, t, "update app.locations set name = @name, kind = coalesce(@kind, kind), community_id = @community where id = @id")
+                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind, NpgsqlDbType.Text)
+                    .P("community", b.CommunityId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
+
+        // What was kept there stays, without a place.
+        api.MapDelete("/locations/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.locations where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
         // ---------- assets ----------
@@ -229,21 +250,21 @@ public static partial class InventoryEndpoints
         }));
 
         // ---------- products ----------
-        api.MapGet("/products", (string? q, bool? food, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        api.MapGet("/products", (string? q, bool? food, bool? archived, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.track_mode as "trackMode",
                        p.min_qty as "minQty", p.keeps_opened_days as "keepsOpenedDays", p.barcode,
                        p.shared_account_id as "sharedAccountId", p.community_id as "communityId",
-                       p.default_location_id as "defaultLocationId",
+                       p.default_location_id as "defaultLocationId", p.archived,
                        app.product_on_hand(p.id) as "onHand",
                        (p.track_mode = 'stock' and p.min_qty is not null and app.product_on_hand(p.id) < p.min_qty) as low
                 from app.products p
-                where not p.archived
+                where (not p.archived or @all)
                   and (@q is null or p.name ilike '%' || @q || '%' or p.barcode = @q)
                   and (@food is null or p.is_food = @food)
                 order by p.name
                 """).P("q", string.IsNullOrWhiteSpace(q) ? null : q.Trim(), NpgsqlDbType.Text)
-                .P("food", food, NpgsqlDbType.Boolean).RowsAsync())));
+                .P("food", food, NpgsqlDbType.Boolean).P("all", archived ?? false, NpgsqlDbType.Boolean).RowsAsync())));
 
         api.MapPost("/products", (ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
@@ -264,6 +285,14 @@ public static partial class InventoryEndpoints
                     keeps_opened_days = @keeps, barcode = @barcode
                 where id = @id
                 """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // Archived products leave the lists; their price history and stock stay.
+        api.MapPost("/products/{id:guid}/archive", (Guid id, ArchiveBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.products set archived = @archived where id = @id")
+                .P("archived", b.Archived, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Batch, type CashflowMonth, type Networth, type RecentEntry, type ShoppingItem } from "../api";
+import { Icon } from "../icons";
 import { date, money, monthName } from "../format";
-import { Empty, Loading, Money, Section, VisibilityChip } from "../ui";
+import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
 
 export function Dashboard() {
   const worth = useQuery({ queryKey: ["networth"], queryFn: () => api.get<Networth>("/api/networth") });
@@ -17,22 +18,16 @@ export function Dashboard() {
   const max = Math.max(1, ...(flow.data ?? []).flatMap((m) => [m.incomeMinor, m.expenseMinor]));
 
   return (
-    <>
-      <div className="band">
-        <div className="in">
-          <div>
-            <small>Net worth · what you can see</small>
-            <div className="big">{worth.data ? money(worth.data.netWorthMinor) : "…"}</div>
-            {worth.data && worth.data.assetsMinor > 0 && <small>including {money(worth.data.assetsMinor)} in assets</small>}
-          </div>
-          <div className="kpis">
-            <div><small>In this month</small><div className="num">{money(month?.incomeMinor ?? 0)}</div></div>
-            <div><small>Out this month</small><div className="num">{money(month?.expenseMinor ?? 0)}</div></div>
-            <div><small>Savings rate</small><div className="num">{rate === null ? "—" : `${rate}%`}</div></div>
-          </div>
-        </div>
+    <main className="page">
+      <h1>Overview</h1>
+      <div className="stats">
+        <div><span>Net worth, what you can see</span><b>{worth.data ? money(worth.data.netWorthMinor) : "…"}</b></div>
+        <div><span>Of that in assets</span><b>{worth.data ? money(worth.data.assetsMinor) : "…"}</b></div>
+        <div><span>In this month</span><b className="pos">{money(month?.incomeMinor ?? 0)}</b></div>
+        <div><span>Out this month</span><b>{money(month?.expenseMinor ?? 0)}</b></div>
+        <div><span>Savings rate</span><b>{rate === null ? "—" : `${rate} %`}</b></div>
       </div>
-      <main className="page">
+      <MyCommunities accounts={accounts.data ?? []} />
         <div className="grid">
           <Section title="Cash flow">
             {flow.isLoading ? <Loading /> : (
@@ -84,7 +79,7 @@ export function Dashboard() {
           </Section>
           <Section title="Home">
             <div className="list">
-              <Link to="/pantry" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link to="/consumables" style={{ color: "inherit", textDecoration: "none" }}>
                 <span><b>Use soon</b><br /><span className="muted">expires within 3 days</span></span>
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
@@ -99,7 +94,29 @@ export function Dashboard() {
             </div>
           </Section>
         </div>
-      </main>
-    </>
+    </main>
+  );
+}
+
+/** The communities the user is in: their role, how many people, and what is shared. */
+function MyCommunities({ accounts }: { accounts: Account[] }) {
+  const { data } = useCommunities();
+  if (!data?.length) return null;
+  return (
+    <Section title="My communities" actions={<Link to="/communities">Manage</Link>}>
+      <div className="cards">
+        {data.map((c) => {
+          const shared = accounts.filter((a) => a.communityId === c.id);
+          const byCurrency = shared.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + a.balanceMinor }), {});
+          return (
+            <Link key={c.id} to="/communities" className="card">
+              <span className="head"><b><Icon name="communities" />{c.name}</b><span className="muted">{c.myRole}</span></span>
+              <span className="muted">{c.members.length} {c.members.length === 1 ? "member" : "members"}, {shared.length} shared {shared.length === 1 ? "account" : "accounts"}</span>
+              <span className="head"><span className="muted">Shared balance</span><b className="num">{Object.entries(byCurrency).map(([cur, m]) => money(m, cur)).join(" + ") || "—"}</b></span>
+            </Link>
+          );
+        })}
+      </div>
+    </Section>
   );
 }

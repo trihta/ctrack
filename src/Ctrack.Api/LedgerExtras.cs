@@ -11,6 +11,9 @@ namespace Ctrack.Api;
 public sealed record CategoryBody(string Name, string? Kind, string? Group, long? MonthlyBudgetMinor, string? Color,
     Guid? SharedAccountId, Guid? CommunityId);
 
+/// <summary>A list entry's new values. Its kind stays: entries already use it.</summary>
+public sealed record CategoryEditBody(string Name, string? Group, long? MonthlyBudgetMinor, Guid? CommunityId, bool Archived = false);
+
 /// <summary>What can change on an entry. Its kind and accounts can't: delete it and add a new one.</summary>
 public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note);
 
@@ -51,12 +54,13 @@ public static class LedgerExtras
 
         var api = app.MapGroup("/api").RequireAuthorization();
 
-        api.MapGet("/categories", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        // Archived categories are left out unless asked for: old entries still show their names.
+        api.MapGet("/categories", (bool? archived, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, name, kind, grp as "group", monthly_budget_minor as "monthlyBudgetMinor", color,
-                       shared_account_id as "sharedAccountId", community_id as "communityId"
-                from app.categories where not archived order by kind, grp, name
-                """).RowsAsync())));
+                       shared_account_id as "sharedAccountId", community_id as "communityId", archived
+                from app.categories where not archived or @all order by kind, grp, name
+                """).P("all", archived ?? false, NpgsqlDbType.Boolean).RowsAsync())));
 
         api.MapPost("/categories", (CategoryBody b, HttpContext ctx, Db db) =>
         {
@@ -119,6 +123,24 @@ public static class LedgerExtras
             return Results.NoContent();
         }));
 
+        api.MapPut("/categories/{id:guid}", (Guid id, CategoryEditBody b, HttpContext ctx, Db db) =>
+        {
+            if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
+            if (b.MonthlyBudgetMinor < 0) return Task.FromResult(Results.BadRequest("The budget can't be negative"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+                var n = await Cmd(c, t, """
+                    update app.categories set name = @name, grp = @grp, monthly_budget_minor = @budget, community_id = @community, archived = @archived
+                    where id = @id
+                    """)
+                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("grp", b.Group?.Trim() ?? "", NpgsqlDbType.Text)
+                    .P("budget", b.MonthlyBudgetMinor, NpgsqlDbType.Bigint).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+                    .P("archived", b.Archived, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
+
         // Latest entries across every account the user can see (details hidden where they may not see them).
         api.MapGet("/entries/recent", (int? limit, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
@@ -143,6 +165,24 @@ public static class LedgerExtras
                 from app.entries where account_id = @id or to_account_id = @id
                 group by 1 order by 1 desc
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
+
+        // The account's balance at the end of a month: the ledger counts back from it to show a balance on every row.
+        api.MapGet("/accounts/{id:guid}/balance", (Guid id, string? month, HttpContext ctx, Db db) =>
+        {
+            if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var from) || from.Year is < 1970 or > 9000)
+                return Task.FromResult(Results.BadRequest("Month must look like 2026-12"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var rows = await Cmd(c, t, """
+                    select (a.opening_minor
+                       + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
+                                   from app.entries e where e.account_id = a.id and e.occurred_on < @to), 0)
+                       + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id and e.occurred_on < @to), 0))::bigint as "closingMinor"
+                    from app.accounts a where a.id = @id
+                    """).P("to", from.AddMonths(1), NpgsqlDbType.Date).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+                return rows.Count == 0 ? Results.NotFound() : Results.Ok(rows[0]);
+            });
+        });
 
         // Income and spending per month over the accounts the user can see (transfers excluded).
         api.MapGet("/reports/cashflow", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

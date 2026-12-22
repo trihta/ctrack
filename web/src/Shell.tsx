@@ -1,0 +1,92 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router";
+import { api, type Me } from "./api";
+import { Icon, Logo, type IconName } from "./icons";
+
+interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
+
+/** The left menu holds the modules; the top menu holds the sections of the open one. */
+const modules: Module[] = [
+  { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
+  { name: "Money", icon: "money", sections: [["/ledger", "Ledger"], ["/accounts", "Accounts"]] },
+  { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
+  { name: "Home", icon: "home", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Shopping"]] },
+  { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
+  { name: "Settings", icon: "settings", sections: [["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
+];
+
+function initials(me?: Me): string {
+  const words = (me?.name || me?.email || "?").split(/[\s.@_-]+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "?") + (me?.name && words.length > 1 ? words[words.length - 1][0] : words[0]?.[1] ?? "")).toUpperCase();
+}
+
+export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
+  const { pathname } = useLocation();
+  const current = modules.find((m) => m.sections.some(([path]) => (path === "/" ? pathname === "/" : pathname.startsWith(path))));
+  return (
+    <div className="shell">
+      <div className="side">
+        <Link to="/" className="brand"><Logo />ctrack</Link>
+        <nav aria-label="Main">
+          {modules.map((m) => (
+            <Link key={m.name} to={m.sections[0][0]} className={m.name === "Settings" ? "last" : undefined} aria-current={m === current ? "page" : undefined}>
+              <Icon name={m.icon} />{m.name}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <div className="body">
+        <header className="topbar">
+          <Link to="/" className="brand only-sm" aria-label="ctrack, overview"><Logo size={28} /></Link>
+          {current ? (
+            <nav aria-label="Sections">
+              {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/"}>{label}</NavLink>)}
+            </nav>
+          ) : <span className="spacer" />}
+          <AccountMenu me={me} />
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
+function AccountMenu({ me }: { me?: Me }) {
+  const qc = useQueryClient();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const click = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    document.addEventListener("mousedown", click);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
+  }, [open]);
+
+  const signOut = async () => {
+    await api.post("/api/logout");
+    qc.clear();
+    window.location.href = "/";
+  };
+
+  return (
+    <div className="account" ref={box}>
+      <button ref={button} type="button" className="avatar" aria-label="Your account" aria-expanded={open} onClick={() => setOpen(!open)}>{initials(me)}</button>
+      {open && (
+        <div className="menu">
+          <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
+          <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
+          <Link to="/settings/lists" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
+          <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}

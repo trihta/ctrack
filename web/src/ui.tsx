@@ -6,7 +6,7 @@ import { money, visibilityLabel } from "./format";
 export function Money({ minor, currency, signed, kind }: { minor: number | null | undefined; currency?: string; signed?: boolean; kind?: string }) {
   if (minor === null || minor === undefined) return <span className="muted">—</span>;
   const value = kind === "expense" ? -minor : minor;
-  const cls = signed ? (value < 0 ? "neg" : value > 0 ? "pos" : "") : "";
+  const cls = signed ? (value > 0 ? "pos" : "") : "";
   return <span className={cls}>{signed && value > 0 ? "+" : ""}{money(value, currency)}</span>;
 }
 
