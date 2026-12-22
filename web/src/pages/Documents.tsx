@@ -201,7 +201,7 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
           </div>
         </>
       )}
-      <p className="muted small">{doc.fileName}, {size(doc.bytes)}. Added {date(doc.createdAt)}.</p>
+      <p className="muted small">Added {date(doc.createdAt)} as {doc.fileName}, {size(doc.bytes)}</p>
     </form>
   );
 }
