@@ -134,7 +134,7 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await expect(page.getByRole("button", { name: "Delete for good" })).toBeDisabled();
   await shot(page, "community-owned");
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Home.*owner.*1 member, 0 shared accounts/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Home" })).toContainText(/owner.*1 member.*Accounts0/);
   await shot(page, "overview-community");
 
   await page.goto("/receipts");
@@ -246,7 +246,7 @@ test("the plus button on a phone opens a new entry from any page", async ({ page
   await form.getByLabel("Paid to").press("ArrowDown");
   await form.getByLabel("Paid to").press("Enter");
   await expect(form.getByLabel("Paid to")).toHaveValue("Kiosk");
-  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(page.getByRole("listbox", { name: "Contacts" })).toHaveCount(0);
 });
 
 test("the plus button on a phone scans one receipt from any page", async ({ page }) => {
