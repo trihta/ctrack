@@ -11,7 +11,7 @@ OPENCV=$(echo "$OPENCVSHARP" | cut -d. -f1-3)
 # licences <name> <owner/repo> <ref> <path pattern>: every licence file below the pattern
 licences() {
   local paths p
-  paths=$(gh api "repos/$2/git/trees/$3?recursive=1" --jq '.tree[] | select(.type == "blob") | .path' | grep -E "^$4(LICENSE|LICENCE|COPYING|COPYRIGHT)[^/]*$" || true)
+  paths=$(gh api "repos/$2/git/trees/$3?recursive=1" --jq '.tree[] | select(.type == "blob") | .path' | grep -E "^$4([^/]*_)?(LICENSE|LICENCE|COPYING|COPYRIGHT)[^/]*$" || true)
   if [ -z "$paths" ]; then echo "No licence of $1 in $2 $3 at $4"; exit 1; fi
   for p in $paths; do
     gh api "repos/$2/contents/$p?ref=$3" -H "Accept: application/vnd.github.raw" > "$DEST/$1-$(echo "$p" | tr / -)"
@@ -27,7 +27,27 @@ done
 gh api "repos/opencv/opencv/contents/3rdparty/ittnotify/include/ittnotify.h?ref=$OPENCV" -H "Accept: application/vnd.github.raw" \
   | awk '!done { print } /\*\// { done = 1 }' > "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt"
 grep -qi license "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt" || { echo "No licence of ittnotify"; exit 1; }
+cat >> "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt" <<'BSD'
+
+BSD-3-Clause:
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+BSD
 licences zxing-cpp zxing-cpp/zxing-cpp HEAD "(core/(.*/)?)?"
+licences zint zint/zint HEAD "" # zxing-cpp's barcode writer
 
 # Intel IPP comes to OpenCV as an archive that holds its licence.
 CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$OPENCV" -H "Accept: application/vnd.github.raw")

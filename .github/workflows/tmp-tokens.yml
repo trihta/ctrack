@@ -16,8 +16,7 @@ jobs:
       - run: |
           pip install --quiet --break-system-packages pillow
           agent/fetch-runtime.sh linux-x64 /tmp/agent
-          cd /tmp/agent/llama
-          LD_LIBRARY_PATH=. ./llama-server -m ../model/Qwen3VL-2B-Instruct-Q4_K_M.gguf --mmproj ../model/mmproj-*.gguf --host 127.0.0.1 --port 8089 -c 8192 --jinja > /tmp/server.log 2>&1 &
+          A=/tmp/agent; LD_LIBRARY_PATH=$A/llama $A/llama/llama-server -m $A/model/Qwen3VL-2B-Instruct-Q4_K_M.gguf --mmproj $A/model/mmproj-*.gguf --host 127.0.0.1 --port 8089 -c 8192 --jinja > /tmp/server.log 2>&1 &
           for i in $(seq 100); do curl -fs http://127.0.0.1:8089/health && break; sleep 2; done
           cat > /tmp/t.py <<'P'
           import base64, io, json, re, urllib.request, urllib.error
