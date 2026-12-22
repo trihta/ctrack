@@ -71,7 +71,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 ## GPU
 
-The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
+Bundles exist for Windows and Linux (macOS bundles are paused; the build steps are kept). They use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
 
 ## Local settings (`agent.json`)
 
