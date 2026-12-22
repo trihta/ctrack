@@ -544,7 +544,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(edit).toHaveCount(0);
   const stat = (name: string) => page.locator(".stats > div", { hasText: name });
   await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?600[.,]00/);
-  await expect(stat("Cheapest offers")).toContainText(/1[.,]?000[.,]00/);
+  await expect(page.locator(".totals span", { hasText: "Cheapest offers" })).toContainText(/1[.,]?000[.,]00/);
   await expect(stat("With 10 % reserve")).toContainText(/1[.,]?760[.,]00/);
   await page.getByRole("button", { name: "Edit Windows" }).click();
   await edit.getByLabel("Choose offer 2").check();
@@ -552,8 +552,55 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?000[.,]00/);
   await expect(stat("Left of the budget")).toContainText(/3[.,]?900[.,]00/);
   await page.getByLabel("State of Windows").selectOption("decided");
-  await expect(stat("Decided or bought")).toContainText(/900[.,]00/);
+  await expect(page.locator(".totals span", { hasText: "Decided or bought" })).toContainText(/900[.,]00/);
   await shot(page, "project");
+
+  // From the estimate to real life: planned, paid, and the payment counts as spending.
+  const card = await page.evaluate(async () => (await (await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ name: "Card" }) })).json()).id);
+  await page.reload();
+  await page.getByRole("button", { name: "Edit Windows" }).click();
+  await expect(edit.getByLabel("Amount to pay")).toHaveValue(/^900[.,]00$/); // what is still open
+  await edit.getByLabel("Amount to pay").fill("400");
+  await edit.getByRole("button", { name: "Add to planned costs" }).click();
+  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Planned .*400[.,]00/);
+  await edit.getByRole("button", { name: "Close" }).click();
+  await page.goto("/planned");
+  await page.getByRole("button", { name: /^Pay Windows/ }).click();
+  const pay = page.getByRole("form", { name: /^Pay Windows/ });
+  await pay.getByLabel("From account").selectOption(card);
+  await pay.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(pay).toHaveCount(0);
+  await page.goto("/projects");
+  await page.getByRole("link", { name: "Open Kitchen" }).click();
+  await expect(stat("Spent so far")).toContainText(/400[.,]00/);
+  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Spent .*400[.,]00/);
+
+  // On a purchase list; ticked there, bought here.
+  await page.getByRole("button", { name: "Edit Tiles" }).click();
+  await edit.getByRole("button", { name: "Add to the list" }).click();
+  await expect(edit.getByText("On the purchase list General")).toBeVisible();
+  await edit.getByRole("button", { name: "Close" }).click();
+  await page.goto("/shopping");
+  await page.getByLabel("Bought Tiles").check();
+  await expect(page.locator(".lines li.done")).toHaveCount(1);
+
+  // An entry of its own, assigned while adding it.
+  await page.goto("/ledger?new=1");
+  const entry = page.getByRole("form", { name: "New entry" });
+  await entry.getByLabel("Amount").fill("95");
+  await entry.getByLabel("Paid to").fill("Tile shop");
+  await entry.getByLabel("Project", { exact: true }).selectOption({ label: "Kitchen" });
+  await entry.getByLabel("For which line").selectOption({ label: "Tiles" });
+  await entry.getByRole("button", { name: "Save" }).click();
+  await expect(entry).toHaveCount(0);
+  await page.goto("/projects");
+  await page.getByRole("link", { name: "Open Kitchen" }).click();
+  await expect(page.getByLabel("State of Tiles")).toHaveValue("bought");
+  await expect(stat("Spent so far")).toContainText(/495[.,]00/);
+  await expect(page.getByRole("row", { name: /Tile shop/ })).toBeVisible();
+  // Tiles are bought for 95 instead of 100; windows are still expected at 900.
+  await expect(stat("Forecast").first()).toContainText(/995[.,]00/);
+  await shot(page, "project-spending");
 
   // Finished: nothing can be changed until it is opened again.
   await page.getByRole("button", { name: "Start" }).click();

@@ -13,6 +13,9 @@ public sealed record SectionBody(string Name);
 public sealed record ProjectLineBody(Guid SectionId, string Text, decimal? Qty, string? Unit, long? UnitPriceMinor, string? Contact, string? Link, string? Note, string? State);
 public sealed record OfferBody(string Name, long UnitPriceMinor, string? Link, bool Chosen);
 public sealed record OffersBody(OfferBody[] Offers);
+public sealed record PlanLineBody(DateOnly DueOn, long AmountMinor, Guid? AccountId);
+public sealed record BuyLineBody(Guid? ListId);
+public sealed record EntryProjectBody(Guid? ProjectId, Guid? LineId);
 public sealed record OrderBody(Guid[] Ids);
 
 /// <summary>Projects: estimating what something bigger will cost, in sections, with offers to choose from.</summary>
@@ -28,7 +31,7 @@ public static class ProjectEndpoints
                app.can_edit_shared(p.owner_id, p.shared_account_id, p.community_id) is true as "canEdit",
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
-               t.with_reserve_minor as "withReserveMinor", t.lines, t.unpriced
+               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
         from app.projects p join app.project_totals t on t.project_id = p.id
         """;
 
@@ -46,12 +49,20 @@ public static class ProjectEndpoints
             var sections = await Cmd(c, t, "select id, name from app.project_sections where project_id = @id order by position").P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var lines = await Cmd(c, t, """
                 select l.id, l.section_id as "sectionId", l.text, l.qty, l.unit, l.unit_price_minor as "unitPriceMinor", l.contact, l.link, l.note, l.state,
-                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor",
+                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor",
+                       coalesce((select json_agg(json_build_object('id', r.id, 'nextDue', r.next_due, 'minor', r.expected_minor) order by r.next_due)
+                                 from app.recurring_costs r where r.project_line_id = l.id and r.active), '[]') as planned,
+                       coalesce((select json_agg(json_build_object('list', coalesce(sl.name, 'General'), 'done', s.done_at is not null) order by s.created_at)
+                                 from app.shopping_items s left join app.shopping_lists sl on sl.id = s.list_id where s.project_line_id = l.id), '[]') as "toBuy",
                        coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'unitPriceMinor', o.unit_price_minor, 'link', o.link, 'chosen', o.chosen) order by o.position)
                                  from app.project_offers o where o.line_id = l.id), '[]') as offers
                 from app.project_lines l join app.project_line_totals t on t.id = l.id where l.project_id = @id order by l.position
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
-            return Results.Ok(new { project, sections, lines });
+            var spending = await Cmd(c, t, """
+                select entry_id as "entryId", line_id as "lineId", occurred_on as "occurredOn", minor, recorded_by as "recordedBy", mine, contact, category, account, details_hidden as "detailsHidden"
+                from app.project_spending(@id) order by occurred_on desc, entry_id
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+            return Results.Ok(new { project, sections, lines, spending });
         }));
 
         api.MapPost("/projects", (ProjectBody b, HttpContext ctx, Db db) =>
@@ -140,6 +151,68 @@ public static class ProjectEndpoints
         api.MapDelete("/project-lines/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Changed(await Cmd(c, t, "delete from app.project_lines where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
 
+        // ---------- from the estimate to real life ----------
+        // A payment for a line, among the planned costs, with the project's currency and home. A line can have several (a deposit, the rest).
+        api.MapPost("/project-lines/{id:guid}/plan", (Guid id, PlanLineBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.DueOn.Year < 1970) return Task.FromResult(Results.BadRequest("Due date is required"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var plan = await Cmd(c, t, """
+                    insert into app.recurring_costs (owner_id, community_id, name, kind, interval_count, next_due, expected_minor, currency, account_id, payee_text, project_line_id)
+                    select case when p.owner_id is null then null else app.current_user_id() end, p.community_id, left(l.text || ' (' || p.name || ')', 300), 'cost', 1, @due, @amount, p.currency, @account, l.contact, l.id
+                    from app.project_lines l join app.projects p on p.id = l.project_id where l.id = @id
+                    returning id
+                    """).P("due", b.DueOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("account", b.AccountId, NpgsqlDbType.Uuid)
+                    .P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+                if (plan is null) return Results.NotFound();
+                await DecidedAsync(c, t, id);
+                return Results.Created($"/api/planned/{plan}", new { id = plan });
+            });
+        });
+
+        // Puts a line on a purchase list; ticking it there marks it as bought here.
+        api.MapPost("/project-lines/{id:guid}/purchase", (Guid id, BuyLineBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            if (await Cmd(c, t, "select 1 from app.shopping_items where project_line_id = @id and done_at is null").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
+                return Results.Conflict("It is already on a purchase list.");
+            var item = await Cmd(c, t, """
+                insert into app.shopping_items (owner_id, community_id, text, qty, list_id, project_line_id)
+                select case when p.owner_id is null then null else app.current_user_id() end, p.community_id,
+                       l.text || case when l.unit is null then '' else ' (' || l.unit || ')' end, l.qty, @list, l.id
+                from app.project_lines l join app.projects p on p.id = l.project_id where l.id = @id
+                returning id
+                """).P("list", b.ListId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            if (item is null) return Results.NotFound();
+            await DecidedAsync(c, t, id);
+            return Results.Created($"/api/shopping/{item}", new { id = item });
+        }));
+
+        // The caller's own entries that could belong to this project: right currency, not yet in one, newest first.
+        api.MapGet("/projects/{id:guid}/candidates", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select e.id, e.occurred_on as "occurredOn", e.kind, e.amount_minor as "amountMinor", d.payee_text as contact, a.name as account
+                from app.projects p join app.entries e on e.currency = p.currency and e.created_by = app.current_user_id() and e.kind in ('expense', 'income')
+                join app.accounts a on a.id = e.account_id left join app.entry_details d on d.entry_id = e.id
+                where p.id = @id and e.occurred_on > current_date - 400 and not exists (select 1 from app.project_entries x where x.entry_id = e.id)
+                order by e.occurred_on desc, e.created_at desc limit 300
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
+
+        api.MapGet("/entries/{id:guid}/project", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """select project_id as "projectId", line_id as "lineId" from app.project_entries where entry_id = @id""").P("id", id, NpgsqlDbType.Uuid).RowAsync()
+                       ?? new Dictionary<string, object?> { ["projectId"] = null, ["lineId"] = null })));
+
+        // Assigns an entry to a project, moves it to another, or takes it out (no project).
+        api.MapPut("/entries/{id:guid}/project", (Guid id, EntryProjectBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var removed = await Cmd(c, t, "delete from app.project_entries where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (b.ProjectId is null) return removed > 0 ? Results.NoContent() : Results.NotFound();
+            await Cmd(c, t, "insert into app.project_entries (entry_id, project_id, line_id) values (@id, @project, @line)")
+                .P("id", id, NpgsqlDbType.Uuid).P("project", b.ProjectId, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return Results.NoContent();
+        }));
+
         // The offers of a line, all at once: what is sent replaces what was there.
         api.MapPut("/project-lines/{id:guid}/offers", (Guid id, OffersBody b, HttpContext ctx, Db db) =>
         {
@@ -164,6 +237,10 @@ public static class ProjectEndpoints
             });
         });
     }
+
+    /// <summary>Whoever plans or buys something has decided on it.</summary>
+    private static Task DecidedAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid line) =>
+        Cmd(c, t, "update app.project_lines set state = 'decided' where id = @id and state = 'idea'").P("id", line, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
     private static IResult Changed(int rows) => rows == 0 ? Results.NotFound() : Results.NoContent();
 

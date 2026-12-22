@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Projects: estimate a renovation, wedding or holiday before spending the money. Sections and lines with quantity and price, several offers per line with one chosen, cheapest and most expensive totals, a reserve and what is left of the budget. Private, shared or a community's own.
+- Projects: estimate a renovation, wedding or holiday before spending the money. Sections and lines with quantity and price, several offers per line with one chosen, cheapest and most expensive totals, a reserve and what is left of the budget. Lines become planned costs or go on a purchase list, entries and receipts are assigned to a project, and the page shows planned against spent with a forecast. Private, shared or a community's own.
 - Security review of 2026-12-22 (SECURITY_REVIEW_2026-12-22.md): files shared with cTrack are uploaded only after you confirm; workflows can no longer be sent to a self-hosted runner.
 - cTrack can be installed on a phone like an app, and on Android other apps can share photos and PDFs with it.
 - Scanning inside the app: the camera outlines the receipt, takes the photo by itself when it lies still, and cuts it out. Several receipts in a row; a payment slip is recognised by its QR code without a photo.

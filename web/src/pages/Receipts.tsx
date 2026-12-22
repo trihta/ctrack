@@ -5,6 +5,7 @@ import { api, type Account, type AppliedLine, type Category, type Product, type 
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
 import type { Bill } from "../bill";
 import { ContactInput } from "../ContactInput";
+import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { Icon } from "../icons";
 import { takeShared } from "../shared";
 import { sendReceipts, type Upload } from "../scans";
@@ -129,6 +130,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [accountId, setAccountId] = useState(defaults.defaultAccountId ?? "");
   const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [categoryId, setCategoryId] = useState("");
+  const [project, setProject] = useState<ProjectChoice>(noProject);
   const [applied, setApplied] = useState<AppliedLine[] | null>(null);
 
   useEffect(() => {
@@ -143,8 +145,12 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
   const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
   const apply = useAction(
-    (b: object) => api.post<{ lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b),
-    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"]],
+    async (b: object) => {
+      const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
+      await assign(done.entryId, project);
+      return done;
+    },
+    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"], ["projects"]],
   );
 
   if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
@@ -220,6 +226,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                     {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
+                {accounts.data?.some((a) => a.id === accountId) && <ProjectSelect value={project} onChange={setProject} currency={accounts.data.find((a) => a.id === accountId)!.currency} />}
                 <Field label="Who sees the details">
                   <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
                     <option value="">Account default</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>

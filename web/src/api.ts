@@ -104,14 +104,20 @@ export interface Batch {
 export interface Project extends Home {
   id: string; name: string; note: string | null; currency: string; budgetMinor: number | null; reservePercent: number; startsOn: string | null; endsOn: string | null;
   status: "planning" | "active" | "done"; canEdit: boolean; canDelete: boolean;
-  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; lines: number; unpriced: number;
+  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; spentMinor: number; forecastMinor: number; lines: number; unpriced: number;
 }
 export interface Offer { name: string; unitPriceMinor: number; link: string | null; chosen: boolean }
 export interface ProjectLine {
   id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; contact: string | null; link: string | null; note: string | null;
-  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; offers: Offer[];
+  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; offers: Offer[];
+  planned: { id: string; nextDue: string; minor: number | null }[]; toBuy: { list: string; done: boolean }[];
 }
-export interface ProjectDetail { project: Project; sections: { id: string; name: string }[]; lines: ProjectLine[] }
+export interface ProjectDetail { project: Project; sections: { id: string; name: string }[]; lines: ProjectLine[]; spending: ProjectSpending[] }
+/** Money spent on a project; what came back is negative. Others' details may be hidden. */
+export interface ProjectSpending {
+  entryId: string; lineId: string | null; occurredOn: string; minor: number; recordedBy: string; mine: boolean;
+  contact: string | null; category: string | null; account: string | null; detailsHidden: boolean;
+}
 export interface ShoppingList extends Home { id: string; name: string; canEdit: boolean; canDelete: boolean }
 export interface ShoppingItem extends Home {
   id: string; listId: string | null; done: boolean; canEdit: boolean; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;

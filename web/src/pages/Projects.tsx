@@ -20,7 +20,7 @@ export function Projects() {
   return (
     <main className="page">
       <div className="head"><h1>Projects</h1><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />New project</button></div>
-      <p className="muted">Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Nothing here changes your accounts.</p>
+      <p className="muted">Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Then follow what is really spent. An estimate never changes your accounts.</p>
       {adding && <ProjectForm project={null} onClose={() => setAdding(false)} onSaved={(id) => go(`/projects/${id}`)} />}
       <ErrorText error={projects.error} />
       {projects.isLoading ? <Loading /> : projects.data?.length ? (
@@ -31,8 +31,8 @@ export function Projects() {
               <span className="muted small">{p.endsOn ? `By ${date(p.endsOn)} · ` : ""}{home(p)}</span>
               <span className="facts">
                 <span><span className="muted">Budget</span><b className="num">{money(p.budgetMinor, p.currency)}</b></span>
-                <span><span className="muted">Estimate with reserve</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
-                <span><span className="muted">Decided</span><b className="num">{money(p.decidedMinor, p.currency)}</b></span>
+                <span><span className="muted">Forecast with reserve</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
+                <span><span className="muted">Spent</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
                 <Left project={p} />
               </span>
             </Link>
@@ -43,7 +43,7 @@ export function Projects() {
   );
 }
 
-/** Budget minus the estimate with its reserve: what would be left, or missing. */
+/** Budget minus the forecast with its reserve: what would be left, or missing. */
 export function Left({ project: p }: { project: Project }) {
   const left = p.budgetMinor === null ? null : p.budgetMinor - p.withReserveMinor;
   return <span><span className="muted">{left !== null && left < 0 ? "Over budget" : "Left of the budget"}</span><b className={`num${left !== null && left < 0 ? " neg" : ""}`}>{left === null ? "—" : money(Math.abs(left), p.currency)}</b></span>;

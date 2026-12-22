@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AccountPicker } from "../AccountPicker";
 import { ContactInput } from "../ContactInput";
+import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
@@ -191,7 +192,7 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"]];
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"]];
 
 function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
@@ -201,7 +202,13 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
   const [note, setNote] = useState(entry.details?.note ?? "");
   const [visibility, setVisibility] = useState<Visibility>(entry.visibility);
   const [formError, setFormError] = useState("");
-  const save = useAction((b: object) => api.put(`/api/entries/${entry.id}`, b), entryKeys);
+  // Which project it is in is asked for separately; until it is known, saving leaves it alone.
+  const inProject = useQuery({ queryKey: ["entry-project", entry.id], queryFn: () => api.get<ProjectChoice>(`/api/entries/${entry.id}/project`), enabled: entry.kind !== "transfer" });
+  const [project, setProject] = useState<ProjectChoice | null>(null);
+  const save = useAction(async (b: object) => {
+    await api.put(`/api/entries/${entry.id}`, b);
+    if (project) await assign(entry.id, project, inProject.data);
+  }, entryKeys);
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
   return (
     <form className="card panel" aria-label="Edit entry" onSubmit={(e) => {
@@ -224,6 +231,7 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
             </select>
           </Field>
         )}
+        {inProject.data && <ProjectSelect value={project ?? inProject.data} onChange={setProject} currency={entry.currency} />}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label="Who sees the details">
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
@@ -260,10 +268,14 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [note, setNote] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(defaults.defaultVisibility ?? first.defaultVisibility);
   const [toAccount, setToAccount] = useState("");
+  const [project, setProject] = useState<ProjectChoice>(noProject);
   const [formError, setFormError] = useState("");
 
   const save = useAction(
-    (body: object) => api.post("/api/entries", body),
+    async (body: object) => {
+      const { id } = await api.post<{ id: string }>("/api/entries", body);
+      if (kind !== "transfer") await assign(id, project);
+    },
     entryKeys,
   );
 
@@ -298,6 +310,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         <Field label={kind === "income" ? "Into account" : "From account"}>
           <select value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
+            setProject(noProject); // it may have another currency
             setVisibility(defaults.defaultVisibility ?? writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
           }}>
             {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -324,6 +337,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             </Field>
           </>
         )}
+        {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label="Who sees the details">
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>

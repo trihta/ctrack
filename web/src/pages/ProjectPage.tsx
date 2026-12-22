@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, type Offer, type Project, type ProjectDetail, type ProjectLine } from "../api";
+import { api, type Account, type Offer, type Project, type ProjectDetail, type ProjectLine, type ProjectSpending, type ShoppingList } from "../api";
 import { ContactInput } from "../ContactInput";
-import { date, decimal, minorToInput, money, parseMoney } from "../format";
+import { date, decimal, minorToInput, money, parseMoney, today } from "../format";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
 import { ErrorText, Field, Loading, useAction } from "../ui";
@@ -36,7 +36,7 @@ export function ProjectPage() {
 
   if (detail.isLoading) return <main className="page"><Loading /></main>;
   if (!detail.data) return <main className="page"><h1>Project not found</h1><p><Link to="/projects">All projects</Link></p></main>;
-  const { project: p, sections, lines } = detail.data;
+  const { project: p, sections, lines, spending } = detail.data;
   const canEdit = p.canEdit && p.status !== "done";
   const left = p.budgetMinor === null ? null : p.budgetMinor - p.withReserveMinor;
   const edited = lines.find((l) => l.id === open);
@@ -60,12 +60,15 @@ export function ProjectPage() {
       <div className="stats">
         <div><span>Budget</span><b>{money(p.budgetMinor, p.currency)}</b></div>
         <div><span>Estimate, as chosen</span><b>{money(p.chosenMinor, p.currency)}</b></div>
-        <div><span>With {decimal(p.reservePercent)} % reserve</span><b>{money(p.withReserveMinor, p.currency)}</b></div>
+        <div><span>Spent so far</span><b>{money(p.spentMinor, p.currency)}</b></div>
+        <div><span>Forecast</span><b>{money(p.forecastMinor, p.currency)}</b></div>
+        <div><span>Forecast with {decimal(p.reservePercent)} % reserve</span><b>{money(p.withReserveMinor, p.currency)}</b></div>
         <div><span>{left !== null && left < 0 ? "Over budget" : "Left of the budget"}</span><b className={left !== null && left < 0 ? "neg" : undefined}>{left === null ? "—" : money(Math.abs(left), p.currency)}</b></div>
-        <div><span>Cheapest offers</span><b>{money(p.lowMinor, p.currency)}</b></div>
-        <div><span>Most expensive offers</span><b>{money(p.highMinor, p.currency)}</b></div>
-        <div><span>Decided or bought</span><b>{money(p.decidedMinor, p.currency)}</b></div>
       </div>
+      <p className="totals">
+        <span>Cheapest offers <b>{money(p.lowMinor, p.currency)}</b></span><span>Most expensive offers <b>{money(p.highMinor, p.currency)}</b></span><span>Decided or bought <b>{money(p.decidedMinor, p.currency)}</b></span>
+      </p>
+      <p className="muted small">The forecast takes what was really spent on a line once it is bought, and before that the larger of estimate and spending. The reserve covers only what is still open.</p>
       {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? "One line has" : `${p.unpriced} lines have`} no price yet, so the real cost will be higher.</p>}
       <div className="split">
         <div className="main sections">
@@ -82,6 +85,7 @@ export function ProjectPage() {
         </div>
         {edited && canEdit && <LineForm key={edited.id} line={edited} project={p} sections={sections} onClose={() => setOpen(null)} />}
       </div>
+      <Spending project={p} lines={lines} spending={spending} canEdit={canEdit} />
     </main>
   );
 }
@@ -134,13 +138,18 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
                 <span className="muted small">
                   {[`${decimal(l.qty)}${l.unit ? ` ${l.unit}` : ""} × ${money(l.offers.find((o) => o.chosen)?.unitPriceMinor ?? l.unitPriceMinor, p.currency)}`,
                     l.offers.length > 0 && `${l.offers.find((o) => o.chosen)?.name}, ${l.offers.length} ${l.offers.length === 1 ? "offer" : "offers"}`, l.contact].filter(Boolean).join(" · ")}
+                  {l.planned.map((x) => ` · Planned ${date(x.nextDue)}: ${money(x.minor, p.currency)}`).join("")}
+                  {l.toBuy.some((x) => !x.done) && ` · On the list ${l.toBuy.find((x) => !x.done)!.list}`}
                   {l.link && <> · <a href={l.link} target="_blank" rel="noopener noreferrer">Link</a></>}
                 </span>
               </span>
               <select className={`state ${l.state}`} aria-label={`State of ${l.text}`} value={l.state} disabled={!canEdit || state.isPending} onChange={(e) => state.mutate({ line: l, state: e.target.value })}>
                 {Object.entries(states).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
-              <b className="num total">{l.totalMinor === null ? <span className="warn">No price</span> : money(l.totalMinor, p.currency)}</b>
+              <span className="num total">
+                <b>{l.totalMinor === null ? <span className="warn">No price</span> : money(l.totalMinor, p.currency)}</b>
+                {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>Spent {money(l.spentMinor, p.currency)}</span>}
+              </span>
             </li>
           ))}
         </ul>
@@ -231,6 +240,112 @@ function LineForm({ line, project, sections, onClose }: { line: ProjectLine; pro
       </div>
       {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={save.error ?? remove.error} />
+      <NextSteps line={line} project={project} />
     </form>
+  );
+}
+
+/** From the estimate to real life: a payment among the planned costs, or a line on a purchase list. Saved at once, apart from the form above. */
+function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }) {
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
+  const lists = useQuery({ queryKey: ["shopping", "lists"], queryFn: () => api.get<ShoppingList[]>("/api/shopping-lists") });
+  const planned = line.planned.reduce((t, x) => t + (x.minor ?? 0), 0);
+  const open = Math.max(0, (line.totalMinor ?? 0) - line.spentMinor - planned);
+  const [due, setDue] = useState(p.startsOn && p.startsOn > today() ? p.startsOn : today());
+  const [amount, setAmount] = useState(open ? minorToInput(open) : "");
+  const [account, setAccount] = useState("");
+  const [list, setList] = useState("");
+  const [wrong, setWrong] = useState("");
+  const plan = useAction((b: object) => api.post(`/api/project-lines/${line.id}/plan`, b), [["projects"], ["planned"]]);
+  const buy = useAction((b: object) => api.post(`/api/project-lines/${line.id}/purchase`, b), [["projects"], ["shopping"]]);
+  const onList = line.toBuy.find((x) => !x.done);
+  return (
+    <>
+      <fieldset className="offers">
+        <legend>Plan a payment</legend>
+        {line.planned.length > 0 && <p className="small">Already planned: {line.planned.map((x) => `${money(x.minor, p.currency)} on ${date(x.nextDue)}`).join(", ")}. <Link to="/planned">Planned costs</Link></p>}
+        <div className="fields">
+          <Field label="Amount to pay"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
+          <Field label="Due on"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <Field label="Pay from"><select value={account} onChange={(e) => setAccount(e.target.value)}>
+            <option value="">Decide later</option>
+            {accounts.data?.filter((a) => a.role !== "viewer" && a.currency === p.currency).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></Field>
+          <button type="button" disabled={plan.isPending || !due} onClick={() => {
+            const amountMinor = parseMoney(amount);
+            if (!amountMinor || amountMinor <= 0) return setWrong("Enter an amount above zero");
+            setWrong("");
+            plan.mutate({ dueOn: due, amountMinor, accountId: account || null }, { onSuccess: () => setAmount("") });
+          }}>Add to planned costs</button>
+        </div>
+        <p className="muted small">When it is paid there, it counts as spending of this project.</p>
+        {wrong && <p className="error">{wrong}</p>}
+        <ErrorText error={plan.error} />
+      </fieldset>
+      <fieldset className="offers">
+        <legend>Buy it</legend>
+        {onList ? <p className="small">On the purchase list {onList.list}. Ticking it there marks it as bought here. <Link to="/shopping">Purchase lists</Link></p> : (
+          <div className="fields">
+            <Field label="Purchase list"><select value={list} onChange={(e) => setList(e.target.value)}>
+              <option value="">General</option>{lists.data?.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select></Field>
+            <button type="button" disabled={buy.isPending} onClick={() => buy.mutate({ listId: list || null })}>Add to the list</button>
+          </div>
+        )}
+        <ErrorText error={buy.error} />
+      </fieldset>
+    </>
+  );
+}
+
+interface Candidate { id: string; occurredOn: string; kind: "expense" | "income"; amountMinor: number; contact: string | null; account: string }
+
+/** What was really spent, and entries that can be assigned. */
+function Spending({ project: p, lines, spending, canEdit }: { project: Project; lines: ProjectLine[]; spending: ProjectSpending[]; canEdit: boolean }) {
+  const candidates = useQuery({ queryKey: ["projects", p.id, "candidates"], queryFn: () => api.get<Candidate[]>(`/api/projects/${p.id}/candidates`), enabled: canEdit });
+  const [entry, setEntry] = useState("");
+  const [line, setLine] = useState("");
+  const keys = [["projects"], ["entry-project"]];
+  const put = useAction(({ id, lineId, out }: { id: string; lineId?: string | null; out?: boolean }) => api.put(`/api/entries/${id}/project`, { projectId: out ? null : p.id, lineId: lineId ?? null }), keys);
+  const name = (id: string | null) => lines.find((l) => l.id === id)?.text;
+  return (
+    <section className="section" aria-label="Spending">
+      <header><h2>Spending</h2><b className="num">{money(p.spentMinor, p.currency)}</b></header>
+      {spending.length ? (
+        <div className="scroll">
+          <table>
+            <thead><tr><th>Date</th><th>Contact</th><th>For</th><th className="hide-sm">Account</th><th className="num">Amount</th><th /></tr></thead>
+            <tbody>
+              {spending.map((s) => (
+                <tr key={s.entryId}>
+                  <td className="nowrap">{date(s.occurredOn)}</td>
+                  <td>{s.detailsHidden ? <i className="muted">Private entry by {s.recordedBy}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
+                  <td>{canEdit && s.mine ? (
+                    <select aria-label={`What ${s.contact ?? "the entry"} of ${date(s.occurredOn)} was for`} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
+                      <option value="">Not in the estimate</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
+                    </select>
+                  ) : name(s.lineId) ?? <span className="muted">Not in the estimate</span>}</td>
+                  <td className="hide-sm">{s.account ?? "—"}</td>
+                  <td className="num">{money(s.minor, p.currency)}</td>
+                  <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={`Take ${s.contact ?? "the entry"} of ${date(s.occurredOn)} out of the project`} onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="muted">Nothing yet. Choose the project when you add an entry or a receipt, pay a planned cost that comes from it, or assign an entry here.</p>}
+      {canEdit && candidates.data && candidates.data.length > 0 && (
+        <form className="fields" aria-label="Assign an entry" onSubmit={(e) => { e.preventDefault(); put.mutate({ id: entry, lineId: line || null }, { onSuccess: () => { setEntry(""); setLine(""); } }); }}>
+          <Field label="Assign one of your entries" wide><select value={entry} onChange={(e) => setEntry(e.target.value)} required>
+            <option value="">Choose…</option>
+            {candidates.data.map((c) => <option key={c.id} value={c.id}>{date(c.occurredOn)} · {c.contact ?? c.account} · {money(c.kind === "income" ? c.amountMinor : -c.amountMinor, p.currency)}</option>)}
+          </select></Field>
+          <Field label="For which line"><select value={line} onChange={(e) => setLine(e.target.value)}><option value="">Not in the estimate</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}</select></Field>
+          <button disabled={put.isPending}>Assign</button>
+        </form>
+      )}
+      {p.communityId && canEdit && <p className="muted small">Everyone who sees this project sees the date and amount of what is assigned to it. Shop, category and account stay visible only to those who may see them anyway.</p>}
+      <ErrorText error={put.error} />
+    </section>
   );
 }
