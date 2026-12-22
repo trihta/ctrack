@@ -57,6 +57,16 @@ RECEIPTS = [
         ("ZOBNA PASTA 75ML", 2, "KOS", 238, "pq"), ("MILO TEKOČE 500ML", 3, "KOS", 186, "pq"), ("ROBČKI PAPIRNATI", 6, "KOS", 65, "pq"),
         ("KREMA ZA ROKE", 1, "KOS", 520, "pq")],
         photo=dict(share=.7, tilt=-5, table="wood", ink=135, blur=2.6, shadow="soft")),
+    # A big weekly shop: the paper is four times as long as it is wide.
+    dict(name="very-long", store="HIPERMARKET JASEN", when="2026-12-18 12:09:47", items=[
+        (text, qty, "KG" if isinstance(qty, float) else "KOS", price, "pq") for text, qty, price in [
+            ("MOKA BELA 1KG", 2, 99), ("SLADKOR 1KG", 1, 125), ("SOL MORSKA", 1, 79), ("KVAS SVEŽ", 3, 35), ("OCET JABOLČNI", 1, 189),
+            ("PAPRIKA RDEČA", .486, 349), ("KUMARE", .718, 229), ("KORENJE", 1.052, 119), ("LIMONE", .395, 279), ("HRUŠKE", 1.317, 249),
+            ("SMETANA KISLA", 2, 129), ("SKUTA 500G", 2, 235), ("MOZZARELLA", 4, 109), ("PRŠUT 100G", 1, 459), ("SALAMA", 1, 389),
+            ("TUNA V OLJU", 5, 169), ("FIŽOL 400G", 3, 95), ("KORUZA 340G", 2, 115), ("PIRE PARADIŽNIK", 2, 139), ("ČAJ ZELIŠČNI", 1, 219),
+            ("KAKAV 200G", 1, 299), ("PIŠKOTI", 2, 175), ("SOK POMARANČNI", 3, 199), ("PIVO 0,5L", 6, 119), ("DETERGENT", 1, 349),
+            ("GOBICE 3/1", 1, 145)]],
+        photo=dict(share=.4, tilt=2, table="wood")),
 ]
 
 

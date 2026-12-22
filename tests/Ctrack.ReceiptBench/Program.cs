@@ -24,8 +24,8 @@ var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Encoder = Sys
 var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.Combine(folder, "expected.json")), json)!;
 (string Name, int Side, PrepSteps Steps, string? Prompt)[] variants =
 [
-    ("1280, as in 0.2.0", 1280, PrepSteps.None, PromptBefore),
-    ("1280, new prompt", 1280, PrepSteps.None, null),
+    ("1280, old question", 1280, PrepSteps.None, PromptBefore),
+    ("1280, new question", 1280, PrepSteps.None, null),
     ("2048 only", 2048, PrepSteps.None, null),
     ("2048 + finding", 2048, PrepSteps.FindReceipt, null),
     ("2048 + finding + lighting (default)", 2048, PrepSteps.All, null),

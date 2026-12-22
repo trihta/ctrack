@@ -76,8 +76,12 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
         }
         """)!.AsObject();
 
+    // About 60 per item, so 60 items. With the question (400) and a picture (llama.cpp shrinks it to at most 2116
+    // tokens of 32x32 pixels) it fits the default context of 8192.
+    private const int MaxAnswerTokens = 4096;
+
     public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
-        Parse(await AskAsync(jpeg, prompt ?? Prompt, "receipt", Schema, 2048, ct));
+        Parse(await AskAsync(jpeg, prompt ?? Prompt, "receipt", Schema, MaxAnswerTokens, ct));
 
     public async Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct)
     {
