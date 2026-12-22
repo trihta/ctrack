@@ -5,9 +5,10 @@ public static class ReceiptReader
 {
     private const int UsualDays = 31; // people scan receipts soon
 
-    public static async Task<ReceiptResult> ReadAsync(IReceiptModel model, byte[] image, string contentType, int maxSide, DateOnly today, CancellationToken ct)
+    public static async Task<ReceiptResult> ReadAsync(IReceiptModel model, byte[] image, string contentType, int maxSide, DateOnly today, CancellationToken ct,
+        TextWriter? log = null)
     {
-        var photo = ImagePrep.Prepare(image, contentType, maxSide);
+        var photo = ImagePrep.Prepare(image, contentType, maxSide, log: log);
         var result = await model.ReadAsync(photo.Jpeg, ct);
         return result with { PurchasedOn = await DateAsync(model, photo, result.PurchasedOn, today, ct) };
     }

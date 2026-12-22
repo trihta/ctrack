@@ -33,7 +33,10 @@ public static class ImagePrep
             FiscalCodeReader.Read,
             steps.HasFlag(PrepSteps.EvenLighting) ? Lighting.Even : _ => null, log);
 
-    /// <summary>With the steps given. One that returns null or fails is left out: the photo can still be read without it.</summary>
+    /// <summary>
+    /// With the steps given. One that returns null or fails is left out: the photo can still be read without it. Of a
+    /// failure the log gets the step and the kind of error, not the message: that could tell something about the photo.
+    /// </summary>
     public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide,
         Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light, TextWriter? log = null)
     {
@@ -43,17 +46,21 @@ public static class ImagePrep
             throw new NotSupportedException("HEIF/HEIC photos are not supported by the local agent; set the phone camera to JPEG (\"Most Compatible\").");
 
         using var photo = Decode(input);
-        using var receipt = OrNull(() => find(photo));
-        var code = OrNull(() => readCode(photo, receipt));
-        using var even = OrNull(() => light(receipt ?? photo));
+        using var receipt = OrNull("finding the receipt", () => find(photo));
+        var code = OrNull("reading the fiscal code", () => readCode(photo, receipt));
+        using var even = OrNull("evening out the lighting", () => light(receipt ?? photo));
         using var shrunk = Shrink(even ?? receipt ?? photo, maxSide);
         return new PreparedPhoto(shrunk.ToBytes(".jpg", new ImageEncodingParam(ImwriteFlags.JpegQuality, 88)), code);
-    }
 
-    private static T? OrNull<T>(Func<T?> step) where T : class
-    {
-        try { return step(); }
-        catch (Exception) { return null; } // unusual pictures make the native libraries fail in many ways
+        T? OrNull<T>(string name, Func<T?> step) where T : class
+        {
+            try { return step(); }
+            catch (Exception ex) // unusual pictures make the native libraries fail in many ways
+            {
+                log?.WriteLine($"{DateTime.Now:HH:mm:ss} {name} failed ({ex.GetType().Name}); going on without it");
+                return null;
+            }
+        }
     }
 
     /// <summary>Upright and in colour. Photos come from other people's phones (shared agents): refuse decompression bombs before decoding.</summary>
