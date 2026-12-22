@@ -76,13 +76,10 @@ jobs:
         run: |
           scp deploy/docker-compose.yml deploy/Caddyfile deploy/backup.sh "$TARGET:/opt/ctrack/"
           scp deploy/postgres/init-roles.sh "$TARGET:/opt/ctrack/postgres/"
-          # Unpack the new build over the old one (index.html points at the new hashed files at once), then delete stale files.
+          # Unpacks over the old build, then deletes stale files; fails if a file of the build is missing.
           tar -C web/dist -czf web.tgz .
-          scp web.tgz "$TARGET:/opt/ctrack/web.tgz"
-          ssh "$TARGET" 'cd /opt/ctrack && mkdir -p web && tar -xzf web.tgz -C web \
-            && tar -tzf web.tgz | grep -v "/$" | sed "s#^\./##" | sort > web.list \
-            && (cd web && find . -type f | sed "s#^\./##" | sort | comm -23 - ../web.list | xargs -r rm -f --) \
-            && rm -f web.tgz web.list'
+          scp web.tgz deploy/unpack-web.sh "$TARGET:/opt/ctrack/"
+          ssh "$TARGET" 'cd /opt/ctrack && bash unpack-web.sh web.tgz web && rm -f web.tgz'
       - name: Pull and restart
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
@@ -97,3 +94,17 @@ jobs:
           ssh "$TARGET" 'cd /opt/ctrack && f=/etc/caddy/Caddyfile \
             && docker compose exec -T caddy caddy validate --config "$f" --adapter caddyfile \
             && { docker compose exec -T caddy caddy reload --config "$f" --adapter caddyfile || docker compose restart caddy; }'
+      - name: Check that the app loads
+        env:
+          DOMAIN: ${{ vars.CTRACK_DOMAIN }}
+        if: vars.CTRACK_DOMAIN != ''
+        # What the live page loads must arrive as script and style, not as the fallback page (a white screen).
+        run: |
+          page=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "https://$DOMAIN/")
+          files=$(grep -oE '/assets/[^"]+\.(js|css)' <<<"$page")
+          for f in $files; do
+            type=$(curl -fsS -o /dev/null -w '%{content_type}' "https://$DOMAIN$f")
+            echo "$f: $type"
+            case "$f $type" in *.js\ *javascript*|*.css\ *css*) ;; *) echo "::error::$f is not served as a script or style"; exit 1;; esac
+          done
+          curl -fsS "https://$DOMAIN/health"

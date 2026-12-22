@@ -103,7 +103,13 @@ jobs:
           docker run --rm -e CTRACK_DOMAIN=budget.example.com -e "CTRACK_ADMIN_ALLOW=203.0.113.7 198.51.100.0/24" -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
-        run: bash -n security/live-check.sh deploy/backup.sh deploy/postgres/init-roles.sh
+        run: |
+          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+      - name: unpacking the web app
+        # On the runner and on the server's Ubuntu version, whose tools sort differently.
+        run: |
+          bash deploy/unpack-web.test.sh
+          docker run --rm -v "$PWD/deploy:/d:ro" ubuntu:26.04 bash /d/unpack-web.test.sh
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 24.04 and 26.04 runner VMs.
   bootstrap:
