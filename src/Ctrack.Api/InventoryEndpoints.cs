@@ -7,7 +7,8 @@ using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
-public sealed record NewLocation(string Name, string? Kind, Guid? SharedAccountId, Guid? CommunityId = null);
+public sealed record LocationTypeBody(string Name, Guid? CommunityId);
+public sealed record NewLocation(string Name, Guid? TypeId, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record ItemBody(string Name, string? Category, Guid? SharedAccountId, Guid? ParentId, Guid? LocationId,
     DateOnly? PurchasedOn, long? PurchaseMinor, string? Currency, Guid? PurchaseEntryId, string? Valuation,
     long? CurrentValueMinor, int? UsefulLifeMonths, long? ResidualMinor, DateOnly? WarrantyUntil, string? Serial,
@@ -53,17 +54,18 @@ public static partial class InventoryEndpoints
         // ---------- locations ----------
         api.MapGet("/locations", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select id, name, kind, shared_account_id as "sharedAccountId", community_id as "communityId" from app.locations order by name
+                select l.id, l.name, l.type_id as "typeId", t.name as type, l.shared_account_id as "sharedAccountId", l.community_id as "communityId"
+                from app.locations l left join app.location_types t on t.id = l.type_id order by l.name
                 """).RowsAsync())));
 
         api.MapPost("/locations", (NewLocation b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var id = await Cmd(c, t, """
-                insert into app.locations (owner_id, shared_account_id, community_id, name, kind) values (@me, @shared, @community, @name, @kind) returning id
+                insert into app.locations (owner_id, shared_account_id, community_id, name, type_id) values (@me, @shared, @community, @name, @type) returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
                 .P("community", b.CommunityId, NpgsqlDbType.Uuid)
-                .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind ?? "other", NpgsqlDbType.Text)
+                .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("type", b.TypeId, NpgsqlDbType.Uuid)
                 .ExecuteScalarAsync();
             return Results.Created($"/api/locations/{id}", new { id });
         }));
@@ -74,8 +76,8 @@ public static partial class InventoryEndpoints
             return Run(ctx, db, async (c, t) =>
             {
                 if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
-                var n = await Cmd(c, t, "update app.locations set name = @name, kind = coalesce(@kind, kind), community_id = @community where id = @id")
-                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("kind", b.Kind, NpgsqlDbType.Text)
+                var n = await Cmd(c, t, "update app.locations set name = @name, type_id = @type, community_id = @community where id = @id")
+                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("type", b.TypeId, NpgsqlDbType.Uuid)
                     .P("community", b.CommunityId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
@@ -85,6 +87,42 @@ public static partial class InventoryEndpoints
         api.MapDelete("/locations/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await Cmd(c, t, "delete from app.locations where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        api.MapGet("/location-types", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select id, name, community_id as "communityId" from app.location_types order by name
+                """).RowsAsync())));
+
+        api.MapPost("/location-types", (LocationTypeBody b, HttpContext ctx, Db db) =>
+        {
+            if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var id = await Cmd(c, t, "insert into app.location_types (owner_id, community_id, name) values (@me, @community, @name) returning id")
+                    .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).ExecuteScalarAsync();
+                return Results.Created($"/api/location-types/{id}", new { id });
+            });
+        });
+
+        api.MapPut("/location-types/{id:guid}", (Guid id, LocationTypeBody b, HttpContext ctx, Db db) =>
+        {
+            if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var n = await Cmd(c, t, "update app.location_types set name = @name, community_id = @community where id = @id")
+                    .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+                    .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
+
+        // Locations of this type stay, without a type.
+        api.MapDelete("/location-types/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.location_types where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 

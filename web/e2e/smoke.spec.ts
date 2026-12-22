@@ -65,12 +65,12 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
 test("consumables and shopping list", async ({ page }) => {
   await signIn(page, "bob");
 
-  await page.goto("/settings/lists?list=places");
-  await page.getByRole("button", { name: "New place" }).click();
-  await page.getByRole("form", { name: "New place" }).getByLabel("Name").fill("Fridge");
+  await page.goto("/settings/lists?list=locations");
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  await page.getByRole("form", { name: "New location" }).getByLabel("Name").fill("Fridge");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Fridge/ })).toBeVisible();
-  await page.getByRole("group", { name: "List" }).getByRole("button", { name: "Items" }).click();
+  await page.getByRole("group", { name: "List" }).getByRole("button", { name: "Items", exact: true }).click();
   await page.getByRole("button", { name: "New item" }).click();
   const item = page.getByRole("form", { name: "New item" });
   await item.getByLabel("Name").fill("Milk 1 l");
@@ -376,6 +376,47 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await expect(form.getByLabel("Who sees the details")).toHaveValue("amount_only");
   await page.goto("/accounts");
   await expect(page.getByLabel("Currency")).toHaveValue("USD");
+});
+
+test("lists are filled from suggestions; location types are the user's own", async ({ page }) => {
+  await signIn(page, "petra");
+  await page.goto("/settings/lists");
+  await page.getByRole("button", { name: "Add several" }).click();
+  const fill = page.getByRole("form", { name: "Add several" });
+  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await fill.getByLabel("Živila", { exact: true }).check();
+  await fill.getByLabel("Prihodki", { exact: true }).check(); // the whole group
+  await fill.getByLabel(/paste your own/).fill("Robot\nrobot\n\nživila\n");
+  await shot(page, "suggestions");
+  await fill.getByRole("button", { name: "Add 7" }).click(); // Živila, five incomes, Robot once
+  await expect(fill).toHaveCount(0);
+  await expect(page.locator("tbody tr")).toHaveCount(7);
+  await expect(page.getByRole("row", { name: /Plača.*Prihodki.*Income/ })).toBeVisible();
+  // What is there already is not offered again.
+  await page.getByRole("button", { name: "Add several" }).click();
+  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await expect(fill.getByLabel("Plača", { exact: true })).toHaveCount(0);
+  await fill.getByRole("button", { name: "Close" }).click();
+
+  const list = page.getByRole("group", { name: "List", exact: true });
+  await list.getByRole("button", { name: "Location types" }).click();
+  await page.getByRole("button", { name: "New location type" }).click();
+  await page.getByRole("form", { name: "New location type" }).getByLabel("Name").fill("Wine celar");
+  await page.getByRole("button", { name: "Save" }).click();
+  await list.getByRole("button", { name: "Locations", exact: true }).click();
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  const form = page.getByRole("form", { name: "New location" });
+  await form.getByLabel("Name").fill("Downstairs");
+  await form.getByLabel("Type").selectOption({ label: "Wine celar" });
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Downstairs.*Wine celar/ })).toBeVisible();
+  // Renaming the type shows on the location.
+  await list.getByRole("button", { name: "Location types" }).click();
+  await page.getByRole("button", { name: "Edit Wine celar" }).click();
+  await page.getByRole("form", { name: "Edit location type" }).getByLabel("Name").fill("Wine cellar");
+  await page.getByRole("button", { name: "Save" }).click();
+  await list.getByRole("button", { name: "Locations", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Downstairs.*Wine cellar/ })).toBeVisible();
 });
 
 test("the menu names the modules", async ({ page }) => {

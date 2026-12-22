@@ -118,6 +118,14 @@ form .seg button { flex: 1 1 auto; padding: 0 8px; }
 .seg button[aria-pressed="true"] { background: #fff; color: var(--green); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-weight: 600; }
 .error { color: var(--red); font-size: 14px; }
 
+/* suggestions */
+.suggest { max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+.suggest .check { min-height: 40px; }
+.suggest fieldset { border: 0; border-top: 1px solid var(--line); margin: 4px 0 0; padding: 4px 0 0; }
+.suggest legend { float: left; width: 100%; padding: 0; }
+.suggest legend + * { clear: both; }
+.suggest fieldset > .check { padding-left: 28px; }
+
 /* settings: what it is on the left, the choice on the right */
 .settings { max-width: 860px; display: flex; flex-direction: column; gap: 16px; }
 .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }

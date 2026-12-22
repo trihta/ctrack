@@ -31,7 +31,7 @@ export function Consumables() {
           title="In stock"
           actions={
             <select value={location} onChange={(e) => setLocation(e.target.value)} aria-label="Location" style={{ width: "auto" }}>
-              <option value="">All places</option>
+              <option value="">All locations</option>
               {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           }
@@ -103,7 +103,7 @@ function AddStock({ locations }: { locations: Location[] }) {
           <Field label="Quantity"><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
           <Field label="Paid"><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
           <Field label="Best before"><input type="date" value={best} onChange={(e) => setBest(e.target.value)} /></Field>
-          <Field label="Where">
+          <Field label="Location">
             <select value={loc} onChange={(e) => setLoc(e.target.value)}>
               <option value="">Default</option>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

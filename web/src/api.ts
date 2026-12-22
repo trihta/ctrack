@@ -88,7 +88,8 @@ export interface Planned {
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null; accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; communityId: string | null; canEdit: boolean;
 }
-export interface Location { id: string; name: string; kind: string; communityId: string | null }
+export interface Location { id: string; name: string; typeId: string | null; type: string | null; communityId: string | null }
+export interface LocationType { id: string; name: string; communityId: string | null }
 export interface Product {
   id: string; name: string; brand: string | null; category: string; isFood: boolean; unit: string; trackMode: "stock" | "spending";
   minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; sharedAccountId: string | null; communityId: string | null;
