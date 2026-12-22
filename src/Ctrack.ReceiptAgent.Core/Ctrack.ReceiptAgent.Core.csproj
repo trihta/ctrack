@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The agent itself, shared by the CLI (ctrack-agent) and the desktop app. -->
+  <PropertyGroup>
+    <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
+    <!-- CtrackClient.Version reports this assembly's version; publishing with -p:Version sets it too. -->
+    <Version>0.3.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" />
+    <PackageReference Include="OpenCvSharp4.runtime.win.slim" />
+    <PackageReference Include="OpenCvSharp4.official.runtime.linux-x64.slim" />
+    <PackageReference Include="ZXingCpp" />
+    <PackageReference Include="bblanchon.PDFium.Win32" />
+    <PackageReference Include="bblanchon.PDFium.Linux" />
+  </ItemGroup>
+</Project>

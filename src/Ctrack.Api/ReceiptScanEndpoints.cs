@@ -139,7 +139,7 @@ public static class ReceiptScanEndpoints
         api.MapGet("/receipts/scans/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var row = await Cmd(c, t, """
-                select id, status, reader, result, error, entry_id as "entryId", receipt_id as "receiptId",
+                select id, status, reader, content_type as "contentType", result, error, entry_id as "entryId", receipt_id as "receiptId",
                        created_at as "createdAt", read_at as "readAt", applied_at as "appliedAt",
                        image_purged_at as "imagePurgedAt"
                 from app.receipt_scans where id = @id

@@ -48,7 +48,7 @@ export function Agents() {
         <ol className="stack" style={{ paddingLeft: 20, margin: 0 }}>
           <li>Download the bundle for your computer from <a href={releases} target="_blank" rel="noreferrer">the releases page</a> and unpack it.</li>
           <li>Get a pairing code here (valid 15 minutes).</li>
-          <li>Run the command shown, then <code>ctrack-agent run</code>.</li>
+          <li>Start <code>ctrack-agent-gui</code>, enter this site's address and the code, and click Pair, then Start. Without a screen: run the command shown with the code, then <code>ctrack-agent run</code>.</li>
         </ol>
         <form className="fields" onSubmit={(e) => { e.preventDefault(); pair.mutate({ name: name || null }, { onSuccess: (r) => setPairing(r) }); }}>
           <Field label="Name for this computer" wide><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Home PC" /></Field>

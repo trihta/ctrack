@@ -127,7 +127,7 @@ export interface ScanLine { text: string; qty: number; totalMinor: number }
 export interface ScanResult { store: string | null; purchasedOn: string | null; totalMinor: number | null; currency: string | null; lines: ScanLine[] }
 export interface Scan {
   id: string; status: "pending" | "reading" | "read" | "failed" | "applied"; reader?: string | null; result?: ScanResult | null;
-  error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null;
+  contentType?: string; error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null;
   imagePurgedAt?: string | null;
 }
 export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }
