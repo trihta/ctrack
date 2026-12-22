@@ -178,7 +178,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         {every && <Field label={`Every how many ${every}s`}><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>}
         {loans.length > 0 && <AccountSelect label="Pays off" value={loanId} onChange={setLoanId} accounts={loans} empty="No loan" />}
         {!loanId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
-        <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId)} empty="Decide when paying" />
+        <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId && (!loanId || a.currency === accounts.find((l) => l.id === loanId)?.currency))} empty="Decide when paying" />
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
@@ -196,7 +196,8 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
 
 function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const defaults = useDefaults();
-  const from = writable(accounts).filter((a) => a.id !== plan.toAccountId);
+  const loan = accounts.find((a) => a.id === plan.toAccountId);
+  const from = writable(accounts).filter((a) => a.id !== plan.toAccountId && (!loan || a.currency === loan.currency));
   const [amount, setAmount] = useState(minorToInput(plan.expectedMinor));
   const [on, setOn] = useState(today());
   const [accountId, setAccountId] = useState(plan.accountId ?? (from.length === 1 ? from[0].id : from.find((a) => a.id === defaults.defaultAccountId)?.id ?? ""));

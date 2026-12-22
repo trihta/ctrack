@@ -270,10 +270,14 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [toAccount, setToAccount] = useState("");
   const [project, setProject] = useState<ProjectChoice>(noProject);
   const [formError, setFormError] = useState("");
+  // One id per entry: pressing Save again after a lost connection finds the first one instead of adding another.
+  const [id] = useState(() => crypto.randomUUID());
+  const targets = accounts.filter((a) => a.id !== account.id && a.currency === account.currency);
+  const others = accounts.some((a) => a.id !== account.id && a.currency !== account.currency);
 
   const save = useAction(
     async (body: object) => {
-      const { id } = await api.post<{ id: string }>("/api/entries", body);
+      await api.post("/api/entries", body);
       if (kind !== "transfer") await assign(id, project);
     },
     entryKeys,
@@ -283,11 +287,11 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     e.preventDefault();
     const minor = parseMoney(amount);
     if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
-    if (kind === "transfer" && (!toAccount || toAccount === account.id)) return setFormError("Choose the account to transfer to");
+    if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
     setFormError("");
     save.mutate(
       {
-        accountId: account.id, kind, occurredOn: on, amountMinor: minor, visibility,
+        id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null,
@@ -320,7 +324,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           <Field label="To account">
             <select value={toAccount} onChange={(e) => setToAccount(e.target.value)}>
               <option value="">Choose…</option>
-              {accounts.filter((a) => a.id !== account.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {targets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </Field>
         ) : (
@@ -338,6 +342,9 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           </>
         )}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
+        {kind === "transfer" && others && (
+          <p className="muted small wide">Only accounts in {account.currency}. For another currency, record an expense here and an income there.</p>
+        )}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label="Who sees the details">
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>

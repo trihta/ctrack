@@ -127,3 +127,15 @@ Every finding was checked against the code.
 | F-12 ImageSharp | Right for the released agent. **Fixed in agent 0.3.0** (pull request #86): ImageSharp and its audit exceptions are gone. Photos are decoded by OpenCV, with size limits checked before decoding and in the decoder, tested with malicious files. |
 | F-13 share target | Right; what mattered more than storage was that a shared file was uploaded without asking. **Fixed:** forms that say they come from another website are refused, only photos and PDFs up to 10 MB (60 MB together) are taken, and the app asks before it uploads. A service worker can't see the `Origin` and Fetch Metadata headers, so asking is what the protection rests on. |
 
+## Financial correctness (added to the review at 16:03, answered 2026-12-22)
+
+The review's second version (branch `review/security-2026-12-22`) asks for proof that balances, transfers, budgets, repeating costs, imports and recovery are right before more features are added. Right. The check found four defects, all fixed with migration `0018_ledger_integrity.sql`, the API and the forms:
+
+| Defect | Fix |
+|---|---|
+| A bill due on the 29th to 31st stayed on the 28th after February | the day is remembered |
+| A transfer between currencies added the same number to both accounts | refused by the database |
+| An entry could have another currency than its account (API only) | refused by the database; bank imports set such a transaction aside |
+| Saving again after a lost connection could add an entry twice | the app chooses the entry's id |
+
+`LedgerIntegrityTests` covers the review's list: transfers, edits and deletions of old entries, simultaneous writes, currencies, repeating costs, import repeats, and interrupted transactions, with randomised comparison against an independent calculation. Not covered yet: budgets, because nothing in the app compares them with spending until forecasts exist; exchange rates, because there are none; two people editing the same entry, where the later change wins.
