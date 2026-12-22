@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { api, type Me } from "./api";
 import { Icon, Logo, type IconName } from "./icons";
@@ -16,6 +16,9 @@ const modules: Module[] = [
   { name: "Settings", icon: "settings", sections: [["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
 ];
 
+// The phone bar has room for four modules and the add button; these two are in the account menu there.
+const inMenuOnPhones = ["Communities", "Settings"];
+
 function initials(me?: Me): string {
   const words = (me?.name || me?.email || "?").split(/[\s.@_-]+/).filter(Boolean);
   return ((words[0]?.[0] ?? "?") + (me?.name && words.length > 1 ? words[words.length - 1][0] : words[0]?.[1] ?? "")).toUpperCase();
@@ -30,9 +33,13 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
         <Link to="/" className="brand"><Logo />ctrack</Link>
         <nav aria-label="Main">
           {modules.map((m) => (
-            <Link key={m.name} to={m.sections[0][0]} className={m.name === "Settings" ? "last" : undefined} aria-current={m === current ? "page" : undefined}>
-              <Icon name={m.icon} />{m.name}
-            </Link>
+            <Fragment key={m.name}>
+              {/* Phones: adding an entry is one tap away, in the middle of the bar. */}
+              {m.name === "Receipts" && <Link to="/ledger?new=1" className="add only-sm" aria-label="New entry"><Icon name="plus" size={26} /></Link>}
+              <Link to={m.sections[0][0]} className={inMenuOnPhones.includes(m.name) ? "hide-phone" : undefined} aria-current={m === current ? "page" : undefined}>
+                <Icon name={m.icon} />{m.name}
+              </Link>
+            </Fragment>
           ))}
         </nav>
       </div>
@@ -83,6 +90,7 @@ function AccountMenu({ me }: { me?: Me }) {
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
+          <Link to="/communities" className="only-sm"><Icon name="communities" size={18} />Communities</Link>
           <Link to="/settings/lists" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
         </div>

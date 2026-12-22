@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
@@ -35,6 +35,14 @@ export function Ledger() {
   });
   // The side panel: a new entry, or the id of the one being edited.
   const [panel, setPanel] = useState<string | null>(null);
+  // "New entry" from anywhere in the app lands here as ?new=1.
+  useEffect(() => {
+    if (!params.has("new")) return;
+    setPanel("new");
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [kind, setKind] = useState("");
@@ -69,7 +77,16 @@ export function Ledger() {
     && (!category || e.details?.categoryId === category)
     && (!kind || e.kind === kind));
   const filtered = shown.length !== rows.length;
-  const canAdd = account && account.role !== "viewer";
+  const writable = accounts.data.filter((a) => a.role !== "viewer");
+  const canAdd = writable.length > 0;
+  // Show the account and month the new entry went to, so it never seems to vanish.
+  const added = (toAccount: string, on: string) => {
+    const next = new URLSearchParams(params);
+    next.set("account", toAccount);
+    next.set("month", on.slice(0, 7));
+    setParams(next, { replace: true });
+    setPanel(null);
+  };
 
   return (
     <main className="page">
@@ -150,7 +167,7 @@ export function Ledger() {
             </div>
           )}
         </div>
-        {panel === "new" && account && canAdd && <AddEntry key={account.id} account={account} accounts={accounts.data} categories={choices} onClose={() => setPanel(null)} />}
+        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => a.id === accountId) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
         {edited && <EditEntry key={edited.id} entry={edited} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
       </div>
     </main>
@@ -212,14 +229,18 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
   );
 }
 
-function AddEntry({ account, accounts, categories, onClose }: { account: Account; accounts: Account[]; categories: Category[]; onClose: () => void }) {
+function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
+  first: Account; writable: Account[]; accounts: Account[]; categories: Category[]; onAdded: (accountId: string, on: string) => void; onClose: () => void;
+}) {
+  const [accountId, setAccountId] = useState(first.id);
+  const account = writable.find((a) => a.id === accountId) ?? first;
   const [kind, setKind] = useState<"expense" | "income" | "transfer">("expense");
   const [amount, setAmount] = useState("");
   const [on, setOn] = useState(today());
   const [payee, setPayee] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [note, setNote] = useState("");
-  const [visibility, setVisibility] = useState<Visibility>(account.defaultVisibility);
+  const [visibility, setVisibility] = useState<Visibility>(first.defaultVisibility);
   const [toAccount, setToAccount] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -232,7 +253,7 @@ function AddEntry({ account, accounts, categories, onClose }: { account: Account
     e.preventDefault();
     const minor = parseMoney(amount);
     if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
-    if (kind === "transfer" && !toAccount) return setFormError("Choose the account to transfer to");
+    if (kind === "transfer" && (!toAccount || toAccount === account.id)) return setFormError("Choose the account to transfer to");
     setFormError("");
     save.mutate(
       {
@@ -241,7 +262,7 @@ function AddEntry({ account, accounts, categories, onClose }: { account: Account
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null,
       },
-      { onSuccess: () => { setAmount(""); setPayee(""); setNote(""); } },
+      { onSuccess: () => onAdded(account.id, on) },
     );
   };
 
@@ -254,8 +275,16 @@ function AddEntry({ account, accounts, categories, onClose }: { account: Account
           ))}
         </div>
       <div className="fields">
-        <Field label="Amount"><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        <Field label="Amount"><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
         <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+        <Field label={kind === "income" ? "Into account" : "From account"}>
+          <select value={account.id} onChange={(e) => {
+            setAccountId(e.target.value);
+            setVisibility(writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
+          }}>
+            {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
         {kind === "transfer" ? (
           <Field label="To account">
             <select value={toAccount} onChange={(e) => setToAccount(e.target.value)}>

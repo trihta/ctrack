@@ -202,6 +202,26 @@ test("lists can be renamed and archived; old entries keep the name", async ({ pa
   await expect(page.getByRole("form", { name: "New entry" }).getByLabel("Category").locator("option")).toHaveText(["None"]);
 });
 
+test("the plus button on a phone opens a new entry from any page", async ({ page }) => {
+  test.skip(test.info().project.name !== "phone", "phones only; desktops have New entry in the ledger");
+  await signIn(page, "hana");
+  await ok(page, "POST", "/api/accounts", { name: "Card" });
+  const cash = (await ok(page, "POST", "/api/accounts", { name: "Wallet" })).id;
+  await page.goto("/shopping");
+  await page.getByRole("link", { name: "New entry" }).click();
+  const form = page.getByRole("form", { name: "New entry" });
+  await expect(form.getByLabel("Amount")).toBeFocused();
+  await form.getByLabel("Amount").fill("3,20");
+  await form.getByLabel("From account").selectOption(cash);
+  await form.getByLabel("Payee").fill("Kiosk");
+  await shot(page, "new-entry");
+  await form.getByRole("button", { name: "Save" }).click();
+  // The form closes and the ledger shows the account it went to.
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Kiosk/ })).toBeVisible();
+});
+
 test("the account menu holds the profile and sign out", async ({ page }) => {
   const email = await signIn(page, "gina");
   await page.getByRole("button", { name: "Your account" }).click();
