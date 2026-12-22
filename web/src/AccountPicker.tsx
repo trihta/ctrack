@@ -1,10 +1,16 @@
+import { useEffect, useState } from "react";
 import type { Account } from "./api";
 import { Icon } from "./icons";
 import { usePopup } from "./popup";
 
 /** Chooses one, several or all accounts. At least one stays chosen. */
-export function AccountPicker({ id, accounts, chosen, onChange }: { id?: string; accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
+export function AccountPicker({ id, accounts, chosen: applied, onChange: apply }: { id?: string; accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   const { box, open, setOpen } = usePopup();
+  // The page behind follows a moment later (it changes the address); the ticks must answer at once.
+  const [chosen, setChosen] = useState(applied);
+  const key = applied.join();
+  useEffect(() => setChosen(key.split(",")), [key]);
+  const onChange = (ids: string[]) => { setChosen(ids); apply(ids); };
   const all = chosen.length === accounts.length;
   const names = accounts.filter((a) => chosen.includes(a.id)).map((a) => a.name);
   const toggle = (account: string) => {
