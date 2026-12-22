@@ -40,7 +40,7 @@ builder.Services.AddRateLimiter(o =>
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
     // Receipt uploads are large; a stricter limit per user on top of the global one.
-    var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 30);
+    var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 100);
     o.AddPolicy(ReceiptScanEndpoints.UploadPolicy, ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/
 import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 import { api, type Community } from "./api";
 import { money, visibilityLabel } from "./format";
+import { Icon } from "./icons";
 
 export function Money({ minor, currency, signed, kind }: { minor: number | null | undefined; currency?: string; signed?: boolean; kind?: string }) {
   if (minor === null || minor === undefined) return <span className="muted">—</span>;
@@ -71,5 +72,18 @@ export function ShareSelect({ value, onChange, label = "Shared with" }: { value:
         {data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
     </Field>
+  );
+}
+
+/** A button that opens the camera (on phones) or the file picker, which takes several files at once. */
+export function FileButton({ label, onFiles, camera, primary, disabled, className = "" }: {
+  label: ReactNode; onFiles: (files: File[]) => void; camera?: boolean; primary?: boolean; disabled?: boolean; className?: string;
+}) {
+  return (
+    <label className={`btn filebtn${primary ? " primary" : ""}${disabled ? " disabled" : ""} ${className}`}>
+      {camera && <Icon name="camera" size={18} />}{label}
+      <input type="file" accept="image/*,application/pdf" disabled={disabled} {...(camera ? { capture: "environment" as const } : { multiple: true })}
+        onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; onFiles(files); }} />
+    </label>
   );
 }

@@ -48,7 +48,7 @@ services:
       Auth__Entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
       DataProtection__KeysPath: /data/keys
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
-      Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-30}
+      Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
     volumes:
       - apikeys:/data/keys
     depends_on:
