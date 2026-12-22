@@ -1,8 +1,11 @@
 """A stand-in for the cTrack server: hands out one pairing, settings, and a small copy. For service-test.sh only."""
-import hashlib, json, sys
+import hashlib, io, json, sys, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-COPY = b"made-up copy " * 10000
+buffer = io.BytesIO()
+with zipfile.ZipFile(buffer, "w") as z:
+    z.writestr("data.json", '{"note": "made-up copy"}' + " " * 100000)
+COPY = buffer.getvalue()
 state = {"settings": {"system": False, "folder": None, "every": "day", "weekday": 7, "monthDay": 1, "at": "03:00", "keepLast": 14, "keepMonths": 12,
                       "paused": False, "requestedAt": None}, "runs": [], "beats": 0}
 

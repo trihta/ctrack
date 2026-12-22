@@ -32,7 +32,7 @@ if ! $win; then # from inside the service: only its own folder and the allowed o
   rm "$work/first/cTrack backups/probe"; echo "ok: the rest of the home folder is closed to it"
 fi
 f=$(find "$work/first/cTrack backups" -name 'ctrack-data-*.zip' | head -1)
-[ "$($sudo cat "$f" | wc -c)" -eq 130000 ]
+grep -aq "made-up copy" "$f"
 $win || [ "$(stat -c '%U %a' "$f")" = "$USER 600" ]
 
 echo "Another folder, set on the server only: the operating system refuses the service."
