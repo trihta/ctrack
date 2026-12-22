@@ -676,6 +676,22 @@ public class ApiHttpTests
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = account })).StatusCode);
     }
 
+    /// <summary>The page shows a photo, and a link for a PDF, which must open and not be saved or taken for something else.</summary>
+    [Fact]
+    public async Task Pdf_scan_says_what_it_is_and_opens_in_the_browser()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync());
+        var a = api.As(await api.UserAsync("ana"));
+        var file = new ByteArrayContent("%PDF-1.4 <script>made up</script>"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("text/html"); // what the sender says doesn't count
+        var scan = (await (await a.PostAsync("/api/receipts/scans", new MultipartFormDataContent { { file, "file", "r.html" } })).JsonAsync()).Id();
+        Assert.Equal("application/pdf", (await a.GetJsonAsync($"/api/receipts/scans/{scan}")).GetProperty("contentType").GetString());
+        using var opened = await a.GetAsync($"/api/receipts/scans/{scan}/image");
+        Assert.Equal("application/pdf", opened.Content.Headers.ContentType!.ToString());
+        Assert.Null(opened.Content.Headers.ContentDisposition);
+    }
+
     [Fact]
     public void Azure_receipt_result_is_parsed()
     {

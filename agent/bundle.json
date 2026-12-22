@@ -1,12 +1,21 @@
 {
   "llamaCpp": {
     "repo": "ggml-org/llama.cpp",
-    "release": "latest",
+    "release": "b13605",
     "assets": {
-      "win-x64": "bin-win-cpu-x64\\.zip$",
-      "linux-x64": "bin-ubuntu-x64\\.(zip|tar\\.gz)$",
-      "osx-arm64": "bin-macos-arm64\\.(zip|tar\\.gz)$"
+      "win-x64": {
+        "name": "llama-b13605-bin-win-cpu-x64.zip",
+        "sha256": "68a986c363dc7445fa3d2263f301a5ee547582ab67dc9caa8e7bc0c109410695"
+      },
+      "linux-x64": {
+        "name": "llama-b13605-bin-ubuntu-x64.tar.gz",
+        "sha256": "fcba06e5b6f68378e4f13ad465e011115e21d427bf233b47139cd52ef6984657"
+      }
     }
+  },
+  "licenceArchives": {
+    "pdfium-linux-x64.tgz": "56a043d7a70a28d990a6dad6a72c84f7587d41c5ed763c830da58e06e3fcbc3b",
+    "ippicv_2026.0.0_lnx_intel64_20260630_general.tgz": "f67d5705558cce690716ede0223346f8a45deccad7495117d71f5469126790fa"
   },
   "model": {
     "name": "Qwen3-VL-2B-Instruct (Q4_K_M) with Q8_0 vision projector",

@@ -1,0 +1,100 @@
+name: receipt-reading
+
+# Measures how well the real model reads made-up receipts. The table is in the summary of the last job. When what it
+# measures changes: the default settings only (about 15 minutes). By hand with "full": each preparation step switched
+# on in turn, two picture sizes, and PDFs with and without their text (about 40 minutes).
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Compare all variants, not only the default
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "src/Ctrack.ReceiptAgent.Core/*.cs"
+      - "tests/Ctrack.ReceiptBench/**"
+      - "agent/bundle.json"
+      - "agent/fetch-runtime.sh"
+      - "agent/download.sh"
+      - ".github/workflows/receipt-reading.yml"
+      - "Directory.Packages.props"
+
+permissions:
+  contents: read
+
+# Only the newest state of a branch is worth the time.
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The list is in tests/Ctrack.ReceiptBench/Program.cs; 5 is the default, 6 the default for PDFs.
+        variant: ${{ fromJSON(inputs.full && '[0, 1, 2, 3, 4, 5, 6, 7]' || '[5, 6]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120   # usually 15 to 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_NOLOGO: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Draw the receipts
+        run: |
+          sudo apt-get install -y -q fonts-dejavu-core
+          pip install --quiet --break-system-packages opencv-python-headless==4.13.* numpy pillow reportlab
+          python3 tests/Ctrack.ReceiptBench/make_receipts.py /tmp/receipts
+      - name: Model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/model-cache
+          key: model-${{ hashFiles('agent/bundle.json') }}
+      - name: llama.cpp and the model
+        run: agent/fetch-runtime.sh linux-x64 /tmp/agent
+      - name: Read them
+        run: |
+          mkdir /tmp/rows
+          lscpu | grep -E '^(CPU\(s\)|Model name)'   # runners differ in speed by up to two times
+          N=${{ matrix.variant }}
+          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json "$N" "/tmp/rows/summary-$N.md" "/tmp/rows/details-$N.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rows-${{ matrix.variant }}
+          path: /tmp/rows
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 5
+        with:
+          name: receipts
+          path: /tmp/receipts
+
+  table:
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-*
+          merge-multiple: true
+          path: rows
+      - run: |
+          {
+            echo "## Made-up receipts read by the real model"
+            echo
+            echo "Right answers. *Date, model*: the model's own first answer, without the fiscal code; *date, final*: with the code and the second question. Each variant runs on a machine of its own, so compare the seconds roughly."
+            echo
+            echo "| Variant | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds per receipt |"
+            echo "|---|---|---|---|---|---|---|---|---|"
+            cat rows/summary-*.md
+            echo
+            echo "| Variant | Receipt | Fiscal code | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds |"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|"
+            cat rows/details-*.md
+          } | tee -a "$GITHUB_STEP_SUMMARY"

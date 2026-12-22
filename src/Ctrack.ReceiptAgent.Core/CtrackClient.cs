@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Reflection;
 using System.Text.Json;
 
 namespace Ctrack.ReceiptAgent;
@@ -13,9 +12,9 @@ public sealed record ReceiptResult(string? Store, DateOnly? PurchasedOn, long? T
 public sealed class AgentUnauthorizedException() : Exception("The server rejected this agent's token. Pair it again (ctrack-agent pair ...).");
 
 /// <summary>Talks to the ctrack server's /agent API. Only outgoing HTTPS; nothing listens on this computer.</summary>
-public sealed class CtrackClient
+public sealed class CtrackClient : IDisposable
 {
-    public static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+    public static readonly string Version = typeof(CtrackClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
 
@@ -29,6 +28,8 @@ public sealed class CtrackClient
 
     public static CtrackClient For(string serverUrl, string? token) =>
         new(new HttpClient { BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(60) }, token);
+
+    public void Dispose() => _http.Dispose();
 
     public async Task<(Guid AgentId, string Token)> PairAsync(string code, string? name, CancellationToken ct = default)
     {
@@ -59,6 +60,7 @@ public sealed class CtrackClient
         return await response.Content.ReadFromJsonAsync<AgentJob>(Json, ct);
     }
 
+    /// <summary>Throws an <see cref="HttpRequestException"/> with the status when the server doesn't take it, also for 409.</summary>
     public async Task SubmitResultAsync(Guid scanId, ReceiptResult result, CancellationToken ct = default)
     {
         using var response = await _http.PostAsJsonAsync($"agent/jobs/{scanId}/result", new
@@ -69,7 +71,8 @@ public sealed class CtrackClient
             currency = result.Currency,
             lines = result.Lines.Select(l => new { text = l.Text, qty = l.Qty, totalMinor = l.TotalMinor }),
         }, Json, ct);
-        await EnsureAsync(response);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task SubmitErrorAsync(Guid scanId, string message, CancellationToken ct = default)

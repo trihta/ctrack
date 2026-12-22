@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The agent's window: pairing, status, log, running while signed in (tray) or as a background service. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>ctrack-agent-gui</AssemblyName>
+    <RootNamespace>Ctrack.ReceiptAgent.Desktop</RootNamespace>
+    <Version>0.3.0</Version>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- One self-contained file per platform, like ctrack-agent, which it needs next to it for the background service. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/*.png;Assets/app.ico;Assets/Fonts/*.ttf" />
+  </ItemGroup>
+</Project>

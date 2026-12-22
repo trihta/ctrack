@@ -1,16 +1,15 @@
 name: agent
 
-# Builds the all-in-one receipt agent bundles: the agent (self-contained, single file), llama.cpp's
-# llama-server, and the Qwen3-VL-2B model, per platform. The Linux bundle is smoke-tested by reading
-# a sample receipt with the real model. Publishes a GitHub release for tags agent-v* (or when asked).
-# Cost: pull requests build and smoke-test only the Linux bundle; releases and manual runs build Linux and
-# Windows. No macOS bundle for now.
+# Builds the all-in-one receipt agent bundles: the agent as a program for the command line and as a desktop app
+# (self-contained, single files), llama.cpp's llama-server, and the Qwen3-VL-2B model, for Linux and Windows. The Linux
+# bundle is smoke-tested by reading a sample receipt with the real model. Runs on pull requests that change the agent and
+# keeps both bundles there as artifacts for a week. Publishes a GitHub release for tags agent-v* (or when asked).
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version, e.g. 0.1.0
-        default: 0.1.0
+        description: Version, e.g. 0.3.0
+        default: 0.3.0
       publish:
         description: Publish a GitHub release with the bundles
         type: boolean
@@ -18,40 +17,25 @@ on:
   push:
     tags: ["agent-v*"]
   pull_request:
-    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
+    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Build.props", "Directory.Packages.props", "global.json"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: agent-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
-    steps:
-      - id: m
-        env:
-          RUNNER: ubuntu-latest   # never self-hosted: the repository is public
-        run: |
-          linux="{\"rid\":\"linux-x64\",\"os\":\"$RUNNER\"}"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
-          else
-            # No macOS bundle for now (nobody uses one; Mac runner minutes are the expensive ones). To bring it
-            # back, add {"rid":"osx-arm64","os":"macos-latest"}: the macOS steps below are still in place.
-            echo "matrix={\"include\":[$linux,{\"rid\":\"win-x64\",\"os\":\"$RUNNER\"}]}" >> "$GITHUB_OUTPUT"
-          fi
-
   bundle:
-    needs: plan
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.os }}
+      matrix:
+        rid: [linux-x64, win-x64]
+    runs-on: ubuntu-latest   # never self-hosted: the repository is public
+    timeout-minutes: 60       # usually about 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}
@@ -62,43 +46,17 @@ jobs:
           global-json-file: global.json
 
       - name: Version
+        id: version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.1.0' }}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.3.0' }}"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
-      - name: Agent
-        run: dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
-
-      - name: llama.cpp
-        shell: bash
+      - name: Agent and desktop app
         run: |
-          set -euo pipefail
-          REPO=$(jq -r .llamaCpp.repo agent/bundle.json)
-          REL=$(jq -r .llamaCpp.release agent/bundle.json)
-          PATTERN=$(jq -r --arg r "$RID" '.llamaCpp.assets[$r]' agent/bundle.json)
-          if [ "$REL" = latest ]; then
-            # The newest release that actually carries a binary for this platform (some releases only point to builds).
-            REL=$(gh api "repos/$REPO/releases?per_page=40" \
-              | jq -r --arg p "$PATTERN" '[.[] | select(.draft | not) | select(any(.assets[]; .name | test($p)))][0].tag_name // empty')
-            if [ -z "$REL" ]; then echo "No recent $REPO release has an asset matching '$PATTERN'"; exit 1; fi
-          fi
-          ASSETS=$(gh release view "$REL" --repo "$REPO" --json assets -q '.assets[].name')
-          ASSET=$(echo "$ASSETS" | grep -E "$PATTERN" | head -1 || true)
-          if [ -z "$ASSET" ]; then echo "No asset matching '$PATTERN' in $REPO $REL. Available:"; echo "$ASSETS"; exit 1; fi
-          echo "llama.cpp $REL: $ASSET"
-          echo "LLAMA_RELEASE=$REL" >> "$GITHUB_ENV"
-          mkdir -p /tmp/llama/x
-          gh release download "$REL" --repo "$REPO" --pattern "$ASSET" --dir /tmp/llama --clobber
-          cd /tmp/llama/x
-          case "$ASSET" in *.zip) unzip -q "../$ASSET" ;; *.tar.gz) tar xzf "../$ASSET" ;; esac
-          SERVER=$(find . -type f \( -name llama-server -o -name llama-server.exe \) | head -1)
-          if [ -z "$SERVER" ]; then echo "llama-server not found in $ASSET"; find . | head -50; exit 1; fi
-          mkdir -p "$GITHUB_WORKSPACE/bundle/llama"
-          cp -a "$(dirname "$SERVER")"/. "$GITHUB_WORKSPACE/bundle/llama/"
-          mkdir -p "$GITHUB_WORKSPACE/bundle/licenses"
-          gh api "repos/$REPO/contents/LICENSE" -H "Accept: application/vnd.github.raw" > "$GITHUB_WORKSPACE/bundle/licenses/llama.cpp-LICENSE.txt"
-          ls -la "$GITHUB_WORKSPACE/bundle/llama" | head -40
+          dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
 
       - name: Model cache
         uses: actions/cache@v4
@@ -106,27 +64,18 @@ jobs:
           path: ~/model-cache
           key: model-${{ hashFiles('agent/bundle.json') }}
 
-      - name: Model
+      - name: llama.cpp and the model
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p ~/model-cache
-          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-          jq -c '.model.files[]' agent/bundle.json | while read -r f; do
-            URL=$(echo "$f" | jq -r .url); P=$(echo "$f" | jq -r .path); SHA=$(echo "$f" | jq -r .sha256); N=$(basename "$P")
-            [ -f ~/model-cache/"$N" ] || curl -fL --retry 3 -o ~/model-cache/"$N" "$URL"
-            GOT=$(sha ~/model-cache/"$N")
-            if [ "$GOT" != "$SHA" ]; then echo "Checksum mismatch for $N: $GOT"; rm -f ~/model-cache/"$N"; exit 1; fi
-            mkdir -p "bundle/$(dirname "$P")"
-            cp ~/model-cache/"$N" "bundle/$P"
-          done
+          agent/fetch-runtime.sh "$RID" bundle
+          agent/fetch-licenses.sh bundle/licenses
 
       - name: Readme and sample
         shell: bash
         run: |
           cp agent/README.txt bundle/README.txt
           cp agent/samples/receipt-sl.png bundle/sample-receipt.png
-          echo "Model: $(jq -r .model.name agent/bundle.json), license $(jq -r .model.license agent/bundle.json) (Qwen). llama.cpp: MIT." > bundle/licenses/README.txt
+          echo "Model: $(jq -r .model.name agent/bundle.json), license $(jq -r .model.license agent/bundle.json) (Qwen). llama.cpp: MIT. Inside the agent program: OpenCvSharp and OpenCV (Apache-2.0) with the libraries it contains, zxing-cpp (Apache-2.0), PDFium (BSD-3-Clause and Apache-2.0) with the libraries it contains, as built by pdfium-binaries (MIT). Inside the desktop app: Avalonia (MIT), SkiaSharp (MIT) with Skia and HarfBuzz and the libraries they contain, ANGLE (BSD-3-Clause, Windows), Tmds.DBus and MicroCom (MIT), the fonts Inter and Space Grotesk (OFL-1.1)." > bundle/licenses/README.txt
 
       - name: Smoke test (the real model reads the sample receipt)
         if: matrix.rid == 'linux-x64'
@@ -135,10 +84,59 @@ jobs:
           timeout 1200 bundle/ctrack-agent read bundle/sample-receipt.png | tee /tmp/read.txt
           grep -q '"totalMinor": 1662' /tmp/read.txt || { echo "The model did not read the total 16.62"; exit 1; }
 
+      - name: Smoke test (the same receipt in a PDF)
+        if: matrix.rid == 'linux-x64'
+        # The published file starts itself once more for this, with PDFium unpacked from it.
+        run: |
+          set -o pipefail
+          pip install --quiet --break-system-packages pillow
+          python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGB").save(sys.argv[2], "PDF", resolution=200)' bundle/sample-receipt.png "$RUNNER_TEMP/sample.pdf"
+          timeout 1200 bundle/ctrack-agent read "$RUNNER_TEMP/sample.pdf" | tee /tmp/read-pdf.txt
+          grep -q '"totalMinor": 1662' /tmp/read-pdf.txt || { echo "The model did not read the total 16.62"; exit 1; }
+
+      - name: The desktop app runs the model and ends it on SIGTERM
+        if: matrix.rid == 'linux-x64'
+        # The bundle's own files, linked into a folder where it can write its log and status, with a made-up pairing and no server.
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/app"
+          cp -al bundle "$APP"
+          echo '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up" }' > "$APP/agent.json"
+          sudo apt-get install -y -qq xvfb xdotool > /dev/null
+          export DISPLAY=:7
+          Xvfb :7 -screen 0 1100x900x24 & SCREEN=$!
+          sleep 2
+          "$APP/ctrack-agent-gui" & P=$!
+          for i in $(seq 60); do W=$(xdotool search --name "cTrack receipt agent" | tail -1) && break; sleep 1; done
+          [ -n "$W" ] || { echo "No window"; exit 1; }
+          # Start. It does nothing until the app has looked at the service, and once the agent runs.
+          for i in $(seq 30); do xdotool mousemove --window "$W" 630 102 click 1; sleep 2; [ ! -e "$APP/status.json" ] || break; done
+          for i in $(seq 60); do grep -qs '"state": "idle"' "$APP/status.json" && break; sleep 2; done
+          cat "$APP/status.json"
+          # One command per line: with "set -e", a failure on the left of && would not end the step.
+          grep -q '"state": "idle"' "$APP/status.json"
+          pgrep -x llama-server
+          timeout 20 "$APP/ctrack-agent-gui"   # a second start ends at once, and the first goes on
+          kill -TERM $P
+          CODE=0; wait $P || CODE=$?
+          cat "$APP/status.json" "$APP"/logs/*.log
+          kill $SCREEN
+          echo "exit code $CODE"
+          [ "$CODE" = 0 ]
+          grep -q '"state": "stopped"' "$APP/status.json"
+          if pgrep -x llama-server; then echo "llama-server was left behind"; exit 1; fi
+
       - name: Package
         shell: bash
         run: |
           set -euo pipefail
+          EXE=""; if [ "$RID" = win-x64 ]; then EXE=.exe; fi
+          for f in "ctrack-agent$EXE" "ctrack-agent-gui$EXE" "llama/llama-server$EXE"; do
+            chmod +x "bundle/$f"   # fails if it isn't there
+          done
+          # Not agent.json either: unpacking a new version over an old one would overwrite the pairing.
+          for f in agent.json status.json agent.lock app.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
+          ls -l bundle bundle/licenses
           NAME="ctrack-agent-$VERSION-$RID"
           mv bundle "$NAME"
           if [ "$RID" = win-x64 ]; then zip -r -1 -q "$NAME.zip" "$NAME"; F="$NAME.zip"; else tar czf "$NAME.tar.gz" "$NAME"; F="$NAME.tar.gz"; fi
@@ -147,12 +145,76 @@ jobs:
           [ "$SIZE" -lt 2147483648 ] || { echo "Bundle exceeds GitHub's 2 GiB asset limit"; exit 1; }
           echo "FILE=$F" >> "$GITHUB_ENV"
 
+      - name: Keep the bundle for a try by hand
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  # The Windows bundle with the real model, from a folder with letters outside the old character sets; then on a Windows
+  # without the Visual C++ files, which is how many computers are.
+  windows:
+    needs: bundle
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest   # never self-hosted: the repository is public
+    timeout-minutes: 30       # usually about 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-win-x64.zip"
+          merge-multiple: true
+          path: dl
+      - name: Reads the sample receipt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory D:\unpacked, "D:\mapa č ž" | Out-Null
+          tar -xf (Get-ChildItem dl\*.zip).FullName -C D:\unpacked   # it can't unpack into such a folder itself
+          Move-Item D:\unpacked\* "D:\mapa č ž"
+          Set-Location (Get-ChildItem "D:\mapa č ž").FullName
+          .\ctrack-agent.exe read sample-receipt.png | Tee-Object -Variable out
+          if ($LASTEXITCODE -ne 0 -or -not ($out -match '"totalMinor": 1662')) { throw "The model did not read the total 16.62" }
+      - name: Says what is missing without the Visual C++ files
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem C:\Windows\System32\msvcp140*.dll, C:\Windows\System32\vcruntime140*.dll) {
+            takeown /f $f.FullName | Out-Null; icacls $f.FullName /grant "*S-1-5-32-544:F" | Out-Null; Rename-Item $f.FullName "$($f.Name).away" }
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          Set-Location (Get-ChildItem "D:\mapa č ž").FullName
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = .\ctrack-agent.exe read sample-receipt.png 2>&1 | Out-String; $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or $out -notmatch 'Microsoft Visual C\+\+ Redistributable') { throw "exit code $code" }
+          exit 0
+
+  # The only job that may write to the repository. It gets the finished bundles and runs nothing from them.
+  publish:
+    needs: [bundle, windows]
+    if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "ctrack-agent-*"
+          merge-multiple: true
+          path: bundles
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
-        shell: bash
+        env:
+          VERSION: ${{ needs.bundle.outputs.version }}
         run: |
           TAG="agent-v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "ctrack receipt agent $VERSION" \
-            --notes "Local receipt reader for ctrack. Bundles llama.cpp $LLAMA_RELEASE and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md." \
-            || gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" "$FILE" --clobber
+          LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
+          # A version like 0.3.0-rc1 is for trying: GitHub marks it and keeps the last full version as the latest.
+          PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
+          # The tag goes on the commit that was built, which needn't be on main yet.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --target "$GITHUB_SHA" --title "cTrack receipt agent $VERSION" \
+            --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
+          gh release upload "$TAG" bundles/* --clobber

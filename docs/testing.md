@@ -1,8 +1,8 @@
 # Testing
 Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
-Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, HttpTestSupport)
+Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, AgentDesktopTests, ModelHostTests, DesktopAppTests, ReceiptReadingTests, PdfReceiptTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
 Related: security-privacy.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Running
 
@@ -17,8 +17,13 @@ Each test creates a fresh database with the production roles and all migrations.
 - `ApiHttpTests` host the real API with `WebApplicationFactory`. Google/Entra sign-in is replaced by `TestAuthHandler`, which trusts an `X-Test-User` header with a ctrack user id; CSRF, rate limiting and row-level security are the production code paths. `api.As(userId)` gives a signed-in client that sends the CSRF header.
 - `LedgerIntegrityTests`: the figures themselves. Hundreds of random entries, transfers, edits and deletions, then every balance, month end, total and report compared with a separate calculation; the same change sent several times or by two people at once; a connection that dies halfway; repeated bank imports; currencies; bills at the end of a month. A new figure in the app gets its check here.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
-- `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing and image preparation; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
-- The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png` and must find the total 16.62.
+- `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
+- `ReceiptReadingTests`: from a photo to a result, with drawn receipts and a fake model: fiscal codes (the tax office's own examples), finding and straightening the paper, lighting, size limits, the doubt check.
+- `PdfReceiptTests`: PDFs made by the test (text, scan, several pages, password, damaged, giant, endless), opened by the real program in its own process: `dotnet ctrack-agent.dll read-pdf-pages` from the test's folder.
+- `AgentDesktopTests`: what the agent's processes share (status, lock), the runner against a fake server (also results that have to wait for it), the service commands, the Windows job object. `ModelHostTests`: starting and restarting the model with a script in the place of `llama-server` (Linux). `DesktopAppTests`: the desktop app without a screen (Avalonia headless, really drawn): pairing, indicator, log, starting and stopping, the service buttons, closing to the tray. It draws every state; CI uploads the pictures as the `agent-screenshots` artifact, look at them when changing the app (locally: set `CTRACK_SCREENSHOTS` to a folder).
+- **Windows:** the workflow `agent-windows` runs these agent tests on Windows and opens a PDF with the published programs, on pull requests that change the agent. Tests for one system return early on the other. The rest runs on Linux only.
+- `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts (workflow `receipt-reading`: the default settings when the agent's code changes, every preparation step and size by hand with *full*; table in the job summary). Never put a real receipt in the repository.
+- The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png`, also as a PDF, and must find the total 16.62; then it starts and ends the desktop app of the same bundle. Both bundles are kept as artifacts of the pull request's run for 7 days.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 
 ## Browser end-to-end tests

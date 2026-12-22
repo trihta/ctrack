@@ -21,7 +21,8 @@ public sealed class AgentLog : TextWriter
         _console = console;
         _directory = directory;
         _now = now ?? (() => DateTime.Now);
-        Directory.CreateDirectory(directory);
+        try { Directory.CreateDirectory(directory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* console only until it can be written */ }
     }
 
     public string LogDirectoryPath => _directory;
@@ -47,18 +48,22 @@ public sealed class AgentLog : TextWriter
                 _file!.WriteLine($"{now:yyyy-MM-dd HH:mm:ss} {value}");
                 _file.Flush();
             }
-            catch (IOException) { /* a full disk or a locked file must not stop the agent */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                /* a full disk, a locked file or a folder without write permission must not stop the agent */
+            }
         }
     }
 
     private void Rotate(DateOnly day)
     {
         _file?.Dispose();
+        _file = null; // if the new file can't be opened, the next line tries again
         _fileDay = day;
         _file = new StreamWriter(new FileStream(Path.Combine(_directory, $"agent-{day:yyyy-MM-dd}.log"),
             FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = false };
         foreach (var old in Directory.GetFiles(_directory, "agent-*.log").OrderDescending().Skip(KeepDays))
-            try { File.Delete(old); } catch (IOException) { }
+            try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     protected override void Dispose(bool disposing)

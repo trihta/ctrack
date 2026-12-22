@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Ctrack.ReceiptAgent.Desktop"
+             x:Class="Ctrack.ReceiptAgent.Desktop.PairingView"
+             x:DataType="app:PairingViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="16" MaxWidth="460" HorizontalAlignment="Left">
+      <Border Classes="note" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+          <Button Content="Open Receipt reading in cTrack" Command="{Binding OpenAgentsPage}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="h1" Text="Pair this computer" />
+      <TextBlock Classes="muted" Text="This program reads your receipt photos here, with a local model. Get a pairing code in cTrack under Settings › Receipt reading; it is valid for 15 minutes." />
+      <StackPanel Spacing="5">
+        <TextBlock Text="Address of your cTrack server" />
+        <TextBox Text="{Binding ServerUrl}" Watermark="https://budget.example.com" AutomationProperties.Name="Address of your cTrack server" />
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="Pairing code" />
+        <TextBox Text="{Binding Code}" Watermark="ABCD-2345" AutomationProperties.Name="Pairing code" />
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="Name of this computer" />
+        <TextBox Text="{Binding ComputerName}" AutomationProperties.Name="Name of this computer" />
+      </StackPanel>
+      <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Button Classes="primary" Content="Pair" Command="{Binding Pair}" IsDefault="True" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
