@@ -137,6 +137,32 @@ public class CommunityAgentTests
     }
 
     [Fact]
+    public async Task Failed_scans_get_a_fixed_reason_not_the_librarys_message()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var ana = await api.UserAsync("ana");
+        var code = (await api.As(ana).PostJsonAsync("/api/agents/pairing", new { })).GetProperty("code").GetString()!;
+        var (_, token) = await new CtrackClient(api.CreateClient(), null).PairAsync(code, null);
+        var scan = await UploadAsync(api, ana);
+        await new AgentRunner(new CtrackClient(api.CreateClient(), token), new FakeHost(new OpenCvErrorModel()), TempConfig(), TextWriter.Null).ProcessOnceAsync(CancellationToken.None);
+        var failed = await api.As(ana).GetJsonAsync($"/api/receipts/scans/{scan.Id}");
+        Assert.Equal("Local agent: Reading failed (OpenCVException)", failed.GetProperty("error").GetString());
+    }
+
+    /// <summary>Fails with a real OpenCV error, whose message names source files and values.</summary>
+    private sealed class OpenCvErrorModel : IReceiptModel
+    {
+        public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
+        {
+            using var empty = new Mat();
+            Cv2.CvtColor(empty, empty, ColorConversionCodes.BGR2GRAY);
+            throw new InvalidOperationException("OpenCV took an empty picture");
+        }
+        public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
+    }
+
+    [Fact]
     public void Agent_status_errors_never_quote_receipt_content()
     {
         var leaky = new System.Text.Json.JsonException("'TRGOVINA LIPA' total 16,62 is invalid after property name");
@@ -300,9 +326,9 @@ public class CommunityAgentTests
 
     private static AgentConfig TempConfig() => AgentConfig.Load(Path.Combine(Path.GetTempPath(), $"agent-{Guid.NewGuid():N}.json"));
 
-    internal sealed class FakeHost : IModelHost
+    internal sealed class FakeHost(IReceiptModel? model = null) : IModelHost
     {
-        public IReceiptModel Model { get; } = new FakeModel();
+        public IReceiptModel Model { get; } = model ?? new FakeModel();
         public string ModelName => "fake-model";
         public int Applied { get; private set; }
         public (int? Threads, int? Context) Last { get; private set; }

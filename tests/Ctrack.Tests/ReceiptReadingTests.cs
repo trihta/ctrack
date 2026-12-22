@@ -219,16 +219,30 @@ public sealed class ReceiptReadingTests
         Assert.InRange((double)back.Width / back.Height * height / width, .998, 1.002);
     }
 
+    [Theory]
+    [InlineData(2000, 1)]
+    [InlineData(1, 2000)]
+    public void A_photo_of_a_single_line_is_no_error(int width, int height)
+    {
+        using var image = new Mat(height, width, MatType.CV_8UC3, new Scalar(90, 90, 90));
+        using var back = Cv2.ImDecode(Prepare(image).Jpeg, ImreadModes.Color);
+        Assert.Equal(image.Size(), back.Size());
+    }
+
     [Fact]
     public void Photos_are_turned_upright()
     {
         using var image = new Mat(40, 60, MatType.CV_8UC3, new Scalar(90, 90, 90));
+        Cv2.Rectangle(image, new Rect(0, 0, 16, 16), new Scalar(0, 0, 255), -1); // red in the stored top left
         var jpeg = image.ToBytes(".jpg");
         // An EXIF block with nothing but orientation 6 (turn a quarter clockwise), right after the start marker.
         byte[] exif = [0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
-        var prepared = ImagePrep.Prepare([.. jpeg[..2], .. exif, .. jpeg[2..]], "image/jpeg", 2048);
+        var prepared = ImagePrep.Prepare([.. jpeg[..2], .. exif, .. jpeg[2..]], "image/jpeg", 2048, PrepSteps.None);
         using var back = Cv2.ImDecode(prepared.Jpeg, ImreadModes.Color);
         Assert.Equal(new Size(40, 60), back.Size());
+        // Turned clockwise the red corner is at the top right, and nowhere else (not mirrored or turned the other way).
+        bool Red(int x, int y) => back.At<Vec3b>(y, x) is { Item2: > 180, Item1: < 80 };
+        Assert.Equal((true, false, false, false), (Red(34, 6), Red(6, 6), Red(6, 54), Red(34, 54)));
     }
 
     [Fact]
@@ -357,6 +371,16 @@ public sealed class ReceiptReadingTests
     }
 
     [Fact]
+    public void Fiscal_code_is_looked_for_in_a_receipt_too_large_to_enlarge()
+    {
+        using var paper = Paper(Qr);
+        using var receipt = new Mat(5800, 5800, MatType.CV_8UC3, Scalar.White); // 33.6 megapixels
+        using (var place = receipt[new Rect(500, 500, paper.Width, paper.Height)]) paper.CopyTo(place);
+        using var photo = new Mat(100, 100, MatType.CV_8UC3, Scalar.White);
+        Assert.Equal(FiscalCode.Parse(Furs1), FiscalCodeReader.Read(photo, receipt));
+    }
+
+    [Fact]
     public async Task Doubtful_date_is_asked_for_once_more_and_never_invented()
     {
         using var photo = new Mat(300, 200, MatType.CV_8UC3, new Scalar(90, 90, 90));
@@ -425,6 +449,23 @@ public sealed class ReceiptReadingTests
         Assert.Equal([new ResultLine("SIR", 2.00m, 930), new ResultLine("KRUH", 2m, 600)], result.Lines);
     }
 
+    /// <summary>A row that doesn't give the line's amount was misread or belongs to another item.</summary>
+    [Theory]
+    [InlineData("4.65 * 2.00 KOS = 9.30", "9.30", 2.0)]
+    [InlineData("1.530 * 20.09 L = 30.74", "30.74", 20.09)]
+    [InlineData("8.990 * 0.934 KG = 8.40", "8.40", 0.934)]
+    [InlineData("0.123 KG * 1.99 = 0.24", "0.24", 0.123)]
+    [InlineData("0,33 kg x 14,99", "4.99", 0.33)]          // 4.9467: the scales weigh 0.333, the paper says 0,33
+    [InlineData("4.65 * 2.00 KOS = 9.30", "-9.30", 2.0)]   // a returned item
+    [InlineData("4.65 * 3.00 KOS = 9.30", "9.30", 7.0)]    // a digit misread
+    [InlineData("4.65 * 2.00 KOS = 9.30", "2.46", 7.0)]    // the row of another item
+    [InlineData("4.65 * 2.00 KOS = 9.30", "9.40", 7.0)]
+    public void Printed_row_counts_only_when_it_gives_the_line_total(string row, string total, double quantity)
+    {
+        var result = LlamaReceiptModel.Parse($$"""{"lines":[{"text":"ITEM","row":"{{row}}","qty":7,"total":{{total}}}]}""");
+        Assert.Equal((decimal)quantity, Assert.Single(result.Lines).Qty);
+    }
+
     [Theory]
     [InlineData("2026-12-18 12:09")]
     [InlineData("2026-12-18T12:09:47")]
@@ -469,6 +510,14 @@ public sealed class ReceiptReadingTests
             var ex = Assert.Throws<NotSupportedException>(() => ImagePrep.Prepare(bomb, "image/jpeg", 2048));
             Assert.Contains("too large", ex.Message);
         }
+        // 64-bit sizes (type 16) stand elsewhere in the file: what is in their place in the header is an offset, here 38.
+        // Other types and counts mean something else than the size too.
+        byte[] Sized(byte type, byte count) => [.. "II*\0"u8, 8, 0, 0, 0, 2, 0, 0x00, 1, type, 0, count, 0, 0, 0, 38, 0, 0, 0, 0x01, 1, type, 0, count, 0, 0, 0, 38, 0, 0, 0,
+            0, 0, 0, 0, 0x50, 0xC3, 0, 0, 0, 0, 0, 0];
+        foreach (var (type, count) in new (byte, byte)[] { (16, 1), (1, 1), (13, 1), (4, 2), (3, 0) })
+            Assert.Throws<FormatException>(() => ImageHeader.ReadSize(Sized(type, count)));
+        Assert.Equal((38, 38), ImageHeader.ReadSize(Sized(4, 1)));
+
         foreach (var broken in new byte[][] { [], [0xFF, 0xD8], [0xFF, 0xD8, 0xFF, 0xE0, 0xFF], tiff[..12], [.. tiff[..4], 0xFF, 0xFF, 0xFF, 0xFF], [.. "GIF89a"u8] })
             Assert.Throws<FormatException>(() => ImagePrep.Prepare(broken, "image/jpeg", 2048));
     }
