@@ -636,7 +636,8 @@ public sealed class AgentDesktopTests : IDisposable
     [Fact]
     public async Task Result_is_given_up_after_the_time_allowed()
     {
-        var server = new FakeServer { FailSubmits = int.MaxValue };
+        // Asks every 2 seconds, not 10: the second scan may be there only after the agent has asked once more.
+        var server = new FakeServer { FailSubmits = int.MaxValue, Settings = (1, new { pollSeconds = 2 }) };
         var log = new StringWriter();
         var runner = new AgentRunner(Client(server), new HookHost(), Config(), log)
             { RetryDelay = TimeSpan.FromMilliseconds(100), ResultPatience = TimeSpan.FromSeconds(1) };
