@@ -27,7 +27,7 @@ public sealed class MainViewModel : Observable
     private ServiceState _service = ServiceState.Unknown;
     private string _indicatorText = "", _stateText = "", _runMode = "", _serverUrl = "", _settings = "", _logDirectory = "";
     private string _read = "–", _failed = "–", _lastTime = "–";
-    private string? _problem, _message;
+    private string? _problem, _message, _token;
 
     /// <param name="serviceCommand">Runs <c>ctrack-agent service …</c>; null when it worked, or what to tell the person.</param>
     public MainViewModel(string configPath, AgentHost host, IServiceManager services, Func<string, Task<string?>> serviceCommand)
@@ -78,7 +78,8 @@ public sealed class MainViewModel : Observable
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) RefreshCommands(); } }
     public ObservableCollection<string> LogLines { get; } = [];
 
-    private bool ServiceRuns => Service == ServiceState.Running || _live && Status?.RunMode == "service";
+    /// <summary>Also while it starts, stops or waits to be restarted (Unknown): everything but NotInstalled is the service's.</summary>
+    private bool ServiceRuns => Service is ServiceState.Running or ServiceState.Unknown || _live && Status?.RunMode == "service";
     private bool Running => _live || _host.IsRunning || Service == ServiceState.Running;
 
     /// <summary>The next refresh asks the operating system again.</summary>
@@ -102,6 +103,8 @@ public sealed class MainViewModel : Observable
                     askService ? _services.Query() : (ServiceState?)null, _log.Read(_logDirectory));
             });
             if (service is { } state) (Service, _serviceAsked) = (state, DateTime.UtcNow);
+            if (_token is not null && _token != config.Token) _host.ForgetError(); // unpaired or paired again, here or in a terminal
+            _token = config.Token;
             _paired = config.ServerUrl.Length > 0 && config.Token.Length > 0;
             ServerUrl = config.ServerUrl;
             // A run in this program that ended knows better than the file: that may still be from a run before it.
@@ -120,6 +123,7 @@ public sealed class MainViewModel : Observable
         StateText = !_live ? _host.IsRunning ? "Starting the agent" : "The agent isn't running. New receipts wait in cTrack."
             : status!.State switch
             {
+                AgentRunner.NoModel => "Receipts wait in cTrack until the local model runs again",
                 "starting" => "Loading the local model, this takes about a minute",
                 "reading" => "Reading a receipt",
                 "paused" => "Paused in cTrack",
@@ -135,10 +139,12 @@ public sealed class MainViewModel : Observable
             }
             : _host.IsRunning ? "Running while I'm signed in"
             : Service == ServiceState.Running ? "Background service"
+            : Service == ServiceState.Unknown ? "Background service, changing state"
             : "Stopped";
         Problem = _live ? status!.LastError is { } last ? $"Last error: {last}" : null
             : _host.IsRunning ? null
-            : _host.Error ?? (status?.LastError == AgentRunner.TokenRefused ? AgentHost.RefusedHelp : status?.LastError);
+            : _host.Error ?? (status?.State != AgentStatusFile.Stopped ? null // it was killed: its last error is not why
+                : status.LastError == AgentRunner.TokenRefused ? AgentHost.RefusedHelp : status.LastError);
         Read = _live ? $"{status!.Read}" : "–";
         Failed = _live ? $"{status!.Failed}" : "–";
         LastTime = _live && status!.LastSeconds is { } seconds ? $"{seconds:0} s" : "–";
@@ -153,6 +159,9 @@ public sealed class MainViewModel : Observable
         if (_live)
             return status!.Connection switch
             {
+                "connected" when status.State == AgentRunner.NoModel => (Indicator.Amber, status.NextRetryAt is { } again
+                    ? $"The model isn't running, next try at {again.ToLocalTime():HH:mm}" : "The model isn't running"),
+                "connected" when status.State == "starting" => (Indicator.Amber, "Starting"),
                 "connected" => (Indicator.Green, "Connected"),
                 _ when status.NextRetryAt is { } next => (Indicator.Amber, $"Reconnecting, next try at {next.ToLocalTime():HH:mm}"),
                 "offline" => (Indicator.Amber, "Reconnecting"),
@@ -188,7 +197,7 @@ public sealed class MainViewModel : Observable
     }
 
     private async Task StartAgentAsync() =>
-        Message = Service == ServiceState.Stopped ? await ServiceAsync("start") : await _host.StartAsync();
+        Message = Service != ServiceState.NotInstalled ? await ServiceAsync("start") : await _host.StartAsync();
 
     private async Task StopAgentAsync()
     {

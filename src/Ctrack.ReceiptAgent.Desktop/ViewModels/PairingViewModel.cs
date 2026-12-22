@@ -67,9 +67,7 @@ public sealed class PairingViewModel : Observable
             config.ServerUrl = ServerUrl;
             config.Token = token;
             config.Save();
-            // "Refused" was about the old token.
-            if (AgentStatusFile.Read(config.BaseDirectory) is { LastError: AgentRunner.TokenRefused } old)
-                AgentStatusFile.Write(config.BaseDirectory, old with { LastError = null });
+            AgentStatusFile.ForgetRefusal(config.BaseDirectory);
             Code = "";
             Notice = null;
         }

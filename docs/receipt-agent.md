@@ -64,12 +64,12 @@ A window for what the command line does, in the same folder and with the same `a
   | Colour | Meaning |
   |---|---|
   | green | running and connected |
-  | amber | starting, connecting or reconnecting (with the time of the next try) |
+  | amber | starting, connecting or reconnecting, or the local model doesn't run (with the time of the next try) |
   | red | not paired, or the server refused the token |
   | grey | not running; the reason is shown if it ended with an error |
 
   Also what it is doing, receipts read and failed since the agent started, the time of the last one, the model and the settings in effect (they are changed in cTrack).
-- **Start / Stop:** runs the agent inside the app while you are signed in. Closing the window then leaves it in the tray (Open, Start/Stop, Quit); on a Linux desktop without tray icons (plain GNOME) the window is minimized instead. Quitting stops the agent and the model. The app does not start by itself at sign-in.
+- **Start / Stop:** runs the agent inside the app while you are signed in. Closing the window then leaves it in the tray (Open, Start/Stop, Quit); on a Linux desktop without tray icons (plain GNOME) the window is minimized instead. Quitting stops the agent and the model. If the app is killed, Windows ends the model with it; on Linux `llama-server` can stay behind and has to be ended by hand (it doesn't disturb the next start, but keeps its memory). The app does not start by itself at sign-in.
 - **Install / Remove service:** runs `ctrack-agent service …` (next section) with administrator rights: the Windows prompt, or `pkexec` on Linux. The app itself never has them. Once the service is installed, Start and Stop control the service. The app warns when the folder is in *Downloads*.
 - **Today's log:** the last 500 lines, following new ones.
 - **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in cTrack too.
@@ -107,7 +107,7 @@ Instead of a service:
 
 ## Status, metrics and settings in the app
 
-The **Receipt agents** page shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+The **Receipt agents** page shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
 
 The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
 
@@ -119,14 +119,14 @@ The owner can change these settings in the app; the agent pulls them at its next
 | `contextSize` | 2048–65536 | model context size |
 | `paused` | true/false | a paused agent gets no work; new uploads go to the server's reader |
 
-A setting left empty uses the value in `agent.json`. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*); settings that arrive then are applied right after that receipt, because applying them can restart the model.
+A setting left empty uses the value in `agent.json`. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*) or the model is started; settings that arrive then are applied right after that receipt, because applying them can restart the model.
 
 The status is visible to everyone the agent is shared with, so it holds no receipt content: errors are reported as a short reason ("The model's answer could not be understood"), never the exception text. The details stay in the agent's own console log on the owner's computer. Metrics are counts and times only (`app.agent_stats`), for the owner and members of the community it is shared with.
 
 ## Running: connection, retries and logs
 
 - The console shows connection changes: `connected to …`, `server not reachable; retrying in …s`, `reconnected to …`. The status sent to the app includes `connectedSince`.
-- It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. If the local model process stops, it is started again before the next receipt. Only a revoked or wrong token stops the agent (exit code 3).
+- It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. If the local model process stops, it is started again before the next receipt. If that fails, that receipt is reported as failed, the state is *no model* and no more receipts are taken; starting it is tried again at least every minute, with the settings last asked for. Only a revoked or wrong token stops the agent (exit code 3).
 - If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
 - Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons (for a preparation step that failed: its name and the kind of error), never stores, items or amounts: a shared agent reads other people's receipts.
 - Only one agent runs per agent folder: `run` holds `agent.lock`, and a second one exits with code 4. The file stays in the folder; it counts only while an agent holds it (not after one stopped or was killed).
@@ -145,7 +145,7 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 | `serverUrl`, `token` | set by `pair` | ctrack address and this agent's secret |
 | `pollSeconds` | 10 | how often to ask for new scans |
 | `maxImageSide` | 1280 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
-| `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only) |
+| `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only); if it is in use, the next free one is taken |
 | `llama.threads` | 0 | CPU threads (0 = automatic) |
 | `llama.extraArgs` | `[]` | extra llama-server arguments, e.g. `["-ngl", "99"]` with a GPU build of llama.cpp |
 | `llama.externalUrl` | null | use an already running OpenAI-compatible server (e.g. a bigger model in LM Studio or llama.cpp on a GPU machine) instead of the bundled one |
@@ -164,4 +164,4 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. There it also starts the desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.

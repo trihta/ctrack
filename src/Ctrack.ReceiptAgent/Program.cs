@@ -53,6 +53,7 @@ try
             config.ServerUrl = ServerAddress.Clean(serverUrl);
             config.Token = token;
             config.Save();
+            AgentStatusFile.ForgetRefusal(config.BaseDirectory);
             Console.WriteLine($"Paired as agent {agentId}. Settings saved to {config.Path}.");
             Console.WriteLine("Start it with: ctrack-agent run");
             return 0;

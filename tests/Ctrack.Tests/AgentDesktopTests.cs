@@ -780,6 +780,7 @@ public sealed class AgentDesktopTests : IDisposable
         var run = Runner(server, host, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(100)).StartAndRunAsync(cts.Token);
         try
         {
+            await WaitUntilAsync(() => applied == 1);
             server.Settings = (2, new { threads = 99, pollSeconds = 2 });
             var down = await WaitForAsync(s => s.State == AgentRunner.NoModel);
             Assert.Equal(AgentRunner.ModelNotStarted, down.LastError);

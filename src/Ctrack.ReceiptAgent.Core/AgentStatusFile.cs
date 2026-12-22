@@ -57,6 +57,12 @@ public static class AgentStatusFile
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
+    /// <summary>After pairing: "refused" was about the token before.</summary>
+    public static void ForgetRefusal(string agentDir)
+    {
+        if (Read(agentDir) is { LastError: AgentRunner.TokenRefused } old) Write(agentDir, old with { LastError = null });
+    }
+
     /// <summary>
     /// False when the agent said it stopped, or is gone: killed, crashed or hung, whatever the file still says.
     /// </summary>

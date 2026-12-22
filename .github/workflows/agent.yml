@@ -16,7 +16,7 @@ on:
   push:
     tags: ["agent-v*"]
   pull_request:
-    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
+    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
 
 permissions:
   contents: write
@@ -71,6 +71,33 @@ jobs:
           chmod +x bundle/ctrack-agent bundle/llama/llama-server
           timeout 1200 bundle/ctrack-agent read bundle/sample-receipt.png | tee /tmp/read.txt
           grep -q '"totalMinor": 1662' /tmp/read.txt || { echo "The model did not read the total 16.62"; exit 1; }
+
+      - name: The desktop app runs the model and ends it on SIGTERM
+        if: matrix.rid == 'linux-x64'
+        # In a folder of its own (it writes a log and its status there), with a made-up pairing and no server.
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/app"
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o "$APP"
+          ln -s "$PWD/bundle/llama" "$PWD/bundle/model" "$APP/"
+          echo '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up" }' > "$APP/agent.json"
+          sudo apt-get install -y -qq xvfb xdotool > /dev/null
+          export DISPLAY=:7
+          Xvfb :7 -screen 0 1100x900x24 & SCREEN=$!
+          sleep 2
+          "$APP/ctrack-agent-gui" & P=$!
+          sleep 8
+          W=$(xdotool search --name "cTrack receipt agent" | tail -1)
+          xdotool mousemove --window "$W" 630 102 click 1   # Start
+          for i in $(seq 60); do grep -qs '"state": "idle"' "$APP/status.json" && break; sleep 2; done
+          cat "$APP/status.json"
+          grep -q '"state": "idle"' "$APP/status.json" && pgrep -x llama-server
+          kill -TERM $P
+          CODE=0; wait $P || CODE=$?
+          cat "$APP/status.json" "$APP"/logs/*.log
+          kill $SCREEN
+          [ "$CODE" = 0 ] && grep -q '"state": "stopped"' "$APP/status.json"
+          ! pgrep -x llama-server || { echo "llama-server was left behind"; exit 1; }
 
       - name: Package
         shell: bash

@@ -15,6 +15,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     private LlamaServer? _server;
     private IReceiptModel? _model;
     private (int Threads, int Context) _running;
+    private (int Threads, int Context)? _wanted;
 
     public IReceiptModel Model => _model ?? throw new InvalidOperationException("The model is not started");
     public string ModelName => Path.GetFileNameWithoutExtension(config.Llama.ExternalUrl is { Length: > 0 } url ? url : config.Llama.Model);
@@ -22,26 +23,37 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     public async Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct)
     {
         var wanted = (threads ?? config.Llama.Threads, contextSize ?? config.Llama.ContextSize);
-        if (_server is not null && wanted == _running) return;
-        if (_server is not null) { log.WriteLine("Model settings changed; restarting the local model."); await _server.DisposeAsync(); }
-        config.Llama.Threads = wanted.Item1;
-        config.Llama.ContextSize = wanted.Item2;
-        _server = await LlamaServer.StartAsync(config, log, ct);
-        _model = new LlamaReceiptModel(LlamaReceiptModel.Client(_server.BaseAddress));
-        _running = wanted;
+        _wanted = wanted;
+        if (_server is { HasExited: false })
+        {
+            if (wanted == _running) return;
+            log.WriteLine("Model settings changed; restarting the local model.");
+        }
+        await StartAsync(wanted, ct);
     }
 
+    /// <summary>With the settings last asked for, also when the model failed to start with them before.</summary>
     public async Task EnsureRunningAsync(CancellationToken ct)
     {
-        if (_server is null || !_server.HasExited) return;
-        log.WriteLine("The local model stopped; starting it again.");
-        await _server.DisposeAsync();
-        _server = null;
-        await ApplyAsync(_running.Threads, _running.Context, ct);
+        if (_wanted is not { } wanted || _server is { HasExited: false }) return;
+        log.WriteLine("The local model isn't running; starting it again.");
+        await StartAsync(wanted, ct);
+    }
+
+    private async Task StartAsync((int Threads, int Context) settings, CancellationToken ct)
+    {
+        await DisposeAsync();
+        config.Llama.Threads = settings.Threads;
+        config.Llama.ContextSize = settings.Context;
+        _server = await LlamaServer.StartAsync(config, log, ct); // stays null when this fails: the next try starts afresh
+        _model = new LlamaReceiptModel(LlamaReceiptModel.Client(_server.BaseAddress));
+        _running = settings;
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_server is not null) await _server.DisposeAsync();
+        var server = _server;
+        _server = null; // a disposed one is never asked anything
+        if (server is not null) await server.DisposeAsync();
     }
 }

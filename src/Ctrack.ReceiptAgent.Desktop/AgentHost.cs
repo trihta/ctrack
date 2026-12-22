@@ -51,6 +51,9 @@ public sealed class AgentHost(string configPath, Func<AgentConfig, TextWriter, I
         finally { _gate.Release(); }
     }
 
+    /// <summary>For another pairing: what ended the last run was about the old one.</summary>
+    public void ForgetError() => _error = null;
+
     private static string AlreadyRunning(string agentDir) =>
         AgentStatusFile.Read(agentDir) is { } status && AgentStatusFile.IsLive(status, DateTime.UtcNow, Processes.IsAlive) ? status.RunMode switch
         {

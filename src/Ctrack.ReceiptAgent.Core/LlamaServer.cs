@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 
 namespace Ctrack.ReceiptAgent;
 
@@ -6,7 +7,8 @@ namespace Ctrack.ReceiptAgent;
 public sealed class LlamaServer : IAsyncDisposable
 {
     private Process? _process;
-    public bool HasExited => _process is null || _process.HasExited;
+    /// <summary>The process started here has ended. Never so for a server that somebody else runs.</summary>
+    public bool HasExited => _process is { HasExited: true };
 
     public Uri BaseAddress { get; private set; } = new("http://127.0.0.1/");
 
@@ -27,6 +29,9 @@ public sealed class LlamaServer : IAsyncDisposable
         foreach (var (what, path) in new[] { ("llama-server", exe), ("model", model), ("vision projector", mmproj) })
             if (!File.Exists(path)) throw new FileNotFoundException($"The {what} was not found at {path}. Is the bundle complete?");
 
+        // One left behind by an agent that was killed may still have the usual port, and would answer in our model's place.
+        var port = FreePort(o.Port);
+        if (port != o.Port) log.WriteLine($"Port {o.Port} is in use; the local model uses {port}.");
         var psi = new ProcessStartInfo(exe)
         {
             WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -34,7 +39,7 @@ public sealed class LlamaServer : IAsyncDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var a in new[] { "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", o.Port.ToString(),
+        foreach (var a in new[] { "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", port.ToString(),
                                   "-c", o.ContextSize.ToString(), "--jinja" })
             psi.ArgumentList.Add(a);
         if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
@@ -45,17 +50,27 @@ public sealed class LlamaServer : IAsyncDisposable
 
         log.WriteLine($"Starting local model ({Path.GetFileName(model)}) ...");
         server._process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
+        if (OperatingSystem.IsWindows()) EndWithParent.Add(server._process);
         var tail = new Queue<string>();
         void Keep(string? line) { if (line is null) return; lock (tail) { tail.Enqueue(line); if (tail.Count > 30) tail.Dequeue(); } }
         server._process.OutputDataReceived += (_, e) => Keep(e.Data);
         server._process.ErrorDataReceived += (_, e) => Keep(e.Data);
         server._process.BeginOutputReadLine();
         server._process.BeginErrorReadLine();
-        server.BaseAddress = new Uri($"http://127.0.0.1:{o.Port}/");
+        server.BaseAddress = new Uri($"http://127.0.0.1:{port}/");
         // Stopped while the model loads (a service stop): don't leave llama-server running.
         try { await server.WaitUntilReadyAsync(tail, log, ct); }
         catch { await server.DisposeAsync(); throw; }
         return server;
+    }
+
+    /// <summary>The port, or the next one that nothing listens on. Only looks: the agent itself never listens.</summary>
+    private static int FreePort(int first)
+    {
+        HashSet<int> used;
+        try { used = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(l => l.Port).ToHashSet(); }
+        catch (NetworkInformationException) { return first; } // can't tell; a busy port makes llama-server end with an error
+        return Enumerable.Range(first, 100).FirstOrDefault(port => port <= 65535 && !used.Contains(port), first);
     }
 
     private async Task WaitUntilReadyAsync(Queue<string> tail, TextWriter log, CancellationToken ct)
@@ -74,7 +89,8 @@ public sealed class LlamaServer : IAsyncDisposable
             try
             {
                 using var health = await probe.GetAsync("health", ct);
-                if (health.IsSuccessStatusCode) { log.WriteLine("Local model is ready."); return; }
+                // Still running: it has the port, so the answer was its own.
+                if (health.IsSuccessStatusCode && !_process.HasExited) { log.WriteLine("Local model is ready."); return; }
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }

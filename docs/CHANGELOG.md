@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent: a local model that can't be started again is shown (state *no model*) and tried again, instead of the agent looking fine; a model server left behind by a killed agent is no longer mistaken for the new one, and on Windows none is left behind.
 - Receipt agent desktop app (`ctrack-agent-gui`, Windows and Linux): pairs the computer, shows connection, state and today's log, runs the agent while you are signed in (tray icon) or installs it as a background service. `pair` now refuses `http://` addresses that only begin with localhost.
 - Receipt agent: it stays online in the app while a long receipt is read; new settings are applied right after that receipt. An answer of the model that isn't JSON is no longer reported as a photo that can't be opened, absurdly long numbers no longer fail a receipt, and a preparation step that fails is named in the log.
 - Receipt agent reads better: the date comes from the fiscal QR code when there is one; the receipt is found in the photo, straightened and evenly lit; quantities are taken from "price x quantity" rows; a doubtful date is asked for once more. OpenCV replaces ImageSharp, so the audit exceptions of #39 are gone. Photos whose size can't be told for certain are refused. No macOS bundle any more.

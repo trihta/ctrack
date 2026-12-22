@@ -30,7 +30,8 @@ public sealed partial class App : Application
         desktop.MainWindow = window;
         AddTray(desktop, window, main, host);
 
-        // The local model is a program of its own: it must not stay behind when this one ends, however that happens.
+        // The local model is a program of its own and must not stay behind when this one ends. If this one is killed, Windows
+        // ends the model too; Linux doesn't (see EndWithParent).
         void StopAgent() => Task.Run(host.StopAsync).Wait(TimeSpan.FromSeconds(10));
         desktop.ShutdownRequested += (_, _) => StopAgent(); // signing out
         desktop.Exit += (_, _) => StopAgent();

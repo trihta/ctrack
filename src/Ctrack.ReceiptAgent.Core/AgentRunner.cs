@@ -25,6 +25,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private DateTime? _nextRetryAt;
     private readonly object _statusGate = new();
     private AgentStatus? _written;
+    /// <summary>Why the local model doesn't run; null while it does. Only the loop touches it.</summary>
+    private Exception? _modelError;
 
     public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(2, _settings.PollSeconds ?? config.PollSeconds));
     public int MaxImageSide => _settings.MaxImageSide ?? config.MaxImageSide;
@@ -103,7 +105,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     {
         lock (_statusGate)
         {
-            _lastError = reason ?? _lastError;
+            _lastError = reason; // an old error of some scan is no reason for having stopped
             _written = Snapshot() with { State = AgentStatusFile.Stopped, NextRetryAt = null };
             AgentStatusFile.Write(config.BaseDirectory, _written);
         }
@@ -135,12 +137,30 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         }
     }
 
-    /// <summary>Starts the model with the settings known so far (used when the server isn't reachable at start).</summary>
-    public async Task StartModelAsync(CancellationToken ct)
+    /// <summary>
+    /// Starts or restarts the model (up to 5 minutes, with heartbeats). If that fails the agent says so, takes no more scans
+    /// and tries again (<see cref="LoopAsync"/>).
+    /// </summary>
+    private async Task ModelAsync(Func<Task> start, CancellationToken ct)
     {
-        try { await KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct)); }
-        catch (Exception ex) when (Stops(ex, ct)) { WriteStopped(Refused(ex)); throw; }
+        Update(() => { _state = "starting"; _nextRetryAt = null; });
+        try { await KeepingStatusFreshAsync(() => ReportingMeanwhileAsync(start, ct)); }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _modelError = ex;
+            Update(() => { _state = NoModel; _lastError = ModelNotStarted; });
+            throw;
+        }
+        _modelError = null;
+        Update(() =>
+        {
+            _state = "idle";
+            if (_lastError == ModelNotStarted) _lastError = null;
+        });
     }
+
+    private Task ApplySettingsAsync(CancellationToken ct) =>
+        ModelAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct), ct);
 
     private static bool Stops(Exception ex, CancellationToken ct) => ex is AgentUnauthorizedException || ct.IsCancellationRequested;
     private static string? Refused(Exception ex) => ex is AgentUnauthorizedException ? TokenRefused : null;
@@ -178,7 +198,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         var applied = settings.Deserialize<ServerSettings>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? _settings;
         Update(() => _settings = applied);
         if (!first) log.WriteLine($"{DateTime.Now:HH:mm:ss} new settings from the server (version {version})");
-        await KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct));
+        await ApplySettingsAsync(ct);
         Update(() => _state = Paused ? "paused" : "idle");
         await HeartbeatAsync(ct, force: true); // report what is now in effect (returns at once: same version)
     }
@@ -187,19 +207,29 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public async Task<bool> ProcessOnceAsync(CancellationToken ct)
     {
         await HeartbeatAsync(ct);
+        if (_modelError is not null) await ModelAsync(() => host.EnsureRunningAsync(ct), ct); // before a scan is taken
         if (Paused) { Update(() => _state = "paused"); return false; }
         var job = await server.NextAsync(ct);
         Connected();
         if (job is null) { Update(() => _state = "idle"); return false; }
-        await host.EnsureRunningAsync(ct);
+        try { await ModelAsync(() => host.EnsureRunningAsync(ct), ct); }
+        catch (Exception ex) when (ReferenceEquals(ex, _modelError))
+        {
+            // This scan has been handed out already, and nobody else would read it now.
+            Update(() => _failed++);
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {ModelNotStarted} ({ex.GetType().Name})");
+            await server.SubmitErrorAsync(job.ScanId, ModelNotStarted, ct);
+            return true;
+        }
 
         Update(() => { _state = "reading"; _nextRetryAt = null; });
         var started = DateTime.UtcNow;
         try
         {
-            var result = await ReportingMeanwhileAsync(() => ReceiptReader.ReadAsync(host.Model, Convert.FromBase64String(job.Image),
+            ReceiptResult? result = null;
+            await ReportingMeanwhileAsync(async () => result = await ReceiptReader.ReadAsync(host.Model, Convert.FromBase64String(job.Image),
                 job.ContentType, MaxImageSide, DateOnly.FromDateTime(DateTime.Now), ct, log), ct);
-            await server.SubmitResultAsync(job.ScanId, result, ct);
+            await server.SubmitResultAsync(job.ScanId, result!, ct);
             Update(() =>
             {
                 _read++;
@@ -207,7 +237,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 _lastSeconds = Math.Round((DateTime.UtcNow - started).TotalSeconds, 1);
             });
             // No store or amounts in the log: an agent shared with a community reads other people's receipts.
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result.Lines.Count} lines ({_lastSeconds:0}s)");
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result!.Lines.Count} lines ({_lastSeconds:0}s)");
         }
         catch (Exception ex) when (ex is not AgentUnauthorizedException && !ct.IsCancellationRequested)
         {
@@ -226,15 +256,16 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     }
 
     /// <summary>
-    /// Reads a receipt (1 to 30 minutes) with a heartbeat every <see cref="HeartbeatInterval"/>, so the server doesn't call
-    /// the agent offline. New settings are left alone here: applying them restarts the model that is reading. The next
-    /// heartbeat of the loop, right after this receipt, fetches and applies them.
+    /// Does work that can take many minutes (reading a receipt, starting the model) with a heartbeat every
+    /// <see cref="HeartbeatInterval"/>, so the server doesn't call the agent offline. New settings are left alone here:
+    /// applying them restarts the model that is at work. The next heartbeat of the loop, right after this, fetches and
+    /// applies them. Whatever goes wrong with a heartbeat, the work and its result are not touched.
     /// </summary>
-    private async Task<ReceiptResult> ReportingMeanwhileAsync(Func<Task<ReceiptResult>> read, CancellationToken ct)
+    private async Task ReportingMeanwhileAsync(Func<Task> work, CancellationToken ct)
     {
         using var done = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var reporting = ReportAsync(done.Token);
-        try { return await read(); }
+        try { await work(); }
         finally
         {
             done.Cancel();
@@ -260,10 +291,11 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 _lastHeartbeat = version == _settingsVersion ? DateTime.UtcNow : DateTime.MinValue;
                 Connected();
             }
-            catch (AgentUnauthorizedException) { return false; } // sending the result will be refused too and stops the agent
-            catch (Exception) when (!stop.IsCancellationRequested) // server down or restarting: reading goes on
+            catch (Exception) when (stop.IsCancellationRequested) { return false; } // the work is done, whatever broke off here
+            catch (AgentUnauthorizedException) { return false; } // the next request will be refused too and stops the agent
+            catch (Exception) // server down or restarting: the work goes on
             {
-                if (_connection != "offline") log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable; the receipt is still being read");
+                if (_connection != "offline") log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable; going on with the work meanwhile");
                 Update(() => { _connection = "offline"; _nextRetryAt = DateTime.UtcNow + HeartbeatInterval; });
             }
             return true;
@@ -292,16 +324,17 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         try
         {
             try { await HeartbeatAsync(ct, force: true); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (!Stops(ex, ct) && !ReferenceEquals(ex, _modelError)) // no answer, or a strange one
             {
-                log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
-                await StartModelAsync(ct);
-                Update(() => _state = "idle"); // no longer starting, whenever the server answers
+                var what = ex is HttpRequestException or TaskCanceledException ? "server not reachable yet" : $"error ({ex.GetType().Name})";
+                log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; starting with local settings and retrying");
+                await ApplySettingsAsync(ct);
             }
         }
-        catch (Exception ex) when (!Stops(ex, ct)) // what stops the agent on purpose has been written already
+        catch (Exception ex)
         {
-            WriteStopped("The local model could not be started"); // else the last status looks live for 2 more minutes
+            // Else the last status looks live for 2 more minutes.
+            WriteStopped(ReferenceEquals(ex, _modelError) ? ModelNotStarted : Refused(ex));
             throw;
         }
         await RunAsync(ct);
@@ -341,13 +374,17 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 // Server unreachable or restarting, a timeout, an unexpected answer, the local model stopping:
                 // never give up, retry with backoff up to every 5 minutes.
-                backoff = backoff == TimeSpan.Zero ? RetryDelay : TimeSpan.FromSeconds(Math.Min(300, backoff.TotalSeconds * 2));
-                var what = ex is HttpRequestException or TaskCanceledException ? "server not reachable" : $"error ({ex.GetType().Name})";
-                if (_connection != "offline" || backoff.TotalSeconds >= 300)
+                // While only the model is missing, no longer than a heartbeat: the server is there and wants to hear.
+                var model = ReferenceEquals(ex, _modelError);
+                var unreachable = !model && ex is (HttpRequestException or TaskCanceledException);
+                var longest = model ? HeartbeatInterval : TimeSpan.FromMinutes(5);
+                backoff = backoff == TimeSpan.Zero ? RetryDelay : TimeSpan.FromSeconds(Math.Min(longest.TotalSeconds, backoff.TotalSeconds * 2));
+                var what = model ? $"{ModelNotStarted} ({ex.GetType().Name})" : unreachable ? "server not reachable" : $"error ({ex.GetType().Name})";
+                if (model || _connection != "offline" || backoff.TotalSeconds >= 300)
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; retrying in {backoff.TotalSeconds:0}s");
                 Update(() =>
                 {
-                    if (ex is HttpRequestException or TaskCanceledException) _connection = "offline";
+                    if (unreachable) _connection = "offline";
                     _nextRetryAt = DateTime.UtcNow + backoff;
                 });
                 try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { break; }
