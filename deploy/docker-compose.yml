@@ -51,6 +51,7 @@ services:
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
     volumes:
       - apikeys:/data/keys
+      - backups:/data/backups:ro
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge]
@@ -69,6 +70,21 @@ services:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge]
 
+  # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
+  # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
+  backup:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    command: ["backup"]
+    environment:
+      CTRACK_BACKUP_CS: Host=postgres;Database=ctrack;Username=postgres;Password=${POSTGRES_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+    volumes:
+      - backups:/data/backups
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+    networks: [backend]
+
   # Separate app, published only on the VPN address (ADMIN_BIND), never through Caddy.
   admin:
     image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-admin:${CTRACK_VERSION:-latest}
@@ -78,6 +94,7 @@ services:
       ConnectionStrings__AppDirectory: Host=postgres;Database=ctrack;Username=ctrack_admin;Password=${CTRACK_ADMIN_DB_PASSWORD}
       DataProtection__KeysPath: /data/keys
       Admin__TrustProxyHeaders: ${CTRACK_ADMIN_ALLOW:+true}
+      Backups__KeySet: ${BACKUP_AGE_RECIPIENT:+true}
     volumes:
       - adminkeys:/data/keys
     ports:
@@ -116,5 +133,6 @@ volumes:
   pgdata: {}
   apikeys: {}
   adminkeys: {}
+  backups: {}
   caddy_data: {}
   caddy_config: {}

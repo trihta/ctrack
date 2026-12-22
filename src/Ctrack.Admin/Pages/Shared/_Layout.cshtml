@@ -27,7 +27,7 @@
         nav a:hover { background: #e8edea; } nav a[aria-current] { background: #e4f2eb; color: #007a47; }
         .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 20px 32px; max-width: 860px; align-items: center; }
         .settings label b, .settings label span { display: block; } .settings label span { color: #56605b; font-size: 13px; }
-        .settings select { width: 100%; } button.primary { background: #007a47; border-color: #007a47; color: #fff; }
+        .settings select, .settings input { width: 100%; } h2 .ok, h2 .warn { font-size: 14px; } button.primary { background: #007a47; border-color: #007a47; color: #fff; }
         @@media (max-width: 640px) { .settings { grid-template-columns: 1fr; gap: 8px; } .settings select { margin-bottom: 14px; } header { flex-wrap: wrap; } }
         .ok { color: #007a47; } .warn { color: #b3261e; } .muted { color: #56605b; }
         .card { max-width: 380px; margin: 10vh auto; border: 1px solid #dfe5e2; padding: 28px; border-radius: 8px; display: grid; gap: 14px; }
@@ -44,6 +44,7 @@
         <nav aria-label="Main">
             <a asp-page="/Index" aria-current="@(page == "/Index" ? "page" : null)">Overview</a>
             <a asp-page="/Settings" aria-current="@(page == "/Settings" ? "page" : null)">System defaults</a>
+            <a asp-page="/Backups" aria-current="@(page == "/Backups" ? "page" : null)">Backups</a>
         </nav>
         <form method="post" asp-page="/Logout">
             <span class="muted">@User.Identity.Name</span>

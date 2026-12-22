@@ -151,7 +151,7 @@ export interface Backup {
   lastGoodAt: string | null; lastGoodBytes: number | null; copies: number | null; late: boolean;
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }
-export type BackupError = "folder" | "space" | "network" | "checksum" | "other";
+export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";
 /** Default settings on one level; null in a user's own means "as the system is set". */
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
 /** What applies to the user, and the two levels it comes from. */

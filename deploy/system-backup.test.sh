@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# The server's backup from end to end, with the real stack file: make a copy, open it with the recovery key, restore it into
+# an empty database, and compare. Made-up data. Needs docker, age and the migrator's image as ghcr.io/trihta/ctrack-migrator:ci.
+set -euo pipefail
+work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
+trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f restore-test > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+age-keygen -o "$work/key.txt" 2> /dev/null
+sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' \
+    -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example > .env
+docker compose up -d --quiet-pull --pull missing backup
+db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
+db -d ctrack -c "insert into app.users (email, display_name) values ('ana@example.com', 'Ana Marked')" > /dev/null
+db -d ctrack_admin -c "create table marked (name text); insert into marked values ('admin')" > /dev/null
+db -d ctrack -c "insert into app.system_backups default values" > /dev/null
+for i in $(seq 1 60); do
+  state=$(db -d ctrack -c "select case when error is not null then 'failed: ' || error when created_at is not null then 'ready' else 'waiting' end from app.system_backups")
+  [ "$state" = waiting ] || break
+  sleep 2
+done
+[ "$state" = ready ] || { echo "The backup is $state"; docker compose logs backup; exit 1; }
+
+id=$(db -d ctrack -c "select id from app.system_backups")
+docker compose cp "backup:/data/backups/$id.tar" "$work/copy.tar"
+[ "$(docker compose exec -T backup ls /data/backups)" = "$id.tar" ] || { echo "Something besides the finished file is left"; exit 1; }
+[ "$(sha256sum "$work/copy.tar" | cut -d' ' -f1)" = "$(db -d ctrack -c "select sha256 from app.system_backups")" ]
+if grep -aq "Marked\|ana@example.com" "$work/copy.tar"; then echo "The copy is readable without the key"; exit 1; fi
+
+mkdir "$work/open"; tar -xf "$work/copy.tar" -C "$work/open"
+docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17 > /dev/null
+for i in $(seq 1 30); do docker exec restore-test pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
+# The roles come from init-roles.sh on a real server.
+for r in owner app worker admin admin_identity; do docker exec -e PGPASSWORD=x restore-test psql -h 127.0.0.1 -U postgres -qc "create role ctrack_$r"; done
+for name in ctrack ctrack_admin; do
+  docker exec -e PGPASSWORD=x restore-test createdb -h 127.0.0.1 -U postgres "$name"
+  age -d -i "$work/key.txt" "$work/open/$name.dump.age" | docker exec -i restore-test pg_restore -U postgres -d "$name" --no-owner
+done
+[ "$(docker exec restore-test psql -U postgres -d ctrack -Atc "select display_name from app.users")" = "Ana Marked" ]
+[ "$(docker exec restore-test psql -U postgres -d ctrack_admin -Atc "select name from marked")" = admin ]
+
+# Without a valid key there is no copy, readable or not.
+sed -i 's/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=/' .env
+docker compose up -d backup > /dev/null 2>&1
+db -d ctrack -c "insert into app.system_backups default values" > /dev/null
+for i in $(seq 1 30); do
+  error=$(db -d ctrack -c "select error from app.system_backups order by requested_at desc limit 1"); [ -z "$error" ] || break; sleep 2
+done
+[ "$error" = key ] || { echo "Expected the error 'key', got '$error'"; exit 1; }
+echo "The server's backup was made, opened and restored."

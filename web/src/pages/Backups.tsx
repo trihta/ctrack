@@ -11,6 +11,7 @@ const reasons: Record<BackupError, string> = {
   space: "not enough free space",
   network: "the download was interrupted",
   checksum: "the file arrived damaged and was discarded",
+  server: "the server could not make the copy",
   other: "see the program's log on that computer",
 };
 

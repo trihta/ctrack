@@ -19,32 +19,41 @@ public sealed record BackupReportBody(long? Bytes, int? Copies, string? Error);
 /// <summary>
 /// A user's own backups. A small program on their computer, paired with a one-time code, fetches a full copy of their data and
 /// stores it there. Users set folder, schedule and retention in the app; the program talks to /agent/backup/* with its own token,
-/// which can fetch its owner's export and report how it went, nothing else.
+/// which can fetch its owner's export and report how it went, nothing else. The same program, paired in the admin console,
+/// fetches the server's own backup: a file that the backup service encrypted, which this app can't read or make.
 /// </summary>
 public static class BackupEndpoints
 {
     public const string TokenPrefix = "ctrb_";
-    private static readonly string[] Errors = ["folder", "space", "network", "checksum", "other"];
+    private static readonly string[] Errors = ["folder", "space", "network", "checksum", "server", "other"];
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
 
-    private static async Task<(Guid Agent, Guid Owner)?> AuthenticateAsync(HttpContext ctx, NpgsqlDataSource data)
+    private static async Task<(Guid Agent, Guid? Owner)?> AuthenticateAsync(HttpContext ctx, NpgsqlDataSource data)
     {
         var header = ctx.Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer " + TokenPrefix, StringComparison.Ordinal)) return null;
         await using var cmd = data.CreateCommand("select r_agent, r_owner from app.backup_agent_authenticate(@h)");
         cmd.Parameters.Add(new NpgsqlParameter("h", NpgsqlDbType.Bytea) { Value = AgentEndpoints.Hash(header["Bearer ".Length..].Trim()) });
         await using var r = await cmd.ExecuteReaderAsync();
-        return await r.ReadAsync() ? (r.GetGuid(0), r.GetGuid(1)) : null;
+        return await r.ReadAsync() ? (r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)) : null;
     }
 
-    /// <summary>An absolute Windows path (C:\x or \\nas\x) or Linux path, without ".." and control characters.</summary>
-    internal static bool IsFolder(string path)
+    private static async Task<(string State, Guid Id, string? Sha256, string? Error)> PrepareAsync(NpgsqlDataSource data, Guid agent)
     {
-        if (path.Length is 0 or > 400 || path.Any(char.IsControl) || path.Split('/', '\\').Contains("..")) return false;
-        var drive = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
-        return drive || path.StartsWith(@"\\", StringComparison.Ordinal) && path.Length > 4 || path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal);
+        await using var cmd = data.CreateCommand("select r_state, r_id, r_sha256, r_error from app.system_backup_prepare(@a)");
+        cmd.Parameters.AddWithValue("a", agent);
+        await using var r = await cmd.ExecuteReaderAsync();
+        await r.ReadAsync();
+        return (r.GetString(0), r.IsDBNull(1) ? Guid.Empty : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3));
+    }
+
+    /// <summary>The encrypted file on the volume that the backup service writes and this app only reads.</summary>
+    private static string? SystemFile(IConfiguration config, Guid id)
+    {
+        var path = Path.GetFullPath(Path.Combine(config["Backups:SystemPath"] ?? "/data/backups", $"{id}.tar"));
+        return File.Exists(path) ? path : null;
     }
 
     public static void MapBackupEndpoints(this WebApplication app)
@@ -69,7 +78,7 @@ public static class BackupEndpoints
 
         api.MapPost("/pairing", (BackupPairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var code = AgentEndpoints.NewCode();
+            var code = PairingCode.New();
             var expires = await Cmd(c, t, "insert into app.backup_agent_pairings (code_hash, name) values (@h, @n) returning expires_at")
                 .P("h", AgentEndpoints.Hash(AgentEndpoints.NormalizeCode(code)), NpgsqlDbType.Bytea).P("n", b.Name?.Trim(), NpgsqlDbType.Text).ExecuteScalarAsync();
             return Results.Ok(new { code, expiresAt = expires });
@@ -79,7 +88,7 @@ public static class BackupEndpoints
         {
             var folder = string.IsNullOrWhiteSpace(b.Folder) ? null : b.Folder.Trim();
             if (string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100) return Task.FromResult(Results.BadRequest("Give the backup a name"));
-            if (folder is not null && !IsFolder(folder)) return Task.FromResult(Results.BadRequest(@"Enter the full folder, like C:\Backups or /home/ana/backups"));
+            if (folder is not null && !BackupFolder.IsValid(folder)) return Task.FromResult(Results.BadRequest(@"Enter the full folder, like C:\Backups or /home/ana/backups"));
             if (!TimeOnly.TryParseExact(b.At, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) return Task.FromResult(Results.BadRequest("Enter the time as HH:mm"));
             return Run(ctx, db, async (c, t) =>
             {
@@ -142,16 +151,35 @@ public static class BackupEndpoints
             return await cmd.ExecuteScalarAsync() is string settings ? Results.Content(settings, "application/json") : Results.Unauthorized();
         });
 
-        // The owner's full copy, built as the owner, so row-level security decides what is in it. The checksum lets the program verify the file.
-        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db) =>
+        // The server's copy takes a while: the program asks until it is ready. A user's own is made while it is downloaded.
+        agent.MapPost("/prepare", async (HttpContext ctx, NpgsqlDataSource data, IConfiguration config) =>
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
-            var file = await ExportEndpoints.CreateAsync(db, who.Owner, decimalComma: false, raw: true,
-                (c, t) => Audit.WriteAsync(c, t, "user", who.Owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted);
+            if (who.Owner is not null) return Results.Ok(new { state = "ready", error = (string?)null });
+            var copy = await PrepareAsync(data, who.Agent);
+            return Results.Ok(new { state = copy.State == "ready" && SystemFile(config, copy.Id) is null ? "waiting" : copy.State, error = copy.Error });
+        });
+
+        // The owner's full copy, built as the owner, so row-level security decides what is in it. The checksum lets the program verify the file.
+        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db, IConfiguration config) =>
+        {
+            if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            if (who.Owner is not { } owner)
+            {
+                var copy = await PrepareAsync(data, who.Agent);
+                if (copy.State != "ready" || SystemFile(config, copy.Id) is not { } path) return Results.Conflict("Ask for a copy first");
+                await using var audit = data.CreateCommand("insert into app.audit_log (actor_kind, actor, action, target) values ('system', 'backup', 'backup.system_download', @t)");
+                audit.Parameters.AddWithValue("t", who.Agent.ToString());
+                await audit.ExecuteNonQueryAsync();
+                ctx.Response.Headers["X-Content-SHA256"] = copy.Sha256;
+                return Results.File(path, "application/x-tar", "ctrack-system-backup.tar", enableRangeProcessing: true);
+            }
+            var file = await ExportEndpoints.CreateAsync(db, owner, decimalComma: false, raw: true,
+                (c, t) => Audit.WriteAsync(c, t, "user", owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted);
             ctx.Response.RegisterForDisposeAsync(file);
             ctx.Response.Headers["X-Content-SHA256"] = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ctx.RequestAborted));
             file.Position = 0;
-            ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file, "application/zip", "ctrack-backup.zip");
         }).RequireRateLimiting(ExportEndpoints.RatePolicy);
 

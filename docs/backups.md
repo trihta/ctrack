@@ -1,6 +1,6 @@
 # Backups
-Summary: A user's own backup: a program on their computer fetches a full copy of their data on a schedule set in Settings › Backups. The server's own backup is in operations.md.
-Code: db/migrations/0018_user_backups.sql, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
+Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Backups) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
+Code: db/migrations/0018_backups.sql, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
 Last updated: 2026-12-22
 
@@ -8,7 +8,7 @@ Last updated: 2026-12-22
 
 - `backup_agents`: one row per paired computer with folder, schedule (day, week, month; time in the computer's own time), retention (newest copies, at least 3, and one per month for some months) and the last heartbeat. The token is stored as a hash and can't be read by the app's role.
 - `backup_agent_pairings`: one-time codes, valid 15 minutes.
-- `backup_runs`: the last 200 results per computer: size and copies kept, or one of five fixed errors. No free text, so nothing private can end up there.
+- `backup_runs`: the last 200 results per computer: size and copies kept, or one of six fixed errors. No free text, so nothing private can end up there.
 
 ## The program's side
 
@@ -18,7 +18,8 @@ All under `/agent/backup`, with the token `ctrb_…`:
 |---|---|
 | `POST /pair` | code for a token |
 | `POST /heartbeat` | status in, settings out, including the time of "Back up now" |
-| `GET /download` | the owner's ZIP, SHA-256 in `X-Content-SHA256`; 10 per hour |
+| `POST /prepare` | `ready`, `waiting` or `failed`; the server's copy takes a while, a user's is always ready |
+| `GET /download` | the owner's ZIP or the server's encrypted copy, SHA-256 in `X-Content-SHA256`; 10 per hour |
 | `POST /runs` | the result |
 
 Revoking the computer or disabling the account ends all of them at once.
@@ -28,3 +29,15 @@ Revoking the computer or disabling the account ends all of them at once.
 The export (CSV per list, `data.json`, receipt photos) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
 
 Loading a copy back into cTrack is not possible yet.
+
+## The server's backup
+
+1. Make a recovery key on your own computer: `age-keygen -o ctrack-backup-key.txt` (package `age`). Keep the file in a password manager; without it no backup can be opened, by anyone.
+2. Put its public half (`age1…`) into `BACKUP_AGE_RECIPIENT` in `/opt/ctrack/.env`, then `docker compose up -d`. Skip this if the first-boot script asked for it already.
+3. In the admin console, open Backups, get a pairing code, pair the program, then set folder and schedule.
+
+**How it is made.** The program asks (`/prepare`), which adds a row to `system_backups`. The `backup` service, the migrator's image with the argument `backup`, dumps `ctrack` and `ctrack_admin` and encrypts each in the same pipe, puts both into `<id>.tar` on a volume of its own, and keeps the newest only. The API reads that volume and serves the finished file.
+
+**Who can do what.** The backup service is the only one with the superuser's password; it has no port and no internet. The API can't make or open a copy. The admin console can pair a program and start a backup, but gets encrypted data only: the key is in `.env`, not in the database, so nobody can swap it from the console. `ctrack_admin` sees the rows without an owner, never users' own backups.
+
+**Restore.** `tar -xf <copy>.tar`, then for each part `age -d -i ctrack-backup-key.txt ctrack.dump.age > ctrack.dump`, and on as in operations.md, Real restore. CI does this with made-up data for every pull request (`deploy/system-backup.test.sh`).

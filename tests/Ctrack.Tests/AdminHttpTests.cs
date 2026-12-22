@@ -126,5 +126,21 @@ public partial class AdminHttpTests
         var saved = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "CHF", ["Visibility"] = "account", ["LedgerShowsAll"] = "true", ["Locale"] = "sl-SI" });
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.Contains("value=\"CHF\" selected", await (await client.GetAsync("/Settings")).Content.ReadAsStringAsync());
+
+        // The server's backup: pair a program, set it up, disconnect it.
+        var page = await client.GetAsync("/Backups");
+        Assert.Contains("No recovery key is set", await page.Content.ReadAsStringAsync());
+        var paired = await (await PostFormAsync(client, "/Backups?handler=Pair", new() { ["Name"] = "NAS" })).Content.ReadAsStringAsync();
+        var code = Regex.Match(paired, "[A-Z2-9]{4}-[A-Z2-9]{4}").Value;
+        var agent = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null,
+            $"select app.backup_agent_pair(sha256('{code.Replace("-", "")}'), 'n', sha256('t'))");
+        Dictionary<string, string> Settings(string folder) => new()
+            { ["Name"] = "NAS", ["Folder"] = folder, ["Every"] = "week", ["At"] = "02:30", ["KeepLast"] = "5", ["KeepMonths"] = "6", ["Paused"] = "false" };
+        var refused = await PostFormAsync(client, $"/Backups?handler=Save&id={agent}", Settings("../etc"));
+        Assert.Contains("Enter the full folder", await refused.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Backups?handler=Save&id={agent}", Settings("/srv/backups"))).StatusCode);
+        Assert.Contains("value=\"/srv/backups\"", await (await client.GetAsync("/Backups")).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Backups?handler=Revoke&id={agent}", [])).StatusCode);
+        Assert.DoesNotContain("/srv/backups", await (await client.GetAsync("/Backups")).Content.ReadAsStringAsync());
     }
 }

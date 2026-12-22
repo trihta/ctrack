@@ -12,6 +12,7 @@ Last updated: 2026-12-22
 |---|---|---|---|
 | postgres | `postgres:17` | backend (internal, no internet) | nothing |
 | migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits |
+| backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | `ctrack-api` | backend, edge | through Caddy only |
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
 | admin | `ctrack-admin` | backend, adminnet | `ADMIN_BIND:8081` (VPN address) |

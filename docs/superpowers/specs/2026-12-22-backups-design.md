@@ -28,7 +28,8 @@ The folder comes from the server, so the program does not trust it blindly:
 
 ## The system's backup
 
-- Both databases, later the document files, encrypted on the server with a public key. The recovery key is made by the program when it is paired, shown once, and never sent to the server.
+- Both databases, later the document files, encrypted on the server with a public key.
+- The public key is set in the server's `.env`, not by the program or the console: otherwise whoever gets into the console could pair a program with a key of their own and read everyone's data.
 - The download serves encrypted files only. `ctrack_admin` gets rights on the backup tables, none on financial ones.
 - CI restores a made-up backup into an empty database.
 

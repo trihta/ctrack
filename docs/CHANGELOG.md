@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Admin console › Backups: a program on a computer of yours fetches an encrypted copy of the whole server on a schedule. Only the recovery key opens it.
 - Settings › Backups: a program on your computer saves a full copy of your data there on the schedule you set, with your own folder and number of copies to keep.
 - The figures at the top of a page fill their box; there is no grey gap any more.
 - The server runs on Ubuntu 26.04 LTS only; the first-boot script stops on any other version before changing anything.
