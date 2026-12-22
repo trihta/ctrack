@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent: `service install|uninstall|start|stop|status` runs it in the background on Windows (its own low-privilege account) and Linux (systemd). `agent.lock` now stays in the folder after the agent stops, and `kill`/SIGTERM stops the agent cleanly.
 - Receipt agent: only one agent runs per folder (a second `run` exits with code 4), and a running agent writes its state to `status.json`.
 - Receipt agent 0.2.0: settings from the app, status and metrics (0.1.0 predates them, so the app showed it offline and ignored settings); no crash on exit; reconnects after any error and restarts a stopped local model; shows connection changes; daily log files (14 kept) without receipt contents; starts even when the server is unreachable.
 - Security: the Content-Security-Policy no longer allows inline styles; end-to-end tests run under the production policy (read from the Caddyfile) and fail on any violation.

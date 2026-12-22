@@ -1,0 +1,74 @@
+namespace Ctrack.ReceiptAgent;
+
+/// <summary>
+/// The systemd unit <c>ctrack-agent.service</c>, running as the user who installs it. The file system is read-only
+/// for it except the agent folder.
+/// </summary>
+public sealed class SystemdServiceManager(string user, Func<ServiceCommand, ServiceResult>? run = null,
+    string unitPath = SystemdServiceManager.UnitPath) : IServiceManager
+{
+    public const string UnitPath = "/etc/systemd/system/ctrack-agent.service";
+    private readonly Func<ServiceCommand, ServiceResult> _run = run ?? ServiceManager.Run;
+
+    public bool NeedsElevation => true;
+
+    public ServiceState Query()
+    {
+        if (!File.Exists(unitPath)) return ServiceState.NotInstalled;
+        return _run(Systemctl("is-active", ServiceManager.Name)).Output.Trim() switch
+        {
+            "active" or "reloading" => ServiceState.Running,
+            "inactive" or "failed" => ServiceState.Stopped,
+            _ => ServiceState.Unknown,
+        };
+    }
+
+    public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) =>
+    [
+        Systemctl("daemon-reload") with { WriteFile = unitPath, FileContents = Unit(agentExe, agentDir) },
+        Systemctl("enable", "--now", ServiceManager.Name),
+    ];
+
+    public IReadOnlyList<ServiceCommand> UninstallCommands() =>
+    [
+        Systemctl("disable", "--now", ServiceManager.Name),
+        new("rm", ["-f", unitPath]),
+        Systemctl("daemon-reload"),
+    ];
+
+    public ServiceCommand Start() => Systemctl("start", ServiceManager.Name);
+    public ServiceCommand Stop() => Systemctl("stop", ServiceManager.Name);
+
+    private static ServiceCommand Systemctl(params string[] arguments) => new("systemctl", arguments);
+
+    // DOTNET_BUNDLE_EXTRACT_BASE_DIR: the single-file program may have to unpack parts of itself, by default under
+    // the home folder, which the service can't write to.
+    private string Unit(string agentExe, string agentDir) => string.Join('\n',
+        "[Unit]",
+        "Description=ctrack receipt agent",
+        "Wants=network-online.target",
+        "After=network-online.target",
+        "",
+        "[Service]",
+        $"User={Plain(user)}",
+        $"ExecStart={Quote(agentExe)} run --service",
+        $"Environment={Quote($"DOTNET_BUNDLE_EXTRACT_BASE_DIR={agentDir.TrimEnd('/')}/.net")}",
+        "Restart=always",
+        "RestartSec=60",
+        "NoNewPrivileges=true",
+        "ProtectSystem=strict",
+        $"ReadWritePaths={Quote(agentDir)}",
+        "",
+        "[Install]",
+        "WantedBy=multi-user.target",
+        "");
+
+    /// <summary>One word for systemd: quoted (it splits at spaces), with its escapes and the % specifiers.</summary>
+    private static string Quote(string value) =>
+        "\"" + Plain(value).Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("%", "%%") + "\"";
+
+    /// <summary>A line break would add lines of its own to the unit.</summary>
+    private static string Plain(string value) => value.Any(char.IsControl)
+        ? throw new InvalidOperationException("The service can't be installed: a path or user name holds a control character.")
+        : value;
+}

@@ -21,15 +21,25 @@ public static class AgentStatusFile
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(2);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    /// <summary>Replaces the file in one step, so a reader never sees half of it. A folder that can't be written to is ignored.</summary>
+    /// <summary>
+    /// Replaces the file in one step, so a reader never sees half of it. Where no file may be made next to it (the
+    /// Windows service), it is written in place. A file that can't be written at all is ignored.
+    /// </summary>
     public static void Write(string agentDir, AgentStatus s)
     {
         var path = Path.Combine(agentDir, FileName);
         var temp = path + ".tmp";
+        var json = JsonSerializer.Serialize(s, Json);
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(s, Json));
-            File.Move(temp, path, overwrite: true);
+            try
+            {
+                File.WriteAllText(temp, json);
+                // Replace keeps the permissions of the old file (the Windows service's right to write it); Move doesn't.
+                if (OperatingSystem.IsWindows() && File.Exists(path)) File.Replace(temp, path, null, ignoreMetadataErrors: true);
+                else File.Move(temp, path, overwrite: true);
+            }
+            catch (UnauthorizedAccessException) { File.WriteAllText(path, json); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the next write tries again */ }
     }

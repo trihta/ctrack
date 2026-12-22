@@ -1,6 +1,9 @@
 namespace Ctrack.ReceiptAgent;
 
-/// <summary>One running agent per agent folder: holds agent.lock open exclusively until disposed (or the process ends).</summary>
+/// <summary>
+/// One running agent per agent folder: holds agent.lock open exclusively until disposed (or the process ends).
+/// The file stays afterwards: deleting and re-making it would drop the Windows service's permission on it.
+/// </summary>
 public sealed class InstanceLock : IDisposable
 {
     public const string FileName = "agent.lock";
@@ -16,13 +19,11 @@ public sealed class InstanceLock : IDisposable
         {
             try
             {
-                return new InstanceLock(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
-                    bufferSize: 1, FileOptions.DeleteOnClose));
+                return new InstanceLock(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1));
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException && !IsHeld((IOException)ex))
             {
-                // Not writable: left by a killed agent (DeleteOnClose never ran) on a read-only disk, or another
-                // user's file. Locking it for reading still tells whether somebody holds it, and holds it for us.
+                // Not writable: a read-only disk, or another user's file. Locking it for reading still tells whether somebody holds it, and holds it for us.
                 return new InstanceLock(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1));
             }
         }

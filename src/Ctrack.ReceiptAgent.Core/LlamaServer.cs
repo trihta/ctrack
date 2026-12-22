@@ -52,28 +52,34 @@ public sealed class LlamaServer : IAsyncDisposable
         server._process.BeginOutputReadLine();
         server._process.BeginErrorReadLine();
         server.BaseAddress = new Uri($"http://127.0.0.1:{o.Port}/");
+        // Stopped while the model loads (a service stop): don't leave llama-server running.
+        try { await server.WaitUntilReadyAsync(tail, log, ct); }
+        catch { await server.DisposeAsync(); throw; }
+        return server;
+    }
 
-        using var probe = new HttpClient { BaseAddress = server.BaseAddress, Timeout = TimeSpan.FromSeconds(5) };
+    private async Task WaitUntilReadyAsync(Queue<string> tail, TextWriter log, CancellationToken ct)
+    {
+        using var probe = new HttpClient { BaseAddress = BaseAddress, Timeout = TimeSpan.FromSeconds(5) };
         var deadline = DateTime.UtcNow.AddMinutes(5);
         while (DateTime.UtcNow < deadline)
         {
             ct.ThrowIfCancellationRequested();
-            if (server._process.HasExited)
+            if (_process!.HasExited)
             {
                 string lastLines;
                 lock (tail) lastLines = string.Join(Environment.NewLine, tail);
-                throw new InvalidOperationException($"llama-server stopped (exit code {server._process.ExitCode}):{Environment.NewLine}{lastLines}");
+                throw new InvalidOperationException($"llama-server stopped (exit code {_process.ExitCode}):{Environment.NewLine}{lastLines}");
             }
             try
             {
                 using var health = await probe.GetAsync("health", ct);
-                if (health.IsSuccessStatusCode) { log.WriteLine("Local model is ready."); return server; }
+                if (health.IsSuccessStatusCode) { log.WriteLine("Local model is ready."); return; }
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
             await Task.Delay(1000, ct);
         }
-        await server.DisposeAsync();
         throw new TimeoutException("The local model did not start within 5 minutes.");
     }
 

@@ -26,6 +26,12 @@ What is in this folder
    Only one agent runs per folder; while it runs, status.json shows what it is doing.
    Receipts uploaded while the computer is off are read when it is back.
 
+4. Or run it in the background, without anyone signed in (Windows and Linux)
+     Windows, administrator terminal:  .\ctrack-agent service install
+                                       .\ctrack-agent service start
+     Linux:                            sudo ./ctrack-agent service install
+   Also: service status | stop | start | uninstall. Put this folder where it will stay first.
+
 Needs: 64-bit Windows 10+, Linux (glibc), or macOS on Apple silicon; about 3 GB of free RAM.
 macOS: if the system refuses to open it, run:  xattr -dr com.apple.quarantine .
 Full guide: docs/receipt-agent.md in the ctrack repository.

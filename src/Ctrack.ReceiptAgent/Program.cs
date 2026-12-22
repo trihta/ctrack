@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Ctrack.ReceiptAgent;
 
@@ -6,6 +7,8 @@ using Ctrack.ReceiptAgent;
 //   ctrack-agent run                                         wait for receipts and read them (default)
 //   ctrack-agent read <image>                                read one image and print the result (test)
 //   ctrack-agent status                                      show settings and check the server
+//   ctrack-agent service install|uninstall|start|stop|status run in the background without anyone signed in
+// "run --service" is how the installed service starts the agent.
 // Options: --config <path to agent.json>
 
 var argList = args.ToList();
@@ -24,6 +27,8 @@ if (nameIndex >= 0 && nameIndex + 1 < argList.Count)
     argList.RemoveRange(nameIndex, 2);
 }
 
+var asService = argList.Remove("--service");
+
 var config = AgentConfig.Load(configPath);
 var command = argList.Count > 0 ? argList[0] : "run";
 // Not disposed: Ctrl+C and process-exit handlers can run after Main has returned.
@@ -31,6 +36,9 @@ var cts = new CancellationTokenSource();
 void Stop() { try { cts.Cancel(); } catch (ObjectDisposedException) { } }
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
+// systemd (and `kill`) stop the agent with SIGTERM; without this .NET just ends the process.
+using var sigterm = OperatingSystem.IsWindows() ? null
+    : PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal => { signal.Cancel = true; Stop(); });
 
 try
 {
@@ -82,37 +90,13 @@ try
             return 0;
         }
         case "run":
-        {
-            if (config.Token.Length == 0 || config.ServerUrl.Length == 0)
-            {
-                Console.Error.WriteLine("This agent is not paired yet. Get a pairing code in ctrack's receipt agent settings, then run:");
-                Console.Error.WriteLine("  ctrack-agent pair https://your-ctrack-server <code>");
-                return 2;
-            }
-            // Before the model starts: a second agent (service and app, two terminals) would fight over it.
-            using var instance = InstanceLock.TryAcquire(config.BaseDirectory);
-            if (instance is null)
-            {
-                Console.Error.WriteLine("Another ctrack agent is already running in this folder (see status.json).");
-                return 4;
-            }
-            using var log = new AgentLog(Console.Out, config.Resolve(config.LogDirectory));
-            log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
-            await using var host = new LlamaModelHost(config, log);
-            var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log);
-            // First heartbeat: fetch the settings managed in the app, then start the model with them.
-            // If the server can't be reached yet, start the model with local settings and keep retrying.
-            try { await runner.HeartbeatAsync(cts.Token, force: true); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cts.IsCancellationRequested)
-            {
-                log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
-                await runner.StartModelAsync(cts.Token);
-            }
-            await runner.RunAsync(cts.Token);
-            return 0;
-        }
+            return asService && OperatingSystem.IsWindows()
+                ? await WindowsServiceHost.RunAsync(RunAgentAsync)
+                : await RunAgentAsync(cts.Token);
+        case "service":
+            return ServiceCli.Run(argList.Count > 1 ? argList[1] : "", config, configIndex >= 0);
         default:
-            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, read, status.");
+            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, read, status, service.");
             return 2;
     }
 }
@@ -125,8 +109,60 @@ catch (OperationCanceledException) when (cts.IsCancellationRequested)
 {
     return 0;
 }
-catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException or TimeoutException or HttpRequestException or NotSupportedException)
+catch (Exception ex) when (Expected(ex))
 {
     Console.Error.WriteLine(ex.Message);
     return 1;
+}
+
+static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException
+    or TimeoutException or HttpRequestException or NotSupportedException;
+
+async Task<int> RunAgentAsync(CancellationToken ct)
+{
+    // A service has no console: what stops it from running goes to the log file too.
+    AgentLog? log = asService ? OpenLog() : null;
+    void Problem(string message)
+    {
+        if (asService) log!.WriteLine(message);
+        else Console.Error.WriteLine(message);
+    }
+
+    try
+    {
+        if (config.Token.Length == 0 || config.ServerUrl.Length == 0)
+        {
+            Problem("This agent is not paired yet. Get a pairing code in ctrack's receipt agent settings, then run:");
+            Problem("  ctrack-agent pair https://your-ctrack-server <code>");
+            return 2;
+        }
+        // Before the model starts: a second agent (service and app, two terminals) would fight over it.
+        using var instance = InstanceLock.TryAcquire(config.BaseDirectory);
+        if (instance is null)
+        {
+            Problem("Another ctrack agent is already running in this folder (see status.json).");
+            return 4;
+        }
+        log ??= OpenLog();
+        log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
+        await using var host = new LlamaModelHost(config, log);
+        var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log, asService ? "service" : "cli");
+        // First heartbeat: fetch the settings managed in the app, then start the model with them.
+        // If the server can't be reached yet, start the model with local settings and keep retrying.
+        try { await runner.HeartbeatAsync(ct, force: true); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
+            await runner.StartModelAsync(ct);
+        }
+        await runner.RunAsync(ct);
+        return 0;
+    }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested) { return 0; }
+    catch (AgentUnauthorizedException ex) { Problem(ex.Message); return 3; }
+    catch (Exception ex) when (Expected(ex)) { Problem(ex.Message); return 1; }
+    catch (Exception ex) when (asService) { Problem($"error ({ex.GetType().Name})"); return 1; }
+    finally { log?.Dispose(); }
+
+    AgentLog OpenLog() => new(Console.Out, config.Resolve(config.LogDirectory));
 }
