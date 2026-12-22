@@ -32,13 +32,14 @@ var auth = builder.Services
 SignIn.AddProviders(auth, builder.Configuration);
 builder.Services.AddAuthorization();
 
+var requestsPerMinute = builder.Configuration.GetValue("RateLimit:RequestsPerMinute", 300);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = requestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
     // Receipt uploads are large; a stricter limit per user on top of the global one.
     var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 100);
     o.AddPolicy(ReceiptScanEndpoints.UploadPolicy, ctx =>
