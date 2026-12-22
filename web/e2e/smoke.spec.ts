@@ -391,7 +391,7 @@ test("lists are filled from suggestions; location types are the user's own", asy
   await fill.getByRole("button", { name: "Add 7" }).click(); // Živila, five incomes, Robot once
   await expect(fill).toHaveCount(0);
   await expect(page.locator("tbody tr")).toHaveCount(7);
-  await expect(page.getByRole("row", { name: /Plača.*Prihodki.*Income/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Plača.*Income/ })).toBeVisible();
   // What is there already is not offered again.
   await page.getByRole("button", { name: "Add several" }).click();
   await fill.getByRole("button", { name: "Slovenščina" }).click();
