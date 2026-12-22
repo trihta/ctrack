@@ -11,7 +11,7 @@ else if (!Model.Settings.Open) { <p class="warn" role="alert">Files can't be sto
 <form method="post" class="settings">
     <label for="MaxFileMb"><b>Largest file in MB</b></label>
     <input id="MaxFileMb" name="MaxFileMb" type="number" min="1" max="200" value="@Model.Settings.MaxFileMb" required />
-    <label for="MaxPersonMb"><b>Space per person in MB</b><span>Counts what a person has added, older versions and the bin included. Lowering it deletes nothing.</span></label>
+    <label for="MaxPersonMb"><b>Space per person in MB</b><span>And per community, for what it owns. Counts older versions and the bin included. Lowering it deletes nothing.</span></label>
     <input id="MaxPersonMb" name="MaxPersonMb" type="number" min="10" max="1000000" value="@Model.Settings.MaxPersonMb" required />
     <label for="WithoutBackup"><b>Store files without a backup</b><span>Normally people can add files once a backup of the server has included them. If the disk fails without one, all files are lost.</span></label>
     <select id="WithoutBackup" name="WithoutBackup">

@@ -61,11 +61,13 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
         log.WriteLine("Making a copy…");
         try
         {
-            var (store, name, bytes) = await CopyAsync(settings, ct);
+            var (store, name, bytes, whole) = await CopyAsync(settings, ct);
             _state = _state with { LastGood = _now(), HandledRequest = settings.RequestedAt ?? _state.HandledRequest, Folder = settings.Folder };
             _state.Save(directory);
             int? copies = null;
-            try { copies = store.Tidy(settings.KeepLast, settings.KeepMonths, _now(), name); }
+            // A copy without some of the documents doesn't replace older ones, which may still have them.
+            if (!whole) log.WriteLine("The server could not read some documents, so they are missing in this copy (documents/MISSING.txt). Older copies are kept.");
+            try { copies = !whole ? store.Copies().Count : store.Tidy(settings.KeepLast, settings.KeepMonths, _now(), name); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.WriteLine("Old copies could not be looked through; next time."); }
             (_error, _failures) = (null, 0);
             log.WriteLine($"Copy saved: {bytes / 1_000_000.0:0.0} MB, {copies} copies kept.");
@@ -100,7 +102,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private async Task<(CopyStore Store, string Name, long Bytes)> CopyAsync(BackupSettings settings, CancellationToken ct)
+    private async Task<(CopyStore Store, string Name, long Bytes, bool Whole)> CopyAsync(BackupSettings settings, CancellationToken ct)
     {
         if (config.FolderProblem(settings.Folder!) is { } problem) throw new BackupFailedException("folder", problem);
         var store = new CopyStore(settings.Folder!, config.Mark);
@@ -118,7 +120,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
             var sha256 = response.Headers.TryGetValues("X-Content-SHA256", out var values) ? values.First() : "";
             await using var content = await response.Content.ReadAsStreamAsync(ct);
             var (name, bytes) = await store.SaveAsync(content, response.Content.Headers.ContentLength, sha256, settings.System, _now(), ct);
-            return (store, name, bytes);
+            return (store, name, bytes, !response.Headers.Contains("X-Missing-Files"));
         }
         catch (HttpRequestException ex) { throw new BackupFailedException(ex.StatusCode is null ? "network" : "server", ex.Message); }
     }
