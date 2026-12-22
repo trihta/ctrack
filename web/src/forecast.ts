@@ -33,19 +33,24 @@ export function passed(start: string, months: number, parts: number, day: string
   });
 }
 
-/** Everything of one kind: planned per part, real per month. What has no row and what is private counts too. */
-export function totals(d: ForecastDetail, kind: ForecastKind): { planned: number[]; actual: number[] } {
+/**
+ * Everything of one kind: planned per part, real per month. What has no row and what is private counts too.
+ * comparable: the plan without savings on accounts the viewer can't see, because nothing is known of their real side.
+ */
+export function totals(d: ForecastDetail, kind: ForecastKind): { planned: number[]; comparable: number[]; actual: number[] } {
   const { months, parts } = d.forecast;
   const planned = Array<number>(parts).fill(0);
+  const comparable = Array<number>(parts).fill(0);
   const actual = Array<number>(months).fill(0);
   const add = (to: number[], from: number[]) => from.forEach((x, i) => { to[i] += x; });
   for (const r of d.rows.filter((x) => x.kind === kind)) {
     add(planned, r.amounts);
+    if (r.actual || r.balances) add(comparable, r.amounts);
     if (r.actual) add(actual, r.actual);
     if (r.balances) add(actual, changes(r.balances, months));
   }
   if (kind !== "saving") for (const x of [...d.other, ...d.hidden].filter((y) => y.kind === kind)) add(actual, x.actual);
-  return { planned, actual };
+  return { planned, comparable, actual };
 }
 
 /** What was planned up to a day, to the nearest cent. */

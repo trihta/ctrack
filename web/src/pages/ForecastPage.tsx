@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type ForecastDetail, type ForecastKind, type ForecastRow } from "../api";
 import { byPart, changes, dueBy, partNames, passed, sum, totals } from "../forecast";
 import { minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
 import { Icon } from "../icons";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName } from "../ui";
-import { EditForecast, periodOf } from "./Forecasts";
+import { EditForecast, periodOf, type Skipped } from "./Forecasts";
 
 const keys = [["forecasts"]];
 const kindNames: Record<ForecastKind, string> = { income: "Income", expense: "Expenses", saving: "Savings" };
@@ -16,6 +16,7 @@ type Open = { row: ForecastRow } | { add: ForecastKind; category?: string } | nu
 export function ForecastPage() {
   const { id } = useParams();
   const go = useNavigate();
+  const skipped = (useLocation().state as { skipped?: Skipped } | null)?.skipped;
   const home = useHomeName();
   const detail = useQuery({ queryKey: ["forecasts", id], queryFn: () => api.get<ForecastDetail>(`/api/forecasts/${id}`) });
   const [editing, setEditing] = useState(false);
@@ -54,7 +55,7 @@ export function ForecastPage() {
       {begun && (
         <div className="stats">
           {(["income", "expense", "saving"] as const).map((k) => {
-            const due = dueBy(of[k].planned, share);
+            const due = dueBy(of[k].comparable, share);
             const real = sum(of[k].actual);
             const good = k === "expense" ? real <= due : real >= due;
             return (
@@ -67,6 +68,10 @@ export function ForecastPage() {
       {d.accounts.length + d.hiddenAccounts === 0 && <p className="warn">No accounts are chosen, so there is nothing to compare with. Choose them under Edit.</p>}
       {d.hiddenAccounts > 0 && <p className="warn">{d.hiddenAccounts === 1 ? "One of its accounts isn't" : `${d.hiddenAccounts} of its accounts aren't`} shared with you, so entries there aren't counted here.</p>}
       {d.leftOut.length > 0 && <p className="warn">Without entries in {d.leftOut.join(", ")}: there is no exchange rate for them.</p>}
+
+      {d.oldRates.length > 0 && <p className="muted">{d.oldRates.join(", ")} is converted at an old rate, because no newer one is published.</p>}
+      {d.rows.some((r) => r.kind === "saving" && !r.balances) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
+      {skipped && <p className="card" role="status">Not in this plan, but in the period before: {[skipped.incomeMinor !== 0 && `income of ${show(skipped.incomeMinor)}`, skipped.expenseMinor !== 0 && `expenses of ${show(skipped.expenseMinor)}`, skipped.currencies.length > 0 && `everything in ${skipped.currencies.join(", ")}, which has no exchange rate`].filter(Boolean).join(", ")}. These entries have no category, an archived one{f.communityId ? ", or details that not everyone may see" : ""}.</p>}
 
       <div className="split">
         <div className="main">
@@ -84,21 +89,21 @@ export function ForecastPage() {
 function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: number) => string; share: number[]; open: Open; onOpen: (o: Open) => void }) {
   const f = d.forecast;
   const names = partNames(f.start, f.months, f.parts);
-  const cells = (planned: number[] | null, real: number[]) => names.map((n, i) => (
-    <td key={n} className="num">{planned && show(planned[i])}{share[i] > 0 && <div className="muted small">{show(real[i])}</div>}</td>
+  const cells = (planned: number[] | null, real: number[] | null) => names.map((n, i) => (
+    <td key={n} className="num">{planned && show(planned[i])}{share[i] > 0 && <div className="muted small">{real ? show(real[i]) : "—"}</div>}</td>
   ));
-  const ends = (kind: ForecastKind, planned: number[] | null, real: number[]) => {
-    const [plan, is] = [planned ? sum(planned) : 0, sum(real)];
+  const ends = (kind: ForecastKind, planned: number[] | null, real: number[] | null) => {
+    const [plan, is] = [planned ? sum(planned) : 0, real ? sum(real) : 0];
     const left = plan - is;
     return (
       <>
         <td className="num"><b>{planned ? show(plan) : "—"}</b></td>
-        <td className="num">{show(is)}</td>
-        <td className={`num${kind === "expense" && left < 0 ? " neg" : ""}`}>{planned ? show(left) : "—"}</td>
+        <td className="num">{real ? show(is) : "—"}</td>
+        <td className={`num${kind === "expense" && left < 0 ? " neg" : ""}`}>{planned && real ? show(left) : "—"}</td>
       </>
     );
   };
-  const line = (key: string, kind: ForecastKind, name: ReactNode, planned: number[] | null, real: number[], selected = false) =>
+  const line = (key: string, kind: ForecastKind, name: ReactNode, planned: number[] | null, real: number[] | null, selected = false) =>
     <tr key={key} className={selected ? "selected" : undefined}><th scope="row">{name}</th>{cells(planned, real)}{ends(kind, planned, real)}</tr>;
 
   return (
@@ -115,7 +120,8 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
             <tbody key={kind}>
               <tr className="kind"><th scope="rowgroup" colSpan={names.length + 4}>{kindNames[kind]}</th></tr>
               {rows.map((r) => {
-                const real = byPart(r.actual ?? changes(r.balances ?? [], f.months), f.parts);
+                const known = r.actual ?? (r.balances ? changes(r.balances, f.months) : null);
+                const real = known && byPart(known, f.parts);
                 const name = r.name ?? (kind === "saving" ? "An account you can't see" : "A category you can't see");
                 const goal = r.balances && r.balances[0] + sum(r.amounts);
                 return line(r.id, kind, (
@@ -233,7 +239,7 @@ function Months({ d, show }: { d: ForecastDetail; show: (m: number) => string })
     <Section title="Month by month" actions={
       <select aria-label="Show" value={row ? what : ["income", "expense", "saving"].includes(what) ? what : "expense"} onChange={(e) => setWhat(e.target.value)} style={{ width: "auto" }}>
         <option value="expense">All expenses</option><option value="income">All income</option>{d.rows.some((r) => r.kind === "saving") && <option value="saving">All savings</option>}
-        {d.rows.filter((r) => r.name).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        {d.rows.filter((r) => r.name && (r.actual || r.balances)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
       </select>
     }>
       <div className="scroll plain">

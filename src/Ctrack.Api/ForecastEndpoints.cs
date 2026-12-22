@@ -88,6 +88,7 @@ public static class ForecastEndpoints
                 hidden = hidden.Select(h => new { kind = h.Key, actual = Rounded(h.Value) }),
                 accounts = accounts.Where(a => a["name"] is not null), hiddenAccounts = accounts.Count(a => a["name"] is null),
                 leftOut = actuals.Where(x => x.Minor is null).Select(x => x.Currency).Distinct(),
+                oldRates = actuals.Where(x => x.Minor is not null && x.Old).Select(x => x.Currency).Distinct(),
             });
 
             decimal[] Get<TKey>(Dictionary<TKey, decimal[]> d, TKey key) where TKey : notnull => d.TryGetValue(key, out var v) ? v : d[key] = new decimal[months];
@@ -116,6 +117,9 @@ public static class ForecastEndpoints
                     values (app.current_user_id(), @community, @name, @note, @currency, @start, @months, @parts) returning id
                     """).P("community", b.CommunityId, NpgsqlDbType.Uuid).P("name", b.Name.Trim(), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text)
                     .P("currency", currency, NpgsqlDbType.Text).P("start", start, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).P("parts", parts, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
+                // Those budgets never said their currency; they were shown in the default one.
+                if (from == "budgets" && currency != (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!)
+                    return Results.BadRequest("Monthly budgets are in your default currency. Choose it, or start with something else.");
                 await AddAccountsAsync(c, t, id, b.AccountIds ?? []);
                 var fill = from switch
                 {
@@ -133,9 +137,9 @@ public static class ForecastEndpoints
                     _ => null,
                 };
                 if (fill is not null) await fill.P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-                if (from == "actual") await FromActualAsync(c, t, id, start, months, parts);
+                var skipped = from == "actual" ? await FromActualAsync(c, t, id, start, months, parts, b.CommunityId is not null) : null;
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "forecast.create", id.ToString());
-                return Results.Created($"/api/forecasts/{id}", new { id });
+                return Results.Created($"/api/forecasts/{id}", new { id, skipped });
             });
         });
 
@@ -193,28 +197,39 @@ public static class ForecastEndpoints
             await Cmd(c, t, "delete from app.forecast_rows where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.NoContent()));
     }
 
-    private sealed record Actual(string Kind, Guid? Category, bool Hidden, int Month, string Currency, decimal? Minor);
+    private sealed record Actual(string Kind, Guid? Category, bool Hidden, bool Open, int Month, string Currency, bool Old, decimal? Minor);
 
     private static async Task<List<Actual>> ActualsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid forecast, DateOnly from, int months) =>
-        [.. (await Cmd(c, t, "select r_kind, r_category, r_hidden, r_month, r_currency, r_minor from app.forecast_actuals(@id, @from, @months)")
+        [.. (await Cmd(c, t, "select r_kind, r_category, r_hidden, r_open, r_month, r_currency, r_old, r_minor from app.forecast_actuals(@id, @from, @months)")
             .P("id", forecast, NpgsqlDbType.Uuid).P("from", from, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).RowsAsync())
-            .Select(r => new Actual((string)r["r_kind"]!, (Guid?)r["r_category"], (bool)r["r_hidden"]!, (int)r["r_month"]!, (string)r["r_currency"]!, (decimal?)r["r_minor"]))];
+            .Select(r => new Actual((string)r["r_kind"]!, (Guid?)r["r_category"], (bool)r["r_hidden"]!, (bool)r["r_open"]!, (int)r["r_month"]!, (string)r["r_currency"]!, (bool)r["r_old"]!, (decimal?)r["r_minor"]))];
 
-    /// <summary>A row per category with what it really was in the same part of the period before; one that isn't over yet has what there is.</summary>
-    private static async Task FromActualAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id, DateOnly start, int months, int parts)
+    /// <summary>What a new plan doesn't contain, so that it doesn't look complete when it isn't.</summary>
+    private sealed record Skipped(long IncomeMinor, long ExpenseMinor, string[] Currencies);
+
+    /// <summary>
+    /// A row per category with what it really was in the same part of the period before; one that isn't over yet has what there is.
+    /// Shared: planned amounts are for everybody who sees the forecast, so entries whose details are not for everyone stay out.
+    /// </summary>
+    private static async Task<Skipped?> FromActualAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id, DateOnly start, int months, int parts, bool shared)
     {
         var before = await ActualsAsync(c, t, id, start.AddMonths(-months), months);
-        foreach (var k in before.Where(x => x is { Hidden: false, Minor: not null, Category: not null }).GroupBy(x => (x.Kind, x.Category)))
+        var used = new Dictionary<string, decimal> { ["income"] = 0, ["expense"] = 0 };
+        foreach (var k in before.Where(x => x is { Hidden: false, Minor: not null, Category: not null } && (x.Open || !shared)).GroupBy(x => (x.Kind, x.Category)))
         {
             var sums = new decimal[parts];
             foreach (var x in k) sums[(x.Month - 1) / (months / parts)] += x.Minor!.Value;
             // Only categories that are still in use, and only for their own kind: a refund in a spending category is not a plan.
-            await Cmd(c, t, """
+            var n = await Cmd(c, t, """
                 insert into app.forecast_rows (forecast_id, kind, category_id, amounts)
                 select @id, k.kind, k.id, @amounts from app.categories k where k.id = @category and k.kind = @kind and not k.archived
                 """).P("id", id, NpgsqlDbType.Uuid).P("amounts", Rounded(sums), NpgsqlDbType.Array | NpgsqlDbType.Bigint).P("category", k.Key.Category, NpgsqlDbType.Uuid)
                 .P("kind", k.Key.Kind, NpgsqlDbType.Text).ExecuteNonQueryAsync();
+            if (n > 0) used[k.Key.Kind] += sums.Sum();
         }
+        long Rest(string kind) => Rounded([before.Where(x => x.Kind == kind).Sum(x => x.Minor ?? 0) - used[kind]])[0];
+        var skipped = new Skipped(Rest("income"), Rest("expense"), [.. before.Where(x => x.Minor is null).Select(x => x.Currency).Distinct()]);
+        return skipped is { IncomeMinor: 0, ExpenseMinor: 0, Currencies.Length: 0 } ? null : skipped;
     }
 
     /// <summary>The account's balance before the period and after each of its months that has begun; the running month's is today's.</summary>

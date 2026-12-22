@@ -183,7 +183,7 @@ export interface ForecastRow {
 }
 export interface ForecastDetail {
   forecast: Forecast; rows: ForecastRow[]; other: { kind: "income" | "expense"; categoryId: string | null; name: string | null; actual: number[] }[];
-  hidden: { kind: "income" | "expense"; actual: number[] }[]; accounts: { id: string; name: string }[]; hiddenAccounts: number; leftOut: string[];
+  hidden: { kind: "income" | "expense"; actual: number[] }[]; accounts: { id: string; name: string }[]; hiddenAccounts: number; leftOut: string[]; oldRates: string[];
 }
 /** Default settings on one level; null in a user's own means "as the system is set". */
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }

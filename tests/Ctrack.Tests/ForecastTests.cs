@@ -111,6 +111,11 @@ public class ForecastTests
         Assert.Equal(["Food and drink", "Salary"], actual.Select(r => r.Name).Order());
         Assert.Equal([300, 700], actual.Single(r => r.Name == "Food and drink").Amounts);
         Assert.Equal([0, 9000], actual.Single(r => r.Name == "Salary").Amounts);
+        // What isn't in the plan is said: the archived category and the entry without one.
+        var made = await c.PostJsonAsync("/api/forecasts", new { name = "D", currency = "EUR", start = Month(0), months = 4, parts = 2, accountIds = new[] { account }, from = "actual" });
+        Assert.Equal((0, 127), (made.GetProperty("skipped").GetProperty("incomeMinor").GetInt64(), made.GetProperty("skipped").GetProperty("expenseMinor").GetInt64()));
+        // Budgets never had a currency; they were shown in the default one.
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/forecasts", new { name = "x", currency = "USD", start = Month(0), months = 6, parts = 2, from = "budgets" })).StatusCode);
         var budgets = Assert.Single(await RowsAsync(new { name = "B", currency = "EUR", start = Month(0), months = 6, parts = 2, accountIds = new[] { account }, from = "budgets" }));
         Assert.Equal([4500, 4500], budgets.Amounts);
         var first = (await c.GetJsonAsync("/api/forecasts")).EnumerateArray().Single(f => f.GetProperty("name").GetString() == "A").Id();
@@ -159,6 +164,15 @@ public class ForecastTests
         Assert.Equal(1, his.GetProperty("hiddenAccounts").GetInt32());
         Assert.False(his.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("kind").GetString() == "saving").TryGetProperty("balances", out _));
 
+        // A shared plan made from real figures holds nothing of the entry marked amount only; Ana's private one does.
+        async Task<long[]> PlannedAsync(Guid? community)
+        {
+            var made = (await a.PostJsonAsync("/api/forecasts", new { name = "Next", currency = "EUR", start = Month(1), months = 1, parts = 1, accountIds = new[] { joint }, from = "actual", communityId = community })).Id();
+            return [.. (await a.GetJsonAsync($"/api/forecasts/{made}")).GetProperty("rows").EnumerateArray().Select(r => Longs(r.GetProperty("amounts"))[0]).Order()];
+        }
+        Assert.Equal([100], await PlannedAsync(home));
+        Assert.Equal([40, 100], await PlannedAsync(null));
+
         // A viewer changes nothing; a stranger finds nothing.
         var row = hers.GetProperty("rows")[0].Id();
         Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/forecast-rows/{row}", new { amounts = new[] { 1 } })).StatusCode);
@@ -174,10 +188,10 @@ public class ForecastTests
         await Q.Exec(super, null, $"update app.community_members set role = 'member' where user_id = '{luka}'");
         Assert.Equal(HttpStatusCode.Forbidden, (await l.PostAsJsonAsync($"/api/forecasts/{id}/rows", new { kind = "expense", categoryId = clinic, amounts = new[] { 1 } })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await l.PutAsJsonAsync($"/api/forecasts/{id}", new { name = "Ours", communityId = home, accountIds = new[] { joint } })).StatusCode);
-        Assert.Equal(2, await Q.Scalar<long>(super, null, "select count(*) from app.forecast_accounts"));
+        Assert.Equal(2, await Q.Scalar<long>(super, null, $"select count(*) from app.forecast_accounts where forecast_id = '{id}'"));
 
         Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "forecast", recordId = id })).StatusCode);
-        Assert.True((await l.GetJsonAsync("/api/forecasts"))[0].GetProperty("communityOwned").GetBoolean());
+        Assert.True((await l.GetJsonAsync($"/api/forecasts/{id}")).GetProperty("forecast").GetProperty("communityOwned").GetBoolean());
         foreach (var table in new[] { "forecasts", "forecast_rows", "forecast_accounts" })
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(api.Db.ConnectionString("ctrack_admin"), null, $"select * from app.{table}"))).SqlState);
     }

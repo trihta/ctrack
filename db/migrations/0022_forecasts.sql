@@ -103,20 +103,21 @@ grant update (amounts) on app.forecast_rows to ctrack_app;
 -- ---------- what really happened ----------
 -- Income and spending on the forecast's accounts by category and month (1 = the first), up to today, at the rate of each day.
 -- Runs as the caller: only entries on accounts they see, and what is marked amount only comes without a category (hidden).
--- Null minor: there is no rate for that currency.
+-- Null minor: there is no rate for that currency. Old: the rate was old already on that day.
+-- r_open: details that everyone on the account sees; only those may go into a plan that others read.
 create function app.forecast_actuals(p_forecast uuid, p_from date, p_months int)
-returns table (r_kind text, r_category uuid, r_hidden boolean, r_month int, r_currency text, r_minor numeric)
+returns table (r_kind text, r_category uuid, r_hidden boolean, r_open boolean, r_month int, r_currency text, r_old boolean, r_minor numeric)
 language sql stable as $$
-  select x.kind, x.category_id, x.hidden, x.month, x.currency, sum(app.convert(x.minor, x.currency, x.target, x.occurred_on))
+  select x.kind, x.category_id, x.hidden, x.open, x.month, x.currency, app.rate_is_old(x.currency, x.target, x.occurred_on), sum(app.convert(x.minor, x.currency, x.target, x.occurred_on))
   from (
-    select e.kind, d.category_id, d.entry_id is null as hidden, e.occurred_on, e.currency::text as currency, f.currency::text as target, sum(e.amount_minor) as minor,
+    select e.kind, d.category_id, d.entry_id is null as hidden, e.visibility = 'account' as open, e.occurred_on, e.currency::text as currency, f.currency::text as target, sum(e.amount_minor) as minor,
            ((extract(year from e.occurred_on) - extract(year from p_from)) * 12 + extract(month from e.occurred_on) - extract(month from p_from))::int + 1 as month
     from app.forecasts f join app.forecast_accounts fa on fa.forecast_id = f.id join app.entries e on e.account_id = fa.account_id
     left join app.entry_details d on d.entry_id = e.id
     where f.id = p_forecast and e.kind in ('income', 'expense') and e.amount_minor is not null
       and e.occurred_on >= p_from and e.occurred_on < p_from + make_interval(months => p_months) and e.occurred_on <= current_date
-    group by e.kind, d.category_id, d.entry_id is null, e.occurred_on, e.currency, f.currency) x
-  group by x.kind, x.category_id, x.hidden, x.month, x.currency, app.convert(1, x.currency, x.target, x.occurred_on) is null
+    group by e.kind, d.category_id, d.entry_id is null, e.visibility, e.occurred_on, e.currency, f.currency) x
+  group by x.kind, x.category_id, x.hidden, x.open, x.month, x.currency, app.rate_is_old(x.currency, x.target, x.occurred_on), app.convert(1, x.currency, x.target, x.occurred_on) is null
 $$;
 
 -- An account's balance at the start of a day.

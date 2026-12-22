@@ -4,13 +4,15 @@ import { Link, useNavigate } from "react-router";
 import { api, type Account, type Category, type Forecast } from "../api";
 import { CurrencySelect } from "../CurrencySelect";
 import { money, monthYear, shiftMonth, thisMonth } from "../format";
-import { communityOf, createIn, saveIn, startHome } from "../home";
+import { communityOf, saveIn, settle, startHome } from "../home";
 import { Icon } from "../icons";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export const useForecasts = () => useQuery({ queryKey: ["forecasts"], queryFn: () => api.get<Forecast[]>("/api/forecasts") });
 export const periodOf = (f: Pick<Forecast, "start" | "months">) =>
   f.months === 1 ? monthYear(f.start) : `${monthYear(f.start)} to ${monthYear(shiftMonth(f.start, f.months - 1))}`;
+/** What a plan made from real figures doesn't contain. */
+export interface Skipped { incomeMinor: number; expenseMinor: number; currencies: string[] }
 const partName = (months: number) => (months === 1 ? "month" : months === 3 ? "quarter" : months === 6 ? "half-year" : months === 12 ? "year" : `${months} months`);
 
 /** Plans for a period by category: what should come in, go out and be put aside. */
@@ -23,7 +25,7 @@ export function Forecasts() {
     <main className="page">
       <div className="head"><h1>Forecasts</h1><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />New forecast</button></div>
       <p className="muted">Plan income, expenses and savings for a year, a quarter or any other period, by category. Then see how it compares with what really happens. A forecast never changes your accounts.</p>
-      {adding && <NewForecast existing={forecasts.data ?? []} onClose={() => setAdding(false)} onSaved={(id) => go(`/forecasts/${id}`)} />}
+      {adding && <NewForecast existing={forecasts.data ?? []} onClose={() => setAdding(false)} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} />}
       <ErrorText error={forecasts.error} />
       {forecasts.isLoading ? <Loading /> : forecasts.data?.length ? (
         <div className="cards tiles">
@@ -48,6 +50,11 @@ export function Forecasts() {
   );
 }
 
+/** Planned amounts that came from real ones can tell of private entries. */
+function SharedHint() {
+  return <p className="warn">Everyone in the community will see the planned amounts, also those that came from entries only you can see. Check the rows first.</p>;
+}
+
 /** Which accounts' entries count. */
 export function AccountChoice({ accounts, chosen, onChange }: { accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   return (
@@ -62,17 +69,17 @@ export function AccountChoice({ accounts, chosen, onChange }: { accounts: Accoun
   );
 }
 
-function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onClose: () => void; onSaved: (id: string) => void }) {
+function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onClose: () => void; onSaved: (id: string, skipped: Skipped | null) => void }) {
   const defaults = useDefaults();
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
-  const budgets = categories.data?.some((c) => c.monthlyBudgetMinor) ?? false;
-  const nextYear = `${Number(thisMonth().slice(0, 4)) + (thisMonth().slice(5) > "06" ? 1 : 0)}-01`;
+    const nextYear = `${Number(thisMonth().slice(0, 4)) + (thisMonth().slice(5) > "06" ? 1 : 0)}-01`;
   const [name, setName] = useState(`Year ${nextYear.slice(0, 4)}`);
   const [start, setStart] = useState(nextYear);
   const [months, setMonths] = useState("12");
   const [each, setEach] = useState("1");
   const [currency, setCurrency] = useState(defaults.defaultCurrency);
+  const budgets = currency === defaults.defaultCurrency && (categories.data?.some((c) => c.monthlyBudgetMinor) ?? false); // they never had a currency of their own
   const [from, setFrom] = useState("actual");
   const [community, setCommunity] = useState(startHome(null, defaults.defaultCommunityId));
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -84,14 +91,18 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
   const n = Number(months);
   const copyOf = from.startsWith("copy:") ? from.slice(5) : null;
   const eachChoices = [1, 2, 3, 4, 6, 12].filter((m) => n > 0 && n % m === 0);
-  const save = useAction((b: object) => createIn("forecast", "/api/forecasts", b, community), [["forecasts"]]);
+  const save = useAction(async (b: object) => {
+    const made = await api.post<{ id: string; skipped: Skipped | null }>("/api/forecasts", { ...b, communityId: communityOf(community) });
+    await settle("forecast", made.id, community);
+    return made;
+  }, [["forecasts"]]);
   return (
     <form className="card" aria-label="New forecast" onSubmit={(e) => {
       e.preventDefault();
       if (!copyOf && !(Number.isInteger(n) && n >= 1 && n <= 60)) return setWrong("A forecast has 1 to 60 months");
       setWrong("");
       const part = eachChoices.includes(Number(each)) ? Number(each) : 1;
-      save.mutate({ name, currency, start, months: n, parts: n / part, accountIds: chosen, from: copyOf ? "copy" : from, copyOf }, { onSuccess: onSaved });
+      save.mutate({ name, currency, start, months: n, parts: n / part, accountIds: chosen, from: copyOf ? "copy" : from, copyOf }, { onSuccess: (made) => onSaved(made.id, made.skipped) });
     }}>
       <h3>New forecast</h3>
       <div className="fields">
@@ -116,6 +127,7 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
         )}
         <ShareSelect value={community} onChange={(v) => { setCommunity(v); setPicked(null); }} />
       </div>
+      {communityOf(community) && copyOf && <SharedHint />}
       <AccountChoice accounts={everyone} chosen={chosen} onChange={setPicked} />
       <div className="row"><button className="primary" disabled={save.isPending || accounts.isLoading}>Create</button><button type="button" onClick={onClose}>Cancel</button></div>
       {wrong && <p className="error">{wrong}</p>}
@@ -139,6 +151,7 @@ export function EditForecast({ forecast: f, accountIds, onClose }: { forecast: F
         <ShareSelect value={community} onChange={setCommunity} record={f} />
         <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} /></Field>
       </div>
+      {communityOf(community) && !f.communityId && <SharedHint />}
       <AccountChoice accounts={accounts.data ?? []} chosen={chosen} onChange={setChosen} />
       <p className="muted small">The period and its parts stay as they are. For another period, make a new forecast that starts with a copy of this one.</p>
       <div className="row"><button className="primary" disabled={save.isPending || accounts.isLoading}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
