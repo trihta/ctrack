@@ -99,7 +99,6 @@ CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$O
 COMMIT=$(echo "$CMAKE" | sed -n 's/.*IPPICV_COMMIT "\([0-9a-f]*\)".*/\1/p' | head -1)
 ARCHIVE=$(echo "$CMAKE" | grep -oE 'ippicv_[A-Za-z0-9_.]*lnx_intel64[A-Za-z0-9_.]*\.tgz' | head -1)
 WORK=$(mktemp -d)
-echo "$CMAKE" | grep -iE 'lnx_intel64|HASH'; curl -fsSL "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE" | md5sum
 pinned "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE" "$ARCHIVE"
 FOUND=$(tar tzf "$WORK/$ARCHIVE" | grep -iE '/[^/]*(license|licence|eula|third-party)[^/]*\.(txt|rtf|md)$' || true)
 if [ -z "$FOUND" ]; then echo "No licence in $ARCHIVE:"; tar tzf "$WORK/$ARCHIVE" | head -40; exit 1; fi
