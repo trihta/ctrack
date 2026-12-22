@@ -1,6 +1,6 @@
 # Local receipt agent
 Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
-Code: src/Ctrack.ReceiptAgent/, agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
+Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
 Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
 Last updated: 2026-12-21
 

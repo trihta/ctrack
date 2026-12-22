@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The agent itself, shared by the CLI (ctrack-agent) and the desktop app. -->
+  <PropertyGroup>
+    <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
+    <!-- CtrackClient.Version reports this assembly's version; publishing with -p:Version sets it too. -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SixLabors.ImageSharp" />
+  </ItemGroup>
+</Project>

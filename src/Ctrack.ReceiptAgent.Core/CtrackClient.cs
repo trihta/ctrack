@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Reflection;
 using System.Text.Json;
 
 namespace Ctrack.ReceiptAgent;
@@ -15,7 +14,7 @@ public sealed class AgentUnauthorizedException() : Exception("The server rejecte
 /// <summary>Talks to the ctrack server's /agent API. Only outgoing HTTPS; nothing listens on this computer.</summary>
 public sealed class CtrackClient
 {
-    public static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+    public static readonly string Version = typeof(CtrackClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
 

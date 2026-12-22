@@ -16,7 +16,7 @@ on:
   push:
     tags: ["agent-v*"]
   pull_request:
-    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
+    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
 
 permissions:
   contents: write

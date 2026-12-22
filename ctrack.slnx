@@ -5,6 +5,7 @@
     <Project Path="src/Ctrack.Admin/Ctrack.Admin.csproj" />
     <Project Path="src/Ctrack.Worker/Ctrack.Worker.csproj" />
     <Project Path="src/Ctrack.Migrator/Ctrack.Migrator.csproj" />
+    <Project Path="src/Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />
     <Project Path="src/Ctrack.ReceiptAgent/Ctrack.ReceiptAgent.csproj" />
   </Folder>
   <Folder Name="/tests/">

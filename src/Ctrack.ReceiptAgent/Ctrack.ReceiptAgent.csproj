@@ -10,7 +10,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SixLabors.ImageSharp" />
+    <ProjectReference Include="../Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../agent/agent.json" Link="agent.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
