@@ -6,6 +6,13 @@ using OpenCvSharp;
 
 namespace Ctrack.Tests;
 
+internal static class OpenCvBeforeAnyTest
+{
+    /// <summary>The library reads its limits once, when the first test uses it.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Limit() => OpenCvLimits.Apply();
+}
+
 /// <summary>From a photo to a result: the fiscal code, finding the paper, lighting, size, and the doubt check.</summary>
 public sealed class ReceiptReadingTests
 {
@@ -429,18 +436,18 @@ public sealed class ReceiptReadingTests
     }
 
     [Theory]
-    [InlineData("4.65 * 2.00 KOS = 9.30", 2.0)]
-    [InlineData("1.530 * 20.09 L = 30.74", 20.09)]
-    [InlineData("1.655 KG * 2.09 = 3.46", 1.655)]
-    [InlineData("1,234 kg x 1,99 EUR/kg", 1.234)]
-    [InlineData("3 KOSx1,35", 3.0)]
-    [InlineData("2 x 1,29", null)]         // no unit: the model's own answer counts
-    [InlineData("VIJAKI 4X40 100/1", null)]
-    [InlineData("2.00 KOS * 1.00 KG", null)]
-    [InlineData("0.00 KOS * 1.00", null)]
-    [InlineData(null, null)]
-    public void Unit_in_the_printed_row_tells_the_quantity(string? row, double? quantity) =>
-        Assert.Equal((decimal?)quantity, CalculationRow.Quantity(row));
+    [InlineData("4.65 * 2.00 KOS = 9.30", 930, 2.0)]
+    [InlineData("1.530 * 20.09 L = 30.74", 3074, 20.09)]
+    [InlineData("1.655 KG * 2.09 = 3.46", 346, 1.655)]
+    [InlineData("1,234 kg x 1,99 EUR/kg", 246, 1.234)]
+    [InlineData("3 KOSx1,35", 405, 3.0)]
+    [InlineData("2 x 1,29", 258, null)]         // no unit: the model's own answer counts
+    [InlineData("VIJAKI 4X40 100/1", 16000, null)]
+    [InlineData("2.00 KOS * 1.00 KG", 200, null)]
+    [InlineData("0.00 KOS * 1.00", 0, null)]
+    [InlineData(null, 100, null)]
+    public void Unit_in_the_printed_row_tells_the_quantity(string? row, long total, double? quantity) =>
+        Assert.Equal((decimal?)quantity, CalculationRow.Quantity(row, total));
 
     [Fact]
     public void Quantity_comes_from_the_printed_row_before_the_models_own_number()
@@ -472,6 +479,52 @@ public sealed class ReceiptReadingTests
     [InlineData("18.12.2026 12:09")]
     public void Time_after_the_date_does_not_lose_the_date(string date) =>
         Assert.Equal(new DateOnly(2026, 12, 18), LlamaReceiptModel.Parse($$"""{"date":"{{date}}","lines":[]}""").PurchasedOn);
+
+    /// <summary>The second barrier, should a header fool ours: straight to OpenCV, past ImageHeader.</summary>
+    [Fact]
+    public void OpenCv_itself_decodes_no_more_than_100_megapixels()
+    {
+        byte[] Black(int side)
+        {
+            using var image = new Mat(side, side, MatType.CV_8UC1, Scalar.Black);
+            return image.ToBytes(".png");
+        }
+        using (var most = Cv2.ImDecode(Black(10_000), ImreadModes.Grayscale)) Assert.False(most.Empty());
+        var tooLarge = Black(10_001);
+        Mat? decoded = null;
+        try { decoded = Cv2.ImDecode(tooLarge, ImreadModes.Grayscale); }
+        catch (OpenCVException) { }
+        using (decoded) Assert.True(decoded is null || decoded.Empty());
+    }
+
+    [Fact]
+    public void A_preparation_step_that_fails_is_left_out()
+    {
+        using var image = new Mat(300, 200, MatType.CV_8UC3, new Scalar(90, 90, 90));
+        var png = image.ToBytes(".png");
+        var code = FiscalCode.Parse(Furs1);
+        static Exception Error() => new OpenCVException(ErrorCode.StsError, "f", "message", "file", 1);
+        (int, FiscalCode?) Run(Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> read, Func<Mat, Mat?> light)
+        {
+            var photo = ImagePrep.Prepare(png, "image/png", 2048, find, read, light);
+            using var back = Cv2.ImDecode(photo.Jpeg, ImreadModes.Color);
+            return (back.Height, photo.Code);
+        }
+        Mat? Half(Mat m) => m[new Rect(0, 0, m.Width, m.Height / 2)].Clone();
+
+        Assert.Equal((150, code), Run(Half, (_, _) => code, m => m.Clone()));
+        Assert.Equal((300, code), Run(_ => throw Error(), (_, _) => code, m => m.Clone()));
+        Assert.Equal((150, null), Run(Half, (_, _) => throw Error(), m => m.Clone()));
+        Assert.Equal((150, code), Run(Half, (_, _) => code, _ => throw Error()));
+    }
+
+    [Fact]
+    public void The_model_gets_half_an_hour_for_a_long_answer()
+    {
+        using var http = LlamaReceiptModel.Client(new Uri("http://127.0.0.1:8089/"));
+        Assert.Equal(TimeSpan.FromMinutes(30), http.Timeout);
+        Assert.Equal(new Uri("http://127.0.0.1:8089/"), http.BaseAddress);
+    }
 
     [Fact]
     public void Quantity_may_have_decimals()
