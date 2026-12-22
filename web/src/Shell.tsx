@@ -30,7 +30,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   const { pathname } = useLocation();
   const go = useNavigate();
   // Something shared from another app while signed out is picked up after signing in.
-  useEffect(() => { void hasShared().then((yes) => { if (yes) go("/receipts?shared=1", { replace: true }); }); }, [go]);
+  useEffect(() => { void hasShared().then((yes) => { if (yes && window.location.pathname !== "/receipts") go("/receipts?shared=1", { replace: true }); }); }, [go]);
   const current = modules.find((m) => m.sections.some(([path]) => (path === "/" ? pathname === "/" : pathname.startsWith(path))));
   return (
     <div className="shell">

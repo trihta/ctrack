@@ -79,23 +79,50 @@ test("a payment slip in front of the camera opens as a bill, and no photo is sen
   });
 });
 
-test("files shared from another app are uploaded once; nothing else is kept on the device", async ({ page }) => {
+/** What Android does when something is shared: a form with the files is posted to /share. */
+const share = (page: Page, files: { name: string; type: string; size: number }[]) => page.evaluate((files) => {
+  const form = Object.assign(document.createElement("form"), { method: "POST", action: "/share", enctype: "multipart/form-data" });
+  const input = Object.assign(document.createElement("input"), { type: "file", name: "files", multiple: true });
+  const data = new DataTransfer();
+  for (const f of files) data.items.add(new File(["%PDF-1.4 made up".padEnd(f.size)], f.name, { type: f.type }));
+  input.files = data.files;
+  form.append(input);
+  document.body.append(form);
+  form.submit();
+}, files);
+
+test("files shared from another app are uploaded after asking, once; nothing else is kept on the device", async ({ page }) => {
   await signIn(page, "mojca");
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.evaluate(() => {
-    const form = Object.assign(document.createElement("form"), { method: "POST", action: "/share", enctype: "multipart/form-data" });
-    const input = Object.assign(document.createElement("input"), { type: "file", name: "files" });
-    const files = new DataTransfer();
-    files.items.add(new File(["%PDF-1.4 made up"], "račun.pdf", { type: "application/pdf" }));
-    input.files = files.files;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-  });
+  await share(page, [{ name: "račun.pdf", type: "application/pdf", size: 20 }, { name: "page.html", type: "text/html", size: 20 }, { name: "huge.pdf", type: "application/pdf", size: 11 * 1024 * 1024 }]);
+  const asked = page.getByRole("group", { name: "Shared with cTrack" });
+  await expect(asked).toContainText("račun.pdf");
+  await expect(asked).not.toContainText("huge.pdf"); // too large, and the page is no receipt
+  await expect(asked).not.toContainText("page.html");
   await expect(page).toHaveURL(/\/receipts$/);
-  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody tr")).toHaveCount(0); // not without asking: another website could have sent it
   expect(await page.evaluate(() => caches.keys())).toEqual([]);
+  await asked.getByRole("button", { name: "Add it" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(asked).toHaveCount(0);
   expect(await page.evaluate(() => caches.keys())).toEqual([]); // no page and no answer of the server
+});
+
+test("a form from another website is refused", async ({ page, baseURL }) => {
+  await signIn(page, "neza");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.route("http://evil.test/", (r) => r.fulfill({ contentType: "text/html", body: "<p>hello</p>" }));
+  await page.goto("http://evil.test/");
+  await page.evaluate((base) => {
+    document.body.innerHTML = `<form method="post" enctype="multipart/form-data" action="${base}/share"><input type="file" name="files"></form>`;
+    const data = new DataTransfer();
+    data.items.add(new File(["%PDF-1.4 junk"], "junk.pdf", { type: "application/pdf" }));
+    document.querySelector("input")!.files = data.files;
+    document.querySelector("form")!.submit();
+  }, baseURL!);
+  await page.waitForURL((u) => u.href.startsWith(baseURL!));
+  await expect(page.getByRole("group", { name: "Shared with cTrack" })).toHaveCount(0);
+  await expect(page.locator("tbody tr")).toHaveCount(0);
 });
