@@ -19,11 +19,11 @@ makes outgoing connections to your cTrack server; nothing listens here.
    Also: service status | stop | start | uninstall, and "ctrack-backup status" shows the copies.
 
 The copies are in "cTrack backups" inside your folder. Only that folder is written to, and only this program's own copies are
-ever deleted; the newest three always stay. The service may write to the folder it was installed with. After choosing another
+ever deleted. Whatever is set, these stay: the newest three, one a day for a week, and one a month for three months. The service may write to the folder it was installed with. After choosing another
 one in cTrack, allow it once:  ctrack-backup service allow <folder>
 
-On Windows the service can't reach network shares (\\nas\...), because it has no user of its own there. Use "run", or a Linux
-computer with the share mounted.
+Folders on other computers (Windows, \\nas\backup): confirm them once with "ctrack-backup allow-share \\nas\backup", and use
+"run": the Windows service can't reach them, because it has no user of its own there. Or use a Linux computer with the share mounted.
 
 Your copies are not encrypted: they hold everything you have in cTrack. The backup of a whole server is encrypted; keep the
 recovery key somewhere else.

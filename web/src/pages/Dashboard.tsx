@@ -1,10 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Account, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
+import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
 import { CommunityCards } from "../CommunityCards";
 import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
 import { dueUntil, sumDue } from "../planned";
 import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
+
+/** Backups fail in silence on a computer nobody looks at, so the first page says it. */
+function BackupNotice() {
+  const backups = useQuery({ queryKey: ["backups"], queryFn: () => api.get<Backup[]>("/api/backups") });
+  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error)) ?? [];
+  return bad.length === 0 ? null : (
+    <p className="card neg" role="status">
+      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : "the last backup failed"}. <Link to="/settings/backups">Look at it</Link>
+    </p>
+  );
+}
 
 export function Dashboard() {
   const worth = useQuery({ queryKey: ["networth"], queryFn: () => api.get<Networth>("/api/networth") });
@@ -22,6 +33,7 @@ export function Dashboard() {
   return (
     <main className="page">
       <h1>Overview</h1>
+      <BackupNotice />
       <div className="stats">
         <Stat label="Total assets, net of debts" value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
         <Stat label="Of that in property and goods" value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />

@@ -4,6 +4,7 @@
 <h1>Backups</h1>
 <p class="muted" style="margin:0 0 24px">Copies of the whole server for a computer of yours. They are encrypted on the server for your recovery key; without that key nobody can read them, and this console can't change it.</p>
 @if (!Model.KeySet) { <p class="warn" role="alert">No recovery key is set, so no backup can be made. Set BACKUP_AGE_RECIPIENT on the server (docs/backups.md).</p> }
+@if (Model.ServerProblem is not null) { <p class="warn" role="alert">@Model.ServerProblem</p> }
 @if (Model.Saved) { <p class="ok" role="status">The settings have been saved. The program picks them up within a minute.</p> }
 @if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
 @if (Model.Code is not null)

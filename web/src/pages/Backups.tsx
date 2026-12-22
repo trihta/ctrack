@@ -112,7 +112,7 @@ function BackupCard({ backup: b }: { backup: Backup }) {
         </div>
         <label className="check"><input type="checkbox" checked={form.paused} onChange={(e) => set({ paused: e.target.checked })} /> Paused</label>
         <p className="muted small">
-          The copies go into a folder of their own there, "cTrack backups". The program deletes only its own older copies. If the computer is off at that time, the backup is made
+          The copies go into a folder of their own there, "cTrack backups". The program deletes only its own older copies, and always keeps the last week and one a month for three months. If the computer is off at that time, the backup is made
           when it is on again.
         </p>
         <div className="row">

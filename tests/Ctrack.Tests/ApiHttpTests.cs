@@ -434,6 +434,44 @@ public class ApiHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await program.PostAsJsonAsync("/agent/backup/heartbeat", new { })).StatusCode);
     }
 
+    /// <summary>What a community owns has no other owner: it must be in its members' copies, without what one of them keeps private.</summary>
+    [Fact]
+    public async Task Backup_and_export_hold_what_ones_communities_own()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l, e) = (api.As(ana), api.As(luka), api.As(eve));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Household", openingMinor = 777700 })).Id();
+        await a.PostJsonAsync("/api/categories", new { name = "Eve's own", kind = "expense" });
+        await e.PostJsonAsync("/api/accounts", new { name = "Eve secret" });
+        var super = api.Db.ConnectionString("super");
+        await Q.Exec(super, null, $"insert into app.community_members (community_id, user_id, role) values ('{home}', '{luka}', 'member')");
+        await Q.Exec(super, null, $"update app.accounts set owner_id = null, community_id = '{home}' where id = '{account}'");
+        await a.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1250, payee = "Lipa" });
+        await l.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-02", amountMinor = 700, visibility = "amount_only", payee = "Luka's gift" });
+        await Q.Exec(super, null, $"update app.entries set source = 'bank', source_ref = 'BANKREF-' || amount_minor where account_id = '{account}'");
+
+        async Task<Dictionary<string, string>> CopyAsync(HttpClient who)
+        {
+            var paired = await api.CreateClient().PostJsonAsync("/agent/backup/pair", new { code = (await who.PostJsonAsync("/api/backups/pairing", new { name = "PC" })).GetProperty("code").GetString() });
+            var program = api.CreateClient();
+            program.DefaultRequestHeaders.Add("Authorization", "Bearer " + paired.GetProperty("token").GetString());
+            using var zip = new System.IO.Compression.ZipArchive(await (await program.GetAsync("/agent/backup/download")).Content.ReadAsStreamAsync());
+            return zip.Entries.ToDictionary(x => x.FullName, x => { using var s = new StreamReader(x.Open()); return s.ReadToEnd(); });
+        }
+        var his = await CopyAsync(l);
+        Assert.Contains("Household", his["restore/accounts.jsonl"]);
+        Assert.Contains("7777.00", his["accounts.csv"]);
+        Assert.Equal(2, his["restore/entries.jsonl"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains("Lipa", his["restore/entry_details.jsonl"]);
+        Assert.Contains("BANKREF-700", his["restore/entries.jsonl"]);
+        Assert.DoesNotContain("BANKREF-1250", string.Concat(his.Values)); // Ana's entry: not the bank's reference
+        Assert.DoesNotContain("Eve", string.Concat(his.Values));
+        Assert.DoesNotContain("Household", string.Concat((await CopyAsync(e)).Values)); // not in the community
+    }
+
     /// <summary>The server's own backup: an encrypted file from the backup service, for the program paired in the admin console only.</summary>
     [Fact]
     public async Task Server_backup_goes_to_its_own_program_only_and_the_console_sees_no_users_backups()
@@ -473,7 +511,7 @@ public class ApiHttpTests
         Assert.Equal(HttpStatusCode.Conflict, (await servers.GetAsync("/agent/backup/download")).StatusCode);
         var id = await Q.Scalar<Guid>(super, null, "select id from app.system_backups");
         await File.WriteAllTextAsync(Path.Combine(folder, $"{id}.tar"), "encrypted");
-        await Q.Exec(super, null, "update app.system_backups set created_at = now(), bytes = 9, sha256 = 'abc'");
+        await Q.Exec(super, null, "update app.system_backups set created_at = now(), finished_at = now(), bytes = 9, sha256 = 'abc'");
         Assert.Equal("ready", (await servers.PostJsonAsync("/agent/backup/prepare", new { })).GetProperty("state").GetString());
         var file = await servers.GetAsync("/agent/backup/download");
         Assert.Equal("encrypted", await file.Content.ReadAsStringAsync());

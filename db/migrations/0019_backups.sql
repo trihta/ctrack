@@ -54,6 +54,7 @@ create table app.system_backups (
   id           uuid primary key default gen_random_uuid(),
   requested_at timestamptz not null default now(),
   created_at   timestamptz,                               -- when it was ready
+  finished_at  timestamptz,                               -- ready or failed
   bytes        bigint,
   sha256       text,
   error        text check (error in ('key', 'space', 'other')),
@@ -116,9 +117,9 @@ begin
   if not exists (select 1 from app.backup_agents where id = p_agent and owner_id is null and revoked_at is null) then
     raise exception 'not the server''s backup' using errcode = '42501';
   end if;
-  update app.system_backups set error = 'other' where created_at is null and error is null and requested_at < now() - interval '2 hours';
+  update app.system_backups set error = 'other', finished_at = now() where created_at is null and error is null and requested_at < now() - interval '2 hours';
   select * into b from app.system_backups order by requested_at desc limit 1;
-  if b.id is null or coalesce(b.created_at, b.requested_at) < now() - interval '10 minutes' and (b.created_at is not null or b.error is not null) then
+  if b.id is null or b.finished_at < now() - interval '10 minutes' then
     insert into app.system_backups default values on conflict do nothing;
     delete from app.system_backups where requested_at < now() - interval '90 days';
     return query select 'waiting', null::uuid, null::bigint, null::text, null::text;

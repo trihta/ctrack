@@ -51,16 +51,16 @@ public sealed class BackupClient : IDisposable
         (await SendAsync(HttpMethod.Post, "agent/backup/runs", new { bytes, copies, error }, ct)).Dispose();
 
     /// <summary>The headers of the download; its content is still to be read. Making a user's copy can take the server minutes.</summary>
-    public Task<HttpResponseMessage> DownloadAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "agent/backup/download", null, ct, TimeSpan.FromMinutes(30));
+    public Task<HttpResponseMessage> DownloadAsync(CancellationToken ct) => SendAsync(HttpMethod.Get, "agent/backup/download", null, ct, TimeSpan.FromMinutes(30), headersOnly: true);
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct, TimeSpan? limit = null, bool refusedIsCode = false)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct, TimeSpan? limit = null, bool refusedIsCode = false, bool headersOnly = false)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         stop.CancelAfter(limit ?? TimeSpan.FromSeconds(60));
         using var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         HttpResponseMessage response;
-        try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop.Token); }
+        try { response = await _http.SendAsync(request, headersOnly ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, stop.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("The server didn't answer in time."); }
         if (response.IsSuccessStatusCode) return response;
         using (response)

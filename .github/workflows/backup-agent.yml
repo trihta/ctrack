@@ -73,6 +73,7 @@ jobs:
         with: { path: files, merge-multiple: true }
       - run: |
           PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
-          gh release view "backup-v$VERSION" > /dev/null 2>&1 || gh release create "backup-v$VERSION" "${PRE[@]}" --latest=false --target "$GITHUB_SHA" \
-            --title "cTrack backup $VERSION" --notes "Saves copies of your cTrack data on your own computer. Setup: README.txt in the download, or docs/backups.md."
-          gh release upload "backup-v$VERSION" files/ctrack-backup-* --clobber
+          if gh release view "backup-v$VERSION" > /dev/null 2>&1; then echo "::error::backup-v$VERSION exists already; a published version is never replaced"; exit 1; fi
+          (cd files && sha256sum ctrack-backup-* > SHA256SUMS)
+          gh release create "backup-v$VERSION" "${PRE[@]}" --latest=false --target "$GITHUB_SHA" \
+            --title "cTrack backup $VERSION" --notes "Saves copies of your cTrack data on your own computer. Setup: README.txt in the download, or docs/backups.md." files/ctrack-backup-* files/SHA256SUMS

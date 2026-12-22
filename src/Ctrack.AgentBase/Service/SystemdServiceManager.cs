@@ -52,8 +52,12 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         Systemctl("restart", _spec.Name),
     ];
 
-    /// <summary>Made here, with sudo, but the person's: the service runs as them.</summary>
-    private ServiceCommand[] OwnFolder() => alsoWritable is null ? [] : [new(Program("install"), ["-d", "-o", user, "--", alsoWritable])];
+    /// <summary>
+    /// Made as the person, although this runs with sudo: root would follow a link that somebody put there, and hand over what it
+    /// points to. Closed to others; one that exists is left as it is.
+    /// </summary>
+    private ServiceCommand[] OwnFolder() => alsoWritable is null ? []
+        : [new(File.Exists("/usr/sbin/runuser") ? "/usr/sbin/runuser" : "/sbin/runuser", ["-u", user, "--", Program("mkdir"), "-p", "-m", "700", "--", alsoWritable])];
 
     public IReadOnlyList<ServiceCommand> UninstallCommands() =>
     [

@@ -47,7 +47,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
             error = "other";
         }
         await using var save = data.CreateCommand("""
-            update app.system_backups set error = @e, bytes = @b, sha256 = @s, created_at = case when @e is null then now() end where id = @id
+            update app.system_backups set error = @e, bytes = @b, sha256 = @s, created_at = case when @e is null then now() end, finished_at = now() where id = @id
             """);
         save.Parameters.Add(new NpgsqlParameter("e", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("b", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = error is null ? bytes : DBNull.Value });

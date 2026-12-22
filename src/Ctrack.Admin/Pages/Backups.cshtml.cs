@@ -14,12 +14,19 @@ public class BackupsModel(AdminData data, IConfiguration config) : PageModel
     public bool Saved { get; private set; }
     public string? Error { get; private set; }
     public string? Code { get; private set; }
+    public string? ServerProblem { get; private set; }
     private string AdminName => User.Identity?.Name ?? "unknown";
 
     public async Task OnGetAsync(bool saved = false)
     {
         Saved = saved;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         Agents = await data.BackupAgentsAsync();
+        ServerProblem = KeySet ? await data.SystemBackupProblemAsync() : null;
     }
 
     public async Task<IActionResult> OnPostPairAsync(string? name)
@@ -27,7 +34,7 @@ public class BackupsModel(AdminData data, IConfiguration config) : PageModel
         var code = PairingCode.New();
         await data.AddBackupPairingAsync(PairingCode.Hash(PairingCode.Normalize(code)), name?.Trim() is { Length: > 0 and <= 100 } n ? n : null, AdminName);
         Code = code;
-        Agents = await data.BackupAgentsAsync();
+        await LoadAsync();
         Response.Headers.CacheControl = "no-store";
         return Page();
     }
@@ -47,7 +54,7 @@ public class BackupsModel(AdminData data, IConfiguration config) : PageModel
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation) { Error = "Keep 3 to 365 copies, and 0 to 120 months."; }
         }
-        Agents = await data.BackupAgentsAsync();
+        await LoadAsync();
         return Page();
     }
 

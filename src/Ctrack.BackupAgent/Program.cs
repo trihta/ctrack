@@ -7,6 +7,7 @@ using Ctrack.ReceiptAgent;
 // are set in cTrack.
 //   ctrack-backup pair <server-url> <code> [--name "Home PC"]   link this computer to your account
 //   ctrack-backup run                                           make the copies while this runs (default)
+//   ctrack-backup allow-share \\nas\backup                     Windows: confirm a folder on another computer
 //   ctrack-backup status                                        show what is set and which copies there are
 //   ctrack-backup service install [<folder>]                    run in the background without anyone signed in
 //   ctrack-backup service allow <folder>                        let the service write to another folder
@@ -48,11 +49,12 @@ try
     {
         case "pair": return await PairAsync();
         case "status": return await StatusAsync();
+        case "allow-share": return AllowShare(argList.ElementAtOrDefault(1));
         case "service": return await ServiceAsync(argList.ElementAtOrDefault(1) ?? "", argList.ElementAtOrDefault(2));
         case "run":
             return asService && OperatingSystem.IsWindows() ? await WindowsServiceHost.RunAsync(RunAsync, ServiceSpec.Backup.Name) : await RunAsync(cts.Token);
         default:
-            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, status, service.");
+            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, status, allow-share, service.");
             return 2;
     }
 }
@@ -76,10 +78,27 @@ async Task<int> PairAsync()
     config.Save(directory); // before the code is used: it works once, and would be lost if the token couldn't be kept
     using var client = BackupClient.For(argList[1], null);
     var token = await client.PairAsync(argList[2], name ?? Environment.MachineName, cts.Token);
-    (config.ServerUrl, config.Token) = (ServerAddress.Clean(argList[1]), token);
+    // Another account's or the server's copies may be in the folder: they get another mark, and stay.
+    (config.ServerUrl, config.Token, config.Mark) = (ServerAddress.Clean(argList[1]), token, BackupConfig.NewMark());
     config.Save(directory);
+    new BackupState().Save(directory);
     Console.WriteLine("Paired. Now choose the folder and schedule in cTrack, Backups.");
     Console.WriteLine($"Then start it with `ctrack-backup run`, or keep it in the background: {ServiceManager.Hint("install", program: ServiceSpec.Backup.Name)}.");
+    return 0;
+}
+
+int AllowShare(string? share)
+{
+    if (share is null || !share.StartsWith(@"\\", StringComparison.Ordinal) || share.Split('\\', StringSplitOptions.RemoveEmptyEntries) is not [not ("?" or "."), _, ..])
+    {
+        Console.Error.WriteLine(@"Usage: ctrack-backup allow-share \\nas\backup");
+        return 2;
+    }
+    using var held = InstanceLock.TryAcquire(directory, "backup.lock");
+    if (held is null) { Console.Error.WriteLine("Stop the backup program first."); return 4; }
+    config.Shares = [.. config.Shares.Append(share.TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase)];
+    config.Save(directory);
+    Console.WriteLine($"Copies may go to {share}.");
     return 0;
 }
 
@@ -93,7 +112,8 @@ async Task<int> StatusAsync()
     Console.WriteLine($"Saves:   {(s.System ? "the whole server, encrypted" : "your data")}");
     Console.WriteLine($"Folder:  {s.Folder ?? "(not chosen yet)"}");
     Console.WriteLine($"Planned: every {s.Every} at {s.At}{(s.Paused ? ", paused" : "")}; keeps the newest {s.KeepLast} and one a month for {s.KeepMonths} months");
-    if (s.Folder is not null && Directory.Exists(CopyStore.FolderIn(s.Folder)))
+    if (s.Folder is not null && config.FolderProblem(s.Folder) is { } wrong) Console.WriteLine($"Problem: {wrong}");
+    else if (s.Folder is not null && Directory.Exists(CopyStore.FolderIn(s.Folder)))
         foreach (var (copy, _) in new CopyStore(s.Folder, config.Mark).Copies().OrderByDescending(c => c.At)) Console.WriteLine($"  {copy}");
     return 0;
 }
@@ -134,7 +154,14 @@ async Task<int> ServiceAsync(string action, string? folder)
         }
         if (folder is null) { Console.Error.WriteLine("Choose the folder in cTrack first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (OperatingSystem.IsWindows() && folder.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("The service can't reach folders on other computers. Choose a folder of this one, or use `ctrack-backup run`.");
+            return 1;
+        }
         if (!Directory.Exists(folder)) { Console.Error.WriteLine($"The folder {folder} isn't there. Create it first."); return 1; }
+        // Rights would be given to what a link points to.
+        if (new DirectoryInfo(CopyStore.FolderIn(folder)).LinkTarget is not null) { Console.Error.WriteLine($"{CopyStore.FolderIn(folder)} is a link. Remove it first."); return 1; }
         manager = Manager(folder);
         error = action == "install"
             ? ServiceManager.RunInstall(manager.InstallCommands(exe, directory), program: program) ?? (OperatingSystem.IsWindows() ? ServiceManager.RunAll([manager.Start()]) : null)

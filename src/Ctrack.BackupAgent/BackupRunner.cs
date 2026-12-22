@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Ctrack.BackupAgent;
 
 /// <summary>Asks the server every minute what is set, and makes a copy when one is due. Never logs what is in a copy.</summary>
@@ -8,15 +10,17 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     private string? _error;
     private DateTime _notBefore = DateTime.MinValue;
     private int _failures;
+    private DateTime _looked = DateTime.MinValue;
 
     public TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>Between two questions whether the server's copy is ready.</summary>
     public TimeSpan PreparePause { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan RefusedPause { get; init; } = TimeSpan.FromHours(1);
     public TimeSpan PreparePatience { get; init; } = TimeSpan.FromHours(2);
 
     public async Task RunAsync(CancellationToken ct)
     {
-        var unreachable = false;
+        var (unreachable, refused) = (false, false);
         while (true)
         {
             try
@@ -25,11 +29,21 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
                 if (unreachable) log.WriteLine("The server can be reached again.");
                 unreachable = false;
             }
-            catch (HttpRequestException ex)
+            // JsonException: something else answered, like the page of a hotel's network.
+            catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
             {
-                if (!unreachable) log.WriteLine($"The server can't be reached now ({(ex.StatusCode is { } s ? (int)s : ex.HttpRequestError)}). Trying again every minute.");
+                if (!unreachable) log.WriteLine($"The server can't be reached now ({((ex as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : ex.GetType().Name)}). Trying again every minute.");
                 unreachable = true;
             }
+            // Disconnected in cTrack, or the account is disabled, which can end again: a program that gave up would stay silent for good.
+            catch (TokenRefusedException ex)
+            {
+                if (!refused) log.WriteLine(ex.Message);
+                refused = true;
+                await Task.Delay(RefusedPause, ct);
+                continue;
+            }
+            refused = false;
             await Task.Delay(Interval, ct);
         }
     }
@@ -38,22 +52,27 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     public async Task<bool> RoundAsync(CancellationToken ct)
     {
         var settings = await client.HeartbeatAsync(new { state = _error is null ? "idle" : "failed", lastGood = _state.LastGood, error = _error }, ct);
-        if (settings.RequestedAt is { } asked && (_state.HandledRequest is not { } handled || asked > handled)) _notBefore = DateTime.MinValue; // now means now
-        if (!Schedule.IsDue(settings, _state, _now()) || _now() < _notBefore) return false;
+        var asked = Schedule.Asked(settings, _state);
+        if (asked) _notBefore = DateTime.MinValue; // now means now
+        if (_now() < _notBefore || !Schedule.IsDue(settings, _state, _now()) && !Emptied(settings)) return false;
 
         log.WriteLine("Making a copy…");
         try
         {
-            var (bytes, copies) = await CopyAsync(settings, ct);
-            _state = new BackupState(_now(), settings.RequestedAt ?? _state.HandledRequest);
+            var (store, name, bytes) = await CopyAsync(settings, ct);
+            _state = _state with { LastGood = _now(), HandledRequest = settings.RequestedAt ?? _state.HandledRequest, Folder = settings.Folder };
             _state.Save(directory);
+            int? copies = null;
+            try { copies = store.Tidy(settings.KeepLast, settings.KeepMonths, _now(), name); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.WriteLine("Old copies could not be looked through; next time."); }
             (_error, _failures) = (null, 0);
             log.WriteLine($"Copy saved: {bytes / 1_000_000.0:0.0} MB, {copies} copies kept.");
             await ReportAsync(bytes, copies, null, ct);
             return true;
         }
-        catch (BackupFailedException ex)
+        catch (Exception any) when (any is BackupFailedException or IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
         {
+            var ex = any as BackupFailedException ?? new BackupFailedException("other", $"The copy failed ({any.GetType().Name}).");
             // Asked for and answered, with a failure: the retries go on as for a planned copy, or "now" would mean every minute.
             _state = _state with { HandledRequest = settings.RequestedAt ?? _state.HandledRequest };
             _state.Save(directory);
@@ -66,8 +85,18 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
         }
     }
 
-    private async Task<(long Bytes, int Copies)> CopyAsync(BackupSettings settings, CancellationToken ct)
+    /// <summary>The copies are gone, like after a drive was replaced: don't wait for the next planned day. Looked at once an hour.</summary>
+    private bool Emptied(BackupSettings settings)
     {
+        if (settings.Paused || settings.Folder is null || _now() - _looked is { TotalMinutes: >= 0 and < 60 } || config.FolderProblem(settings.Folder) is not null) return false;
+        _looked = _now();
+        try { return Directory.Exists(CopyStore.FolderIn(settings.Folder)) && new CopyStore(settings.Folder, config.Mark).Copies().Count == 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private async Task<(CopyStore Store, string Name, long Bytes)> CopyAsync(BackupSettings settings, CancellationToken ct)
+    {
+        if (config.FolderProblem(settings.Folder!) is { } problem) throw new BackupFailedException("folder", problem);
         var store = new CopyStore(settings.Folder!, config.Mark);
         store.Open(); // before the server goes to any trouble
         try
@@ -82,9 +111,8 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
             using var response = await client.DownloadAsync(ct);
             var sha256 = response.Headers.TryGetValues("X-Content-SHA256", out var values) ? values.First() : "";
             await using var content = await response.Content.ReadAsStreamAsync(ct);
-            var now = _now();
-            var bytes = await store.SaveAsync(content, response.Content.Headers.ContentLength, sha256, settings.System, now, ct);
-            return (bytes, store.Tidy(settings.KeepLast, settings.KeepMonths, now));
+            var (name, bytes) = await store.SaveAsync(content, response.Content.Headers.ContentLength, sha256, settings.System, _now(), ct);
+            return (store, name, bytes);
         }
         catch (HttpRequestException ex) { throw new BackupFailedException(ex.StatusCode is null ? "network" : "server", ex.Message); }
     }

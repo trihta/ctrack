@@ -1,4 +1,6 @@
+using System.Formats.Tar;
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -54,13 +56,14 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
 
     /// <summary>
     /// Writes the download under another name, checks it, and only then gives it its own: whatever carries a copy's name is
-    /// complete. Returns its size.
+    /// complete.
     /// </summary>
     /// <param name="patience">How long the connection may stay silent.</param>
-    public async Task<long> SaveAsync(Stream source, long? length, string sha256, bool system, DateTime now, CancellationToken ct, TimeSpan? patience = null)
+    public async Task<(string Name, long Bytes)> SaveAsync(Stream source, long? length, string sha256, bool system, DateTime now, CancellationToken ct, TimeSpan? patience = null)
     {
         const long reserve = 100_000_000; // never fill a disk to the last byte
-        if (length is { } needed && _free(Folder) < needed + reserve) throw new BackupFailedException("space", "Not enough free space for the copy.");
+        if (length is not { } expected) throw new BackupFailedException("network", "The server didn't say how large the copy is.");
+        if (_free(Folder) < expected + reserve) throw new BackupFailedException("space", "Not enough free space for the copy.");
         var name = $"ctrack-{(system ? "server" : "data")}-{mark}-{now.ToString(Stamp, CultureInfo.InvariantCulture)}.{(system ? "tar" : "zip")}";
         var part = Path.Combine(Folder, $"{name}-{mark}.part");
         try
@@ -83,6 +86,7 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BackupFailedException("network", "The download stopped halfway."); }
                     catch (Exception ex) when (ex is IOException or HttpRequestException) { throw new BackupFailedException("network", "The download was interrupted."); }
                     if (read == 0) break;
+                    if (bytes + read > expected) throw new BackupFailedException("checksum", "The copy is larger than announced and was thrown away.");
                     sha.AppendData(buffer, 0, read);
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
                     bytes += read;
@@ -90,10 +94,11 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
                 file.Flush(flushToDisk: true);
                 hash = sha.GetHashAndReset();
             }
-            if (bytes == 0 || length is { } l && l != bytes || !Convert.ToHexStringLower(hash).Equals(sha256, StringComparison.OrdinalIgnoreCase))
+            if (bytes == 0 || expected != bytes || !Convert.ToHexStringLower(hash).Equals(sha256, StringComparison.OrdinalIgnoreCase))
                 throw new BackupFailedException("checksum", "The copy arrived damaged and was thrown away.");
+            if (!LooksRight(part, system)) throw new BackupFailedException("checksum", "What arrived is not a backup and was thrown away.");
             File.Move(part, Path.Combine(Folder, name)); // never over another file
-            return bytes;
+            return (name, bytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -107,10 +112,38 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
         }
     }
 
-    /// <summary>Deletes what is no longer to be kept; returns how many copies are left. A copy that can't be deleted now is tried again next time.</summary>
-    public int Tidy(int keepLast, int keepMonths, DateTime now)
+    /// <summary>
+    /// The checksum comes from the same server as the copy, so this looks inside: a user's copy opens and has the data, the
+    /// server's holds encrypted parts.
+    /// </summary>
+    private static bool LooksRight(string file, bool system)
     {
-        foreach (var name in Retention.ToDelete(Copies(), keepLast, keepMonths, now))
+        try
+        {
+            if (!system)
+            {
+                using var zip = ZipFile.OpenRead(file);
+                return zip.GetEntry("data.json") is not null;
+            }
+            using var tar = new TarReader(File.OpenRead(file));
+            var parts = 0;
+            while (tar.GetNextEntry() is { } entry)
+            {
+                var start = new byte[AgeHeader.Length];
+                if (entry.DataStream is null || entry.DataStream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) < start.Length || !start.AsSpan().SequenceEqual(AgeHeader)) return false;
+                parts++;
+            }
+            return parts >= 2; // both databases
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException) { return false; }
+    }
+
+    private static ReadOnlySpan<byte> AgeHeader => "age-encryption.org/v1"u8;
+
+    /// <summary>Deletes what is no longer to be kept; returns how many copies are left. A copy that can't be deleted now is tried again next time.</summary>
+    public int Tidy(int keepLast, int keepMonths, DateTime now, string? saved = null)
+    {
+        foreach (var name in Retention.ToDelete(Copies(), keepLast, keepMonths, now, saved))
             try { File.Delete(Path.Combine(Folder, name)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return Copies().Count;

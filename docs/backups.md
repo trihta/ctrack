@@ -16,7 +16,10 @@ Last updated: 2026-12-22
 
 - It asks for the settings every minute. A copy is due when none was made since the latest planned time, so one that was missed while the computer was off is made up for, or when someone pressed "Back up now". After a failure it tries again in 15 minutes, then less and less often, at least every 6 hours.
 - A copy is written under another name, its size and SHA-256 are checked, and only then it gets its own: `ctrack-data-<mark>-<time>.zip` or `ctrack-server-…tar`. The mark is this program's, so several can share a folder.
-- **Not trusting the server blindly:** it writes only into "cTrack backups" inside the chosen folder, never makes the chosen folder itself (a missing one is usually a drive that isn't connected), refuses a link in its place, deletes only files with its own mark, and always keeps the newest three.
+- **Not trusting the server blindly:** it writes only into "cTrack backups" inside the chosen folder, never makes the chosen folder itself (a missing one is usually a drive that isn't connected), refuses a link in its place, deletes only files with its own mark, and decides itself what is always kept: the newest three, one for each of the past seven days and for each of the past three months. So a flood of worthless copies can't push out the good ones. A copy must also look like one: a ZIP with the data, or a tar with encrypted parts.
+- **Folders on other computers** (`\\nas\backup`) are opened only after `ctrack-backup allow-share` on this computer, because opening one signs the computer in there.
+- Pairing again starts a new mark: copies of the earlier pairing stay until someone deletes them.
+- When the server refuses the token it asks again every hour, so a disabled account that is enabled again gets its backups back.
 - **As a service** it may write only to the folder it was installed with, held by the operating system. After choosing another one in cTrack, `service allow <folder>` is needed once on the computer. On Windows the service's account can't reach network shares.
 - The log and `state.json` never hold anything from a copy.
 
@@ -38,7 +41,7 @@ Revoking the computer or disabling the account ends all of them at once.
 
 ## What a copy holds
 
-The export (CSV per list, `data.json`, receipt photos) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
+The export (CSV per list, `data.json`, receipt photos) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. "Own" includes what one's communities own, because such records have no other owner; details that a member keeps private stay hidden, and so does the bank's reference of other people's entries. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
 
 Loading a copy back into cTrack is not possible yet.
 
@@ -50,6 +53,6 @@ Loading a copy back into cTrack is not possible yet.
 
 **How it is made.** The program asks (`/prepare`), which adds a row to `system_backups`. The `backup` service, the migrator's image with the argument `backup`, dumps `ctrack` and `ctrack_admin` and encrypts each in the same pipe, puts both into `<id>.tar` on a volume of its own, and keeps the newest only. The API reads that volume and serves the finished file.
 
-**Who can do what.** The backup service is the only one with the superuser's password; it has no port and no internet. The API can't make or open a copy. The admin console can pair a program and start a backup, but gets encrypted data only: the key is in `.env`, not in the database, so nobody can swap it from the console. `ctrack_admin` sees the rows without an owner, never users' own backups.
+**Who can do what.** The backup service is the only one with the superuser's password (a role that may only read would do; it can't be made by a migration); it has no port and no internet. The API can't make or open a copy. The admin console can pair a program and start a backup, but gets encrypted data only: the key is in `.env`, not in the database, so nobody can swap it from the console. `ctrack_admin` sees the rows without an owner, never users' own backups.
 
 **Restore.** `tar -xf <copy>.tar`, then for each part `age -d -i ctrack-backup-key.txt ctrack.dump.age > ctrack.dump`, and on as in operations.md, Real restore. CI does this with made-up data for every pull request (`deploy/system-backup.test.sh`).

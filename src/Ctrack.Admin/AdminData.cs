@@ -131,6 +131,19 @@ public sealed class AdminData(NpgsqlDataSource data)
         return list;
     }
 
+    /// <summary>Why the server's newest copy could not be made, or null.</summary>
+    public async Task<string?> SystemBackupProblemAsync()
+    {
+        await using var cmd = data.CreateCommand("select error from app.system_backups where finished_at is not null order by finished_at desc limit 1");
+        return await cmd.ExecuteScalarAsync() switch
+        {
+            "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
+            "space" => "The server has too little free disk space to make a copy.",
+            string => "The server could not make the copy; see `docker compose logs backup`.",
+            _ => null,
+        };
+    }
+
     public Task AddBackupPairingAsync(byte[] codeHash, string? name, string adminName) => ChangeAsync(
         "insert into app.backup_agent_pairings (code_hash, user_id, system, name) values (@h, null, true, @n)", cmd =>
         {
