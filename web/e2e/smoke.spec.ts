@@ -48,7 +48,7 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await entry.getByLabel("Payee").fill("Corner shop");
   await entry.getByLabel("Category").selectOption({ label: "Groceries" });
   await entry.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("cell", { name: /Corner shop/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Corner shop/ })).toBeVisible();
   await shot(page, "ledger");
 
   await page.goto("/");
@@ -142,13 +142,13 @@ test("a receipt with an older date is flagged and can be found in the ledger", a
   await page.getByLabel("Pay from account").selectOption(account);
   await page.getByRole("button", { name: "Add to ledger" }).click();
   await page.getByRole("link", { name: /Show in ledger/ }).click();
-  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Old shop/ })).toBeVisible();
 
   // The current month doesn't list it, but says where it is.
   await page.goto("/ledger");
   await expect(page.getByText("No entries in this month.")).toBeVisible();
   await page.getByRole("button", { name: /\(1\)/ }).click();
-  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Old shop/ })).toBeVisible();
 
   // Correct the date: the entry moves to this month. Then delete it.
   await page.getByRole("button", { name: /Edit Old shop/ }).click();
@@ -158,7 +158,7 @@ test("a receipt with an older date is flagged and can be found in the ledger", a
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toHaveCount(0);
   await page.goto("/ledger");
-  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Old shop/ })).toBeVisible();
   await page.getByRole("button", { name: /Edit Old shop/ }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await edit.getByRole("button", { name: "Delete" }).click();
