@@ -33,7 +33,7 @@ export function Receipts() {
     if (!shared) return;
     setParams({}, { replace: true });
     if (shared === "failed") setShareError("The shared files could not be taken over: photos and PDFs up to 10 MB each. Add them here instead.");
-    else void takeShared().then(setOffered);
+    else void takeShared().then((files) => setOffered((o) => [...o, ...files]));
   }, [shared, setParams]);
 
   // The camera sends a photo and then opens it here as ?scan=<id>.

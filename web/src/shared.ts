@@ -5,8 +5,19 @@ export function registerWorker(): void {
   if ("serviceWorker" in navigator && import.meta.env.PROD) void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
 
-/** Takes the shared files off the shelf, oldest first. What was left there for more than a day is thrown away. */
-export async function takeShared(): Promise<File[]> {
+let taking: Promise<unknown> = Promise.resolve();
+
+/**
+ * Takes the shared files off the shelf, oldest first. What was left there for more than a day is thrown away.
+ * One call after the other: two at the same moment would both get the files, and a receipt would arrive twice.
+ */
+export function takeShared(): Promise<File[]> {
+  const mine = taking.then(take, take);
+  taking = mine;
+  return mine;
+}
+
+async function take(): Promise<File[]> {
   if (!("caches" in window) || !(await caches.has(SHELF))) return [];
   const shelf = await caches.open(SHELF);
   const files: File[] = [];
