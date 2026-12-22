@@ -48,7 +48,7 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
     // the home folder, which the service can't write to.
     private string Unit(string agentExe, string agentDir) => user is "" or "root"
         // As root the program that decodes untrusted photos could do anything.
-        ? throw new InvalidOperationException("The service doesn't run as root. Run `sudo ./ctrack-agent service install` from the account that should own it.")
+        ? throw new InvalidOperationException("The service doesn't run as root. Install it with sudo from the account that should own it: sudo ./ctrack-agent service install")
         : string.Join('\n',
         "[Unit]",
         "Description=ctrack receipt agent",
