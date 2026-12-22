@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ctrack-backup</AssemblyName>
+    <RootNamespace>Ctrack.BackupAgent</RootNamespace>
+    <Version>0.1.0</Version>
+    <!-- Released as one self-contained file per platform (see .github/workflows/backup-agent.yml). -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
+    <Compile Include="../Ctrack.ReceiptAgent/WindowsServiceHost.cs" Link="WindowsServiceHost.cs" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <ProjectReference Include="../Ctrack.AgentBase/Ctrack.AgentBase.csproj" />
+  </ItemGroup>
+</Project>

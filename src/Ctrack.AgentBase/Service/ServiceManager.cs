@@ -8,9 +8,10 @@ public static class ServiceManager
     public const string Name = "ctrack-agent";
 
     /// <param name="user">Who the service runs as on Linux (Windows always uses the service's own account).</param>
-    public static IServiceManager ForCurrentOs(string user) =>
-        OperatingSystem.IsWindows() ? new WindowsServiceManager()
-        : OperatingSystem.IsLinux() ? new SystemdServiceManager(user)
+    /// <param name="alsoWritable">A folder outside its own that the service may write (backups).</param>
+    public static IServiceManager ForCurrentOs(string user, ServiceSpec? spec = null, string? alsoWritable = null) =>
+        OperatingSystem.IsWindows() ? new WindowsServiceManager(spec: spec, alsoWritable: alsoWritable)
+        : OperatingSystem.IsLinux() ? new SystemdServiceManager(user, spec: spec, alsoWritable: alsoWritable)
         : throw new PlatformNotSupportedException("The background service is supported on Windows and Linux only.");
 
     /// <summary>
@@ -28,9 +29,9 @@ public static class ServiceManager
         uid.All(char.IsAsciiDigit) && Run(new ServiceCommand("/usr/bin/id", ["-nu", uid])) is { ExitCode: 0 } found ? found.Output.Trim() : null;
 
     /// <summary>How to run a service command that needs administrator (root) rights, for messages.</summary>
-    public static string Hint(string action, bool? windows = null) => windows ?? OperatingSystem.IsWindows()
-        ? $@"`.\ctrack-agent service {action}` in an administrator terminal"
-        : $"`sudo ./ctrack-agent service {action}`";
+    public static string Hint(string action, bool? windows = null, string program = Name) => windows ?? OperatingSystem.IsWindows()
+        ? $@"`.\{program} service {action}` in an administrator terminal"
+        : $"`sudo ./{program} service {action}`";
 
     /// <summary>Runs the steps in order and stops at the first that fails: null, or what to tell the person.</summary>
     public static string? RunAll(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null)
@@ -48,9 +49,9 @@ public static class ServiceManager
     }
 
     /// <summary><see cref="RunAll"/> for an installation, which can fail with part of it already done.</summary>
-    public static string? RunInstall(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) =>
+    public static string? RunInstall(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null, string program = Name) =>
         RunAll(commands, run) is { } error
-            ? $"{error}{Environment.NewLine}Run {Hint("uninstall")} before trying again."
+            ? $"{error}{Environment.NewLine}Run {Hint("uninstall", program: program)} before trying again."
             : null;
 
     /// <summary>

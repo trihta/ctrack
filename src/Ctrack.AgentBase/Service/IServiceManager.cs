@@ -17,6 +17,8 @@ public interface IServiceManager
     /// <summary>The folder of the program the installed service runs; null when there is none or it can't be told.</summary>
     string? InstalledIn();
     IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir);
+    /// <summary>Lets the installed service write to the folder outside its own that this was made with.</summary>
+    IReadOnlyList<ServiceCommand> AllowCommands(string agentExe, string agentDir) => [];
     IReadOnlyList<ServiceCommand> UninstallCommands();
     ServiceCommand Start();
     ServiceCommand Stop();

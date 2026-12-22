@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace Ctrack.BackupAgent;
+
+/// <summary>A failed backup, with one of the reasons the server knows.</summary>
+public sealed class BackupFailedException(string reason, string message) : Exception(message)
+{
+    public string Reason => reason;
+}
+
+/// <summary>
+/// The folder with the copies: "cTrack backups" inside the one chosen in cTrack. The choice comes from the server, so this is
+/// where a server that was taken over is stopped: nothing is written outside this folder, and only files with this program's
+/// own name pattern are ever replaced or deleted.
+/// </summary>
+public sealed partial class CopyStore(string chosen, string mark, Func<string, long>? freeSpace = null)
+{
+    public const string FolderName = "cTrack backups";
+    private const string Stamp = "yyyyMMdd-HHmmss";
+    private readonly Func<string, long> _free = freeSpace ?? FreeSpace;
+
+    /// <summary>Unknown for a Windows share (\\nas\x): then a full disk shows while writing.</summary>
+    private static long FreeSpace(string path) => OperatingSystem.IsWindows() && path.StartsWith(@"\\", StringComparison.Ordinal)
+        ? long.MaxValue : new DriveInfo(Path.GetFullPath(path)).AvailableFreeSpace;
+
+    public string Folder => FolderIn(chosen);
+    public static string FolderIn(string chosen) => Path.Combine(chosen, FolderName);
+
+    [GeneratedRegex(@"^ctrack-(?:data|server)-([0-9a-f]{8})-(\d{8}-\d{6})\.(?:zip|tar)$")]
+    private static partial Regex Name();
+
+    /// <summary>Makes the folder if the chosen one exists. That one is never made: a missing one is usually a drive that isn't there.</summary>
+    public void Open()
+    {
+        if (!Path.IsPathFullyQualified(chosen) || !Directory.Exists(chosen))
+            throw new BackupFailedException("folder", $"The folder {chosen} isn't there (a drive that isn't connected?).");
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            // A link here would lead the copies, and the deleting, somewhere else.
+            if (new DirectoryInfo(Folder).LinkTarget is not null) throw new BackupFailedException("folder", $"{Folder} is a link, not a folder.");
+            foreach (var part in Directory.EnumerateFiles(Folder, $"*-{mark}.part")) File.Delete(part); // left by an interruption
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new BackupFailedException("folder", $"{Folder} can't be written to."); }
+    }
+
+    public IReadOnlyList<(string Name, DateTime At)> Copies() => [.. Directory.EnumerateFiles(Folder).Select(Path.GetFileName).Select(n => Name().Match(n!))
+        .Where(m => m.Success && m.Groups[1].Value == mark)
+        .Select(m => (m.Value, DateTime.TryParseExact(m.Groups[2].Value, Stamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : DateTime.MinValue))
+        .Where(c => c.Item2 != DateTime.MinValue)];
+
+    /// <summary>
+    /// Writes the download under another name, checks it, and only then gives it its own: whatever carries a copy's name is
+    /// complete. Returns its size.
+    /// </summary>
+    /// <param name="patience">How long the connection may stay silent.</param>
+    public async Task<long> SaveAsync(Stream source, long? length, string sha256, bool system, DateTime now, CancellationToken ct, TimeSpan? patience = null)
+    {
+        const long reserve = 100_000_000; // never fill a disk to the last byte
+        if (length is { } needed && _free(Folder) < needed + reserve) throw new BackupFailedException("space", "Not enough free space for the copy.");
+        var name = $"ctrack-{(system ? "server" : "data")}-{mark}-{now.ToString(Stamp, CultureInfo.InvariantCulture)}.{(system ? "tar" : "zip")}";
+        var part = Path.Combine(Folder, $"{name}-{mark}.part");
+        try
+        {
+            long bytes = 0;
+            byte[] hash;
+            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            {
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+                // Everything one owns is in here: not for the other accounts of this computer. (Windows: the folder's rights.)
+                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                await using var file = new FileStream(part, options);
+                var buffer = new byte[128 * 1024];
+                while (true)
+                {
+                    using var silent = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    silent.CancelAfter(patience ?? TimeSpan.FromMinutes(2));
+                    int read;
+                    try { read = await source.ReadAsync(buffer, silent.Token); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BackupFailedException("network", "The download stopped halfway."); }
+                    catch (Exception ex) when (ex is IOException or HttpRequestException) { throw new BackupFailedException("network", "The download was interrupted."); }
+                    if (read == 0) break;
+                    sha.AppendData(buffer, 0, read);
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                    bytes += read;
+                }
+                file.Flush(flushToDisk: true);
+                hash = sha.GetHashAndReset();
+            }
+            if (bytes == 0 || length is { } l && l != bytes || !Convert.ToHexStringLower(hash).Equals(sha256, StringComparison.OrdinalIgnoreCase))
+                throw new BackupFailedException("checksum", "The copy arrived damaged and was thrown away.");
+            File.Move(part, Path.Combine(Folder, name)); // never over another file
+            return bytes;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var full = false;
+            try { full = _free(Folder) < 1_000_000; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw full ? new BackupFailedException("space", "The disk is full.") : new BackupFailedException("folder", $"{Folder} can't be written to.");
+        }
+        finally
+        {
+            try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Deletes what is no longer to be kept; returns how many copies are left. A copy that can't be deleted now is tried again next time.</summary>
+    public int Tidy(int keepLast, int keepMonths, DateTime now)
+    {
+        foreach (var name in Retention.ToDelete(Copies(), keepLast, keepMonths, now))
+            try { File.Delete(Path.Combine(Folder, name)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return Copies().Count;
+    }
+}

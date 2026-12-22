@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What cTrack's programs for people's own computers share: background service, one running copy per folder, log. -->
+  <PropertyGroup>
+    <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
+  </ItemGroup>
+</Project>
