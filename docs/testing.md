@@ -1,6 +1,6 @@
 # Testing
 Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
-Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, AgentDesktopTests, ModelHostTests, DesktopAppTests, ReceiptReadingTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
+Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, AgentDesktopTests, ModelHostTests, DesktopAppTests, ReceiptReadingTests, PdfReceiptTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
 Related: security-privacy.md
 Last updated: 2026-12-22
 
@@ -18,9 +18,10 @@ Each test creates a fresh database with the production roles and all migrations.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
 - `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
 - `ReceiptReadingTests`: from a photo to a result, with drawn receipts and a fake model: fiscal codes (the tax office's own examples), finding and straightening the paper, lighting, size limits, the doubt check.
+- `PdfReceiptTests`: PDFs made by the test (text, scan, several pages, password, damaged, giant, endless), opened by the real program in its own process: `dotnet ctrack-agent.dll read-pdf-pages` from the test's folder.
 - `AgentDesktopTests`: what the agent's processes share (status, lock), the runner against a fake server, the service commands. `ModelHostTests`: starting and restarting the model with a script in the place of `llama-server` (Linux). `DesktopAppTests`: the desktop app without a screen (Avalonia headless, really drawn): pairing, indicator, log, starting and stopping, the service buttons, closing to the tray. It draws every state; CI uploads the pictures as the `agent-screenshots` artifact, look at them when changing the app (locally: set `CTRACK_SCREENSHOTS` to a folder).
 - `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts (workflow `receipt-reading`: the default settings when the agent's code changes, every preparation step and size by hand with *full*; table in the job summary). Never put a real receipt in the repository.
-- The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png` and must find the total 16.62.
+- The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png`, also as a PDF, and must find the total 16.62.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 
 ## Browser end-to-end tests

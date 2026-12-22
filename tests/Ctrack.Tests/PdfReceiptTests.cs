@@ -347,7 +347,7 @@ public sealed class PdfReceiptTests
     // ---------- the text for the model ----------
 
     [Theory]
-    [InlineData("KRUH BELI 2 KOS 2.59 5.18\nMLEKO 1L 1.29", true)]
+    [InlineData("KRUH BELI 2 KOS 2.59 5.18\nMLEKO 1L 1.29\nSKUPAJ 6.47", true)]
     [InlineData("Stran 2 od 3", false)]
     [InlineData("Hvala za nakup in obiščite nas spet, veseli vas bomo", false)] // no numbers: nothing to gain
     [InlineData("\uE001\uE002\uE003 12345 abcdefghijklmnopqrstuvwxyz abcdefghij \uE004", false)]
