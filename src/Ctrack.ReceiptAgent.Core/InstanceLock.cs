@@ -8,22 +8,33 @@ public sealed class InstanceLock : IDisposable
 
     private InstanceLock(FileStream? file) => _file = file;
 
-    /// <summary>Null when another agent holds the lock.</summary>
+    /// <summary>Null when another agent holds the lock. A lock file that is merely left over never counts.</summary>
     public static InstanceLock? TryAcquire(string agentDir)
     {
         var path = Path.Combine(agentDir, FileName);
         try
         {
-            return new InstanceLock(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
-                bufferSize: 1, FileOptions.DeleteOnClose));
+            try
+            {
+                return new InstanceLock(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
+                    bufferSize: 1, FileOptions.DeleteOnClose));
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException && !IsHeld((IOException)ex))
+            {
+                // Not writable: left by a killed agent (DeleteOnClose never ran) on a read-only disk, or another
+                // user's file. Locking it for reading still tells whether somebody holds it, and holds it for us.
+                return new InstanceLock(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1));
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A lock file that exists and can't be opened is another agent's. None at all means the folder can't be
-            // written to (permissions, read-only disk): nobody can hold a lock there, and that must not stop the agent.
-            return File.Exists(path) ? null : new InstanceLock(null);
-        }
+        catch (IOException ex) when (IsHeld(ex)) { return null; }
+        // No lock file can be opened or made here at all: that must not stop the agent.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new InstanceLock(null); }
     }
+
+    /// <summary>Somebody else has the file open exclusively (as opposed to: no permission, read-only, missing).</summary>
+    private static bool IsHeld(IOException ex) => OperatingSystem.IsWindows()
+        ? ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) // sharing or lock violation
+        : ex.HResult == (OperatingSystem.IsMacOS() ? 35 : 11); // EWOULDBLOCK from flock
 
     public void Dispose() => _file?.Dispose();
 }

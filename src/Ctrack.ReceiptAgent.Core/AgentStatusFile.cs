@@ -16,6 +16,8 @@ public sealed record AgentStatus(
 public static class AgentStatusFile
 {
     public const string FileName = "status.json";
+    /// <summary>The <see cref="AgentStatus.State"/> of the last status an agent writes when it stops.</summary>
+    public const string Stopped = "stopped";
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(2);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -45,7 +47,9 @@ public static class AgentStatusFile
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    /// <summary>False when the agent that wrote this is gone: killed, crashed or hung, whatever the file still says.</summary>
+    /// <summary>
+    /// False when the agent said it stopped, or is gone: killed, crashed or hung, whatever the file still says.
+    /// </summary>
     public static bool IsLive(AgentStatus s, DateTime nowUtc, Func<int, bool> processAlive) =>
-        nowUtc - s.UpdatedAt <= StaleAfter && processAlive(s.ProcessId);
+        s.State != Stopped && nowUtc - s.UpdatedAt <= StaleAfter && processAlive(s.ProcessId);
 }

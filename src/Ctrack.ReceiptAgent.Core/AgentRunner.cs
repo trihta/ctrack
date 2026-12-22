@@ -66,17 +66,28 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     {
         lock (_statusGate)
         {
-            var now = DateTime.UtcNow;
-            var status = new AgentStatus(_connection, _state, _read, _failed, _lastSeconds, _lastError, _nextRetryAt,
-                host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
-                _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
-                Environment.ProcessId, now);
-            if (!force && _written is { } last && now - last.UpdatedAt < TimeSpan.FromSeconds(1)
-                && status == last with { UpdatedAt = now }) return;
+            var status = Snapshot();
+            if (!force && _written is { } last && status.UpdatedAt - last.UpdatedAt < TimeSpan.FromSeconds(1)
+                && status == last with { UpdatedAt = status.UpdatedAt }) return;
             AgentStatusFile.Write(config.BaseDirectory, status);
             _written = status;
         }
     }
+
+    /// <summary>The last word of a runner that stops while its process (the app) may live on.</summary>
+    private void WriteStopped()
+    {
+        lock (_statusGate)
+        {
+            _written = Snapshot() with { State = AgentStatusFile.Stopped, NextRetryAt = null };
+            AgentStatusFile.Write(config.BaseDirectory, _written);
+        }
+    }
+
+    private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _lastError, _nextRetryAt,
+        host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
+        _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
+        Environment.ProcessId, DateTime.UtcNow);
 
     /// <summary>Does long work (model start, a slow scan, waiting to retry) without status.json going stale.</summary>
     private async Task KeepingStatusFreshAsync(Func<Task> work)
@@ -100,11 +111,17 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     }
 
     /// <summary>Starts the model with the settings known so far (used when the server isn't reachable at start).</summary>
-    public Task StartModelAsync(CancellationToken ct) =>
-        KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct));
+    public async Task StartModelAsync(CancellationToken ct)
+    {
+        try { await KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct)); }
+        catch (Exception ex) when (Stops(ex, ct)) { WriteStopped(); throw; }
+    }
+
+    private static bool Stops(Exception ex, CancellationToken ct) => ex is AgentUnauthorizedException || ct.IsCancellationRequested;
 
     private void Connected()
     {
+        _nextRetryAt = null; // the server answered: nothing is waiting to be retried
         if (_connection == "connected") return;
         log.WriteLine(_connection == "offline" ? $"{DateTime.Now:HH:mm:ss} reconnected to {config.ServerUrl}" : $"{DateTime.Now:HH:mm:ss} connected to {config.ServerUrl}");
         _connection = "connected";
@@ -114,6 +131,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
 
     /// <summary>Reports status and applies new settings from the server (restarting the model if needed).</summary>
     public async Task HeartbeatAsync(CancellationToken ct, bool force = false)
+    {
+        try { await ReportAndApplyAsync(ct, force); }
+        catch (Exception ex) when (Stops(ex, ct)) { WriteStopped(); throw; }
+    }
+
+    private async Task ReportAndApplyAsync(CancellationToken ct, bool force)
     {
         if (!force && DateTime.UtcNow - _lastHeartbeat < TimeSpan.FromSeconds(60)) return;
         var (version, settings) = await server.HeartbeatAsync(Status(), ct);
@@ -141,6 +164,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         await host.EnsureRunningAsync(ct);
 
         _state = "reading";
+        _nextRetryAt = null;
         WriteStatus();
         var started = DateTime.UtcNow;
         try
@@ -161,8 +185,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {_lastError}");
             await server.SubmitErrorAsync(job.ScanId, ex.Message, ct);
         }
-        _state = "idle";
-        WriteStatus();
+        finally
+        {
+            // Also when even the error report fails (server down): the scan is over for this agent.
+            _state = "idle";
+            WriteStatus();
+        }
         return true;
     }
 
@@ -180,7 +208,11 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         _ => $"Reading failed ({ex.GetType().Name})",
     };
 
-    public Task RunAsync(CancellationToken ct) => KeepingStatusFreshAsync(() => LoopAsync(ct));
+    public async Task RunAsync(CancellationToken ct)
+    {
+        try { await KeepingStatusFreshAsync(() => LoopAsync(ct)); }
+        finally { WriteStopped(); } // stopped, or the token was refused
+    }
 
     private async Task LoopAsync(CancellationToken ct)
     {
