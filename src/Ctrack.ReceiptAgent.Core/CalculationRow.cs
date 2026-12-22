@@ -14,13 +14,29 @@ public static partial class CalculationRow
 
     private static readonly HashSet<string> Units = new(["KOS", "KOM", "KG", "DAG", "G", "L", "LIT", "DL", "ML", "M", "M2", "KPL", "PAR"], StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Null when the row is no such calculation, or no unit (or one at both numbers) tells the quantity.</summary>
-    public static decimal? Quantity(string? row)
+    /// <summary>
+    /// Null when the row is no such calculation, no unit (or one at both numbers) tells the quantity, or the numbers
+    /// don't multiply to the line total: then one was misread or the row belongs to another item.
+    /// </summary>
+    public static decimal? Quantity(string? row, long totalMinor)
     {
         if (row is null || Product().Match(row) is not { Success: true } m) return null;
         var (first, second) = (Units.Contains(m.Groups["ua"].Value), Units.Contains(m.Groups["ub"].Value));
         if (first == second) return null;
-        var number = m.Groups[first ? "a" : "b"].Value.Replace(',', '.');
-        return decimal.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity) && quantity > 0 ? quantity : null;
+        if (Number(m.Groups["a"].Value) is not { } a || Number(m.Groups["b"].Value) is not { } b) return null;
+        // Weights and prices are printed rounded: each may be off by half of its last decimal, and the total by a cent.
+        var tolerance = .01m + a.Value * b.HalfStep + b.Value * a.HalfStep;
+        if (Math.Abs(a.Value * b.Value - Math.Abs(totalMinor) / 100m) > tolerance) return null;
+        var quantity = first ? a.Value : b.Value;
+        return quantity > 0 ? quantity : null;
+    }
+
+    /// <summary>The number, and half of its last decimal; a whole number is exact.</summary>
+    private static (decimal Value, decimal HalfStep)? Number(string text)
+    {
+        if (!decimal.TryParse(text.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)) return null;
+        var halfStep = value.Scale == 0 ? 0 : .5m;
+        for (var i = 0; i < value.Scale; i++) halfStep /= 10;
+        return (value, halfStep);
     }
 }

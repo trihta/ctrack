@@ -170,7 +170,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
                 var text = Str(l, "text");
                 var total = Minor(l, "total");
                 if (string.IsNullOrWhiteSpace(text) || total is null) continue;
-                var qty = CalculationRow.Quantity(Str(l, "row")) ?? (Num(l, "qty") is { } q and > 0 ? q : 1m);
+                var qty = CalculationRow.Quantity(Str(l, "row"), total.Value) ?? (Num(l, "qty") is { } q and > 0 ? q : 1m);
                 lines.Add(new ResultLine(text.Trim(), qty, total.Value));
             }
         }
