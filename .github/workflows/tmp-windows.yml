@@ -16,6 +16,7 @@ jobs:
       - shell: bash
         run: |
           ls -la bundle
+          mkdir -p ~/bin; printf "#!/bin/bash\n7z x -y \"\$2\" > /dev/null\n" > ~/bin/unzip; chmod +x ~/bin/unzip; export PATH=~/bin:$PATH
           tr -d '\r' < agent/fetch-runtime.sh > /tmp/f.sh && cp agent/bundle.json /tmp/ && bash /tmp/f.sh win-x64 bundle
-          cd bundle && timeout 1200 ./ctrack-agent.exe read ../agent/samples/receipt-sl.png
+          cd bundle && /usr/bin/timeout 1200 ./ctrack-agent.exe read ../agent/samples/receipt-sl.png
       - run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~ReceiptReadingTests" --logger "console;verbosity=normal"
