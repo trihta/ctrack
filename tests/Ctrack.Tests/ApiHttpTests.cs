@@ -440,7 +440,7 @@ public class ApiHttpTests
     {
         if (TestDatabase.SuperConnectionString is null) return;
         var folder = Directory.CreateTempSubdirectory("ctrack-test-").FullName;
-        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new() { ["Backups:SystemPath"] = folder });
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?> { ["Backups:SystemPath"] = folder });
         var ana = await api.UserAsync("ana");
         var (super, admin) = (api.Db.ConnectionString("super"), api.Db.ConnectionString("ctrack_admin"));
 
