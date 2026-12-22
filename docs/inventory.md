@@ -54,6 +54,8 @@ Photo retention and limits (CODE_REVIEW.md F-04): the worker's `ReceiptRetention
 
 Matching is tolerant of OCR: store names are normalised (`app.normalize_store`: "MERCATOR, D.D." = "Mercator") and lines match an alias exactly or by trigram similarity ≥ 0.5 (`app.match_line`, pg_trgm), so "MLEKO 3.5% 1L" finds the product learned as "MLEKO 3,5% 1L".
 
+Purchase lists (`ShoppingEndpoints.cs`, 0015): `shopping_lists` are named lists, private, shared or owned by a community; a line (`shopping_items`) with a `list_id` always has its list's home, kept so by triggers. Lines without one are the built-in *General* list, where products below their minimum arrive. Ticked lines stay, crossed out, until deleted; on General they disappear after a week. `PUT /api/shopping/{id}` changes text, quantity, tick and list; `PUT /api/shopping/order` stores the order of the lines.
+
 Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default category and default item.
 
 ## Barcodes

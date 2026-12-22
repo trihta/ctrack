@@ -8,7 +8,7 @@ namespace Ctrack.Api;
 public sealed record CommunityBody(string Name);
 public sealed record InviteBody(string Email, string? Role);
 public sealed record RoleBody(string Role);
-/// <param name="Kind">account, category, payee, location, location-type, item, product, planned or shopping.</param>
+/// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping or shopping-list.</param>
 public sealed record HandOverBody(string Kind, Guid RecordId);
 public sealed record NewOwnerBody(Guid UserId);
 public sealed record AccountCommunityBody(Guid? CommunityId, string? Role);
@@ -35,7 +35,8 @@ public static class CommunityEndpoints
                      + (select count(*) from app.payees where community_id = @id and owner_id is null)
                      + (select count(*) from app.locations where community_id = @id and owner_id is null)
                      + (select count(*) from app.location_types where community_id = @id and owner_id is null)
-                     + (select count(*) from app.shopping_items where community_id = @id and owner_id is null and done_at is null) as lists
+                     + (select count(*) from app.shopping_lists where community_id = @id and owner_id is null)
+                     + (select count(*) from app.shopping_items where community_id = @id and owner_id is null and list_id is null and done_at is null) as lists
             """).P("id", id, NpgsqlDbType.Uuid).RowAsync())!;
 
     public static void MapCommunityEndpoints(this WebApplication app)

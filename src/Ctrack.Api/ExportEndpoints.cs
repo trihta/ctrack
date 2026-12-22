@@ -65,8 +65,9 @@ public static class ExportEndpoints
             where p.owner_id = @me or b.added_by = @me order by b.purchased_on
             """),
         ("purchase-list", """
-            select s.text, p.name as item, s.qty, s.source, s.created_at as "createdAt", s.done_at as "doneAt"
-            from app.shopping_items s left join app.products p on p.id = s.product_id where s.owner_id = @me or s.added_by = @me order by s.created_at
+            select coalesce(sl.name, 'General') as list, s.text, p.name as item, s.qty, s.source, s.created_at as "createdAt", s.done_at as "doneAt"
+            from app.shopping_items s left join app.products p on p.id = s.product_id left join app.shopping_lists sl on sl.id = s.list_id
+            where s.owner_id = @me or s.added_by = @me order by sl.created_at nulls first, s.position
             """),
         ("locations", """
             select l.name, t.name as type from app.locations l left join app.location_types t on t.id = l.type_id where l.owner_id = @me order by l.name

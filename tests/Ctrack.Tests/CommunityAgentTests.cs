@@ -191,6 +191,64 @@ public class CommunityAgentTests
         Assert.Equal("paused", runner.State);
     }
 
+    /// <summary>Purchase lists (issue #59): a line shares the fate of its list, order and ticks are kept, strangers get nothing.</summary>
+    [Fact]
+    public async Task Purchase_lists_carry_their_lines_when_shared_moved_and_handed_over()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l, e) = (api.As(ana), api.As(luka), api.As(eve));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await JoinAsync(api, ana, home, luka, "luka@example.com");
+        async Task<string[]> Texts(HttpClient who) => (await who.GetJsonAsync("/api/shopping")).EnumerateArray().Select(x => x.GetProperty("text").GetString()!).ToArray();
+
+        var list = (await a.PostJsonAsync("/api/shopping-lists", new { name = "Party" })).Id();
+        var ids = new List<Guid>();
+        foreach (var text in new[] { "Cake", "Candles", "Juice" })
+            ids.Add((await a.PostJsonAsync("/api/shopping", new { text, qty = 2.5, listId = list })).Id());
+        Assert.Empty(await Texts(l));
+
+        // Ticking keeps the line; the order is the one that was sent.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/shopping/{ids[0]}", new { text = "Cake", qty = 1, done = true, listId = list })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/shopping/order", new { ids = new[] { ids[2], ids[0], ids[1] } })).StatusCode);
+        Assert.Equal(["Juice", "Cake", "Candles"], await Texts(a));
+        Assert.True((await a.GetJsonAsync("/api/shopping")).EnumerateArray().Single(x => x.Id() == ids[0]).GetProperty("done").GetBoolean());
+
+        // A stranger can't see, add to, rearrange, or move their own line into it; nor can Luka before it is shared.
+        foreach (var who in new[] { e, l })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await who.PostAsJsonAsync("/api/shopping", new { text = "x", listId = list })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await who.PutAsJsonAsync($"/api/shopping-lists/{list}", new { name = "x" })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await who.DeleteAsync($"/api/shopping-lists/{list}")).StatusCode);
+            await who.PutAsJsonAsync("/api/shopping/order", new { ids = new[] { ids[1], ids[0], ids[2] } });
+        }
+        Assert.Equal(["Juice", "Cake", "Candles"], await Texts(a));
+        var evesLine = (await e.PostJsonAsync("/api/shopping", new { text = "Eve's" })).Id();
+        Assert.Equal(HttpStatusCode.Forbidden, (await e.PutAsJsonAsync($"/api/shopping/{evesLine}", new { text = "Eve's", done = false, listId = list })).StatusCode);
+
+        // Shared: its lines come along, and Luka can add and tick but not delete the list or take it over.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/shopping-lists/{list}", new { name = "Party", communityId = home })).StatusCode);
+        Assert.Equal(3, (await Texts(l)).Length);
+        var ice = (await l.PostJsonAsync("/api/shopping", new { text = "Ice", listId = list })).Id();
+        Assert.Contains("Ice", await Texts(a));
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/shopping-lists/{list}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "shopping-list", recordId = list })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "shopping", recordId = ids[0] })).StatusCode);
+
+        // Handed over: the community keeps the list and all lines when people leave.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "shopping-list", recordId = list })).StatusCode);
+        Assert.All((await l.GetJsonAsync("/api/shopping")).EnumerateArray(), x => Assert.True(x.GetProperty("communityOwned").GetBoolean()));
+        await l.DeleteAsync($"/api/communities/{home}/members/{luka}");
+        Assert.Empty(await Texts(l));
+        Assert.Equal(4, (await Texts(a)).Length);
+
+        // A line moved to General leaves the list; deleting the list deletes the rest.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/shopping/{ice}", new { text = "Ice", done = false, listId = (Guid?)null })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/shopping-lists/{list}")).StatusCode);
+        Assert.Equal(["Ice"], await Texts(a));
+    }
+
     /// <summary>What a community owns stays with it; what people share leaves with them (issue #75).</summary>
     [Fact]
     public async Task A_community_keeps_what_it_owns_and_members_keep_what_they_share()

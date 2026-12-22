@@ -4,7 +4,7 @@ import { api, type Home } from "./api";
  * A form's answer to "whose is it": "" for only me, a community's id for shared with it, or "own:<id>" when the community is to own it.
  */
 export type HomeChoice = string;
-export type RecordKind = "account" | "category" | "payee" | "location" | "location-type" | "item" | "product" | "planned" | "shopping";
+export type RecordKind = "account" | "category" | "payee" | "location" | "location-type" | "item" | "product" | "planned" | "shopping" | "shopping-list";
 
 const OWN = "own:";
 

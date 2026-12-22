@@ -92,10 +92,44 @@ test("consumables and shopping list", async ({ page }) => {
   await expect(stock.getByText("Milk 1 l")).toHaveCount(0);
   await page.goto("/shopping");
   await expect(page.getByText("Milk 1 l")).toBeVisible();
-  await page.getByLabel("Add", { exact: true }).fill("Lemons");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText("Lemons")).toBeVisible();
+  // A list of one's own: lines with quantities, ticked ones crossed out, any order, deleted one by one.
+  await page.getByRole("button", { name: "New list" }).click();
+  await page.getByRole("form", { name: "New list" }).getByLabel("Name").fill("Weekend");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Weekend" })).toBeVisible();
+  for (const [what, qty] of [["Lemons", "6"], ["Bread", ""], ["Charcoal", "2,5"]]) {
+    await page.getByLabel("What to buy").fill(what);
+    await page.getByLabel("Quantity", { exact: true }).fill(qty);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.locator(".lines li", { hasText: what })).toBeVisible();
+  }
+  const lines = page.locator(".lines li b");
+  await expect(lines).toHaveText(["Lemons", "Bread", "Charcoal"]);
+  await expect(page.getByLabel("Quantity of Charcoal")).toHaveValue(/^2[.,]5$/);
+  await page.getByLabel("Bought Bread").check();
+  await expect(page.locator(".lines li.done")).toHaveCount(1);
+  await expect(page.getByLabel("Bought Bread")).toBeChecked();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/shopping/order") && r.ok());
+  await page.getByRole("button", { name: "Move Charcoal" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await saved;
+  await expect(lines).toHaveText(["Lemons", "Charcoal", "Bread"]);
+  const from = (await page.getByRole("button", { name: "Move Lemons" }).boundingBox())!;
+  const to = (await page.getByRole("button", { name: "Move Bread" }).boundingBox())!;
+  const dropped = page.waitForResponse((r) => r.url().endsWith("/api/shopping/order") && r.ok());
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 10, to.y + 5, { steps: 8 });
+  await page.mouse.up();
+  await dropped;
+  await page.reload();
+  await expect(lines).toHaveText(["Charcoal", "Bread", "Lemons"]);
+  await expect(page.locator(".lines li.done b")).toHaveText("Bread"); // still there, crossed out
   await shot(page, "shopping");
+  await page.getByRole("button", { name: "Delete Lemons" }).click();
+  await expect(lines).toHaveText(["Charcoal", "Bread"]);
+  await page.getByRole("button", { name: /^General/ }).click();
+  await expect(page.getByText("Milk 1 l", { exact: true })).toBeVisible();
 });
 
 test("inventory, communities, receipts and receipt agents pages", async ({ page }) => {

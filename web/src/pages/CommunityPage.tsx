@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, type Account, type Category, type Community, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type ShoppingItem } from "../api";
+import { api, type Account, type Category, type Community, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type ShoppingList } from "../api";
 import { date } from "../format";
 import { Empty, ErrorText, Field, Loading, Money, Section, useAction, useCommunities } from "../ui";
 
@@ -67,7 +67,7 @@ function Finances({ community }: { community: Community }) {
 function Things({ community }: { community: Community }) {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
-  const shopping = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
+  const shopping = useQuery({ queryKey: ["shopping", "lists"], queryFn: () => api.get<ShoppingList[]>("/api/shopping-lists") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
   const payees = useQuery({ queryKey: ["payees"], queryFn: () => api.get<Payee[]>("/api/payees") });
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });

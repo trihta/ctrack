@@ -31,6 +31,7 @@ public static class Endpoints
         app.MapAgentEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
+        app.MapShoppingEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
