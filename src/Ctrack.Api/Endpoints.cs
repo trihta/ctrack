@@ -16,9 +16,10 @@ public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? No
 /// <summary>Details is null when the viewer may only see the amount.</summary>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
     Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details);
+/// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
-    string[]? Tags, Guid? CardId);
+    string[]? Tags, Guid? CardId, Guid? Id = null);
 
 public static class Endpoints
 {
@@ -195,11 +196,13 @@ public static class Endpoints
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
                 await using var cmd = new NpgsqlCommand("""
-                    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
-                    select @a, @to, @me, @kind, @on, @amount, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
+                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
+                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
                     from app.accounts a where a.id = @a
+                    on conflict (id) do nothing
                     returning id
                     """, conn, tx);
+                cmd.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
                 cmd.Parameters.AddWithValue("a", body.AccountId);
                 cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
                 cmd.Parameters.AddWithValue("me", me);
@@ -208,7 +211,28 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("amount", body.AmountMinor);
                 cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
                 cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
-                if (await cmd.ExecuteScalarAsync() is not Guid entryId) return Results.NotFound("Account not found");
+                if (await cmd.ExecuteScalarAsync() is not Guid entryId)
+                {
+                    // Saved already, by the same person: the answer got lost, so give it again. Another entry under the same id is
+                    // a mistake that must be heard of, or it would be lost.
+                    await using var saved = new NpgsqlCommand("""
+                        select account_id = @a and kind = @kind and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
+                        from app.entries where id = @id and created_by = @me
+                        """, conn, tx);
+                    saved.Parameters.AddWithValue("a", body.AccountId);
+                    saved.Parameters.AddWithValue("kind", body.Kind);
+                    saved.Parameters.AddWithValue("on", body.OccurredOn);
+                    saved.Parameters.AddWithValue("amount", body.AmountMinor);
+                    saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
+                    saved.Parameters.AddWithValue("me", me);
+                    return await saved.ExecuteScalarAsync() switch
+                    {
+                        true => Results.Ok(new { id = body.Id }),
+                        false => Results.Conflict("This entry was already saved with other values. Reload the page."),
+                        _ => Results.NotFound("Account not found"),
+                    };
+                }
 
                 await using (var d = new NpgsqlCommand("""
                     insert into app.entry_details (entry_id, card_id, category_id, payee_text, note, tags, classified_by)

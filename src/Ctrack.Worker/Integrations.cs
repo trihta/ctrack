@@ -144,7 +144,7 @@ public sealed class IntegrationSyncJob(
                 await using var insert = new NpgsqlCommand("""
                     insert into app.entries (account_id, created_by, kind, occurred_on, amount_minor, currency, visibility, source, source_ref)
                     select @a, @me, @kind, @on, @amount, @cur, a.default_visibility, 'bank', @ref
-                    from app.accounts a where a.id = @a
+                    from app.accounts a where a.id = @a and a.currency = @cur
                     on conflict (account_id, source, source_ref) where source_ref is not null do nothing
                     returning id
                     """, conn, tx);
@@ -173,9 +173,19 @@ public sealed class IntegrationSyncJob(
                     posted++;
                 }
 
+                // In another currency than the account: adding it up would make the balance wrong, so it isn't posted.
+                var foreign = false;
+                if (entryId is null)
+                {
+                    await using var other = new NpgsqlCommand("select currency <> @cur from app.accounts where id = @a", conn, tx);
+                    other.Parameters.AddWithValue("a", accountId);
+                    other.Parameters.AddWithValue("cur", t.Currency);
+                    foreign = await other.ExecuteScalarAsync(ct) is true;
+                }
+
                 await using var mark = new NpgsqlCommand(
                     "update app.import_staging set status = @s, entry_id = @e where id = @id", conn, tx);
-                mark.Parameters.AddWithValue("s", entryId is null ? "duplicate" : "posted");
+                mark.Parameters.AddWithValue("s", entryId is not null ? "posted" : foreign ? "error" : "duplicate");
                 mark.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Uuid) { Value = (object?)entryId ?? DBNull.Value });
                 mark.Parameters.AddWithValue("id", stagingId);
                 await mark.ExecuteNonQueryAsync(ct);

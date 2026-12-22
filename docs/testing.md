@@ -15,6 +15,7 @@ Each test creates a fresh database with the production roles and all migrations.
 ## HTTP tests
 
 - `ApiHttpTests` host the real API with `WebApplicationFactory`. Google/Entra sign-in is replaced by `TestAuthHandler`, which trusts an `X-Test-User` header with a ctrack user id; CSRF, rate limiting and row-level security are the production code paths. `api.As(userId)` gives a signed-in client that sends the CSRF header.
+- `LedgerIntegrityTests`: the figures themselves. Hundreds of random entries, transfers, edits and deletions, then every balance, month end, total and report compared with a separate calculation; the same change sent several times or by two people at once; a connection that dies halfway; repeated bank imports; currencies; bills at the end of a month. A new figure in the app gets its check here.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
 - `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing and image preparation; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
 - The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png` and must find the total 16.62.
