@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import { api, type Category, type Location, type Payee, type Product } from "../api";
 import { minorToInput, money, parseMoney } from "../format";
 import { Icon } from "../icons";
-import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities } from "../ui";
+import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
 
 const lists: [string, string][] = [["categories", "Categories"], ["items", "Items"], ["places", "Places"], ["payees", "Stores and payees"]];
 const placeKinds = ["fridge", "freezer", "pantry", "bathroom", "garage", "other"];
@@ -105,11 +105,12 @@ function Categories() {
 }
 
 function CategoryForm({ category, onClose }: { category: Category | null; onClose: () => void }) {
+  const defaults = useDefaults();
   const [name, setName] = useState(category?.name ?? "");
   const [kind, setKind] = useState<string>(category?.kind ?? "expense");
   const [group, setGroup] = useState(category?.group ?? "");
   const [budget, setBudget] = useState(minorToInput(category?.monthlyBudgetMinor));
-  const [community, setCommunity] = useState(category?.communityId ?? "");
+  const [community, setCommunity] = useState(category ? category.communityId ?? "" : defaults.defaultCommunityId ?? "");
   const save = useAction((archived: boolean) => {
     const body = { name, group, monthlyBudgetMinor: parseMoney(budget), communityId: community || null };
     return category ? api.put(`/api/categories/${category.id}`, { ...body, archived }) : api.post("/api/categories", { ...body, kind });
@@ -143,6 +144,7 @@ function Items() {
 }
 
 function ItemForm({ product, onClose }: { product: Product | null; onClose: () => void }) {
+  const defaults = useDefaults();
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "pcs");
@@ -151,7 +153,7 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
   const [keeps, setKeeps] = useState(product?.keepsOpenedDays?.toString() ?? "");
   const [food, setFood] = useState(product?.isFood ?? true);
   const [place, setPlace] = useState(product?.defaultLocationId ?? "");
-  const [community, setCommunity] = useState(product?.communityId ?? "");
+  const [community, setCommunity] = useState(product ? product.communityId ?? "" : defaults.defaultCommunityId ?? "");
   const keys = [["products"], ["stock"], ["shopping"]];
   const save = useAction((b: object) => (product ? api.put(`/api/products/${product.id}`, b) : api.post("/api/products", b)), keys);
   const archive = useAction((archived: boolean) => api.post(`/api/products/${product?.id}/archive`, { archived }), keys);
@@ -197,9 +199,10 @@ function Places() {
 }
 
 function PlaceForm({ place, onClose }: { place: Location | null; onClose: () => void }) {
+  const defaults = useDefaults();
   const [name, setName] = useState(place?.name ?? "");
   const [kind, setKind] = useState(place?.kind ?? "fridge");
-  const [community, setCommunity] = useState(place?.communityId ?? "");
+  const [community, setCommunity] = useState(place ? place.communityId ?? "" : defaults.defaultCommunityId ?? "");
   const keys = [["locations"], ["stock"], ["products"]];
   const save = useAction((b: object) => (place ? api.put(`/api/locations/${place.id}`, b) : api.post("/api/locations", b)), keys);
   const remove = useAction(() => api.del(`/api/locations/${place?.id}`), keys);
@@ -233,9 +236,10 @@ function Payees() {
 }
 
 function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; categories: Category[]; onClose: () => void }) {
+  const defaults = useDefaults();
   const [name, setName] = useState(payee?.name ?? "");
   const [category, setCategory] = useState(payee?.defaultCategoryId ?? "");
-  const [community, setCommunity] = useState(payee?.communityId ?? "");
+  const [community, setCommunity] = useState(payee ? payee.communityId ?? "" : defaults.defaultCommunityId ?? "");
   const save = useAction((b: object) => (payee ? api.put(`/api/payees/${payee.id}`, b) : api.post("/api/payees", b)), [["payees"]]);
   return (
     <Form

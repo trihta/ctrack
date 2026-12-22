@@ -134,6 +134,7 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/agents/${i.agent}/settings`, { paused: true }],
     ["POST", `/api/agents/${i.agent}/revoke`, {}],
     ["PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: i.agent }],
+    ["PUT", "/api/preferences/defaults", { defaultCurrency: "EUR", defaultAccountId: i.account, defaultCommunityId: i.community }],
   ];
   for (const [method, url, body] of attempts) {
     const r = await call(p, method, url, body);

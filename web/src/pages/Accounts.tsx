@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "../api";
 import { parseMoney } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useCommunities } from "../ui";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
@@ -42,9 +42,10 @@ export function Accounts() {
 function NewAccount() {
   const [name, setName] = useState("");
   const [type, setType] = useState("checking");
-  const [currency, setCurrency] = useState("EUR");
+  const defaults = useDefaults();
+  const [currency, setCurrency] = useState(defaults.defaultCurrency);
   const [opening, setOpening] = useState("");
-  const [community, setCommunity] = useState("");
+  const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
   const create = useAction((b: object) => api.post("/api/accounts", b), [["accounts"], ["networth"]]);
   return (
     <Section title="New account">

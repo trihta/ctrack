@@ -6,7 +6,7 @@ import type { Bill } from "../bill";
 import { addDays, date, minorToInput, money, parseMoney, today } from "../format";
 import { Icon } from "../icons";
 import { dueUntil, repeats, sumDue } from "../planned";
-import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useCommunities } from "../ui";
+import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
 
 const keys = [["planned"]];
 const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"]];
@@ -138,16 +138,17 @@ function CategorySelect({ value, onChange, categories }: { value: string; onChan
 }
 
 function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accounts: Account[]; categories: Category[]; onClose: () => void }) {
+  const defaults = useDefaults();
   const [name, setName] = useState(plan?.name ?? "");
   const [amount, setAmount] = useState(minorToInput(plan?.expectedMinor));
   const [due, setDue] = useState(plan?.nextDue ?? today());
   const [every, setEvery] = useState(plan?.intervalUnit ?? "");
   const [count, setCount] = useState(String(plan?.intervalCount ?? 1));
   const [categoryId, setCategoryId] = useState(plan?.categoryId ?? "");
-  const [accountId, setAccountId] = useState(plan?.accountId ?? "");
+  const [accountId, setAccountId] = useState(plan ? plan.accountId ?? "" : defaults.defaultAccountId ?? "");
   const [loanId, setLoanId] = useState(plan?.toAccountId ?? "");
   const [note, setNote] = useState(plan?.note ?? "");
-  const [community, setCommunity] = useState(plan?.communityId ?? "");
+  const [community, setCommunity] = useState(plan ? plan.communityId ?? "" : defaults.defaultCommunityId ?? "");
   const [formError, setFormError] = useState("");
   const loans = accounts.filter((a) => a.type === "loan");
   const save = useAction((b: object) => (plan ? api.put(`/api/planned/${plan.id}`, b) : api.post("/api/planned", b)), keys);
@@ -193,12 +194,13 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
 }
 
 function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts: Account[]; categories: Category[]; onClose: () => void }) {
+  const defaults = useDefaults();
   const from = writable(accounts).filter((a) => a.id !== plan.toAccountId);
   const [amount, setAmount] = useState(minorToInput(plan.expectedMinor));
   const [on, setOn] = useState(today());
-  const [accountId, setAccountId] = useState(plan.accountId ?? (from.length === 1 ? from[0].id : ""));
+  const [accountId, setAccountId] = useState(plan.accountId ?? (from.length === 1 ? from[0].id : from.find((a) => a.id === defaults.defaultAccountId)?.id ?? ""));
   const [categoryId, setCategoryId] = useState(plan.categoryId ?? "");
-  const [visibility, setVisibility] = useState("");
+  const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [formError, setFormError] = useState("");
   const pay = useAction((b: object) => api.post(`/api/planned/${plan.id}/pay`, b), paidKeys);
   return (
@@ -237,6 +239,7 @@ function VisibilitySelect({ value, onChange }: { value: string; onChange: (v: st
 
 /** A scanned payment slip: already paid (goes into the ledger) or still to pay (goes into the list). */
 function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; more: number; accounts: Account[]; categories: Category[]; onNext: () => void }) {
+  const defaults = useDefaults();
   const payees = useQuery({ queryKey: ["payees"], queryFn: () => api.get<Payee[]>("/api/payees") });
   const usual = payees.data?.find((p) => p.name.trim().toLowerCase() === bill.recipient.toLowerCase())?.defaultCategoryId ?? "";
   const from = writable(accounts);
@@ -248,9 +251,9 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
   const category = chosenCategory ?? usual;
   const [paid, setPaid] = useState(false);
   const [on, setOn] = useState(today());
-  const [accountId, setAccountId] = useState("");
-  const [visibility, setVisibility] = useState("");
-  const [community, setCommunity] = useState("");
+  const [accountId, setAccountId] = useState(from.some((a) => a.id === defaults.defaultAccountId) ? defaults.defaultAccountId! : "");
+  const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
+  const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
   const [formError, setFormError] = useState("");
   // Saving and paying are two steps; if the second fails, trying again must not save the bill twice.
   const [savedId, setSavedId] = useState<string | null>(null);

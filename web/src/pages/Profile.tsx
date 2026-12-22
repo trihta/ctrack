@@ -15,7 +15,7 @@ export function Profile() {
         </div>
         <p className="muted">Your name and email come from the account you sign in with. Change them there.</p>
       </Section>
-      <p className="muted">Categories, places and receipt reading are under <Link to="/settings/lists">Settings</Link>.</p>
+      <p className="muted">Defaults, formats, lists and receipt reading are under <Link to="/settings/defaults">Settings</Link>.</p>
     </main>
   );
 }

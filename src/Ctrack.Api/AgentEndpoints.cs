@@ -11,6 +11,10 @@ namespace Ctrack.Api;
 public sealed record PairingBody(string? Name);
 public sealed record AgentUpdateBody(string Name, Guid? CommunityId);
 public sealed record PreferencesBody(string ReceiptReader, Guid? ReceiptAgentId);
+/// <param name="DefaultVisibility">account or amount_only; null follows each account's own setting.</param>
+/// <param name="Locale">How numbers and dates look, like sl-SI; null follows the browser.</param>
+public sealed record DefaultsBody(string DefaultCurrency, string? DefaultVisibility, Guid? DefaultAccountId, Guid? DefaultCommunityId,
+    bool LedgerShowsAll, string? Locale);
 public sealed record AgentPairBody(string Code, string? Name);
 public sealed record AgentErrorBody(string Message);
 /// <summary>Settings the owner manages in the app; the agent pulls them with every heartbeat. Null = agent's own default.</summary>
@@ -122,7 +126,11 @@ public static class AgentEndpoints
 
         api.MapGet("/preferences", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select coalesce(p.receipt_reader, 'server') as "receiptReader", p.receipt_agent_id as "receiptAgentId"
+                select coalesce(p.receipt_reader, 'server') as "receiptReader", p.receipt_agent_id as "receiptAgentId",
+                       coalesce(p.default_currency, 'EUR') as "defaultCurrency", p.default_visibility as "defaultVisibility",
+                       case when app.member_role(p.default_account_id) is not null then p.default_account_id end as "defaultAccountId",
+                       case when app.community_role(p.default_community_id) is not null then p.default_community_id end as "defaultCommunityId",
+                       coalesce(p.ledger_shows_all, false) as "ledgerShowsAll", p.locale
                 from (select 1) one left join app.user_preferences p on p.user_id = app.current_user_id()
                 """).RowAsync())));
 
@@ -136,6 +144,34 @@ public static class AgentEndpoints
                     insert into app.user_preferences (user_id, receipt_reader, receipt_agent_id) values (app.current_user_id(), @r, @a)
                     on conflict (user_id) do update set receipt_reader = excluded.receipt_reader, receipt_agent_id = excluded.receipt_agent_id
                     """).P("r", b.ReceiptReader, NpgsqlDbType.Text).P("a", b.ReceiptAgentId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return Results.NoContent();
+            });
+        });
+
+        api.MapPut("/preferences/defaults", (DefaultsBody b, HttpContext ctx, Db db) =>
+        {
+            var currency = b.DefaultCurrency?.Trim().ToUpperInvariant() ?? "";
+            if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)) return Task.FromResult(Results.BadRequest("Currency must be three letters, like EUR"));
+            if (b.DefaultVisibility is not (null or "account" or "amount_only")) return Task.FromResult(Results.BadRequest("Unknown visibility"));
+            if (b.Locale is { } l && (l.Length != 5 || l[2] != '-' || !l[..2].All(char.IsAsciiLetterLower) || !l[3..].All(char.IsAsciiLetterUpper)))
+                return Task.FromResult(Results.BadRequest("Format must look like sl-SI"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                // Only accounts and communities the user belongs to.
+                var known = await Cmd(c, t, """
+                    select (@account is null or app.member_role(@account) is not null) and (@community is null or app.community_role(@community) is not null)
+                    """).P("account", b.DefaultAccountId, NpgsqlDbType.Uuid).P("community", b.DefaultCommunityId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+                if (known is not true) return Results.BadRequest("Choose one of your own accounts and communities");
+                await Cmd(c, t, """
+                    insert into app.user_preferences (user_id, default_currency, default_visibility, default_account_id, default_community_id, ledger_shows_all, locale)
+                    values (app.current_user_id(), @currency, @vis, @account, @community, @all, @locale)
+                    on conflict (user_id) do update set default_currency = excluded.default_currency, default_visibility = excluded.default_visibility,
+                      default_account_id = excluded.default_account_id, default_community_id = excluded.default_community_id,
+                      ledger_shows_all = excluded.ledger_shows_all, locale = excluded.locale
+                    """)
+                    .P("currency", currency, NpgsqlDbType.Text).P("vis", b.DefaultVisibility, NpgsqlDbType.Text)
+                    .P("account", b.DefaultAccountId, NpgsqlDbType.Uuid).P("community", b.DefaultCommunityId, NpgsqlDbType.Uuid)
+                    .P("all", b.LedgerShowsAll, NpgsqlDbType.Boolean).P("locale", b.Locale, NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 return Results.NoContent();
             });
         });

@@ -5,7 +5,7 @@ import { api, type Account, type AppliedLine, type Category, type Product, type 
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
 import type { Bill } from "../bill";
 import { sendReceipts, type Upload } from "../scans";
-import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction } from "../ui";
+import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
 
@@ -101,8 +101,9 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [on, setOn] = useState(today());
   const [total, setTotal] = useState("");
   const [lines, setLines] = useState<{ text: string; qty: string; total: string }[]>([]);
-  const [accountId, setAccountId] = useState("");
-  const [visibility, setVisibility] = useState("");
+  const defaults = useDefaults();
+  const [accountId, setAccountId] = useState(defaults.defaultAccountId ?? "");
+  const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [categoryId, setCategoryId] = useState("");
   const [applied, setApplied] = useState<AppliedLine[] | null>(null);
 

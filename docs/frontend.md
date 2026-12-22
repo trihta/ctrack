@@ -23,6 +23,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).
 - `src/AccountPicker.tsx`: one, several or all accounts (the ledger's `?account=` holds an id, ids with commas, or `all`). `src/popup.ts`: menus that close by themselves.
 - `src/scans.ts`: sending receipt photos, one after another. `src/bill.ts`: finds and reads a payment slip's QR code on the device (zxing-cpp as WebAssembly, loaded on first use, served from this server). `src/planned.ts`: due dates and totals.
+- Defaults: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
 - `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities, Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 

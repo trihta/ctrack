@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
 import { date, money, parseMoney, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction } from "../ui";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults } from "../ui";
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
@@ -53,7 +53,7 @@ function NewItem({ items }: { items: Item[] }) {
   const [purchasedOn, setPurchasedOn] = useState(today());
   const [price, setPrice] = useState("");
   const [life, setLife] = useState("");
-  const [community, setCommunity] = useState("");
+  const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
   const create = useAction((b: object) => api.post("/api/items", b), [["items"], ["networth"]]);
   return (
     <details className="card">

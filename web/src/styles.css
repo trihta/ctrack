@@ -118,6 +118,12 @@ form .seg button { flex: 1 1 auto; padding: 0 8px; }
 .seg button[aria-pressed="true"] { background: #fff; color: var(--green); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-weight: 600; }
 .error { color: var(--red); font-size: 14px; }
 
+/* settings: what it is on the left, the choice on the right */
+.settings { max-width: 860px; display: flex; flex-direction: column; gap: 16px; }
+.setting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.setting > div:first-child { flex: 2 1 280px; }
+.setting > div:last-child { flex: 1 1 220px; }
+
 /* tables */
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }

@@ -5,7 +5,7 @@ import { AccountPicker } from "../AccountPicker";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, useAction, VisibilityChip } from "../ui";
+import { Empty, ErrorText, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
 
 export function Ledger() {
   const [params, setParams] = useSearchParams();
@@ -14,7 +14,8 @@ export function Ledger() {
   // Archived ones keep their name on old entries, but can't be chosen any more.
   const choices = (categories.data ?? []).filter((c) => !c.archived);
   // ?account= holds one id, several separated by commas, or "all".
-  const wanted = params.get("account");
+  const defaults = useDefaults();
+  const wanted = params.get("account") ?? (defaults.ledgerShowsAll ? "all" : defaults.defaultAccountId);
   const everyAccount = accounts.data ?? [];
   const found = wanted === "all" ? everyAccount : everyAccount.filter((a) => wanted?.split(",").includes(a.id));
   const chosen = found.length ? found : everyAccount.slice(0, 1);
@@ -182,7 +183,7 @@ export function Ledger() {
             </div>
           )}
         </div>
-        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
+        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
         {edited && <EditEntry key={edited.id} entry={edited} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
       </div>
     </main>
@@ -247,6 +248,7 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
 function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   first: Account; writable: Account[]; accounts: Account[]; categories: Category[]; onAdded: (accountId: string, on: string) => void; onClose: () => void;
 }) {
+  const defaults = useDefaults();
   const [accountId, setAccountId] = useState(first.id);
   const account = writable.find((a) => a.id === accountId) ?? first;
   const [kind, setKind] = useState<"expense" | "income" | "transfer">("expense");
@@ -255,7 +257,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [payee, setPayee] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [note, setNote] = useState("");
-  const [visibility, setVisibility] = useState<Visibility>(first.defaultVisibility);
+  const [visibility, setVisibility] = useState<Visibility>(defaults.defaultVisibility ?? first.defaultVisibility);
   const [toAccount, setToAccount] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -295,7 +297,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         <Field label={kind === "income" ? "Into account" : "From account"}>
           <select value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
-            setVisibility(writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
+            setVisibility(defaults.defaultVisibility ?? writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
           }}>
             {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>

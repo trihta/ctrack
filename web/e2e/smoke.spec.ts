@@ -353,6 +353,31 @@ test("ledger: several accounts at once; a transfer between them is neither in no
   await expect(page.locator("tbody tr")).toHaveCount(1);
 });
 
+test("defaults are filled in and formats change", async ({ page }) => {
+  await signIn(page, "olga");
+  await ok(page, "POST", "/api/accounts", { name: "Card", openingMinor: 123456 });
+  await ok(page, "POST", "/api/accounts", { name: "Wallet" });
+  await page.goto("/settings/defaults");
+  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Wallet" });
+  await page.getByLabel("Ledger opens with").selectOption("all");
+  await page.getByLabel("Who sees the details").selectOption("amount_only");
+  await page.getByLabel("Currency").fill("USD");
+  await page.getByLabel("Numbers and dates").selectOption("de-DE");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await shot(page, "defaults");
+
+  await page.goto("/ledger");
+  await expect(page.getByRole("heading", { name: "All accounts" })).toBeVisible();
+  await expect(page.locator(".stats > div", { hasText: "Balance now" })).toContainText("1.234,56");
+  await page.locator(".head").getByRole("button", { name: "New entry" }).click();
+  const form = page.getByRole("form", { name: "New entry" });
+  await expect(form.getByLabel("From account").locator("option:checked")).toHaveText("Wallet");
+  await expect(form.getByLabel("Who sees the details")).toHaveValue("amount_only");
+  await page.goto("/accounts");
+  await expect(page.getByLabel("Currency")).toHaveValue("USD");
+});
+
 test("the menu names the modules", async ({ page }) => {
   await signIn(page, "mina");
   const menu = page.getByRole("navigation", { name: "Main" });

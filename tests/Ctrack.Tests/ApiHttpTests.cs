@@ -232,6 +232,35 @@ public class ApiHttpTests
     }
 
     [Fact]
+    public async Task Defaults_are_personal_and_accept_only_ones_own_accounts_and_communities()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Card" })).Id();
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        Assert.Equal("EUR", (await a.GetJsonAsync("/api/preferences")).GetProperty("defaultCurrency").GetString());
+
+        var mine = new { defaultCurrency = "usd", defaultVisibility = "amount_only", defaultAccountId = account, defaultCommunityId = home, ledgerShowsAll = true, locale = "sl-SI" };
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults", mine)).StatusCode);
+        // Choosing a reader doesn't touch them.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences", new { receiptReader = "server" })).StatusCode);
+        var saved = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("USD", saved.GetProperty("defaultCurrency").GetString());
+        Assert.Equal("amount_only", saved.GetProperty("defaultVisibility").GetString());
+        Assert.Equal(account, saved.GetProperty("defaultAccountId").GetGuid());
+        Assert.True(saved.GetProperty("ledgerShowsAll").GetBoolean());
+
+        // Nobody else gets them, and nobody can point at someone else's account or community.
+        Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("locale").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultAccountId = account })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultCommunityId = home })).StatusCode);
+        foreach (var bad in new object[] { new { defaultCurrency = "EURO" }, new { defaultCurrency = "EUR", locale = "../x" }, new { defaultCurrency = "EUR", defaultVisibility = "custom" } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync("/api/preferences/defaults", bad)).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_the_author_edits_an_entry_and_managers_can_delete_it()
     {
         if (TestDatabase.SuperConnectionString is null) return;

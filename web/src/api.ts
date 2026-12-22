@@ -123,4 +123,7 @@ export interface Agent {
   lastHeartbeatAt: string | null; online: boolean | null;
   stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
 }
-export interface Preferences { receiptReader: "server" | "agent"; receiptAgentId: string | null }
+export interface Preferences {
+  receiptReader: "server" | "agent"; receiptAgentId: string | null; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
+  defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
+}
