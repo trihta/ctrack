@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Entries can be edited (date, amount, payee, category, note, visibility) by their author and deleted by the author or the account's owner and managers.
+- Fix: a receipt with an older (or misread) date no longer seems to vanish from the ledger, which shows one month at a time. The review warns about unusual dates and links to the booked entry, and the ledger lists the other months that have entries.
 - CI costs: one run per pull request (newer pushes cancel older runs), bootstrap tests only when the script changes, agent bundles for Linux and Windows only (no macOS), optional self-hosted runner through the `CTRACK_RUNNER` variable.
 - Receipt agent 0.2.0: settings from the app, status and metrics (0.1.0 predates them, so the app showed it offline and ignored settings); no crash on exit; reconnects after any error and restarts a stopped local model; shows connection changes; daily log files (14 kept) without receipt contents; starts even when the server is unreachable.
 - Security: the Content-Security-Policy no longer allows inline styles; end-to-end tests run under the production policy (read from the Caddyfile) and fail on any violation.

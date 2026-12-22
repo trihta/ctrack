@@ -96,6 +96,8 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["POST", `/api/accounts/${i.account}/members`, { email: stranger.email, role: "manager" }],
     ["PUT", `/api/accounts/${i.account}/community`, { communityId: null, role: "viewer" }],
     ["PUT", `/api/entries/${i.entry}/items`, { links: [] }],
+    ["PUT", `/api/entries/${i.entry}`, { occurredOn: today(), amountMinor: 1, payee: "pwned" }],
+    ["DELETE", `/api/entries/${i.entry}`],
     ["PUT", `/api/items/${i.item}`, { name: "pwned" }],
     ["POST", `/api/items/${i.item}/sell`, { soldOn: today(), soldMinor: 1 }],
     ["POST", `/api/recurring/${i.recurring}/done`, {}],

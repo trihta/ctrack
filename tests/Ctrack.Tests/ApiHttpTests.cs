@@ -78,6 +78,36 @@ public class ApiHttpTests
     }
 
     [Fact]
+    public async Task Only_the_author_edits_an_entry_and_managers_can_delete_it()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Joint" })).Id();
+        await a.PostAsJsonAsync($"/api/accounts/{account}/members", new { email = "luka@example.com", role = "contributor" });
+        object New(string payee) => new { accountId = account, kind = "expense", occurredOn = "2022-12-22", amountMinor = 4074, payee };
+        var anas = (await a.PostJsonAsync("/api/entries", New("Petrol"))).Id();
+        var lukas = (await l.PostJsonAsync("/api/entries", New("Kiosk"))).Id();
+
+        var change = new { occurredOn = "2026-12-22", amountMinor = 4100, payee = "Petrol d.d.", note = "fuel" };
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/entries/{anas}", change)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/entries/{anas}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/entries/{anas}", new { occurredOn = "2026-12-22", amountMinor = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/entries/{anas}", change)).StatusCode);
+
+        var moved = (await a.GetJsonAsync($"/api/accounts/{account}/entries?month=2026-12")).EnumerateArray().Single();
+        Assert.Equal(4100, moved.GetProperty("amountMinor").GetInt64());
+        Assert.Equal("Petrol d.d.", moved.GetProperty("details").GetProperty("payee").GetString());
+        var months = (await a.GetJsonAsync($"/api/accounts/{account}/months")).EnumerateArray().Select(m => m.GetProperty("month").GetString());
+        Assert.Equal(["2026-12", "2022-12"], months);
+
+        // Ana owns the account: she may delete Luka's entry, but not rewrite it.
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/entries/{lukas}", change)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/entries/{lukas}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Inventory_flow_over_http()
     {
         if (TestDatabase.SuperConnectionString is null) return;
