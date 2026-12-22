@@ -16,7 +16,7 @@ export function Communities() {
   return (
     <main className="page">
       <h1>Communities</h1>
-      <p className="muted">A community is a household, family or flat-share. Accounts, the pantry, the shopping list, inventory and a receipt agent can be shared with it. Private entries stay private.</p>
+      <p className="muted">A community is a household, family or flat-share. Accounts, consumables, the shopping list, assets and a receipt agent can be shared with it. Private entries stay private.</p>
       {invitations.data && invitations.data.length > 0 && (
         <Section title="Invitations for you">
           <div className="list">

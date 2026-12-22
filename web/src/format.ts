@@ -2,7 +2,7 @@ const locale = typeof navigator !== "undefined" ? navigator.language : "sl-SI";
 
 export function money(minor: number | null | undefined, currency = "EUR"): string {
   if (minor === null || minor === undefined) return "—";
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
+  return new Intl.NumberFormat(locale, { style: "currency", currency, useGrouping: "always" }).format(minor / 100);
 }
 
 /** "12,34" or "12.34" or "1.234,56" → 1234 (minor units); null if not a number. */
@@ -14,8 +14,10 @@ export function parseMoney(text: string): number | null {
   return Math.round(parseFloat(s) * 100);
 }
 
+const decimalSign = (1.5).toLocaleString(locale).includes(",") ? "," : ".";
+
 export function minorToInput(minor: number | null | undefined): string {
-  return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2);
+  return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2).replace(".", decimalSign);
 }
 
 export function date(iso: string | null | undefined): string {
@@ -45,6 +47,13 @@ export function today(): string {
 
 export function thisMonth(): string {
   return today().slice(0, 7);
+}
+
+/** "2026-12" moved by a number of months. */
+export function shiftMonth(ym: string, by: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export function monthName(ym: string): string {

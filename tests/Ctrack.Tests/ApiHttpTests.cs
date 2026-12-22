@@ -78,6 +78,62 @@ public class ApiHttpTests
     }
 
     [Fact]
+    public async Task Lists_are_edited_by_their_owner_and_shared_only_with_ones_own_community()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var lukasHome = (await l.PostJsonAsync("/api/communities", new { name = "Luka's home" })).Id();
+        var category = (await a.PostJsonAsync("/api/categories", new { name = "Fod" })).Id();
+        var place = (await a.PostJsonAsync("/api/locations", new { name = "Fridge", kind = "fridge" })).Id();
+        var item = (await a.PostJsonAsync("/api/products", new { name = "Milk", defaultLocationId = place })).Id();
+
+        // Someone else can't touch them.
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/categories/{category}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/locations/{place}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/locations/{place}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/products/{item}/archive", new { archived = true })).StatusCode);
+
+        // Nor can the owner push them into a community they are not in.
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/categories/{category}", new { name = "Food", communityId = lukasHome })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/locations/{place}", new { name = "Fridge", communityId = lukasHome })).StatusCode);
+
+        // Rename and archive: gone from the choices, still there when asked for.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/categories/{category}", new { name = "Food", group = "Household", archived = true })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/categories")).EnumerateArray());
+        Assert.Equal("Food", (await a.GetJsonAsync("/api/categories?archived=true"))[0].GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/products/{item}/archive", new { archived = true })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/products")).EnumerateArray());
+
+        // Deleting a place keeps what was kept there.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/locations/{place}")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/products?archived=true"))[0].GetProperty("defaultLocationId").ValueKind);
+    }
+
+    [Fact]
+    public async Task Balance_at_month_end_counts_income_expenses_and_transfers_up_to_then()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var a = api.As(ana);
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 10000 })).Id();
+        var savings = (await a.PostJsonAsync("/api/accounts", new { name = "Savings" })).Id();
+        await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "income", occurredOn = "2026-11-30", amountMinor = 5000 });
+        await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1234 });
+        await a.PostJsonAsync("/api/entries", new { accountId = card, toAccountId = savings, kind = "transfer", occurredOn = "2026-12-31", amountMinor = 3000 });
+
+        async Task<long> At(Guid account, string month) => (await a.GetJsonAsync($"/api/accounts/{account}/balance?month={month}")).GetProperty("closingMinor").GetInt64();
+        Assert.Equal(10000, await At(card, "2026-10"));
+        Assert.Equal(15000, await At(card, "2026-11"));
+        Assert.Equal(10766, await At(card, "2026-12"));
+        Assert.Equal(3000, await At(savings, "2026-12"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync($"/api/accounts/{card}/balance?month=December")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(luka).GetAsync($"/api/accounts/{card}/balance?month=2026-12")).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_the_author_edits_an_entry_and_managers_can_delete_it()
     {
         if (TestDatabase.SuperConnectionString is null) return;

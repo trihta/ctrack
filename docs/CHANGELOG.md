@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Fix: the receipt photo in the review was stretched sideways.
+- New layout: modules in a menu on the left (at the bottom on phones), the sections of the open module on top, and an account menu under your initials (profile, sign out). New logo and icons. Pantry is now called Consumables; old addresses redirect. The admin console has the same look.
+- Settings > Lists: categories, items, places, stores and payees can be renamed, shared and archived (places: deleted). Archived categories keep their name on old entries. Settings > Receipt reading holds what was the Receipt agents page.
+- Ledger: running balance, balance at month end, search and filters, new and edited entries in a side panel (full screen on phones). On phones a + button in the bottom bar opens a new entry from any page. The overview shows your communities with role, members and shared balance.
 - Entries can be edited (date, amount, payee, category, note, visibility) by their author and deleted by the author or the account's owner and managers.
 - Fix: a receipt with an older (or misread) date no longer seems to vanish from the ledger, which shows one month at a time. The review warns about unusual dates and links to the booked entry, and the ledger lists the other months that have entries.
 - CI costs: one run per pull request (newer pushes cancel older runs), bootstrap tests only when the script changes, agent bundles for Linux and Windows only (no macOS), optional self-hosted runner through the `CTRACK_RUNNER` variable.

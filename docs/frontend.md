@@ -1,8 +1,8 @@
 # Frontend
-Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the ledger, accounts and sharing, inventory, pantry, shopping list, receipt scanning, communities and receipt agents (status, metrics, settings).
+Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, receipt reading).
 Code: web/
 Related: auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Running it
 
@@ -19,7 +19,9 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 - `src/api.ts`: `api.get/post/put/del` (same-origin, CSRF header on writes, `ApiError` with the server's message) and the response types.
 - `src/format.ts`: money from minor units, dates, relative times. `src/ui.tsx`: shared pieces (`Section`, `Field`, `Money`, `useAction` = mutation plus cache invalidation, `ShareSelect`).
-- `src/pages/`: one file per page: Dashboard, Ledger, Accounts (sharing, categories), Inventory, Pantry, Shopping, Receipts (upload, review, apply, match lines), Communities, Agents.
+- `src/Shell.tsx`: the frame. The `modules` table there defines the left menu (bottom bar on phones) and each module's sections in the top menu; phones have four modules plus the + (new entry) button, with Communities and Settings in the account menu; add a page to it and to the routes in `App.tsx`. The account menu (initials, top right) holds only what concerns the person; how the app behaves goes under Settings.
+- `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).
+- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities, Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 
 ## Deploying
@@ -37,4 +39,4 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 ## Mockups
 
-Design canvas "ctrack UI mockups" (claude.ai artifact): the look the app follows (green #007a47, Space Grotesk headings, Inter text).
+Design canvas "ctrack UI mockups" (claude.ai artifact): the look the app follows (green #007a47, Inter text with tabular figures, Space Grotesk for the logo only). Spending is shown in ink, income in green; red is for problems and deleting.

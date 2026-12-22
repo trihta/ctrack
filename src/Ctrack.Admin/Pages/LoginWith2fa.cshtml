@@ -2,7 +2,7 @@
 @model LoginWith2faModel
 @{ ViewData["Title"] = "Authenticator code"; }
 <form method="post" class="card">
-    <h1 style="margin:0;font-size:22px">Authenticator code</h1>
+    <h1>Authenticator code</h1>
     <label>6-digit code <input asp-for="Code" inputmode="numeric" autocomplete="one-time-code" required></label>
     @if (Model.Error is not null) { <p class="warn">@Model.Error</p> }
     <button type="submit">Sign in</button>

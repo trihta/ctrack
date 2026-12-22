@@ -40,4 +40,9 @@ public static class Sql
 
     public static async Task<Dictionary<string, object?>?> RowAsync(this NpgsqlCommand cmd) =>
         (await cmd.RowsAsync()).FirstOrDefault();
+
+    /// <summary>May the current user put a record into this community? Only its own members may (viewers read only).</summary>
+    public static async Task<bool> CanShareWithAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? community) =>
+        community is null || await Cmd(conn, tx, "select coalesce(app.community_role(@c) in ('owner', 'admin', 'member'), false)")
+            .P("c", community, NpgsqlDbType.Uuid).ExecuteScalarAsync() is true;
 }

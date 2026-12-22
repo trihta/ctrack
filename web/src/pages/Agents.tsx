@@ -18,7 +18,7 @@ export function Agents() {
 
   return (
     <main className="page">
-      <h1>Receipt agents</h1>
+      <h1>Receipt reading</h1>
       <p className="muted">A receipt agent reads your receipt photos on your own computer, with a local model. Photos never go to a cloud service.</p>
 
       <Section title="Who reads my receipts">

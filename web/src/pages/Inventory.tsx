@@ -16,9 +16,9 @@ export function Inventory() {
 
   return (
     <main className="page">
-      <h1>Inventory</h1>
+      <h1>Assets</h1>
       <div className="grid">
-        <Section title="Assets">
+        <Section title="Your assets">
           {items.isLoading ? <Loading /> : ordered.length ? (
             <div className="scroll">
               <table>

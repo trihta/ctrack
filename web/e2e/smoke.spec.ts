@@ -35,13 +35,16 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await create.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Everyday").first()).toBeVisible();
 
-  const categories = page.locator("section", { has: page.getByRole("heading", { name: "Categories" }) });
-  await categories.getByLabel("Name").fill("Groceries");
-  await categories.getByRole("button", { name: "Add" }).click();
-  await expect(categories.getByText("Groceries")).toBeVisible();
   await shot(page, "accounts");
 
+  await page.goto("/settings/lists");
+  await page.getByRole("button", { name: "New category" }).click();
+  await page.getByRole("form", { name: "New category" }).getByLabel("Name").fill("Groceries");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Groceries/ })).toBeVisible();
+
   await page.goto("/ledger");
+  await page.getByRole("button", { name: "New entry" }).click();
   const entry = page.getByRole("form", { name: "New entry" });
   await entry.getByRole("button", { name: "Expense" }).click();
   await entry.getByLabel("Amount").fill("12,34");
@@ -49,6 +52,8 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await entry.getByLabel("Category").selectOption({ label: "Groceries" });
   await entry.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Corner shop/ })).toBeVisible();
+  // 100,00 at the start, minus 12,34.
+  await expect(page.locator(".stats > div", { hasText: "Balance at month end" })).toContainText(/87[.,]66/);
   await shot(page, "ledger");
 
   await page.goto("/");
@@ -56,24 +61,30 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await shot(page, "dashboard");
 });
 
-test("pantry and shopping list", async ({ page }) => {
+test("consumables and shopping list", async ({ page }) => {
   await signIn(page, "bob");
 
-  await page.goto("/pantry");
-  await page.getByLabel("New place").fill("Fridge");
-  await page.getByRole("button", { name: "Add place" }).click();
-  const products = page.locator("section", { has: page.getByRole("heading", { name: "Products" }) });
-  await products.getByLabel("Name").fill("Milk 1 l");
-  await products.getByLabel("Minimum").fill("2");
-  await products.getByRole("button", { name: "Add product" }).click();
-  await expect(products.getByText("Milk 1 l")).toBeVisible();
+  await page.goto("/settings/lists?list=places");
+  await page.getByRole("button", { name: "New place" }).click();
+  await page.getByRole("form", { name: "New place" }).getByLabel("Name").fill("Fridge");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Fridge/ })).toBeVisible();
+  await page.getByRole("group", { name: "List" }).getByRole("button", { name: "Items" }).click();
+  await page.getByRole("button", { name: "New item" }).click();
+  const item = page.getByRole("form", { name: "New item" });
+  await item.getByLabel("Name").fill("Milk 1 l");
+  await item.getByLabel("Minimum").fill("2");
+  await item.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Milk 1 l/ })).toBeVisible();
 
+  await page.goto("/pantry"); // the old address still works
+  await expect(page).toHaveURL(/\/consumables$/);
   const add = page.locator("section", { has: page.getByRole("heading", { name: "Add stock" }) });
-  await add.getByLabel("Product").selectOption({ label: "Milk 1 l" });
+  await add.getByLabel("Item").selectOption({ label: "Milk 1 l" });
   await add.getByRole("button", { name: "Add", exact: true }).click();
   const stock = page.locator("section", { has: page.getByRole("heading", { name: "In stock" }) });
   await expect(stock.getByText("Milk 1 l")).toBeVisible();
-  await shot(page, "pantry");
+  await shot(page, "consumables");
 
   // Using it up drops it below the minimum of two, so it goes on the shopping list by itself.
   await stock.getByRole("button", { name: "Used" }).click();
@@ -106,6 +117,9 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.getByRole("button", { name: "Invite" }).click();
   await expect(page.getByText(/Waiting: dave@example.test/)).toBeVisible();
   await shot(page, "communities");
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Home.*owner.*1 member, 0 shared accounts/ })).toBeVisible();
+  await shot(page, "overview-community");
 
   await page.goto("/receipts");
   await expect(page.getByText("No receipts scanned yet.")).toBeVisible();
@@ -163,6 +177,63 @@ test("a receipt with an older date is flagged and can be found in the ledger", a
   page.once("dialog", (dialog) => dialog.accept());
   await edit.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("No entries in this month.")).toBeVisible();
+});
+
+test("lists can be renamed and archived; old entries keep the name", async ({ page }) => {
+  await signIn(page, "frank");
+  const account = (await ok(page, "POST", "/api/accounts", { name: "Card" })).id;
+  const category = (await ok(page, "POST", "/api/categories", { name: "Fod" })).id;
+  await ok(page, "POST", "/api/entries", { accountId: account, kind: "expense", occurredOn: await page.evaluate(() => new Date().toLocaleDateString("sv-SE")), amountMinor: 500, payee: "Bakery", categoryId: category });
+
+  await page.goto("/settings/lists");
+  await page.getByRole("button", { name: "Edit Fod" }).click();
+  await page.getByRole("form", { name: "Edit category" }).getByLabel("Name").fill("Food");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Edit Food" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("row", { name: /Food/ })).toHaveCount(0);
+  await page.getByLabel(/Show archived/).check();
+  await expect(page.getByRole("row", { name: /Food/ })).toBeVisible();
+  await shot(page, "lists");
+
+  await page.goto("/ledger");
+  await expect(page.getByRole("row", { name: /Bakery/ })).toContainText("Food");
+  await page.getByRole("button", { name: "New entry" }).click();
+  await expect(page.getByRole("form", { name: "New entry" }).getByLabel("Category").locator("option")).toHaveText(["None"]);
+});
+
+test("the plus button on a phone opens a new entry from any page", async ({ page }) => {
+  test.skip(test.info().project.name !== "phone", "phones only; desktops have New entry in the ledger");
+  await signIn(page, "hana");
+  await ok(page, "POST", "/api/accounts", { name: "Card" });
+  const cash = (await ok(page, "POST", "/api/accounts", { name: "Wallet" })).id;
+  await page.goto("/shopping");
+  await page.getByRole("link", { name: "New entry" }).click();
+  const form = page.getByRole("form", { name: "New entry" });
+  await expect(form.getByLabel("Amount")).toBeFocused();
+  await form.getByLabel("Amount").fill("3,20");
+  await form.getByLabel("From account").selectOption(cash);
+  await form.getByLabel("Payee").fill("Kiosk");
+  await shot(page, "new-entry");
+  await form.getByRole("button", { name: "Save" }).click();
+  // The form closes and the ledger shows the account it went to.
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Kiosk/ })).toBeVisible();
+});
+
+test("the account menu holds the profile and sign out", async ({ page }) => {
+  const email = await signIn(page, "gina");
+  await page.getByRole("button", { name: "Your account" }).click();
+  await expect(page.locator(".menu")).toContainText(email);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".menu")).toHaveCount(0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("link", { name: "Profile" }).click();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();
 });
 
 test("signed out users see the sign-in page and cannot reach the API", async ({ page, request }) => {

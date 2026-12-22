@@ -58,7 +58,8 @@ export interface RecentEntry {
   accountName: string; visibility: Visibility; source: string; createdByName: string; hasDetails: boolean;
   payee: string | null; category: string | null;
 }
-export interface Category { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null }
+export interface Category { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; communityId: string | null; archived: boolean }
+export interface Payee { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; communityId: string | null }
 export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
 export interface Networth { accountsMinor: number; assetsMinor: number; netWorthMinor: number }
 
@@ -85,7 +86,8 @@ export interface Recurring {
 export interface Location { id: string; name: string; kind: string; communityId: string | null }
 export interface Product {
   id: string; name: string; brand: string | null; category: string; isFood: boolean; unit: string; trackMode: "stock" | "spending";
-  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; communityId: string | null; onHand: number; low: boolean;
+  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; sharedAccountId: string | null; communityId: string | null;
+  defaultLocationId: string | null; archived: boolean; onHand: number; low: boolean;
 }
 export interface Batch {
   id: string; productId: string; productName: string; unit: string; isFood: boolean; qtyLeft: number; bestBefore: string | null;

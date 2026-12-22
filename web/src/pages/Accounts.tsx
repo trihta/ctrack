@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, type Account, type Category } from "../api";
+import { api, type Account } from "../api";
 import { parseMoney } from "../format";
 import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useCommunities } from "../ui";
 
@@ -33,10 +33,7 @@ export function Accounts() {
             </div>
           ) : <Empty>No accounts yet. Create one on the right.</Empty>}
         </Section>
-        <div className="stack" style={{ gap: 28 }}>
-          <NewAccount />
-          <Categories />
-        </div>
+        <NewAccount />
       </div>
     </main>
   );
@@ -111,41 +108,5 @@ function Sharing({ account }: { account: Account }) {
         {addMember.isSuccess && <p className="muted">Added.</p>}
       </div>
     </details>
-  );
-}
-
-function Categories() {
-  const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("expense");
-  const [group, setGroup] = useState("");
-  const [budget, setBudget] = useState("");
-  const [community, setCommunity] = useState("");
-  const create = useAction((b: object) => api.post("/api/categories", b), [["categories"]]);
-  return (
-    <Section title="Categories">
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate({ name, kind, group, monthlyBudgetMinor: parseMoney(budget), communityId: community || null }, { onSuccess: () => { setName(""); setBudget(""); } });
-        }}
-      >
-        <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Groceries" /></Field>
-        <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value)}><option>expense</option><option>income</option></select></Field>
-        <Field label="Group"><input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Everyday" /></Field>
-        <Field label="Monthly budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></Field>
-        <ShareSelect value={community} onChange={setCommunity} />
-        <button className="primary" disabled={create.isPending}>Add</button>
-      </form>
-      <ErrorText error={create.error} />
-      {categories.data?.length ? (
-        <div className="list">
-          {categories.data.map((c) => (
-            <div key={c.id}><span>{c.name} <span className="muted">{c.group}</span></span><span className="muted">{c.kind}{c.monthlyBudgetMinor ? ` · ${(c.monthlyBudgetMinor / 100).toFixed(0)}/month` : ""}</span></div>
-          ))}
-        </div>
-      ) : <p className="muted">No categories yet.</p>}
-    </Section>
   );
 }
