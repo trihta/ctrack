@@ -87,7 +87,7 @@ function AddButton() {
 
   return (
     <div className="addbox only-sm" ref={box}>
-      <button type="button" className="add" aria-label="Add" aria-expanded={open} onClick={() => { setError(null); setOpen(!open); }}><Icon name={open ? "close" : "plus"} size={26} /></button>
+      <button type="button" className="add" aria-label="New entry or receipt" aria-expanded={open} onClick={() => { setError(null); setOpen(!open); }}><Icon name={open ? "close" : "plus"} size={26} /></button>
       {open && (
         <div className="menu up">
           <FileButton label={sending ? "Sending…" : "Scan receipt"} camera disabled={sending} onFiles={scan} />
