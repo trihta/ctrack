@@ -52,6 +52,20 @@ export function monthName(ym: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "short" });
 }
 
+export function monthYear(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "long", year: "numeric" });
+}
+
+/** Why a date read from a receipt deserves a second look; null when it looks normal. */
+export function receiptDateWarning(read: string | null | undefined, chosen: string): string | null {
+  const days = Math.round((new Date(today() + "T00:00:00").getTime() - new Date(chosen + "T00:00:00").getTime()) / 86_400_000);
+  if (days < 0) return "This date is in the future. Check it against the photo.";
+  if (days > 31) return `This date is ${days} days ago, so the entry goes into ${monthYear(chosen.slice(0, 7))}. Check it against the photo.`;
+  if (!read) return "No date could be read, so today is filled in. Check it against the photo.";
+  return null;
+}
+
 export const visibilityLabel: Record<string, string> = {
   account: "Everyone on account",
   amount_only: "Amount only",

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { call, ok, PNG, upload } from "../attack/helpers";
 
 // Every page runs under the production Content-Security-Policy (vite preview sends it); any violation fails the test.
 let cspViolations: string[] = [];
@@ -115,6 +116,53 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.getByRole("button", { name: "Get pairing code" }).click();
   await expect(page.locator("pre.cmd")).toContainText("ctrack-agent pair");
   await shot(page, "agents");
+});
+
+test("a receipt with an older date is flagged and can be found in the ledger", async ({ page }) => {
+  await signIn(page, "erin");
+  const account = (await ok(page, "POST", "/api/accounts", { name: "Card" })).id;
+
+  // Play the receipt agent: pair, upload a photo, take the job and answer with a date three months back.
+  const { code } = await ok(page, "POST", "/api/agents/pairing", { name: "PC" });
+  const agent = await ok(page, "POST", "/agent/pair", { code });
+  await ok(page, "PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: agent.agentId });
+  expect((await upload(page, "/api/receipts/scans", PNG, "receipt.png", "image/png")).status).toBeLessThan(300);
+  const headers = { Authorization: `Bearer ${agent.token}` };
+  const job = await call(page, "GET", "/agent/jobs/next", undefined, { headers });
+  const d = new Date();
+  const old = new Date(Date.UTC(d.getFullYear(), d.getMonth() - 3, 15)).toISOString().slice(0, 10);
+  const sent = await call(page, "POST", `/agent/jobs/${job.json.scanId}/result`, {
+    store: "Old shop", purchasedOn: old, totalMinor: 1662, currency: "EUR", lines: [{ text: "Coffee", qty: 1, totalMinor: 1662 }],
+  }, { headers });
+  expect(sent.status, sent.text).toBeLessThan(300);
+
+  await page.goto("/receipts");
+  await page.getByRole("cell", { name: "Old shop" }).click();
+  await expect(page.getByText(/days ago, so the entry goes into/)).toBeVisible();
+  await page.getByLabel("Pay from account").selectOption(account);
+  await page.getByRole("button", { name: "Add to ledger" }).click();
+  await page.getByRole("link", { name: /Show in ledger/ }).click();
+  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+
+  // The current month doesn't list it, but says where it is.
+  await page.goto("/ledger");
+  await expect(page.getByText("No entries in this month.")).toBeVisible();
+  await page.getByRole("button", { name: /\(1\)/ }).click();
+  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+
+  // Correct the date: the entry moves to this month. Then delete it.
+  await page.getByRole("button", { name: /Edit Old shop/ }).click();
+  const edit = page.getByRole("form", { name: "Edit entry" });
+  const now = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  await edit.getByLabel("Date").fill(now);
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit).toHaveCount(0);
+  await page.goto("/ledger");
+  await expect(page.getByRole("cell", { name: /Old shop/ })).toBeVisible();
+  await page.getByRole("button", { name: /Edit Old shop/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await edit.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("No entries in this month.")).toBeVisible();
 });
 
 test("signed out users see the sign-in page and cannot reach the API", async ({ page, request }) => {

@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
-import { date, dateTime, minorToInput, money, parseMoney, today } from "../format";
+import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
@@ -148,6 +149,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
             <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
             <Field label="Total"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
           </div>
+          {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
             <table>
               <thead><tr><th>Line</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
@@ -204,6 +206,12 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           )}
           <ErrorText error={save.error ?? apply.error} />
         </>
+      )}
+      {(applied || s.status === "applied") && (
+        <p>
+          Booked on {date(on)}.
+          {accountId && <> <Link to={`/ledger?account=${accountId}&month=${on.slice(0, 7)}`}>Show in ledger ({monthYear(on.slice(0, 7))})</Link></>}
+        </p>
       )}
       {applied && <Matched lines={applied} />}
     </Section>
