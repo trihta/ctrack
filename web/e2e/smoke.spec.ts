@@ -65,12 +65,12 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
 test("consumables and shopping list", async ({ page }) => {
   await signIn(page, "bob");
 
-  await page.goto("/settings/lists?list=places");
-  await page.getByRole("button", { name: "New place" }).click();
-  await page.getByRole("form", { name: "New place" }).getByLabel("Name").fill("Fridge");
+  await page.goto("/settings/lists?list=locations");
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  await page.getByRole("form", { name: "New location" }).getByLabel("Name").fill("Fridge");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Fridge/ })).toBeVisible();
-  await page.getByRole("group", { name: "List" }).getByRole("button", { name: "Items" }).click();
+  await page.getByRole("group", { name: "List" }).getByRole("button", { name: "Items", exact: true }).click();
   await page.getByRole("button", { name: "New item" }).click();
   const item = page.getByRole("form", { name: "New item" });
   await item.getByLabel("Name").fill("Milk 1 l");
@@ -322,6 +322,113 @@ test("the UPN QR parser refuses anything that is not a whole, unchanged payment 
   expect(parseUpn(latin2("https://example.test/pay"))).toBeNull();
 });
 
+test("ledger: several accounts at once; a transfer between them is neither in nor out", async ({ page }) => {
+  await signIn(page, "nejc");
+  const card = (await ok(page, "POST", "/api/accounts", { name: "Card", openingMinor: 10000 })).id;
+  const savings = (await ok(page, "POST", "/api/accounts", { name: "Savings", openingMinor: 5000 })).id;
+  const cash = (await ok(page, "POST", "/api/accounts", { name: "Cash" })).id;
+  const on = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  await ok(page, "POST", "/api/entries", { accountId: card, kind: "expense", occurredOn: on, amountMinor: 1234, payee: "Bakery" });
+  await ok(page, "POST", "/api/entries", { accountId: card, toAccountId: savings, kind: "transfer", occurredOn: on, amountMinor: 3000 });
+  await ok(page, "POST", "/api/entries", { accountId: cash, kind: "income", occurredOn: on, amountMinor: 700, payee: "Flea market" });
+  const stat = (name: string) => page.locator(".stats > div", { hasText: name });
+
+  await page.goto(`/ledger?account=${card}`);
+  await expect(page.getByRole("heading", { name: "Card" })).toBeVisible();
+  await expect(stat("Out during the month")).toContainText(/42[.,]34/); // 12,34 spent and 30,00 moved away
+  await page.getByLabel("Account", { exact: true }).click();
+  await page.getByLabel("Savings", { exact: true }).check();
+  await expect(page.getByRole("heading", { name: "2 accounts" })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(2); // the transfer once
+  await expect(stat("Out during the month")).toContainText(/12[.,]34/);
+  await expect(stat("Balance at month end")).toContainText(/137[.,]66/);
+
+  await page.getByLabel("All accounts").check();
+  await expect(page.getByRole("heading", { name: "All accounts" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Flea market/ })).toBeVisible();
+  await expect(stat("Balance at month end")).toContainText(/144[.,]66/);
+  await shot(page, "ledger-all-accounts");
+  await page.getByRole("button", { name: "Only Cash" }).click();
+  await expect(page.getByRole("heading", { name: "Cash" })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+});
+
+test("defaults are filled in and formats change", async ({ page }) => {
+  await signIn(page, "olga");
+  await ok(page, "POST", "/api/accounts", { name: "Card", openingMinor: 123456 });
+  await ok(page, "POST", "/api/accounts", { name: "Wallet" });
+  await page.goto("/settings/defaults");
+  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Wallet" });
+  await page.getByLabel("Ledger opens with").selectOption("all");
+  await page.getByLabel("Who sees the details").selectOption("amount_only");
+  await page.getByLabel("Currency").fill("USD");
+  await page.getByLabel("Numbers and dates").selectOption("de-DE");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await shot(page, "defaults");
+
+  await page.goto("/ledger");
+  await expect(page.getByRole("heading", { name: "All accounts" })).toBeVisible();
+  await expect(page.locator(".stats > div", { hasText: "Balance now" })).toContainText("1.234,56");
+  await page.locator(".head").getByRole("button", { name: "New entry" }).click();
+  const form = page.getByRole("form", { name: "New entry" });
+  await expect(form.getByLabel("From account").locator("option:checked")).toHaveText("Wallet");
+  await expect(form.getByLabel("Who sees the details")).toHaveValue("amount_only");
+  await page.goto("/accounts");
+  await expect(page.getByLabel("Currency")).toHaveValue("USD");
+});
+
+test("lists are filled from suggestions; location types are the user's own", async ({ page }) => {
+  await signIn(page, "petra");
+  await page.goto("/settings/lists");
+  await page.getByRole("button", { name: "Add several" }).click();
+  const fill = page.getByRole("form", { name: "Add several" });
+  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await fill.getByLabel("Živila", { exact: true }).check();
+  await fill.getByLabel("Prihodki", { exact: true }).check(); // the whole group
+  await fill.getByLabel(/paste your own/).fill("Robot\nrobot\n\nživila\n");
+  await shot(page, "suggestions");
+  await fill.getByRole("button", { name: "Add 7" }).click(); // Živila, five incomes, Robot once
+  await expect(fill).toHaveCount(0);
+  await expect(page.locator("tbody tr")).toHaveCount(7);
+  await expect(page.getByRole("row", { name: /Plača.*Income/ })).toBeVisible();
+  // What is there already is not offered again.
+  await page.getByRole("button", { name: "Add several" }).click();
+  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await expect(fill.getByLabel("Plača", { exact: true })).toHaveCount(0);
+  await fill.getByRole("button", { name: "Close" }).click();
+
+  const list = page.getByRole("group", { name: "List", exact: true });
+  await list.getByRole("button", { name: "Location types" }).click();
+  await page.getByRole("button", { name: "New location type" }).click();
+  await page.getByRole("form", { name: "New location type" }).getByLabel("Name").fill("Wine celar");
+  await page.getByRole("button", { name: "Save" }).click();
+  await list.getByRole("button", { name: "Locations", exact: true }).click();
+  await page.getByRole("button", { name: "New location", exact: true }).click();
+  const form = page.getByRole("form", { name: "New location" });
+  await form.getByLabel("Name").fill("Downstairs");
+  await form.getByLabel("Type").selectOption({ label: "Wine celar" });
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Downstairs.*Wine celar/ })).toBeVisible();
+  // Renaming the type shows on the location.
+  await list.getByRole("button", { name: "Location types" }).click();
+  await page.getByRole("button", { name: "Edit Wine celar" }).click();
+  await page.getByRole("form", { name: "Edit location type" }).getByLabel("Name").fill("Wine cellar");
+  await page.getByRole("button", { name: "Save" }).click();
+  await list.getByRole("button", { name: "Locations", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Downstairs.*Wine cellar/ })).toBeVisible();
+});
+
+test("the menu names the modules", async ({ page }) => {
+  await signIn(page, "mina");
+  const menu = page.getByRole("navigation", { name: "Main" });
+  await menu.getByRole("link", { name: "Inventory" }).click();
+  await expect(page.getByRole("heading", { name: "Assets", exact: true })).toBeVisible();
+  await menu.getByRole("link", { name: "Finance" }).click();
+  await expect(page).toHaveURL(/\/ledger$/);
+  await shot(page, "menu");
+});
+
 test("the account menu holds the profile and sign out", async ({ page }) => {
   const email = await signIn(page, "gina");
   await page.getByRole("button", { name: "Your account" }).click();
@@ -338,7 +445,7 @@ test("the account menu holds the profile and sign out", async ({ page }) => {
 
 test("signed out users see the sign-in page and cannot reach the API", async ({ page, request }) => {
   await page.goto("/ledger");
-  await expect(page.getByRole("heading", { name: "ctrack" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "cTrack" })).toBeVisible();
   const r = await request.get("/api/accounts");
   expect(r.status()).toBe(401);
 });

@@ -12,7 +12,7 @@ export function Login() {
   return (
     <main className="login">
       <div className="card">
-        <h1 className="brand"><Logo size={36} />ctrack</h1>
+        <h1 className="brand"><Logo size={36} />cTrack</h1>
         <p className="muted">Your money, your household, your server.</p>
         {providers.data?.includes("google") && (
           <a className="btn primary" href={`/auth/login/google?returnUrl=${returnUrl}`}>Sign in with Google</a>

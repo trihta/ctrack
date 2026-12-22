@@ -116,7 +116,7 @@ public static class Endpoints
                 await using var find = new NpgsqlCommand("select app.find_user_by_email(@e)", conn, tx);
                 find.Parameters.AddWithValue("e", body.Email.Trim());
                 if (await find.ExecuteScalarAsync() is not Guid userId)
-                    return Results.NotFound("No ctrack user with that email. Ask them to sign in once first.");
+                    return Results.NotFound("No cTrack user with that email. Ask them to sign in once first.");
 
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.account_members (account_id, user_id, role) values (@a, @u, @r)

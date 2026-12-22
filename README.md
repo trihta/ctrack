@@ -1,4 +1,4 @@
-# ctrack
+# cTrack
 
 Self-hosted budget tracking for one person or a household: general ledger, real and virtual accounts, debit and credit cards, categories, budgets, cost splitting, and per-entry privacy when accounts are shared.
 

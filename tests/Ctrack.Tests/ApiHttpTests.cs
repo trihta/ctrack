@@ -86,7 +86,7 @@ public class ApiHttpTests
         var (a, l) = (api.As(ana), api.As(luka));
         var lukasHome = (await l.PostJsonAsync("/api/communities", new { name = "Luka's home" })).Id();
         var category = (await a.PostJsonAsync("/api/categories", new { name = "Fod" })).Id();
-        var place = (await a.PostJsonAsync("/api/locations", new { name = "Fridge", kind = "fridge" })).Id();
+        var place = (await a.PostJsonAsync("/api/locations", new { name = "Fridge" })).Id();
         var item = (await a.PostJsonAsync("/api/products", new { name = "Milk", defaultLocationId = place })).Id();
 
         // Someone else can't touch them.
@@ -211,7 +211,7 @@ public class ApiHttpTests
         // Table, and its columns besides the owner.
         foreach (var (table, columns, values) in new[]
                  {
-                     ("categories", "name", "'x'"), ("payees", "name", "'x'"), ("locations", "name", "'x'"), ("items", "name", "'x'"), ("products", "name", "'x'"),
+                     ("categories", "name", "'x'"), ("payees", "name", "'x'"), ("locations", "name", "'x'"), ("location_types", "name", "'x'"), ("items", "name", "'x'"), ("products", "name", "'x'"),
                      ("recurring_costs", "name, next_due", "'x', '2027-01-01'"), ("shopping_items", "text", "'x'"),
                  })
         {
@@ -229,6 +229,58 @@ public class ApiHttpTests
                 await Q.Exec(app, ana, $"insert into app.{table} (owner_id, {columns}, {share}) values ('{ana}', {values}, '{id}')");
             }
         }
+    }
+
+    [Fact]
+    public async Task Defaults_are_personal_and_accept_only_ones_own_accounts_and_communities()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Card" })).Id();
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        Assert.Equal("EUR", (await a.GetJsonAsync("/api/preferences")).GetProperty("defaultCurrency").GetString());
+
+        var mine = new { defaultCurrency = "usd", defaultVisibility = "amount_only", defaultAccountId = account, defaultCommunityId = home, ledgerShowsAll = true, locale = "sl-SI" };
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults", mine)).StatusCode);
+        // Choosing a reader doesn't touch them.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences", new { receiptReader = "server" })).StatusCode);
+        var saved = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("USD", saved.GetProperty("defaultCurrency").GetString());
+        Assert.Equal("amount_only", saved.GetProperty("defaultVisibility").GetString());
+        Assert.Equal(account, saved.GetProperty("defaultAccountId").GetGuid());
+        Assert.True(saved.GetProperty("ledgerShowsAll").GetBoolean());
+
+        // Nobody else gets them, and nobody can point at someone else's account or community.
+        Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("locale").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultAccountId = account })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultCommunityId = home })).StatusCode);
+        foreach (var bad in new object[] { new { defaultCurrency = "EURO" }, new { defaultCurrency = "EUR", locale = "../x" }, new { defaultCurrency = "EUR", defaultVisibility = "custom" } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync("/api/preferences/defaults", bad)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Location_types_are_private_or_shared_and_deleting_one_keeps_the_locations()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var type = (await a.PostJsonAsync("/api/location-types", new { name = "Fridge" })).Id();
+        await a.PostJsonAsync("/api/locations", new { name = "Kitchen", typeId = type });
+        Assert.Empty((await l.GetJsonAsync("/api/location-types")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/location-types/{type}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/location-types/{type}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/location-types", new { name = " " })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/location-types/{type}", new { name = "Freezer" })).StatusCode);
+        Assert.Equal("Freezer", (await a.GetJsonAsync("/api/locations"))[0].GetProperty("type").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/location-types/{type}")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/locations"))[0].GetProperty("type").ValueKind);
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<long>(api.Db.ConnectionString("ctrack_admin"), null, "select count(*) from app.location_types"));
+        Assert.Equal("42501", ex.SqlState);
     }
 
     [Fact]

@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router";
-import { api, ApiError, type Me } from "./api";
+import { api, ApiError, type Me, type Preferences } from "./api";
+import { setFormats } from "./format";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
 import { Communities } from "./pages/Communities";
 import { Dashboard } from "./pages/Dashboard";
+import { Defaults } from "./pages/Defaults";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -20,7 +22,10 @@ import { Loading } from "./ui";
 export function App() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
 
-  if (me.isLoading) return <div className="page"><Loading /></div>;
+  const prefs = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences"), enabled: !!me.data });
+  setFormats(prefs.data?.locale, prefs.data?.defaultCurrency);
+
+  if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   if (me.error) return <div className="page"><p className="error">The server is not reachable. Try again in a moment.</p></div>;
 
@@ -36,6 +41,7 @@ export function App() {
         <Route path="/shopping" element={<Shopping />} />
         <Route path="/receipts" element={<Receipts />} />
         <Route path="/communities" element={<Communities />} />
+        <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />
         <Route path="/profile" element={<Profile />} />
