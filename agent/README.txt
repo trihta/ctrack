@@ -47,5 +47,5 @@ every 10 seconds. Receipts uploaded while the computer is off are read when it i
 per folder.
 
 Needs: 64-bit Windows 10+ or Linux (glibc); about 3 GB of free RAM. Windows also needs the Microsoft Visual C++
-Redistributable (x64), which many computers have: https://aka.ms/vs/17/release/vc_redist.x64.exe
+Redistributable (x64), which many computers have: https://aka.ms/vc14/vc_redist.x64.exe
 Full guide: docs/receipt-agent.md in the ctrack repository.

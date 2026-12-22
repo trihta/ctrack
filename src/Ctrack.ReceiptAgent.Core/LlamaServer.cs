@@ -96,7 +96,7 @@ public sealed class LlamaServer : IAsyncDisposable
     /// </summary>
     internal static string? VisualCppProblem(string serverDir, Func<string, bool> loads) =>
         new[] { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" }.All(name => loads(name) || File.Exists(Path.Combine(serverDir, name))) ? null
-            : "This computer lacks the Microsoft Visual C++ Redistributable (x64). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe, then start the agent again.";
+            : "This computer lacks the Microsoft Visual C++ Redistributable (x64). Install it from https://aka.ms/vc14/vc_redist.x64.exe, then start the agent again.";
 
     /// <summary>The port, or the next one that nothing listens on. Only looks: the agent itself never listens.</summary>
     private static int FreePort(int first)

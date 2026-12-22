@@ -1128,7 +1128,7 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Null(LlamaServer.VisualCppProblem(_dir, _ => true));
         var problem = LlamaServer.VisualCppProblem(_dir, name => name != "vcruntime140_1.dll");
         Assert.Contains("Microsoft Visual C++ Redistributable (x64)", problem);
-        Assert.Contains("https://aka.ms/vs/17/release/vc_redist.x64.exe", problem);
+        Assert.Contains("https://aka.ms/vc14/vc_redist.x64.exe", problem);
         File.WriteAllText(Path.Combine(_dir, "vcruntime140_1.dll"), "");
         Assert.Null(LlamaServer.VisualCppProblem(_dir, name => name != "vcruntime140_1.dll")); // next to llama-server is as good
     }
