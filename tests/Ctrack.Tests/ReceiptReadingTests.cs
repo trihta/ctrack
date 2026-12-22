@@ -319,12 +319,15 @@ public sealed class ReceiptReadingTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(2)] // out of focus, with the grain of a phone photo
-    public async Task Fiscal_code_on_the_receipt_gives_the_date_and_other_codes_are_ignored(double blur)
+    [InlineData(1.1, 0)]
+    [InlineData(1.1, 2)] // out of focus, with the grain of a phone photo
+    [InlineData(1.1, 2.5)]
+    [InlineData(.8, 1.5)]
+    [InlineData(.6, 1)] // and farther away
+    public async Task Fiscal_code_on_the_receipt_gives_the_date_and_other_codes_are_ignored(double scale, double blur)
     {
         using var paper = Paper(Qr);
-        using var photo = Photo(paper);
+        using var photo = Photo(paper, scale: scale);
         if (blur > 0)
         {
             Cv2.GaussianBlur(photo, photo, new Size(), blur);
