@@ -63,7 +63,7 @@ export interface Home { communityId: string | null; communityOwned: boolean; min
 export interface Category extends Home { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; archived: boolean }
 export interface Payee extends Home { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; }
 export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
-export interface Networth { accountsMinor: number; assetsMinor: number; netWorthMinor: number }
+export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number }[] }
 
 export interface Member { userId: string; name: string; email: string; role: string }
 export interface Community { id: string; name: string; myRole: string; members: Member[] }
@@ -126,7 +126,11 @@ export interface Agent {
   lastHeartbeatAt: string | null; online: boolean | null;
   stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
 }
+/** Default settings on one level; null in a user's own means "as the system is set". */
+export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
+/** What applies to the user, and the two levels it comes from. */
 export interface Preferences {
   receiptReader: "server" | "agent"; receiptAgentId: string | null; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
   defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
+  own: DefaultSettings; system: DefaultSettings;
 }

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Overview: total assets net of debts, of that in property and goods, available liquid assets, income, actual and planned expenses. Totals are in your default currency; amounts in other currencies are listed apart instead of being added as if they were the same.
+- "Paid to" and "Received from" are searchable drop-downs of your contacts; choosing one fills in its usual category. Payees are now called contacts, stores on receipts merchants, and the shopping list the purchase list.
+- Communities are tiles with balance, accounts, what is due and assets.
+- Receipts: the photo is below the details.
+- Defaults on two levels: the admin console has system defaults for all users, and each user can override them. Clearer wording.
+- Your profile has "Export your data": a ZIP with everything you own or recorded, as tables for Excel, as JSON, and the receipt photos.
+- Currencies are chosen from the full ISO list.
 - Fix: a release could delete the app's new files together with the old ones and leave a white page. The release now checks that the app loads.
 - Communities can own accounts, assets, items, planned costs and lists. Every form asks who a thing belongs to: only me, me but shared, or the community. What a community owns stays when someone leaves; what a person shares now leaves with them (before, it stayed visible). Each community has a page with its accounts, what is coming up, its things and people. Its owner can pass it on, and deleting it first shows what goes along.
 - On an account a community owns, its owner and admins see the details of entries made from then on, including those marked amount only.

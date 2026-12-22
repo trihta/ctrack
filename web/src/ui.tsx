@@ -65,6 +65,8 @@ export function useDefaults(): Preferences {
   return data ?? {
     receiptReader: "server", receiptAgentId: null, defaultCurrency: "EUR", defaultVisibility: null,
     defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null,
+    own: { defaultCurrency: null, defaultVisibility: null, ledgerShowsAll: null, locale: null },
+    system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser" },
   };
 }
 

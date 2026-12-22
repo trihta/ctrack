@@ -5,6 +5,9 @@ namespace Ctrack.Admin;
 
 public sealed record UserRow(Guid Id, string Email, string Name, string Status, DateTime CreatedAt, DateTime? LastSeenAt, string Providers);
 public sealed record CountRow(string Key, long Count);
+public sealed record CurrencyRow(string Code, string Name);
+/// <summary>What users start with; each user can choose otherwise. Visibility: by_account, account or amount_only. Locale: "browser" or like sl-SI.</summary>
+public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibility, bool LedgerShowsAll, string Locale);
 public sealed record IntegrationRow(string Provider, string Status, long Connections, DateTime? LastSync, string? LastError);
 
 /// <summary>
@@ -63,6 +66,42 @@ public sealed class AdminData(NpgsqlDataSource data)
             list.Add(new IntegrationRow(r.GetString(0), r.GetString(1), r.GetInt64(2),
                 r.IsDBNull(3) ? null : r.GetDateTime(3), r.IsDBNull(4) ? null : r.GetString(4)));
         return list;
+    }
+
+    public async Task<List<CurrencyRow>> CurrenciesAsync()
+    {
+        await using var cmd = data.CreateCommand("select code::text, name from app.currencies where active order by code");
+        await using var r = await cmd.ExecuteReaderAsync();
+        var list = new List<CurrencyRow>();
+        while (await r.ReadAsync()) list.Add(new CurrencyRow(r.GetString(0), r.GetString(1)));
+        return list;
+    }
+
+    public async Task<SystemSettings> SettingsAsync()
+    {
+        await using var cmd = data.CreateCommand("select default_currency::text, default_visibility, ledger_shows_all, locale from app.system_settings");
+        await using var r = await cmd.ExecuteReaderAsync();
+        await r.ReadAsync();
+        return new SystemSettings(r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetString(3));
+    }
+
+    /// <summary>Saves the system defaults. The database refuses unknown currencies, visibilities and formats.</summary>
+    public async Task SaveSettingsAsync(SystemSettings s, string adminName)
+    {
+        await using var conn = await data.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand("""
+            update app.system_settings set default_currency = @c, default_visibility = @v, ledger_shows_all = @a, locale = @l, updated_at = now()
+            """, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", s.DefaultCurrency);
+            cmd.Parameters.AddWithValue("v", s.DefaultVisibility);
+            cmd.Parameters.AddWithValue("a", s.LedgerShowsAll);
+            cmd.Parameters.AddWithValue("l", s.Locale);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await Audit.WriteAsync(conn, tx, "admin", adminName, "system.settings", null, s);
+        await tx.CommitAsync();
     }
 
     public async Task SetUserStatusAsync(Guid userId, string status, string adminName)

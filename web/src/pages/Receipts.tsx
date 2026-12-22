@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
 import type { Bill } from "../bill";
+import { ContactInput } from "../ContactInput";
 import { sendReceipts, type Upload } from "../scans";
 import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
 
@@ -67,7 +68,7 @@ export function Receipts() {
           {scans.isLoading ? <Loading /> : scans.data?.length ? (
             <div className="scroll">
               <table>
-                <thead><tr><th>Uploaded</th><th>Store</th><th className="num">Total</th><th>Status</th></tr></thead>
+                <thead><tr><th>Uploaded</th><th>Merchant</th><th className="num">Total</th><th>Status</th></tr></thead>
                 <tbody>
                   {scans.data.map((s) => (
                     <tr key={s.id} className={`clickable${selected === s.id ? " selected" : ""}`} onClick={() => setSelected(s.id)}>
@@ -150,40 +151,37 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </span>
       }
     >
-      {s.imagePurgedAt
-        ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
-        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
       {(s.status === "read" || s.status === "applied") && !applied && (
         <>
           <div className="fields">
-            <Field label="Store" wide><input value={store} onChange={(e) => setStore(e.target.value)} disabled={s.status === "applied"} /></Field>
+            <Field label="Merchant" wide><ContactInput value={store} onChange={setStore} disabled={s.status === "applied"} /></Field>
             <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
             <Field label="Total"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
           </div>
           {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
             <table>
-              <thead><tr><th>Line</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
+              <thead><tr><th>Item</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
               <tbody>
                 {lines.map((l, i) => (
                   <tr key={i}>
-                    <td><input value={l.text} aria-label={`Line ${i + 1} text`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td><input value={l.qty} inputMode="decimal" aria-label={`Line ${i + 1} quantity`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td><input value={l.total} inputMode="decimal" aria-label={`Line ${i + 1} amount`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td>{s.status === "read" && <button className="small" type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button>}</td>
+                    <td><input value={l.text} aria-label={`Item ${i + 1} name`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.qty} inputMode="decimal" aria-label={`Item ${i + 1} quantity`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.total} inputMode="decimal" aria-label={`Item ${i + 1} amount`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td>{s.status === "read" && <button className="small" type="button" aria-label={`Remove item ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Lines add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the lines" : ""}</p>
+          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Items add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the items" : ""}</p>
           {s.status === "read" && (
             <>
               <div className="row">
-                <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add line</button>
+                <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add item</button>
                 <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
               </div>
               <div className="fields">
@@ -195,7 +193,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 </Field>
                 <Field label="Category">
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                    <option value="">From the store, if known</option>
+                    <option value="">From the merchant, if known</option>
                     {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
@@ -228,18 +226,21 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </p>
       )}
       {applied && <Matched lines={applied} />}
+      {s.imagePurgedAt
+        ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
+        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
     </Section>
   );
 }
 
-/** After applying: lines the app did not recognise can be matched to a product once; it learns them for this store. */
+/** After applying: lines the app did not recognise can be matched to a product once; it learns them for this merchant. */
 function Matched({ lines }: { lines: AppliedLine[] }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const [state, setState] = useState(lines);
   const match = useAction((b: { lineId: number; productId: string }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true }), [["stock"], ["products"], ["shopping"]]);
   return (
     <div className="stack">
-      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} lines recognised.</p>
+      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} items recognised.</p>
       <div className="list">
         {state.map((l) => (
           <div key={l.id}>
@@ -253,7 +254,7 @@ function Matched({ lines }: { lines: AppliedLine[] }) {
                     onSuccess: () => setState(state.map((x) => (x.id === l.id ? { ...x, matched: true, productName: products.data?.find((p) => p.id === productId)?.name ?? "" } : x))),
                   });
                 }}>
-                <option value="">Match to product…</option>
+                <option value="">Match to item…</option>
                 {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             )}

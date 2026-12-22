@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { Suggestions } from "../Suggestions";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
-const lists: [string, string][] = [["categories", "Categories"], ["items", "Items"], ["locations", "Locations"], ["location-types", "Location types"], ["payees", "Payees"]];
+const lists: [string, string][] = [["categories", "Categories"], ["items", "Items"], ["locations", "Locations"], ["location-types", "Location types"], ["payees", "Contacts"]];
 
 /** Everything the user can choose from elsewhere in the app, in one place. */
 export function Lists() {
@@ -274,7 +274,7 @@ function Payees() {
   const home = useHomeName();
   return (
     <ListPage
-      one="payee" rows={payees.data} loading={payees.isLoading} empty="No payees yet. A payee is whoever you pay or get money from: a store, landlord or employer. Add a store and its usual category, and scanned receipts from it are filed there."
+      one="contact" rows={payees.data} loading={payees.isLoading} empty="No contacts yet. A contact is whoever you pay or receive money from: a merchant, landlord or employer. Add a merchant and its usual category, and scanned receipts from it are filed there."
       columns={[{ label: "Usual category" }, { label: "Belongs to", hideSm: true }]}
       cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", home(p)]}
       form={(p, close) => <PayeeForm payee={p} categories={categories.data ?? []} onClose={close} />}
@@ -290,7 +290,7 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
   const save = useAction((b: object) => (payee ? saveIn("payee", `/api/payees/${payee.id}`, payee.id, b, community, payee) : createIn("payee", "/api/payees", b, community)), [["payees"]]);
   return (
     <Form
-      title={payee ? "Edit payee" : "New payee"} onClose={onClose} pending={save.isPending} error={save.error}
+      title={payee ? "Edit contact" : "New contact"} onClose={onClose} pending={save.isPending} error={save.error}
       onSubmit={() => save.mutate({
         name, defaultCategoryId: category || null,
         defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.sharedAccountId ?? null,

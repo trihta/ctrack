@@ -2,7 +2,7 @@
 Summary: The admin console is a separate app with its own database of admin accounts (password + required authenticator), reachable only over the VPN. Admins manage people and watch the service; they cannot read anyone's finances. This page covers access, everyday tasks, and server-side operations.
 Code: src/Ctrack.Admin/, deploy/
 Related: install.md, operations.md, security-privacy.md, server-hardening.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## What an admin can and cannot do
 
@@ -11,6 +11,7 @@ Last updated: 2026-12-21
 | See the user directory (name, email, sign-in providers, last seen, status) | See accounts, entries, categories, inventory, receipts, communities or agents |
 | Disable and re-enable users | Sign in as a user or reset their Google/Entra login |
 | See job queue and integration health (never credentials) | Read bank tokens or receipt photos |
+| Set the system defaults (currency, visibility of details, ledger view, regional format) that users start with | See or change a user's own settings |
 | Run server operations (backups, updates, logs) | Decrypt backups on the server (the private key is offline) |
 
 This is enforced by the database: the `ctrack_admin` role has no grants on financial tables (tests prove it).
@@ -36,6 +37,8 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 ```
 
 ## Everyday tasks
+
+**System defaults.** Admin console › System defaults. They apply to every user who has not chosen otherwise under Settings › Defaults, at once. The values are visible to all users, so never put anything confidential there.
 
 **Let a new person in.** Add their email to `CTRACK_ALLOWED_EMAILS` in `/opt/ctrack/.env` and run `docker compose up -d api` (or set `CTRACK_OPEN_REGISTRATION=true`). They sign in with Google or Microsoft; their ctrack account is created on first sign-in. Sharing with other people is done by the users themselves (communities, see sharing.md).
 

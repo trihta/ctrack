@@ -551,23 +551,40 @@ public static partial class InventoryEndpoints
                 order by 1, 2
                 """).P("from", Today.AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
 
-        // Net worth: account balances (loans are negative accounts) plus asset values.
+        // Net worth: account balances (loans are negative accounts) plus asset values, in the user's default currency.
+        // Amounts in other currencies can't be added without exchange rates, so they are listed apart.
         api.MapGet("/networth", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var row = await Cmd(c, t, """
-                select
-                  (select coalesce(sum(a.opening_minor
+            var currency = (string)(await Cmd(c, t, DefaultCurrencySql).ExecuteScalarAsync())!;
+            var rows = await Cmd(c, t, """
+                with balances as (
+                  select a.currency::text as currency, a.type, a.opening_minor
                      + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                  from app.entries e where e.account_id = a.id), 0)
-                     + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0)), 0)
-                   from app.accounts a where not a.archived)::bigint as "accountsMinor",
-                  (select coalesce(sum(app.asset_value(i.id)), 0) from app.items i where i.status = 'active')::bigint as "assetsMinor"
-                """).RowAsync();
-            var accounts = (long)row!["accountsMinor"]!;
-            var assets = (long)row["assetsMinor"]!;
-            return Results.Ok(new { accountsMinor = accounts, assetsMinor = assets, netWorthMinor = accounts + assets });
+                     + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0) as minor
+                  from app.accounts a where not a.archived),
+                parts as (
+                  select currency, minor as accounts, case when type in ('checking', 'savings', 'cash') then minor else 0 end as liquid, 0::numeric as assets from balances
+                  union all
+                  select i.currency::text, 0, 0, app.asset_value(i.id) from app.items i where i.status = 'active' and app.asset_value(i.id) is not null)
+                select currency, sum(accounts)::bigint as "accountsMinor", sum(liquid)::bigint as "liquidMinor", sum(assets)::bigint as "assetsMinor",
+                       sum(accounts + assets)::bigint as "netWorthMinor"
+                from parts group by currency order by currency
+                """).RowsAsync();
+            var main = rows.FirstOrDefault(r => r["currency"] is string cur && cur == currency);
+            long Of(string key) => main?[key] is long n ? n : 0;
+            return Results.Ok(new
+            {
+                currency, accountsMinor = Of("accountsMinor"), liquidMinor = Of("liquidMinor"), assetsMinor = Of("assetsMinor"), netWorthMinor = Of("netWorthMinor"),
+                others = rows.Where(r => r != main && r["netWorthMinor"] is not 0L).Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"] }),
+            });
         }));
     }
+
+    /// <summary>The currency totals are shown in: the user's own choice, else the system's.</summary>
+    internal const string DefaultCurrencySql = """
+        select coalesce((select default_currency from app.user_preferences where user_id = app.current_user_id()), default_currency)::text from app.system_settings
+        """;
 
     private static Task<IResult> Consume(HttpContext ctx, Db db, Guid batchId, QtyBody b, string kind) =>
         Run(ctx, db, async (c, t) =>

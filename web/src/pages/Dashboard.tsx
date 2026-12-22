@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
-import { Icon } from "../icons";
-import { addDays, date, money, monthName, today } from "../format";
+import { CommunityCards } from "../CommunityCards";
+import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
 import { dueUntil, sumDue } from "../planned";
 import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
 
@@ -13,6 +13,7 @@ export function Dashboard() {
   const recent = useQuery({ queryKey: ["recent"], queryFn: () => api.get<RecentEntry[]>("/api/entries/recent?limit=8") });
   const expiring = useQuery({ queryKey: ["expiring"], queryFn: () => api.get<Batch[]>("/api/stock/expiring?days=3") });
   const shopping = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
+  const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
 
   const month = flow.data?.at(-1);
   const rate = month && month.incomeMinor > 0 ? Math.round(((month.incomeMinor - month.expenseMinor) / month.incomeMinor) * 100) : null;
@@ -22,14 +23,19 @@ export function Dashboard() {
     <main className="page">
       <h1>Overview</h1>
       <div className="stats">
-        <div><span>Net worth, what you can see</span><b>{worth.data ? money(worth.data.netWorthMinor) : "…"}</b></div>
-        <div><span>Of that in assets</span><b>{worth.data ? money(worth.data.assetsMinor) : "…"}</b></div>
-        <div><span>In this month</span><b className="pos">{money(month?.incomeMinor ?? 0)}</b></div>
-        <div><span>Out this month</span><b>{money(month?.expenseMinor ?? 0)}</b></div>
-        <div><span>Savings rate</span><b>{rate === null ? "—" : `${rate} %`}</b></div>
+        <Stat label="Total assets, net of debts" value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
+        <Stat label="Of that in property and goods" value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
+        <Stat label="Available liquid assets" value={worth.data ? money(worth.data.liquidMinor, worth.data.currency) : "…"} />
+        <Stat label="Income (this month)" value={money(month?.incomeMinor ?? 0)} good />
+        <Stat label="Actual expenses (this month)" value={money(month?.expenseMinor ?? 0)} />
+        <Stat label="Planned expenses (rest of month)" value={plans.data ? sumDue(dueUntil(plans.data, addDays(`${shiftMonth(thisMonth(), 1)}-01`, -1))) : "…"} />
+        <Stat label="Savings rate" value={rate === null ? "—" : `${rate} %`} />
       </div>
+      {worth.data && worth.data.others.length > 0 && (
+        <p className="muted small">Not included, because there are no exchange rates yet: {worth.data.others.map((o) => money(o.netWorthMinor, o.currency)).join(", ")}.</p>
+      )}
       <ComingUp />
-      <MyCommunities accounts={accounts.data ?? []} />
+      <MyCommunities />
         <div className="grid">
           <Section title="Cash flow">
             {flow.isLoading ? <Loading /> : (
@@ -86,7 +92,7 @@ export function Dashboard() {
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
               <Link to="/shopping" style={{ color: "inherit", textDecoration: "none" }}>
-                <span><b>Shopping list</b><br /><span className="muted">{shopping.data?.filter((s) => s.source === "low_stock").length ?? 0} running low</span></span>
+                <span><b>Purchase list</b><br /><span className="muted">{shopping.data?.filter((s) => s.source === "low_stock").length ?? 0} running low</span></span>
                 <span className="chip green">{shopping.data?.length ?? 0}</span>
               </Link>
               <Link to="/receipts" style={{ color: "inherit", textDecoration: "none" }}>
@@ -121,25 +127,12 @@ function ComingUp() {
   );
 }
 
-/** The communities the user is in: their role, how many people, and what is shared. */
-function MyCommunities({ accounts }: { accounts: Account[] }) {
+function MyCommunities() {
   const { data } = useCommunities();
   if (!data?.length) return null;
-  return (
-    <Section title="My communities" actions={<Link to="/communities">Manage</Link>}>
-      <div className="cards">
-        {data.map((c) => {
-          const shared = accounts.filter((a) => a.communityId === c.id);
-          const byCurrency = shared.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + a.balanceMinor }), {});
-          return (
-            <Link key={c.id} to="/communities" className="card">
-              <span className="head"><b><Icon name="communities" />{c.name}</b><span className="muted">{c.myRole}</span></span>
-              <span className="muted">{c.members.length} {c.members.length === 1 ? "member" : "members"}, {shared.length} shared {shared.length === 1 ? "account" : "accounts"}</span>
-              <span className="head"><span className="muted">Shared balance</span><b className="num">{Object.entries(byCurrency).map(([cur, m]) => money(m, cur)).join(" + ") || "—"}</b></span>
-            </Link>
-          );
-        })}
-      </div>
-    </Section>
-  );
+  return <Section title="My communities" actions={<Link to="/communities">Manage</Link>}><CommunityCards communities={data} /></Section>;
+}
+
+function Stat({ label, value, good }: { label: string; value: string; good?: boolean }) {
+  return <div><span>{label}</span><b className={good ? "pos" : undefined}>{value}</b></div>;
 }

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Batch, type Location, type Product } from "../api";
+import { ContactInput } from "../ContactInput";
 import { date, money, parseMoney } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 
@@ -109,7 +110,7 @@ function AddStock({ locations }: { locations: Location[] }) {
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </Field>
-          <Field label="Store"><input value={store} onChange={(e) => setStore(e.target.value)} /></Field>
+          <Field label="Merchant"><ContactInput value={store} onChange={setStore} /></Field>
           <button className="primary" disabled={add.isPending}>Add</button>
         </form>
       )}

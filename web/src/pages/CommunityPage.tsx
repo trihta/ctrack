@@ -72,8 +72,8 @@ function Things({ community }: { community: Community }) {
   const payees = useQuery({ queryKey: ["payees"], queryFn: () => api.get<Payee[]>("/api/payees") });
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });
   const rows: [string, string, Home[] | undefined][] = [
-    ["Assets", "/inventory", items.data], ["Items", "/consumables", products.data], ["To buy", "/shopping", shopping.data],
-    ["Categories", "/settings/lists?list=categories", categories.data], ["Payees", "/settings/lists?list=payees", payees.data],
+    ["Assets", "/inventory", items.data], ["Items", "/consumables", products.data], ["Purchase lists", "/shopping", shopping.data],
+    ["Categories", "/settings/lists?list=categories", categories.data], ["Contacts", "/settings/lists?list=payees", payees.data],
     ["Locations", "/settings/lists?list=locations", locations.data],
   ];
   return (

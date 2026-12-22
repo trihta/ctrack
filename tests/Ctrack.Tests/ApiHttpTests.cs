@@ -256,8 +256,107 @@ public class ApiHttpTests
         Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("locale").ValueKind);
         Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultAccountId = account })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultCommunityId = home })).StatusCode);
-        foreach (var bad in new object[] { new { defaultCurrency = "EURO" }, new { defaultCurrency = "EUR", locale = "../x" }, new { defaultCurrency = "EUR", defaultVisibility = "custom" } })
+        foreach (var bad in new object[] { new { defaultCurrency = "EURO" }, new { defaultCurrency = "QQQ" }, new { defaultCurrency = "BTC" }, new { defaultCurrency = "EUR", locale = "../x" }, new { defaultCurrency = "EUR", defaultVisibility = "custom" } })
             Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync("/api/preferences/defaults", bad)).StatusCode);
+    }
+
+    /// <summary>The admin sets what everyone starts with; a user's own choice wins; only the admin role can change the system's.</summary>
+    [Fact]
+    public async Task System_defaults_apply_until_a_user_chooses_otherwise()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var ana = await api.UserAsync("ana");
+        var a = api.As(ana);
+        await Q.Exec(api.Db.ConnectionString("ctrack_admin"), null,
+            "update app.system_settings set default_currency = 'CHF', default_visibility = 'amount_only', ledger_shows_all = true, locale = 'de-DE'");
+        var p = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("CHF", p.GetProperty("defaultCurrency").GetString());
+        Assert.Equal("amount_only", p.GetProperty("defaultVisibility").GetString());
+        Assert.True(p.GetProperty("ledgerShowsAll").GetBoolean());
+        Assert.Equal("de-DE", p.GetProperty("locale").GetString());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("own").GetProperty("defaultCurrency").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults",
+            new { defaultCurrency = "EUR", defaultVisibility = "by_account", ledgerShowsAll = false, locale = "browser" })).StatusCode);
+        p = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("EUR", p.GetProperty("defaultCurrency").GetString());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("defaultVisibility").ValueKind); // as each account is set
+        Assert.False(p.GetProperty("ledgerShowsAll").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("locale").ValueKind);
+        Assert.Equal("CHF", p.GetProperty("system").GetProperty("defaultCurrency").GetString());
+
+        foreach (var sql in new[] { "update app.system_settings set default_currency = 'USD'", "update app.currencies set active = false", "delete from app.system_settings" })
+            await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(api.Db.ConnectionString("ctrack_app"), ana, sql));
+    }
+
+    [Fact]
+    public async Task Totals_are_in_the_default_currency_and_other_currencies_are_listed_apart()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 10000 })).Id();
+        await a.PostJsonAsync("/api/accounts", new { name = "Loan", type = "loan", openingMinor = -50000 });
+        await a.PostJsonAsync("/api/accounts", new { name = "Dollars", currency = "USD", openingMinor = 700 });
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/accounts", new { name = "X", currency = "QQQ" })).StatusCode);
+        Assert.Contains((await a.GetJsonAsync("/api/currencies")).EnumerateArray(), c => c.GetProperty("code").GetString() == "CHF");
+
+        var worth = await a.GetJsonAsync("/api/networth");
+        Assert.Equal("EUR", worth.GetProperty("currency").GetString());
+        Assert.Equal(-40000, worth.GetProperty("netWorthMinor").GetInt64());
+        Assert.Equal(10000, worth.GetProperty("liquidMinor").GetInt64()); // the loan isn't money at hand
+        var other = Assert.Single(worth.GetProperty("others").EnumerateArray());
+        Assert.Equal(700, other.GetProperty("netWorthMinor").GetInt64());
+
+        // Names to choose from: from the contact list and from entries, each once.
+        await a.PostJsonAsync("/api/payees", new { name = "Lipa" });
+        foreach (var payee in new[] { "lipa ", "Kiosk", "Kiosk" })
+            await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "expense", occurredOn = "2026-12-01", amountMinor = 100, payee });
+        Assert.Equal(["Kiosk", "Lipa"], (await a.GetJsonAsync("/api/contacts/names")).EnumerateArray().Select(n => n.GetProperty("name").GetString()!).ToArray());
+        Assert.Empty((await api.As(await api.UserAsync("eve")).GetJsonAsync("/api/contacts/names")).EnumerateArray());
+    }
+
+    /// <summary>The export holds what is the user's own, never what others only share, and is safe to open in a spreadsheet.</summary>
+    [Fact]
+    public async Task Export_holds_the_users_own_data_and_nobody_elses()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var joint = (await a.PostJsonAsync("/api/accounts", new { name = "Joint", openingMinor = 123456 })).Id();
+        await a.PostJsonAsync($"/api/accounts/{joint}/members", new { email = "luka@example.com", role = "contributor" });
+        await a.PostJsonAsync("/api/entries", new { accountId = joint, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1250, payee = "Čevljar", note = "=HYPERLINK(1)" });
+        await l.PostJsonAsync("/api/accounts", new { name = "Luka secret" });
+        await l.PostJsonAsync("/api/entries", new { accountId = joint, kind = "expense", occurredOn = "2026-12-02", amountMinor = 700, visibility = "amount_only", payee = "Luka's gift" });
+
+        async Task<Dictionary<string, string>> Export(HttpClient who, bool comma)
+        {
+            var r = await who.GetAsync($"/api/export?decimalComma={comma}");
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal("application/zip", r.Content.Headers.ContentType!.MediaType);
+            using var zip = new System.IO.Compression.ZipArchive(await r.Content.ReadAsStreamAsync());
+            return zip.Entries.ToDictionary(e => e.FullName, e => { using var s = new StreamReader(e.Open()); return s.ReadToEnd(); });
+        }
+
+        var mine = await Export(a, comma: true);
+        Assert.Contains(";1234,56;", mine["accounts.csv"]);
+        Assert.Contains("Čevljar", mine["entries.csv"]);
+        Assert.Contains("'=HYPERLINK(1)", mine["entries.csv"]);
+        Assert.Contains(";7,00;", mine["entries.csv"]); // Luka's entry on Ana's account: the amount, not the details
+        using var json = JsonDocument.Parse(mine["data.json"]);
+        Assert.Equal(2, json.RootElement.GetProperty("entries").GetArrayLength());
+        Assert.DoesNotContain("Luka's gift", string.Concat(mine.Values));
+        Assert.DoesNotContain("Luka secret", string.Concat(mine.Values));
+
+        var his = await Export(l, comma: false);
+        Assert.Contains(",7.00,", his["entries.csv"]);
+        Assert.Contains("Luka's gift", his["entries.csv"]);
+        Assert.DoesNotContain("Čevljar", string.Concat(his.Values)); // shared with him, but Ana's
+        Assert.DoesNotContain("1234.56", string.Concat(his.Values));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/export")).StatusCode);
     }
 
     [Fact]

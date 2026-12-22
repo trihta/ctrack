@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { api, type Invitation } from "../api";
+import { CommunityCards } from "../CommunityCards";
 import { date } from "../format";
-import { Empty, ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
+import { ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
 
 export function Communities() {
   const communities = useCommunities();
@@ -33,23 +33,17 @@ export function Communities() {
           <ErrorText error={accept.error ?? decline.error} />
         </Section>
       )}
-      <div className="grid">
-        {communities.isLoading ? <Loading /> : communities.data?.length ? (
-          communities.data.map((c) => (
-            <Section key={c.id} title={c.name} actions={<span className="chip green">you: {c.myRole}</span>}>
-              <p className="muted">{c.members.length === 1 ? "1 person" : `${c.members.length} people`}: {c.members.map((m) => m.name || m.email).join(", ")}</p>
-              <div className="row"><Link className="btn" to={`/communities/${c.id}`}>Open {c.name}</Link></div>
-            </Section>
-          ))
-        ) : <Empty>You are not in a community yet. Create one, or ask someone to invite your email.</Empty>}
-      </div>
-      <Section title="New community">
-        <form className="fields" onSubmit={(e) => { e.preventDefault(); create.mutate({ name }, { onSuccess: () => setName("") }); }}>
-          <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Home" /></Field>
-          <button className="primary" disabled={create.isPending}>Create</button>
-        </form>
-        <ErrorText error={create.error} />
-      </Section>
+      {communities.isLoading ? <Loading /> : (
+        <CommunityCards communities={communities.data ?? []}>
+          <form className="card" aria-label="New community" onSubmit={(e) => { e.preventDefault(); create.mutate({ name }, { onSuccess: () => setName("") }); }}>
+            <b>New community</b>
+            {!communities.data?.length && <p className="muted small">You are not in a community yet. Create one, or ask someone to invite your email.</p>}
+            <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Home" /></Field>
+            <button className="primary" disabled={create.isPending}>Create</button>
+            <ErrorText error={create.error} />
+          </form>
+        </CommunityCards>
+      )}
     </main>
   );
 }

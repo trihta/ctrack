@@ -24,7 +24,10 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/AccountPicker.tsx`: one, several or all accounts (the ledger's `?account=` holds an id, ids with commas, or `all`). `src/popup.ts`: menus that close by themselves.
 - `src/scans.ts`: sending receipt photos, one after another. `src/bill.ts`: finds and reads a payment slip's QR code on the device (zxing-cpp as WebAssembly, loaded on first use, served from this server). `src/planned.ts`: due dates and totals.
 - `src/Suggestions.tsx` with `src/suggestionLists.ts`: ready-made list entries in English and Slovenian; keep both languages in step.
-- Defaults: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
+- `src/ContactInput.tsx`: searchable drop-down of contacts that also accepts a new name (entries, receipts, stock). `src/CurrencySelect.tsx`: the server's currency list. `src/CommunityCards.tsx`: the community tiles.
+- Words in the app: *contact* is what the code and the API call a payee (whoever money goes to or comes from), *merchant* is the contact on a receipt, *purchase list* is the code's shopping list.
+- Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
+- Defaults have two levels, system (admin console) and user: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
 - `src/home.ts`: whose a record is ("Belongs to"); create and save through `createIn`/`saveIn`, which also hand over. `ShareSelect`, `GiveTo` and `useHomeName` in `ui.tsx` show it.
 - `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.

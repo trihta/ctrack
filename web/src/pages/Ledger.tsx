@@ -2,6 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AccountPicker } from "../AccountPicker";
+import { ContactInput } from "../ContactInput";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
@@ -130,7 +131,7 @@ export function Ledger() {
               <AccountPicker accounts={everyAccount} chosen={chosen.map((a) => a.id)}
                 onChange={(ids) => set("account", ids.length === everyAccount.length && ids.length > 1 ? "all" : ids.join(","))} />
             </Field>
-            <Field label="Search"><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Payee or note" /></Field>
+            <Field label="Search"><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Contact or note" /></Field>
             <Field label="Show category">
               <select value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">All</option>
@@ -146,7 +147,7 @@ export function Ledger() {
           {loading ? <Loading /> : shown.length ? (
             <div className="scroll">
               <table>
-                <thead><tr><th>Date</th><th>Payee</th>{several && <th className="hide-sm">Account</th>}<th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th>{oneCurrency && <th className="num hide-sm">Balance</th>}<th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Date</th><th>Contact</th>{several && <th className="hide-sm">Account</th>}<th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th>{oneCurrency && <th className="num hide-sm">Balance</th>}<th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {shown.map(({ e, signed, between, balance }) => (
                     <tr key={e.id} className={panel === e.id ? "selected" : undefined}>
@@ -190,7 +191,7 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"]];
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"]];
 
 function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
@@ -214,7 +215,7 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
       <div className="fields">
         <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-        <Field label="Payee"><input value={payee} onChange={(e) => setPayee(e.target.value)} /></Field>
+        <Field label={entry.kind === "income" ? "Received from" : entry.kind === "transfer" ? "Contact" : "Paid to"}><ContactInput value={payee} onChange={setPayee} /></Field>
         {entry.kind !== "transfer" && (
           <Field label="Category">
             <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -263,7 +264,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
 
   const save = useAction(
     (body: object) => api.post("/api/entries", body),
-    [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"]],
+    entryKeys,
   );
 
   const submit = (e: React.FormEvent) => {
@@ -311,7 +312,10 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           </Field>
         ) : (
           <>
-            <Field label="Payee"><input value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Shop, employer…" /></Field>
+            <Field label={kind === "income" ? "Received from" : "Paid to"}>
+              <ContactInput value={payee} onChange={setPayee} placeholder="Search or type a name"
+                onPick={(c) => { if (!categoryId && categories.some((x) => x.id === c.defaultCategoryId && x.kind === kind)) setCategoryId(c.defaultCategoryId!); }} />
+            </Field>
             <Field label="Category">
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 <option value="">None</option>
