@@ -79,6 +79,26 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .options li { font-size: 15px; color: var(--ink); padding: 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
 .options li.muted { color: var(--muted); cursor: default; }
 .options li:hover, .options li.on { background: var(--paper); }
+/* purchase lists: the lists on the left (a row on phones), the lines of the open one beside them */
+.listnav { flex: 1 1 200px; max-width: 280px; display: flex; flex-direction: column; gap: 2px; }
+.listnav button { justify-content: space-between; border: 0; background: transparent; font-weight: 500; }
+.listnav button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listnav button:hover { background: var(--paper); }
+.listnav button[aria-current] { background: var(--green-soft, #e4f2eb); color: var(--green); }
+.split > .main { display: flex; flex-direction: column; }
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); background: #fff; }
+.lines li.dragged { box-shadow: 0 6px 18px rgba(23, 33, 29, 0.18); position: relative; z-index: 2; border-radius: 6px; }
+.lines .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lines .what > .small { display: block; }
+.lines .done .what b { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.lines input[type="checkbox"] { flex: none; }
+.lines .qty { width: 76px; flex: none; text-align: right; }
+.lines select { width: 150px; flex: none; }
+.lines button.icon { flex: none; }
+.lines button.grip { cursor: grab; touch-action: none; width: 36px; }
+.lines span.grip { width: 0; }
+@media (max-width: 640px) { .listnav { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; } .listnav button { flex: none; } .lines .qty { width: 58px; } }
 /* a table with a form beside it */
 .split { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .split > .main { flex: 999 1 540px; gap: 12px; }
@@ -202,7 +222,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
   .menu.up .filebtn { min-height: 48px; }
   .topbar { padding: 6px 14px; }
   .topbar nav { margin-left: 0; }
-  .topbar nav a { min-height: 44px; padding: 0 10px; }
+  .topbar nav a { min-height: 44px; padding: 0 10px; flex: none; }
   .brand.only-sm, .menu a.only-sm { display: flex; padding: 0; }
   .menu a.only-sm { padding: 0 10px; }
   .page { padding: 16px 14px 96px; }

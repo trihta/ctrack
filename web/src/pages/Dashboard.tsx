@@ -92,8 +92,8 @@ export function Dashboard() {
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
               <Link to="/shopping" style={{ color: "inherit", textDecoration: "none" }}>
-                <span><b>Purchase list</b><br /><span className="muted">{shopping.data?.filter((s) => s.source === "low_stock").length ?? 0} running low</span></span>
-                <span className="chip green">{shopping.data?.length ?? 0}</span>
+                <span><b>Purchase lists</b><br /><span className="muted">{shopping.data?.filter((s) => !s.done && s.source === "low_stock").length ?? 0} running low</span></span>
+                <span className="chip green">{shopping.data?.filter((s) => !s.done).length ?? 0}</span>
               </Link>
               <Link to="/receipts" style={{ color: "inherit", textDecoration: "none" }}>
                 <span><b>Scan a receipt</b><br /><span className="muted">adds the expense, items and stock</span></span>

@@ -1,6 +1,6 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0011_user_defaults.sql, 0012_location_types.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0011_user_defaults.sql, 0012_location_types.sql
 Related: security-privacy.md, integrations.md
 Last updated: 2026-12-22
 
@@ -21,7 +21,7 @@ Last updated: 2026-12-22
 - `owner_id` may be empty on accounts and shared records: then the community in `community_id` owns them (check `*_has_home`, 0013).
 - Communities (`communities`, `community_members`, `community_invites`; `community_id` on accounts and shared records): see sharing.md.
 - Receipt agents (`ocr_agents`, `ocr_agent_pairings`, `user_preferences`, which also holds the user's defaults and formats; `agent_id`, `lease_until`, `claimed_at` on `receipt_scans`; `settings`, `settings_version`, `status`, `last_heartbeat_at` on `ocr_agents`): see receipt-agent.md.
-- Inventory (`items`, `entry_item_links`, `products`, `stock_batches`, `stock_movements`, `receipts`, `receipt_lines`, `product_aliases`, `recurring_costs`, `shopping_items`, `locations`, `location_types`, `barcode_cache`, `receipt_scans`): see inventory.md. `payees.default_item_id` attaches a payee's entries to an item.
+- Inventory (`items`, `entry_item_links`, `products`, `stock_batches`, `stock_movements`, `receipts`, `receipt_lines`, `product_aliases`, `recurring_costs`, `shopping_lists`, `shopping_items`, `locations`, `location_types`, `barcode_cache`, `receipt_scans`): see inventory.md. `payees.default_item_id` attaches a payee's entries to an item.
 
 ## Money
 

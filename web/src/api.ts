@@ -101,8 +101,9 @@ export interface Batch {
   id: string; productId: string; productName: string; unit: string; isFood: boolean; qtyLeft: number; bestBefore: string | null;
   daysLeft: number | null; openedOn: string | null; location: string | null; purchasedOn: string; store: string | null;
 }
+export interface ShoppingList extends Home { id: string; name: string; canEdit: boolean; canDelete: boolean }
 export interface ShoppingItem extends Home {
-  id: string; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
+  id: string; listId: string | null; done: boolean; canEdit: boolean; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
   unit: string | null; cheapestStore: string | null; cheapestPricePerBaseMinor: number | null;
 }
 export interface ScanLine { text: string; qty: number; totalMinor: number }

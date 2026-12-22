@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Several purchase lists: private, shared or a community's own. Lines have quantities, can be rearranged and moved between lists; ticked ones are crossed out and stay until deleted. "General" still fills by itself with what runs low.
 - Overview: total assets net of debts, of that in property and goods, available liquid assets, income, actual and planned expenses. Totals are in your default currency; amounts in other currencies are listed apart instead of being added as if they were the same.
 - "Paid to" and "Received from" are searchable drop-downs of your contacts; choosing one fills in its usual category. Payees are now called contacts, stores on receipts merchants, and the shopping list the purchase list.
 - Communities are tiles with balance, accounts, what is due and assets.

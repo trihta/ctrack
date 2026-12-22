@@ -25,6 +25,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/scans.ts`: sending receipt photos, one after another. `src/bill.ts`: finds and reads a payment slip's QR code on the device (zxing-cpp as WebAssembly, loaded on first use, served from this server). `src/planned.ts`: due dates and totals.
 - `src/Suggestions.tsx` with `src/suggestionLists.ts`: ready-made list entries in English and Slovenian; keep both languages in step.
 - `src/ContactInput.tsx`: searchable drop-down of contacts that also accepts a new name (entries, receipts, stock). `src/CurrencySelect.tsx`: the server's currency list. `src/CommunityCards.tsx`: the community tiles.
+- `src/sortable.ts`: rearranging rows by a handle, with mouse, finger or arrow keys.
 - Words in the app: *contact* is what the code and the API call a payee (whoever money goes to or comes from), *merchant* is the contact on a receipt, *purchase list* is the code's shopping list.
 - Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
 - Defaults have two levels, system (admin console) and user: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.

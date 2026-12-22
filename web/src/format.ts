@@ -26,6 +26,11 @@ export function minorToInput(minor: number | null | undefined): string {
   return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2).replace(".", (1.5).toLocaleString(locale).includes(",") ? "," : ".");
 }
 
+/** A quantity for an input: "2,5" where that is how it is written. */
+export function decimal(n: number | null): string {
+  return n === null ? "" : n.toLocaleString(locale, { useGrouping: false, maximumFractionDigits: 3 });
+}
+
 export function date(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
