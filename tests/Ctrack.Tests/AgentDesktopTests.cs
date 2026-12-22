@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
@@ -271,7 +272,7 @@ public sealed class AgentDesktopTests : IDisposable
     {
         // "-": a missing one doesn't stop the service from starting.
         Assert.Contains("ReadOnlyPaths=\"-/opt/ctrack agent/ctrack-agent\" \"-/opt/ctrack agent/agent.json\" "
-            + "\"-/opt/ctrack agent/llama\" \"-/opt/ctrack agent/model\"", Unit("ana", "/opt/ctrack agent").Split('\n'));
+            + "\"-/opt/ctrack agent/ctrack-agent-gui\" \"-/opt/ctrack agent/llama\" \"-/opt/ctrack agent/model\"", Unit("ana", "/opt/ctrack agent").Split('\n'));
         Assert.Contains("\"-/opt/100%% \\\"mine\\\"/llama\"", Unit("ana", "/opt/100% \"mine\""));
     }
 
@@ -599,10 +600,139 @@ public sealed class AgentDesktopTests : IDisposable
         var runner = Runner(server, new HookHost { OnRead = () => server.Revoked = true }, TimeSpan.FromSeconds(30));
         await Assert.ThrowsAsync<AgentUnauthorizedException>(() => runner.RunAsync(CancellationToken.None));
         AssertStopped();
+        Assert.Equal(AgentRunner.TokenRefused, AgentStatusFile.Read(_dir)!.LastError);
 
         // Also when the token is refused by the first heartbeat, before the loop (app and CLI start).
         AgentStatusFile.Write(_dir, Sample(DateTime.UtcNow));
         await Assert.ThrowsAsync<AgentUnauthorizedException>(() => runner.HeartbeatAsync(CancellationToken.None, force: true));
+        AssertStopped();
+        Assert.Equal(AgentRunner.TokenRefused, AgentStatusFile.Read(_dir)!.LastError);
+    }
+
+    /// <summary>A long receipt takes many minutes; the server calls an agent offline after 3 without a heartbeat.</summary>
+    [Fact]
+    public async Task Server_and_status_file_hear_from_the_agent_while_a_receipt_is_read()
+    {
+        var server = new FakeServer();
+        var finish = new TaskCompletionSource();
+        var host = new HookHost { Reading = () => finish.Task };
+        var runner = Runner(server, host, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
+        using var cts = new CancellationTokenSource();
+        var run = runner.RunAsync(cts.Token);
+        try
+        {
+            var first = await WaitForAsync(s => s.State == "reading");
+            await WaitUntilAsync(() => server.Heartbeats.Count(h => h.Contains("\"state\":\"reading\"")) >= 3);
+            var later = await WaitForAsync(s => s.UpdatedAt > first.UpdatedAt);
+            Assert.Equal("reading", later.State);
+            Assert.Equal("connected", later.Connection);
+            finish.SetResult();
+            await WaitForAsync(s => s.Read == 1 && s.State == "idle");
+        }
+        finally
+        {
+            finish.TrySetResult();
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Settings_that_arrive_during_a_read_are_applied_after_it()
+    {
+        var server = new FakeServer();
+        var finish = new TaskCompletionSource();
+        var host = new HookHost { Reading = () => finish.Task };
+        var runner = Runner(server, host, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
+        using var cts = new CancellationTokenSource();
+        var run = runner.RunAsync(cts.Token);
+        try
+        {
+            await WaitForAsync(s => s.State == "reading");
+            server.Settings = (2, new { threads = 3, pollSeconds = 77, paused = true });
+            var seen = server.Heartbeats.Count;
+            await WaitUntilAsync(() => server.Heartbeats.Count >= seen + 2);
+            Assert.DoesNotContain(3, host.Applied);
+            Assert.Equal(10, AgentStatusFile.Read(_dir)!.PollSeconds);
+            finish.SetResult();
+            var after = await WaitForAsync(s => s.State == "paused");
+            Assert.Equal(1, after.Read);
+            Assert.Equal(77, after.PollSeconds);
+            Assert.Contains(3, host.Applied);
+        }
+        finally
+        {
+            finish.TrySetResult();
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Server_that_goes_away_during_a_read_shows_and_does_not_end_the_read()
+    {
+        var server = new FakeServer();
+        var finish = new TaskCompletionSource();
+        var runner = Runner(server, new HookHost { Reading = () => finish.Task }, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
+        using var cts = new CancellationTokenSource();
+        var run = runner.RunAsync(cts.Token);
+        try
+        {
+            await WaitForAsync(s => s.State == "reading");
+            server.FailHeartbeats = true;
+            var offline = await WaitForAsync(s => s.Connection == "offline");
+            Assert.Equal("reading", offline.State);
+            Assert.NotNull(offline.NextRetryAt);
+            server.FailHeartbeats = false;
+            var back = await WaitForAsync(s => s.Connection == "connected");
+            Assert.Equal("reading", back.State);
+            Assert.Null(back.NextRetryAt);
+            finish.SetResult();
+            Assert.Equal(0, (await WaitForAsync(s => s.Read == 1)).Failed);
+        }
+        finally
+        {
+            finish.TrySetResult();
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    /// <summary>Otherwise the last status would look live until it is 2 minutes old.</summary>
+    [Fact]
+    public async Task Model_that_cannot_start_leaves_a_stopped_status_with_the_reason()
+    {
+        foreach (var reachable in new[] { true, false })
+        {
+            AgentStatusFile.Write(_dir, Sample(DateTime.UtcNow));
+            var server = new FakeServer { FailHeartbeats = !reachable };
+            var host = new HookHost { OnApply = () => throw new FileNotFoundException("The model was not found at /home/ana/x.") };
+            await Assert.ThrowsAsync<FileNotFoundException>(() =>
+                Runner(server, host, TimeSpan.FromSeconds(30)).StartAndRunAsync(CancellationToken.None));
+            AssertStopped();
+            Assert.Equal("The local model could not be started", AgentStatusFile.Read(_dir)!.LastError);
+        }
+    }
+
+    [Fact]
+    public async Task Agent_starts_without_the_server_and_connects_later()
+    {
+        var server = new FakeServer { FailHeartbeats = true, Jobs = 0 };
+        var host = new HookHost();
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, host, TimeSpan.FromMilliseconds(100)).StartAndRunAsync(cts.Token);
+        try
+        {
+            await WaitForAsync(s => s.Connection == "offline");
+            Assert.NotEmpty(host.Applied); // the model runs with the local settings
+            server.FailHeartbeats = false;
+            await WaitForAsync(s => s.Connection == "connected" && s.State == "idle");
+        }
+        finally
+        {
+            cts.Cancel();
+            await run;
+        }
         AssertStopped();
     }
 
@@ -614,9 +744,9 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.False(AgentStatusFile.IsLive(status, DateTime.UtcNow, _ => true));
     }
 
-    private AgentRunner Runner(FakeServer server, IModelHost host, TimeSpan retry) =>
+    private AgentRunner Runner(FakeServer server, IModelHost host, TimeSpan retry, TimeSpan? heartbeat = null) =>
         new(new CtrackClient(new HttpClient(server) { BaseAddress = new Uri("http://localhost/") }, "ctra_test"), host, Config(),
-            TextWriter.Null) { RetryDelay = retry };
+            TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
 
     /// <summary>The /agent API, in memory, with failures on demand.</summary>
     private sealed class FakeServer : HttpMessageHandler
@@ -625,13 +755,22 @@ public sealed class AgentDesktopTests : IDisposable
         public int Jobs { get; set; } = 1;
         /// <summary>How many result or error posts fail as if the server were down.</summary>
         public int FailSubmits { get; set; }
-        public bool Revoked { get; set; }
+        public volatile bool Revoked;
+        public volatile bool FailHeartbeats;
+        public (int Version, object Values) Settings { get; set; } = (1, new { });
+        /// <summary>The status posted with each heartbeat.</summary>
+        public ConcurrentQueue<string> Heartbeats { get; } = new();
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (Revoked) return Answer(HttpStatusCode.Unauthorized);
-            if (path == "/agent/heartbeat") return Answer(HttpStatusCode.OK, new { settingsVersion = 1, settings = new { } });
+            if (path == "/agent/heartbeat")
+            {
+                if (FailHeartbeats) throw new HttpRequestException("Connection refused");
+                Heartbeats.Enqueue(await request.Content!.ReadAsStringAsync(ct));
+                return Answer(HttpStatusCode.OK, new { settingsVersion = Settings.Version, settings = Settings.Values });
+            }
             if (path == "/agent/jobs/next")
             {
                 if (Jobs == 0) return Answer(HttpStatusCode.NoContent);
@@ -647,24 +786,45 @@ public sealed class AgentDesktopTests : IDisposable
             return Answer(HttpStatusCode.NoContent);
         }
 
-        private static Task<HttpResponseMessage> Answer(HttpStatusCode code, object? body = null) =>
-            Task.FromResult(new HttpResponseMessage(code) { Content = body is null ? null : JsonContent.Create(body) });
+        private static HttpResponseMessage Answer(HttpStatusCode code, object? body = null) =>
+            new(code) { Content = body is null ? null : JsonContent.Create(body) };
     }
 
     private sealed class HookHost : IModelHost, IReceiptModel
     {
         public Action? OnRead { get; init; }
+        /// <summary>Reading lasts until this is done.</summary>
+        public Func<Task>? Reading { get; init; }
+        public Action? OnApply { get; init; }
+        /// <summary>The threads the model was started with, each time.</summary>
+        public ConcurrentQueue<int?> Applied { get; } = new();
         public IReceiptModel Model => this;
         public string ModelName => "fake-model";
-        public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct) => Task.CompletedTask;
+        public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct)
+        {
+            OnApply?.Invoke();
+            Applied.Enqueue(threads);
+            return Task.CompletedTask;
+        }
         public Task EnsureRunningAsync(CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
+        public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
         {
             OnRead?.Invoke();
-            return Task.FromResult(new ReceiptResult(null, null, 100, "EUR", []));
+            if (Reading is not null) await Reading();
+            return new ReceiptResult(null, null, 100, "EUR", []);
         }
         public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> ready)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!ready())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("It did not happen");
+            await Task.Delay(20);
+        }
     }
 
     private async Task<AgentStatus> WaitForAsync(Func<AgentStatus, bool> ready, int seconds = 10)

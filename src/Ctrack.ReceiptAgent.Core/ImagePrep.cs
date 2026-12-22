@@ -26,15 +26,16 @@ public static class ImagePrep
     /// </summary>
     private const double ModelPixels = 2116 * 32 * 32;
 
-    public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide, PrepSteps steps = PrepSteps.All) =>
+    public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide, PrepSteps steps = PrepSteps.All,
+        TextWriter? log = null) =>
         Prepare(input, contentType, maxSide,
             steps.HasFlag(PrepSteps.FindReceipt) ? ReceiptStraightener.Straighten : _ => null,
             FiscalCodeReader.Read,
-            steps.HasFlag(PrepSteps.EvenLighting) ? Lighting.Even : _ => null);
+            steps.HasFlag(PrepSteps.EvenLighting) ? Lighting.Even : _ => null, log);
 
     /// <summary>With the steps given. One that returns null or fails is left out: the photo can still be read without it.</summary>
     public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide,
-        Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light)
+        Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light, TextWriter? log = null)
     {
         if (contentType == "application/pdf")
             throw new NotSupportedException("PDF receipts are not supported by the local agent yet; upload a photo instead.");

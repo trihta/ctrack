@@ -35,6 +35,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>How often status.json is rewritten while waiting or busy; readers call it stale after 2 minutes.</summary>
     public TimeSpan StatusRefresh { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>How often the server hears from the agent, also while a receipt is read (it calls it offline after 3 minutes).</summary>
+    public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The last error of an agent whose token the server refused; the desktop app looks for it.</summary>
+    public const string TokenRefused = "The server refused this agent's token";
+
     /// <summary>The first wait after a failure; it doubles up to 5 minutes.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
 
@@ -207,6 +213,13 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         TimeoutException or TaskCanceledException => "Reading took too long",
         _ => $"Reading failed ({ex.GetType().Name})",
     };
+
+    /// <summary>From nothing to waiting for receipts: settings from the server, then the model, then the loop.</summary>
+    public async Task StartAndRunAsync(CancellationToken ct)
+    {
+        await HeartbeatAsync(ct, force: true);
+        await RunAsync(ct);
+    }
 
     public async Task RunAsync(CancellationToken ct)
     {

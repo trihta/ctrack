@@ -446,6 +446,8 @@ public sealed class ReceiptReadingTests
     [InlineData("2.00 KOS * 1.00 KG", 200, null)]
     [InlineData("0.00 KOS * 1.00", 0, null)]
     [InlineData(null, 100, null)]
+    [InlineData("79228162514264337593543950335 * 2.00 KOS", 100, null)] // the product is larger than a decimal can be
+    [InlineData("79228162514264337593543950335 KOS * 0.5", 100, null)]
     public void Unit_in_the_printed_row_tells_the_quantity(string? row, long total, double? quantity) =>
         Assert.Equal((decimal?)quantity, CalculationRow.Quantity(row, total));
 
@@ -516,6 +518,41 @@ public sealed class ReceiptReadingTests
         Assert.Equal((300, code), Run(_ => throw Error(), (_, _) => code, m => m.Clone()));
         Assert.Equal((150, null), Run(Half, (_, _) => throw Error(), m => m.Clone()));
         Assert.Equal((150, code), Run(Half, (_, _) => code, _ => throw Error()));
+    }
+
+    [Fact]
+    public void A_preparation_step_that_fails_is_named_in_the_log_without_its_message()
+    {
+        using var image = new Mat(300, 200, MatType.CV_8UC3, new Scalar(90, 90, 90));
+        var log = new StringWriter();
+        ImagePrep.Prepare(image.ToBytes(".png"), "image/png", 2048, _ => null,
+            (_, _) => throw new InvalidOperationException("TRGOVINA LIPA 16,62"), _ => throw new OpenCVException(ErrorCode.StsError, "f", "m", "file", 1), log);
+        var lines = log.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("fiscal code", lines[0]);
+        Assert.Contains(nameof(InvalidOperationException), lines[0]);
+        Assert.DoesNotContain("LIPA", lines[0]);
+        Assert.Contains("lighting", lines[1]);
+        Assert.Contains(nameof(OpenCVException), lines[1]);
+    }
+
+    [Theory]
+    [InlineData("Sorry, I can't read this.")]
+    [InlineData("} nothing {")]
+    [InlineData("{\"store\": \"LIPA\", ")]
+    [InlineData("{\"store\": \"LIPA\" oops}")]
+    public void Answer_that_is_not_json_is_not_blamed_on_the_photo(string answer)
+    {
+        var error = Assert.ThrowsAny<Exception>(() => LlamaReceiptModel.Parse(answer));
+        Assert.Equal("The model's answer could not be understood", AgentRunner.Describe(error));
+    }
+
+    [Fact]
+    public void Number_that_is_absurdly_large_does_not_fail_the_receipt()
+    {
+        var result = LlamaReceiptModel.Parse("""{"total":1e60,"lines":[{"text":"SIR","row":null,"qty":1e60,"total":9.3},{"text":"KRUH","row":null,"qty":1,"total":9e27}]}""");
+        Assert.Null(result.TotalMinor);
+        Assert.Equal([new ResultLine("SIR", 1m, 930)], result.Lines);
     }
 
     [Fact]
