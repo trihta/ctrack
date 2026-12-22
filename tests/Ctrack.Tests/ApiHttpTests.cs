@@ -447,7 +447,7 @@ public class ApiHttpTests
             "account_members", "community_invites", // other people
             "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", // paired programs: paired again
         ];
-        var tables = (await Q.Scalar<string>(db.Super, null, """
+        var tables = (await Q.Scalar<string>(db.ConnectionString("super"), null, """
             select string_agg(table_name, ',') from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'
             """))!.Split(',');
         Assert.Empty(tables.Except(ExportEndpoints.Raw.Select(r => r.Table)).Except(left));
