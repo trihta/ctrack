@@ -85,7 +85,8 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
   const isDone = (i: ShoppingItem) => ticks[i.id] ?? i.done;
   const tick = (i: ShoppingItem, done: boolean) => {
     setTicks((t) => ({ ...t, [i.id]: done }));
-    save.mutate({ item: i, done }, { onSettled: () => setTicks(({ [i.id]: _, ...rest }) => rest) });
+    // The error is shown through save.error.
+    save.mutateAsync({ item: i, done }).catch(() => undefined).finally(() => setTicks(({ [i.id]: _, ...rest }) => rest));
   };
   const ticked = items.filter((i) => isDone(i) && i.canEdit);
 
