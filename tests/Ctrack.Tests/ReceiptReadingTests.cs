@@ -392,6 +392,27 @@ public sealed class ReceiptReadingTests
         Assert.DoesNotContain("lines", request);
     }
 
+    [Theory]
+    [InlineData("4.65 * 2.00 KOS = 9.30", 2.0)]
+    [InlineData("1.530 * 20.09 L = 30.74", 20.09)]
+    [InlineData("1.655 KG * 2.09 = 3.46", 1.655)]
+    [InlineData("1,234 kg x 1,99 EUR/kg", 1.234)]
+    [InlineData("3 KOSx1,35", 3.0)]
+    [InlineData("2 x 1,29", null)]         // no unit: the model's own answer counts
+    [InlineData("VIJAKI 4X40 100/1", null)]
+    [InlineData("2.00 KOS * 1.00 KG", null)]
+    [InlineData("0.00 KOS * 1.00", null)]
+    [InlineData(null, null)]
+    public void Unit_in_the_printed_row_tells_the_quantity(string? row, double? quantity) =>
+        Assert.Equal((decimal?)quantity, CalculationRow.Quantity(row));
+
+    [Fact]
+    public void Quantity_comes_from_the_printed_row_before_the_models_own_number()
+    {
+        var result = LlamaReceiptModel.Parse("""{"total":15.3,"lines":[{"text":"SIR","row":"4.65 * 2.00 KOS = 9.30","qty":4.65,"total":9.3},{"text":"KRUH","row":null,"qty":2,"total":6}]}""");
+        Assert.Equal([new ResultLine("SIR", 2.00m, 930), new ResultLine("KRUH", 2m, 600)], result.Lines);
+    }
+
     [Fact]
     public void Quantity_may_have_decimals()
     {
