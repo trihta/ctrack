@@ -1,5 +1,5 @@
 #!/bin/bash
-# ctrack first-boot setup for a fresh Ubuntu 24.04 VM (Vultr "Cloud-Init User-Data", or run by hand as root).
+# ctrack first-boot setup for a fresh Ubuntu 26.04 VM (Vultr "Cloud-Init User-Data", or run by hand as root).
 #
 # Before pasting into Vultr, set the two values below. This file holds no secrets: database passwords are
 # generated on the server, and provider secrets are typed later into finish-setup (never pasted here).
@@ -17,12 +17,15 @@ CTRACK_VPN="tailscale"                      # tailscale, wireguard (to a router 
 
 set -euo pipefail
 exec > >(tee -a /var/log/ctrack-bootstrap.log) 2>&1
+if [ "$(. /etc/os-release && echo "$ID $VERSION_ID")" != "ubuntu 26.04" ]; then
+  echo "cTrack supports Ubuntu 26.04 LTS only; nothing was changed."; exit 1
+fi
 if [[ "$CTRACK_DOMAIN" == *example.com ]]; then
   echo "WARNING: CTRACK_DOMAIN is still the example; set it in /opt/ctrack/.env before the first deploy."
 fi
 echo "== ctrack bootstrap $(date -u +%FT%TZ)"
 export DEBIAN_FRONTEND=noninteractive
-APT=(apt-get -y -q -o DPkg::Lock::Timeout=600)
+APT=(apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3)
 
 # ---------- packages and automatic security updates ----------
 "${APT[@]}" update
@@ -55,7 +58,7 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 EOF
-  # Ubuntu 24.04 starts sshd on the first connection (socket activation), so at first boot its runtime
+  # Ubuntu starts sshd on the first connection (socket activation), so at first boot its runtime
   # folder may not exist yet and every sshd -t / -T check would fail.
   install -d -m 755 /run/sshd
   # sshd uses the first value it reads. If the main config sets these before including the drop-in
