@@ -295,7 +295,7 @@ public class CommunityAgentTests
         return ~crc;
     }
 
-    private static async Task<(Guid Id, string Reader)> UploadAsync(ApiFactory api, Guid user, byte[]? bytes = null)
+    internal static async Task<(Guid Id, string Reader)> UploadAsync(ApiFactory api, Guid user, byte[]? bytes = null)
     {
         if (bytes is null)
         {
@@ -313,7 +313,7 @@ public class CommunityAgentTests
 
     private static AgentConfig TempConfig() => AgentConfig.Load(Path.Combine(Path.GetTempPath(), $"agent-{Guid.NewGuid():N}.json"));
 
-    private sealed class FakeHost : IModelHost
+    internal sealed class FakeHost : IModelHost
     {
         public IReceiptModel Model { get; } = new FakeModel();
         public string ModelName => "fake-model";
