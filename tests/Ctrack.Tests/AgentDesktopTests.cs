@@ -1105,6 +1105,121 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Null(AgentStatusFile.Read(_dir)!.LastError);
     }
 
+    /// <summary>In a window or a service each of these would open a console of its own on Windows.</summary>
+    [Fact]
+    public void Programs_are_started_without_a_window()
+    {
+        var info = HiddenProgram.Info("/x/program", "a b", "c");
+        Assert.True(info.CreateNoWindow);
+        Assert.False(info.UseShellExecute);
+        Assert.Equal(["a b", "c"], info.ArgumentList);
+        // Nothing else in the agent starts a program by itself.
+        var source = new DirectoryInfo(AppContext.BaseDirectory);
+        while (source is not null && !File.Exists(Path.Combine(source.FullName, "ctrack.slnx"))) source = source.Parent;
+        var others = Directory.GetFiles(Path.Combine(source!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => f.Contains("ReceiptAgent") && File.ReadAllText(f).Contains("new ProcessStartInfo("))
+            .Select(Path.GetFileName);
+        Assert.Equal(["Links.cs", "ServiceControl.cs"], others.Order()); // what the person sees: a page, a folder, the question for rights
+    }
+
+    /// <summary>llama.cpp on Windows can't open the picture part of the model by a path with č in it.</summary>
+    [Fact]
+    public void Model_is_named_from_the_agent_folder()
+    {
+        var dir = Path.Combine(_dir, "mapa č ž");
+        var config = AgentConfig.Load(Path.Combine(dir, "agent.json"));
+        var elsewhere = Path.Combine(_dir, "other", "m.gguf");
+        var exe = Path.Combine(dir, "llama", "llama-server");
+        var info = LlamaServer.StartInfo(config, exe, config.Resolve(config.Llama.Model), elsewhere, 8089);
+        Assert.Equal((exe, dir, true), (info.FileName, info.WorkingDirectory, info.CreateNoWindow));
+        Assert.Equal(Path.Combine("model", "Qwen3VL-2B-Instruct-Q4_K_M.gguf"), info.ArgumentList[1]);
+        Assert.Equal(elsewhere, info.ArgumentList[3]);
+        if (OperatingSystem.IsLinux()) Assert.StartsWith(Path.Combine(dir, "llama"), info.Environment["LD_LIBRARY_PATH"]);
+    }
+
+    /// <summary>The bundle holds no agent.json, so unpacking a new version can't overwrite a pairing.</summary>
+    [Fact]
+    public void Settings_file_is_made_when_it_is_needed()
+    {
+        Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "agent.json")));
+        var config = Config();
+        config.Token = "ctra_first";
+        config.Save();
+        config.Token = "ctra_second";
+        config.Save();
+        Assert.Equal("ctra_second", Config().Token);
+        Assert.Equal("agent.json", Path.GetFileName(Assert.Single(Directory.GetFiles(_dir))));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(config.Path));
+    }
+
+    [Fact]
+    public async Task Pairing_in_a_terminal_is_refused_while_an_agent_runs()
+    {
+        using (InstanceLock.TryAcquire(_dir))
+        {
+            using var process = Agent("pair", "http://localhost:9", "ABCD-2345", "--config", Path.Combine(_dir, "agent.json"));
+            var (exitCode, _, error) = await FinishAsync(process);
+            Assert.Equal((4, SettingsChange.StopFirst), (exitCode, error.Trim())); // before the code is sent
+        }
+        using var free = Agent("pair", "http://localhost:9", "ABCD-2345", "--config", Path.Combine(_dir, "agent.json"));
+        Assert.Equal(1, (await FinishAsync(free)).ExitCode); // no server there
+    }
+
+    [Fact]
+    public void Pairing_code_is_not_used_when_the_token_could_not_be_saved()
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess) return;
+        MakeReadOnly();
+        Assert.Null(SettingsChange.Begin(Config(), out var problem));
+        Assert.Equal(SettingsChange.CannotSave, problem);
+    }
+
+    [Theory]
+    [InlineData("\"C:\\Users\\Ana\\My Files\\račun č\\ctrack-agent.exe\" run --service", @"C:\Users\Ana\My Files\račun č")]
+    [InlineData(@"C:\agent\ctrack-agent.exe run --service", @"C:\agent")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Windows_service_tells_its_folder(string? commandLine, string? folder) =>
+        Assert.Equal(folder, new WindowsServiceManager(_ => new ServiceResult(0, ""), System32, () => commandLine).InstalledIn());
+
+    [Theory]
+    [InlineData("/opt/ctrack agent")]
+    [InlineData("/home/ana/mapa č ž")]
+    [InlineData("/opt/100% \"mine\" \\ yours")]
+    public void Systemd_unit_tells_its_folder(string dir)
+    {
+        var unit = Path.Combine(_dir, "ctrack-agent.service");
+        var manager = new SystemdServiceManager("ana", _ => new ServiceResult(0, ""), unit);
+        Assert.Null(manager.InstalledIn());
+        File.WriteAllText(unit, Unit("ana", dir));
+        Assert.Equal(dir, manager.InstalledIn());
+    }
+
+    [Theory]
+    [InlineData(@"C:\Old agent č", @"C:\New", true, true)]
+    [InlineData(@"C:\Agent", @"c:\agent\", true, false)]
+    [InlineData("/opt/a", "/opt/a/", false, false)]
+    [InlineData("/opt/a", "/opt/A", false, true)]
+    [InlineData(null, "/opt/a", false, false)]
+    public void Service_of_another_folder_is_noticed(string? installedIn, string dir, bool windows, bool noticed) =>
+        Assert.Equal(noticed ? $"The service runs from {installedIn}. Remove it there first." : null, ServiceFolder.Elsewhere(installedIn, dir, windows));
+
+    [Theory]
+    [InlineData(@"C:\Users\Ana\AppData\Local\ctrack-agent", false)]
+    [InlineData(@"c:\users\ana\agent\", false)]
+    [InlineData(@"C:\Program Files\ctrack-agent", false)]
+    [InlineData(@"C:\Users\Public\ctrack-agent", true)]
+    [InlineData(@"C:\Program Files of mine\agent", true)]
+    [InlineData(@"C:\ctrack-agent", true)]
+    [InlineData(@"D:\Tools\ctrack agent", true)]
+    public void Folder_that_other_accounts_may_change_gets_a_warning(string dir, bool warned)
+    {
+        var warning = ServiceFolder.Risk(dir, @"C:\Users", [@"C:\Program Files", @"C:\Program Files (x86)"]);
+        Assert.Equal(warned, warning is not null);
+        if (warned) Assert.Contains(@"%LOCALAPPDATA%\ctrack-agent", warning);
+    }
+
     /// <summary>What ends llama-server when the app or a terminal agent is killed: Windows closes the handle then.</summary>
     [Fact]
     public async Task Closing_the_job_object_ends_the_programs_in_it()

@@ -46,10 +46,8 @@ public static class PdfPages
     {
         // Tests call this from a program that isn't the agent's.
         var (program, arguments) = _program ?? ("dotnet", [Path.Combine(AppContext.BaseDirectory, "ctrack-agent.dll")]);
-        var info = new ProcessStartInfo(program, [.. arguments, PdfWorker.Argument])
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
+        var info = HiddenProgram.Info(program, [.. arguments, PdfWorker.Argument]);
+        info.RedirectStandardInput = true;
         using var process = Process.Start(info) ?? throw new InvalidOperationException("The PDF reader could not be started.");
         if (OperatingSystem.IsWindows()) EndWithParent.Add(process);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);

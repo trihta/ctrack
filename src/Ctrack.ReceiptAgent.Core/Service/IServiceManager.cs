@@ -14,6 +14,8 @@ public sealed record ServiceResult(int ExitCode, string Output);
 public interface IServiceManager
 {
     ServiceState Query();
+    /// <summary>The folder of the program the installed service runs; null when there is none or it can't be told.</summary>
+    string? InstalledIn();
     IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir);
     IReadOnlyList<ServiceCommand> UninstallCommands();
     ServiceCommand Start();

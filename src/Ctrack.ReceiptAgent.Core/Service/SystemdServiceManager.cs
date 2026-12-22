@@ -24,6 +24,8 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         };
     }
 
+    public string? InstalledIn() => null;
+
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) =>
     [
         Systemctl("daemon-reload") with { WriteFile = unitPath, FileContents = Unit(agentExe, agentDir) },

@@ -473,6 +473,50 @@ public sealed class DesktopAppTests : IDisposable
         Assert.Equal(warned, MainViewModel.FolderProblem(folder) is not null);
 
     [Fact]
+    public async Task Service_of_another_folder_is_named_and_left_alone()
+    {
+        Pair();
+        _services.State = ServiceState.Running;
+        _services.Folder = Path.Combine(_dir, "old agent č");
+        var main = Main();
+        await main.RefreshAsync();
+        Assert.Equal($"The service runs from {_services.Folder}. Remove it there first.", main.ServiceElsewhere);
+        Assert.False(main.Start.CanExecute(null));
+        Assert.False(main.InstallService.CanExecute(null));
+        Assert.False(main.Stop.CanExecute(null)); // not the agent of this folder
+        Assert.Equal("Stopped", main.RunMode);
+        await main.Start.RunAsync();
+        Assert.Empty(_serviceCommands);
+
+        _services.Folder = _dir;
+        main.AskServiceNow();
+        await main.RefreshAsync();
+        Assert.Null(main.ServiceElsewhere);
+        Assert.True(main.Stop.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Pairing_waits_until_no_agent_runs_in_the_folder()
+    {
+        var server = new PairingServer();
+        var pairing = Pairing(server);
+        pairing.ServerUrl = "https://ctrack.example.com";
+        pairing.Code = "ABCD-2345";
+        using (InstanceLock.TryAcquire(_dir))
+        {
+            Assert.False(await pairing.PairAsync(CancellationToken.None));
+            Assert.Equal((SettingsChange.StopFirst, 0), (pairing.Error, server.Requests));
+        }
+        Assert.True(await pairing.PairAsync(CancellationToken.None));
+
+        var main = Main();
+        await main.RefreshAsync();
+        using (InstanceLock.TryAcquire(_dir)) await main.ConfirmUnpair.RunAsync();
+        Assert.Equal(SettingsChange.StopFirst, main.Message);
+        Assert.Equal(Token, AgentConfig.Load(ConfigPath).Token);
+    }
+
+    [Fact]
     public async Task Unpairing_forgets_the_token_but_not_under_a_running_service()
     {
         Pair();
@@ -690,6 +734,8 @@ public sealed class DesktopAppTests : IDisposable
     {
         public ServiceState State { get; set; } = ServiceState.NotInstalled;
         public ServiceState Query() => State;
+        public string? Folder { get; set; }
+        public string? InstalledIn() => Folder;
         public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) => [];
         public IReadOnlyList<ServiceCommand> UninstallCommands() => [];
         public ServiceCommand Start() => new("true", []);

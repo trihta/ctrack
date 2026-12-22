@@ -59,8 +59,7 @@ public static class ServiceManager
     /// </summary>
     public static ServiceResult Run(ServiceCommand command)
     {
-        var psi = new ProcessStartInfo(command.FileName) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in command.Arguments) psi.ArgumentList.Add(argument);
+        var psi = HiddenProgram.Info(command.FileName, command.Arguments);
         try
         {
             if (command.WriteFile is { } path)

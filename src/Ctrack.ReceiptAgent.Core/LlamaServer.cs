@@ -65,21 +65,7 @@ public sealed class LlamaServer : IAsyncDisposable
         // One left behind by an agent that was killed may still have the usual port, and would answer in our model's place.
         var port = FreePort(o.Port);
         if (port != o.Port) log.WriteLine($"Port {o.Port} is in use; the local model uses {port}.");
-        var psi = new ProcessStartInfo(exe)
-        {
-            WorkingDirectory = Path.GetDirectoryName(exe)!,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var a in new[] { "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", port.ToString(),
-                                  "-c", o.ContextSize.ToString(), "--jinja" })
-            psi.ArgumentList.Add(a);
-        if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
-        foreach (var a in o.ExtraArgs) psi.ArgumentList.Add(a);
-        // Bundled shared libraries live next to the server binary.
-        if (OperatingSystem.IsLinux())
-            psi.Environment["LD_LIBRARY_PATH"] = psi.WorkingDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+        var psi = StartInfo(config, exe, model, mmproj, port);
 
         log.WriteLine($"Starting local model ({Path.GetFileName(model)}) ...");
         server._process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
@@ -91,6 +77,20 @@ public sealed class LlamaServer : IAsyncDisposable
         server._process.BeginErrorReadLine();
         server.BaseAddress = new Uri($"http://127.0.0.1:{port}/");
         return server;
+    }
+
+    internal static ProcessStartInfo StartInfo(AgentConfig config, string exe, string model, string mmproj, int port)
+    {
+        var o = config.Llama;
+        var psi = HiddenProgram.Info(exe, "-m", model, "--mmproj", mmproj, "--host", "127.0.0.1", "--port", port.ToString(),
+            "-c", o.ContextSize.ToString(), "--jinja");
+        psi.WorkingDirectory = Path.GetDirectoryName(exe)!;
+        if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
+        foreach (var a in o.ExtraArgs) psi.ArgumentList.Add(a);
+        // Bundled shared libraries live next to the server binary.
+        if (OperatingSystem.IsLinux())
+            psi.Environment["LD_LIBRARY_PATH"] = Path.GetDirectoryName(exe) + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+        return psi;
     }
 
     /// <summary>The port, or the next one that nothing listens on. Only looks: the agent itself never listens.</summary>

@@ -29,7 +29,7 @@ public sealed class MainViewModel : Observable
     private ServiceState _service = ServiceState.Unknown;
     private string _indicatorText = "", _stateText = "", _runMode = "", _serverUrl = "", _settings = "", _logDirectory = "";
     private string _read = "–", _failed = "–", _lastTime = "–";
-    private string? _problem, _message, _token;
+    private string? _problem, _message, _token, _serviceElsewhere;
 
     /// <param name="serviceCommand">Runs <c>ctrack-agent service …</c>; null when it worked, or what to tell the person.</param>
     public MainViewModel(string configPath, AgentHost host, IServiceManager services, Func<string, Task<string?>> serviceCommand)
@@ -76,6 +76,8 @@ public sealed class MainViewModel : Observable
     /// <summary>What came of the last button.</summary>
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public string? FolderWarning { get; }
+    /// <summary>The installed service runs from another folder: neither it nor its state is this folder's.</summary>
+    public string? ServiceElsewhere { get => _serviceElsewhere; private set => Set(ref _serviceElsewhere, value); }
     public bool AskingToUnpair { get => _askingToUnpair; private set => Set(ref _askingToUnpair, value); }
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) RefreshCommands(); } }
     public ObservableCollection<string> LogLines { get; } = [];
