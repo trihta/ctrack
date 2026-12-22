@@ -213,7 +213,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
   .side .brand, .side nav a.hide-phone { display: none; }
   .side nav { flex-direction: row; gap: 0; }
   .side nav a, .side nav a[aria-current="page"] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; font-size: 11px; background: transparent; }
-  .filebtn.only-sm { display: inline-flex; }
+  .btn.only-sm { display: inline-flex; }
   .side { overflow: visible; }
   .addbox.only-sm { display: block; flex: 0 0 56px; position: relative; margin: 4px 6px; }
   button.add { width: 56px; min-height: 48px; padding: 0; border: 0; border-radius: 12px; background: var(--green); color: #fff; }
@@ -249,4 +249,28 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 .filebtn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .filebtn:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
 .filebtn.disabled { opacity: 0.55; }
-@media (min-width: 801px) { .filebtn.only-sm { display: none; } }
+@media (min-width: 801px) { .btn.only-sm { display: none; } }
+
+/* the camera page: dark, the whole screen */
+.scan { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #0c110f; color: #fff; }
+.scan header { display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; }
+.scan .icon { width: 48px; height: 48px; color: #fff; }
+.scan .icon[aria-pressed="true"] { color: #0c110f; background: #ffd54a; border-radius: 50%; }
+.scan .view { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.scan .picture { position: relative; width: 100%; height: 100%; min-height: 0; } /* picture and outline are fitted into it the same way */
+.scan .picture[hidden] { display: none; }
+.scan video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.scan .picture svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scan polygon { fill: rgba(0, 200, 120, 0.12); stroke: #fff; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.scan polygon.still { stroke: #2bd98f; fill: rgba(43, 217, 143, 0.22); }
+.scan .view > img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.scan .off { max-width: 340px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.scan .off .btn { color: var(--ink); } .scan .off .btn.primary { color: #fff; }
+.scan footer { padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; text-align: center; font-size: 15px; }
+.scan footer .row { justify-content: center; flex-wrap: nowrap; }
+.scan footer .row > button:not(.shutter) { flex: 1; padding: 0 8px; }
+.scan footer .row > button:not(.primary):not(.shutter) { background: transparent; color: #fff; border-color: #5d6a64; }
+.scan footer .check, .scan .balance { flex: 1; justify-content: flex-start; }
+.scan .shutter { width: 72px; height: 72px; min-height: 72px; padding: 0; flex: none; border-radius: 50%; border: 4px solid #fff; background: #fff; box-shadow: inset 0 0 0 3px #0c110f; }
+.scan .shutter:active { transform: scale(0.94); }
+.scan .error { color: #ffb4ab; }

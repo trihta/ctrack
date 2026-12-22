@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { api, ApiError, type Me, type Preferences } from "./api";
 import { setFormats } from "./format";
 import { Accounts } from "./pages/Accounts";
@@ -16,11 +16,13 @@ import { Consumables } from "./pages/Consumables";
 import { Planned } from "./pages/Planned";
 import { Profile } from "./pages/Profile";
 import { Receipts } from "./pages/Receipts";
+import { Scan } from "./pages/Scan";
 import { Shopping } from "./pages/Shopping";
 import { Shell } from "./Shell";
 import { Loading } from "./ui";
 
 export function App() {
+  const { pathname } = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
 
   const prefs = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences"), enabled: !!me.data });
@@ -29,6 +31,8 @@ export function App() {
   if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   if (me.error) return <div className="page"><p className="error">The server is not reachable. Try again in a moment.</p></div>;
+
+  if (pathname === "/scan") return <Scan />; // the camera takes the whole screen
 
   return (
     <Shell me={me.data}>

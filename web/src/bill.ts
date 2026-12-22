@@ -31,12 +31,16 @@ export function parseUpn(bytes: Uint8Array): Bill | null {
 
 /** Looks for a payment slip's QR code in a photo, on this device. Null when there is none (a receipt, a PDF). */
 export async function findBill(file: File): Promise<Bill | null> {
-  if (!/^image\/(jpeg|png)$/.test(file.type)) return null;
+  return /^image\/(jpeg|png)$/.test(file.type) ? findBillIn(file) : null;
+}
+
+/** The same for a picture from the camera. */
+export async function findBillIn(picture: Blob | ImageData): Promise<Bill | null> {
   try {
-    // Loaded only when a photo is added: the reader is about 1 MB.
+    // Loaded only when a picture is looked at: the reader is about 1 MB.
     const [{ prepareZXingModule, readBarcodes }, wasm] = await Promise.all([import("zxing-wasm/reader"), import("zxing-wasm/reader/zxing_reader.wasm?url")]);
     prepareZXingModule({ overrides: { locateFile: () => wasm.default } }); // from this server, not from a CDN
-    const codes = await readBarcodes(file, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 4 });
+    const codes = await readBarcodes(picture, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 4 });
     for (const code of codes) {
       const bill = code.isValid ? parseUpn(code.bytes) : null;
       if (bill) return bill;

@@ -26,6 +26,7 @@ const paths = {
   right: <path d="M9 5l7 7-7 7" />,
   camera: <><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.4" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  light: <path d="M13 3L6 13.5h5L10 21l8-11h-5.5z" />,
   grip: <path d="M5 9h14M5 15h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
 } satisfies Record<string, ReactNode>;

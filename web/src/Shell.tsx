@@ -1,12 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
-import { findBill } from "./bill";
 import { Icon, Logo, type IconName } from "./icons";
 import { usePopup } from "./popup";
-import { sendReceipt } from "./scans";
-import { ErrorText, FileButton } from "./ui";
+import { dropShared, hasShared } from "./shared";
 
 interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
 
@@ -30,6 +28,9 @@ function initials(me?: Me): string {
 
 export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   const { pathname } = useLocation();
+  const go = useNavigate();
+  // Something shared from another app while signed out is picked up after signing in.
+  useEffect(() => { void hasShared().then((yes) => { if (yes) go("/receipts?shared=1", { replace: true }); }); }, [go]);
   const current = modules.find((m) => m.sections.some(([path]) => (path === "/" ? pathname === "/" : pathname.startsWith(path))));
   return (
     <div className="shell">
@@ -63,45 +64,16 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   );
 }
 
-/** The + on phones: scan one receipt with the camera, or type an entry. */
+/** The + on phones: scan a receipt or bill with the camera, or type an entry. */
 function AddButton() {
-  const go = useNavigate();
-  const qc = useQueryClient();
   const { box, open, setOpen } = usePopup();
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-
-  const scan = async ([file]: File[]) => {
-    if (!file) return;
-    setSending(true);
-    setError(null);
-    try {
-      // A payment slip is read here, on the phone; everything else goes to the receipt reader.
-      const bill = await findBill(file);
-      if (bill) {
-        setOpen(false);
-        go("/planned", { state: { bills: [bill] } });
-        return;
-      }
-      const { id } = await sendReceipt(file);
-      await qc.invalidateQueries({ queryKey: ["scans"] });
-      setOpen(false);
-      go(`/receipts?scan=${id}`);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
     <div className="addbox only-sm" ref={box}>
-      <button type="button" className="add" aria-label="Quick add" aria-expanded={open} onClick={() => { setError(null); setOpen(!open); }}><Icon name={open ? "close" : "plus"} size={26} /></button>
+      <button type="button" className="add" aria-label="Quick add" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "close" : "plus"} size={26} /></button>
       {open && (
         <div className="menu up">
-          <FileButton label={sending ? "Reading…" : "Scan receipt or bill"} camera disabled={sending} onFiles={scan} />
+          <Link to="/scan"><Icon name="camera" size={18} />Scan receipt or bill</Link>
           <Link to="/ledger?new=1" onClick={() => setOpen(false)}><Icon name="money" size={18} />New entry</Link>
-          <ErrorText error={error} />
         </div>
       )}
     </div>
@@ -115,6 +87,7 @@ function AccountMenu({ me }: { me?: Me }) {
 
   const signOut = async () => {
     await api.post("/api/logout");
+    await dropShared();
     qc.clear();
     window.location.href = "/";
   };
