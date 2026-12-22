@@ -9,7 +9,7 @@ import { useSortable } from "../sortable";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
-const keys = [["shopping"]];
+const keys = [["shopping"], ["projects"]];
 
 /** Purchase lists: "General", which fills by itself with what runs low, and as many named ones as wanted. */
 export function Shopping() {

@@ -103,7 +103,7 @@ public static class PlannedEndpoints
                 // The row lock makes two people paying at the same moment take turns; the second sees the new due date.
                 // It also needs write access: for someone who may only look, the row isn't found.
                 var plan = await Cmd(c, t, """
-                    select name, note, next_due, to_account_id, item_id, interval_unit, active from app.recurring_costs
+                    select name, note, next_due, to_account_id, item_id, interval_unit, active, project_line_id, payee_text from app.recurring_costs
                     where id = @id and kind = 'cost' for update
                     """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
                 if (plan is null) return Results.NotFound();
@@ -127,12 +127,20 @@ public static class PlannedEndpoints
                     values (@id, @cat, @payee, @note, case when @cat is null then null else 'user' end)
                     """)
                     .P("id", entryId, NpgsqlDbType.Uuid).P("cat", plan["to_account_id"] is null ? b.CategoryId : null, NpgsqlDbType.Uuid)
-                    .P("payee", plan["name"], NpgsqlDbType.Text).P("note", plan["note"], NpgsqlDbType.Text).ExecuteNonQueryAsync();
+                    .P("payee", plan["payee_text"] ?? plan["name"], NpgsqlDbType.Text).P("note", plan["note"], NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 if (plan["item_id"] is Guid item)
                     await Cmd(c, t, "insert into app.entry_item_links (entry_id, item_id) values (@e, @i) on conflict do nothing")
                         .P("e", entryId, NpgsqlDbType.Uuid).P("i", item, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 else
                     await Cmd(c, t, "select app.auto_link_entry(@id)").P("id", entryId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+
+                // Planned from a project: the payment counts as its spending, unless the project is finished or no longer the payer's to edit.
+                if (plan["project_line_id"] is Guid projectLine && plan["to_account_id"] is null)
+                    await Cmd(c, t, """
+                        insert into app.project_entries (entry_id, project_id, line_id)
+                        select e.id, l.project_id, l.id from app.project_lines l join app.projects p on p.id = l.project_id, app.entries e
+                        where l.id = @line and e.id = @entry and e.currency = p.currency and app.can_edit_project(l.project_id)
+                        """).P("line", projectLine, NpgsqlDbType.Uuid).P("entry", entryId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
                 var next = await Cmd(c, t, "select app.advance_recurring(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 var once = plan["interval_unit"] is null;

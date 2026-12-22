@@ -511,3 +511,103 @@ test("signed out users see the sign-in page and cannot reach the API", async ({ 
   const r = await request.get("/api/accounts");
   expect(r.status()).toBe(401);
 });
+
+test("projects: estimate with sections and offers; the chosen offer decides the total", async ({ page }) => {
+  await signIn(page, "pia");
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  const form = page.getByRole("form", { name: "New project" });
+  await form.getByLabel("Name").fill("Kitchen");
+  await form.getByLabel("Budget").fill("5000");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: /^Kitchen/ })).toBeVisible();
+
+  const add = page.getByRole("form", { name: "Add to General" });
+  await add.getByLabel("What is needed").fill("Tiles");
+  await add.getByLabel("Quantity").fill("2,5");
+  await add.getByLabel("Price each").fill("40");
+  await add.getByRole("button", { name: "Add" }).click();
+  await expect(page.locator(".lines li", { hasText: "Tiles" })).toContainText(/100[.,]00/);
+  await add.getByLabel("What is needed").fill("Windows");
+  await add.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByText("One line has no price yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Windows" }).click();
+  const edit = page.getByRole("form", { name: "Edit line" });
+  for (const [i, name, price] of [[1, "Local maker", "1500"], [2, "Big store", "900"]] as const) {
+    await edit.getByRole("button", { name: "Add offer" }).click();
+    await edit.getByLabel(`Name of offer ${i}`).fill(name);
+    await edit.getByLabel(`Price of offer ${i}`).fill(price);
+  }
+  await shot(page, "project-offers");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toHaveCount(0);
+  const stat = (name: string) => page.locator(".stats > div", { hasText: name });
+  await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?600[.,]00/);
+  await expect(page.locator(".totals span", { hasText: "Cheapest offers" })).toContainText(/1[.,]?000[.,]00/);
+  await expect(stat("With 10 % reserve")).toContainText(/1[.,]?760[.,]00/);
+  await page.getByRole("button", { name: "Edit Windows" }).click();
+  await edit.getByLabel("Choose offer 2").check();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?000[.,]00/);
+  await expect(stat("Left of the budget")).toContainText(/3[.,]?900[.,]00/);
+  await page.getByLabel("State of Windows").selectOption("decided");
+  await expect(page.locator(".totals span", { hasText: "Decided or bought" })).toContainText(/900[.,]00/);
+  await shot(page, "project");
+
+  // From the estimate to real life: planned, paid, and the payment counts as spending.
+  const card = await page.evaluate(async () => (await (await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ name: "Card" }) })).json()).id);
+  await page.reload();
+  await page.getByRole("button", { name: "Edit Windows" }).click();
+  await expect(edit.getByLabel("Amount to pay")).toHaveValue(/^900[.,]00$/); // what is still open
+  await edit.getByLabel("Amount to pay").fill("400");
+  await edit.getByRole("button", { name: "Add to planned costs" }).click();
+  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Planned .*400[.,]00/);
+  await edit.getByRole("button", { name: "Close" }).click();
+  await page.goto("/planned");
+  await page.getByRole("button", { name: /^Pay Windows/ }).click();
+  const pay = page.getByRole("form", { name: /^Pay Windows/ });
+  await pay.getByLabel("From account").selectOption(card);
+  await pay.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(pay).toHaveCount(0);
+  await page.goto("/projects");
+  await page.getByRole("link", { name: "Open Kitchen" }).click();
+  await expect(stat("Spent so far")).toContainText(/400[.,]00/);
+  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Spent .*400[.,]00/);
+
+  // On a purchase list; ticked there, bought here.
+  await page.getByRole("button", { name: "Edit Tiles" }).click();
+  await edit.getByRole("button", { name: "Add to the list" }).click();
+  await expect(edit.getByText("On the purchase list General")).toBeVisible();
+  await edit.getByRole("button", { name: "Close" }).click();
+  await page.goto("/shopping");
+  await page.getByLabel("Bought Tiles").check();
+  await expect(page.locator(".lines li.done")).toHaveCount(1);
+
+  // An entry of its own, assigned while adding it.
+  await page.goto("/ledger?new=1");
+  const entry = page.getByRole("form", { name: "New entry" });
+  await entry.getByLabel("Amount").fill("95");
+  await entry.getByLabel("Paid to").fill("Tile shop");
+  await entry.getByLabel("Project", { exact: true }).selectOption({ label: "Kitchen" });
+  await entry.getByLabel("For which line").selectOption({ label: "Tiles" });
+  await entry.getByRole("button", { name: "Save" }).click();
+  await expect(entry).toHaveCount(0);
+  await page.goto("/projects");
+  await page.getByRole("link", { name: "Open Kitchen" }).click();
+  await expect(page.getByLabel("State of Tiles")).toHaveValue("bought");
+  await expect(stat("Spent so far")).toContainText(/495[.,]00/);
+  await expect(page.getByRole("row", { name: /Tile shop/ })).toBeVisible();
+  // Tiles are bought for 95 instead of 100; windows are still expected at 900.
+  await expect(stat("Forecast").first()).toContainText(/995[.,]00/);
+  await shot(page, "project-spending");
+
+  // Finished: nothing can be changed until it is opened again.
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await page.goto("/projects");
+  await expect(page.getByRole("link", { name: "Open Kitchen" })).toContainText("Finished");
+  await shot(page, "projects");
+});

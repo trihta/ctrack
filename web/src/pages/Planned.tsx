@@ -10,7 +10,7 @@ import { dueUntil, repeats, sumDue } from "../planned";
 import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const keys = [["planned"]];
-const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"]];
+const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"], ["projects"]];
 
 /** What is due and what is expected: bills, repeating costs, one-off plans and loan instalments. */
 export function Planned() {

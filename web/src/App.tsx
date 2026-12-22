@@ -15,6 +15,8 @@ import { Login } from "./pages/Login";
 import { Consumables } from "./pages/Consumables";
 import { Planned } from "./pages/Planned";
 import { Profile } from "./pages/Profile";
+import { ProjectPage } from "./pages/ProjectPage";
+import { Projects } from "./pages/Projects";
 import { Receipts } from "./pages/Receipts";
 import { Scan } from "./pages/Scan";
 import { Shopping } from "./pages/Shopping";
@@ -45,6 +47,8 @@ export function App() {
         <Route path="/consumables" element={<Consumables />} />
         <Route path="/shopping" element={<Shopping />} />
         <Route path="/receipts" element={<Receipts />} />
+        <Route path="/projects" element={<Projects />} />
+        <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/communities" element={<Communities />} />
         <Route path="/communities/:id" element={<CommunityPage />} />
         <Route path="/settings/defaults" element={<Defaults />} />

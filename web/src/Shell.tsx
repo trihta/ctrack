@@ -14,12 +14,13 @@ const modules: Module[] = [
   { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
   { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase lists"]] },
+  { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
   { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
 ];
 
-// The phone bar has room for four modules and the add button; these two are in the account menu there.
-const inMenuOnPhones = ["Communities", "Settings"];
+// The phone bar has room for four modules and the add button; the others are in the account menu there.
+const inMenuOnPhones = ["Projects", "Communities", "Settings"];
 
 function initials(me?: Me): string {
   const words = (me?.name || me?.email || "?").split(/[\s.@_-]+/).filter(Boolean);
@@ -99,6 +100,7 @@ function AccountMenu({ me }: { me?: Me }) {
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
+          <Link to="/projects" className="only-sm"><Icon name="projects" size={18} />Projects</Link>
           <Link to="/communities" className="only-sm"><Icon name="communities" size={18} />Communities</Link>
           <Link to="/settings/defaults" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>

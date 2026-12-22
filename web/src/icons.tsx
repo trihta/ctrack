@@ -19,6 +19,7 @@ const paths = {
   inventory: <><path d="M4 8l8-4 8 4v8.5l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8.5M8 6l8 4" /></>,
   communities: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6" /><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.6c1.9.9 3 2.9 3 5.4" /></>,
   settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
+  projects: <><path d="M4 5h16v14H4z" /><path d="M8 15l3-4 2.5 2.5L17 9" /></>,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" /></>,
   out: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" />,
   left: <path d="M15 5l-7 7 7 7" />,

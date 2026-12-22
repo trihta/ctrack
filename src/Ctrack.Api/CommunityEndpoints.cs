@@ -8,7 +8,7 @@ namespace Ctrack.Api;
 public sealed record CommunityBody(string Name);
 public sealed record InviteBody(string Email, string? Role);
 public sealed record RoleBody(string Role);
-/// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping or shopping-list.</param>
+/// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping, shopping-list or project.</param>
 public sealed record HandOverBody(string Kind, Guid RecordId);
 public sealed record NewOwnerBody(Guid UserId);
 public sealed record AccountCommunityBody(Guid? CommunityId, string? Role);
@@ -31,6 +31,7 @@ public static class CommunityEndpoints
                    (select count(*) from app.recurring_costs where community_id = @id and owner_id is null and active) as planned,
                    (select count(*) from app.items where community_id = @id and owner_id is null) as assets,
                    (select count(*) from app.products where community_id = @id and owner_id is null) as items,
+                   (select count(*) from app.projects where community_id = @id and owner_id is null) as projects,
                    (select count(*) from app.categories where community_id = @id and owner_id is null)
                      + (select count(*) from app.payees where community_id = @id and owner_id is null)
                      + (select count(*) from app.locations where community_id = @id and owner_id is null)

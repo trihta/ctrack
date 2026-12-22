@@ -1,6 +1,6 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0011_user_defaults.sql, 0012_location_types.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0016_projects.sql, 0017_project_links.sql, 0011_user_defaults.sql, 0012_location_types.sql
 Related: security-privacy.md, integrations.md
 Last updated: 2026-12-22
 
@@ -13,6 +13,7 @@ Last updated: 2026-12-22
 - `categories`, `payees`: personal (`shared_account_id` null) or shared with one account's members. Payees carry a default category (first step of auto-classification).
 - `entries`: kind expense/income/transfer, `occurred_on`, `amount_minor`, `currency`, `visibility`, `source` (manual/bank/receipt/import) and `source_ref` (unique per account and source, used to de-duplicate imports).
 - `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates later. Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
+- Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
 - `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
 - `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
 - `entry_viewers`: for `visibility = 'custom'`, who else sees details.
