@@ -212,6 +212,9 @@ jobs:
         run: |
           TAG="agent-v$VERSION"
           LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "cTrack receipt agent $VERSION" \
+          # A version like 0.3.0-rc1 is for trying: GitHub marks it and keeps the last full version as the latest.
+          PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
+          # The tag goes on the commit that was built, which needn't be on main yet.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --target "$GITHUB_SHA" --title "cTrack receipt agent $VERSION" \
             --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
           gh release upload "$TAG" bundles/* --clobber
