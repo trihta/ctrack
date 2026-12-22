@@ -66,7 +66,7 @@ try
             await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
             var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress));
             var started = DateTime.UtcNow;
-            var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token);
+            var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token, Console.Error);
             Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 WriteIndented = true,
@@ -147,15 +147,7 @@ async Task<int> RunAgentAsync(CancellationToken ct)
         log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
         await using var host = new LlamaModelHost(config, log);
         var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log, asService ? "service" : "cli");
-        // First heartbeat: fetch the settings managed in the app, then start the model with them.
-        // If the server can't be reached yet, start the model with local settings and keep retrying.
-        try { await runner.HeartbeatAsync(ct, force: true); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-        {
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
-            await runner.StartModelAsync(ct);
-        }
-        await runner.RunAsync(ct);
+        await runner.StartAndRunAsync(ct);
         return 0;
     }
     catch (OperationCanceledException) when (ct.IsCancellationRequested) { return 0; }

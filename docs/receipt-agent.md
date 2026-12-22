@@ -97,7 +97,7 @@ The owner can change these settings in the app; the agent pulls them at its next
 | `contextSize` | 2048–65536 | model context size |
 | `paused` | true/false | a paused agent gets no work; new uploads go to the server's reader |
 
-A setting left empty uses the value in `agent.json`. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes.
+A setting left empty uses the value in `agent.json`. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*); settings that arrive then are applied right after that receipt, because applying them can restart the model.
 
 The status is visible to everyone the agent is shared with, so it holds no receipt content: errors are reported as a short reason ("The model's answer could not be understood"), never the exception text. The details stay in the agent's own console log on the owner's computer. Metrics are counts and times only (`app.agent_stats`), for the owner and members of the community it is shared with.
 
@@ -108,7 +108,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 - If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
 - Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons (for a preparation step that failed: its name and the kind of error), never stores, items or amounts: a shared agent reads other people's receipts.
 - Only one agent runs per agent folder: `run` holds `agent.lock`, and a second one exits with code 4. The file stays in the folder; it counts only while an agent holds it (not after one stopped or was killed).
-- A running agent writes `status.json` next to `agent.json` for other programs on the same computer: connection, state, read and failed counts, last error reason, next retry, settings in effect, version, run mode, process id and `updatedAt` (UTC). Like the log it holds no stores, items or amounts. It is rewritten at least every 30 seconds. The agent is not running if the state is `stopped` (written when it stops or its token is refused), the file is older than 2 minutes, or its process is gone.
+- A running agent writes `status.json` next to `agent.json` for other programs on the same computer: connection, state, read and failed counts, last error reason, next retry, settings in effect, version, run mode, process id and `updatedAt` (UTC). Like the log it holds no stores, items or amounts. It is rewritten at least every 30 seconds. The agent is not running if the state is `stopped` (written when it stops, its token is refused or the model can't be started; `lastError` says which), the file is older than 2 minutes, or its process is gone.
 - A folder that can't be written to (permissions, read-only disk) costs the status file and the log, not the agent.
 - Windows: start it as `.\ctrack-agent run` in PowerShell (PowerShell doesn't run programs from the current folder without `.\`).
 
