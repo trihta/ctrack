@@ -207,6 +207,18 @@ public sealed class ReceiptReadingTests
         Assert.Equal(new Size(expectedWidth, expectedHeight), back.Size());
     }
 
+    /// <summary>llama.cpp would shrink anything larger once more, and coarsely; the answer needs the rest of the context.</summary>
+    [Theory]
+    [InlineData(3000, 3000, 2048)]
+    [InlineData(3000, 4000, 4000)]
+    public void Pictures_have_no_more_pixels_than_the_model_takes(int width, int height, int maxSide)
+    {
+        using var image = new Mat(height, width, MatType.CV_8UC3, new Scalar(90, 90, 90));
+        using var back = Cv2.ImDecode(Prepare(image, maxSide).Jpeg, ImreadModes.Color);
+        Assert.InRange(back.Width * back.Height, 2_100_000, 2116 * 1024);
+        Assert.InRange((double)back.Width / back.Height * height / width, .998, 1.002);
+    }
+
     [Fact]
     public void Photos_are_turned_upright()
     {
@@ -412,6 +424,13 @@ public sealed class ReceiptReadingTests
         var result = LlamaReceiptModel.Parse("""{"total":15.3,"lines":[{"text":"SIR","row":"4.65 * 2.00 KOS = 9.30","qty":4.65,"total":9.3},{"text":"KRUH","row":null,"qty":2,"total":6}]}""");
         Assert.Equal([new ResultLine("SIR", 2.00m, 930), new ResultLine("KRUH", 2m, 600)], result.Lines);
     }
+
+    [Theory]
+    [InlineData("2026-12-18 12:09")]
+    [InlineData("2026-12-18T12:09:47")]
+    [InlineData("18.12.2026 12:09")]
+    public void Time_after_the_date_does_not_lose_the_date(string date) =>
+        Assert.Equal(new DateOnly(2026, 12, 18), LlamaReceiptModel.Parse($$"""{"date":"{{date}}","lines":[]}""").PurchasedOn);
 
     [Fact]
     public void Quantity_may_have_decimals()
