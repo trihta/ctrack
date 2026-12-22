@@ -32,6 +32,8 @@ public sealed class AgentConfig
     public string Token { get; set; } = "";
     public int PollSeconds { get; set; } = 10;
     public int MaxImageSide { get; set; } = 1280;
+    /// <summary>Daily log files (14 kept), relative to the agent folder.</summary>
+    public string LogDirectory { get; set; } = "logs";
     public LlamaOptions Llama { get; set; } = new();
 
     [JsonIgnore] public string Path { get; private set; } = "";

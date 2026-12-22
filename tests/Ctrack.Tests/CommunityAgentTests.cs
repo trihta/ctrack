@@ -232,6 +232,38 @@ public class CommunityAgentTests
     }
 
     [Fact]
+    public void Agent_log_writes_daily_files_and_keeps_two_weeks()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ctrack-log-" + Guid.NewGuid().ToString("N"));
+        var day = new DateTime(2026, 12, 1, 9, 0, 0);
+        var console = new StringWriter();
+        using (var log = new AgentLog(console, dir, () => day))
+        {
+            for (var i = 0; i < 20; i++) { log.WriteLine($"line {i}"); day = day.AddDays(1); }
+            log.Write("partial ");
+            log.Write("line\n");
+        }
+        var files = Directory.GetFiles(dir, "agent-*.log").Select(Path.GetFileName).Order().ToList();
+        Assert.Equal(AgentLog.KeepDays, files.Count);
+        Assert.Equal("agent-2026-12-21.log", files[^1]);
+        Assert.Contains("2026-12-21 09:00:00 partial line", File.ReadAllText(Path.Combine(dir, files[^1])));
+        Assert.Contains("line 19", console.ToString());
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public async Task Agent_keeps_retrying_when_the_server_is_unreachable()
+    {
+        var log = new StringWriter();
+        var config = TempConfig();
+        var runner = new AgentRunner(CtrackClient.For("http://127.0.0.1:9", "ctra_test"), new FakeHost(), config, log);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await runner.RunAsync(cts.Token); // must return quietly when stopped, not throw
+        Assert.Equal("offline", runner.Connection);
+        Assert.Contains("server not reachable", log.ToString());
+    }
+
+    [Fact]
     public void Malformed_and_oversized_photos_are_refused_without_decoding()
     {
         // Garbage, a truncated PNG, and a PNG whose header claims 50,000 x 50,000 pixels (a decompression bomb).
@@ -288,6 +320,7 @@ public class CommunityAgentTests
         public int Applied { get; private set; }
         public (int? Threads, int? Context) Last { get; private set; }
         public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct) { Applied++; Last = (threads, contextSize); return Task.CompletedTask; }
+        public Task EnsureRunningAsync(CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
