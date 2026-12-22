@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>ctrack-agent</AssemblyName>
     <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <!-- Released as one self-contained file per platform (see .github/workflows/agent.yml). -->
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

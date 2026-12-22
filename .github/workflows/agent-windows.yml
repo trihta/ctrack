@@ -1,0 +1,54 @@
+name: agent-windows
+
+# The receipt agent's own tests on Windows, and a PDF opened by the published Windows programs. Only when the agent or its
+# tests change. No database here: tests that need one return early (they run in ci).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/Ctrack.ReceiptAgent/**"
+      - "src/Ctrack.ReceiptAgent.Core/**"
+      - "src/Ctrack.ReceiptAgent.Desktop/**"
+      - "tests/Ctrack.Tests/AgentDesktopTests.cs"
+      - "tests/Ctrack.Tests/DesktopAppTests.cs"
+      - "tests/Ctrack.Tests/ModelHostTests.cs"
+      - "tests/Ctrack.Tests/PdfReceiptTests.cs"
+      - "tests/Ctrack.Tests/ReceiptReadingTests.cs"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "global.json"
+      - ".github/workflows/agent-windows.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest   # never self-hosted: the repository is public
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Tests of the agent (service command lines, job object, PDF, desktop app)
+        run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~AgentDesktopTests|FullyQualifiedName~DesktopAppTests|FullyQualifiedName~ModelHostTests|FullyQualifiedName~PdfReceiptTests|FullyQualifiedName~ReceiptReadingTests" --logger "console;verbosity=normal"
+      - name: The published programs open a PDF
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          pip install --quiet reportlab
+          python -c 'from reportlab.pdfgen.canvas import Canvas; c = Canvas("a.pdf"); c.drawString(99, 99, "KRUH 2.59"); c.save()'
+          for p in ReceiptAgent ReceiptAgent.Desktop; do dotnet publish "src/Ctrack.$p" -c Release -r win-x64 --self-contained -o out; done
+          for p in ctrack-agent ctrack-agent-gui; do
+            CODE=0; "out/$p.exe" read-pdf-pages < a.pdf > "$p.out" || CODE=$?
+            echo "$p: exit code $CODE, $(wc -c < "$p.out") bytes"
+            [ "$CODE" = 0 ]
+            grep -aq "KRUH 2.59" "$p.out"
+          done

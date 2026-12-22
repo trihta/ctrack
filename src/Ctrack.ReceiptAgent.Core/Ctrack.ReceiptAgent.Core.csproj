@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
     <!-- CtrackClient.Version reports this assembly's version; publishing with -p:Version sets it too. -->
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ctrack.Tests" />

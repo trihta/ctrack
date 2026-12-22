@@ -53,6 +53,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>The last error while the newest settings from the server can't be read.</summary>
     public const string SettingsNotRead = "The settings from cTrack could not be read; the last ones stay in effect";
 
+    /// <summary>The last error when the server calls a result wrong.</summary>
+    public const string ResultNotAccepted = "The server did not accept the result";
+
+    /// <summary>How long a finished result waits for the server before it is given up.</summary>
+    public TimeSpan ResultPatience { get; init; } = TimeSpan.FromMinutes(10);
+
     /// <summary>The first wait after a failure; it doubles up to 5 minutes.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
 

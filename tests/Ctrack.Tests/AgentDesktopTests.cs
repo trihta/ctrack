@@ -540,36 +540,150 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Equal(2, (await FinishAsync(unknown)).ExitCode);
     }
 
+    /// <summary>Reading takes minutes: a finished result waits for the server, and nothing else is read before it is sent.</summary>
+    [Theory]
+    [InlineData(null)] // connection refused
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Finished_result_is_sent_again_until_the_server_takes_it(HttpStatusCode? answer)
+    {
+        var server = new FakeServer { FailSubmits = 3, SubmitAnswer = answer, Jobs = 2 };
+        var takenBefore = new List<int>();
+        var host = new HookHost { OnRead = () => takenBefore.Add(server.Results.Count) };
+        var log = new StringWriter();
+        await WhileRunningAsync(Runner(server, host, TimeSpan.FromMilliseconds(50), log: log), async () =>
+        {
+            var after = await WaitForAsync(s => s.Read == 2 && s.State == "idle");
+            Assert.Equal((0, "connected", (string?)null), (after.Failed, after.Connection, after.LastError));
+        });
+        Assert.Equal([0, 4], takenBefore); // 3 failures and a success before the second receipt is read
+        Assert.Empty(server.Errors);
+        Assert.Single(server.Results.Take(4).Distinct()); // the same result each time
+        Assert.Contains("could not be sent", log.ToString());
+        AssertNoContent(log.ToString());
+    }
+
     [Fact]
-    public async Task Failed_submit_with_the_server_down_reports_idle_and_offline()
+    public async Task Result_that_waits_for_the_server_shows_and_the_pauses_grow()
     {
         var server = new FakeServer { FailSubmits = int.MaxValue };
-        var runner = Runner(server, new HookHost(), TimeSpan.FromSeconds(30));
-        using var cts = new CancellationTokenSource();
-        var run = runner.RunAsync(cts.Token);
-        try
+        var log = new StringWriter();
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromSeconds(1), log: log), async () =>
         {
-            var status = await WaitForAsync(s => s.Connection == "offline");
-            Assert.Equal("idle", status.State);
-            Assert.NotNull(status.NextRetryAt);
-        }
-        finally
+            var waiting = await WaitForAsync(s => s.Connection == "offline" && s.NextRetryAt is not null);
+            Assert.Equal(("reading", 0, 0), (waiting.State, waiting.Read, waiting.Failed));
+            await WaitUntilAsync(() => server.Results.Count == 3);
+            AssertNoContent(File.ReadAllText(Path.Combine(_dir, AgentStatusFile.FileName)));
+        });
+        var times = server.ResultTimes.ToArray();
+        Assert.InRange((times[1] - times[0]).TotalSeconds, 0.9, 1.8);
+        Assert.InRange((times[2] - times[1]).TotalSeconds, 1.9, 3.5);
+        // Stopped while waiting: said in the log, and nothing of the result is left on the disk.
+        Assert.Contains("stopped before the result", log.ToString());
+        AssertNoContent(log.ToString());
+        AssertStopped();
+        Assert.All(Directory.GetFiles(_dir, "*", SearchOption.AllDirectories), f => Assert.DoesNotContain("KRUH", File.ReadAllText(f)));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public async Task Refused_result_is_not_sent_again(HttpStatusCode answer)
+    {
+        var server = new FakeServer { FailSubmits = 1, SubmitAnswer = answer, Jobs = 2 };
+        var log = new StringWriter();
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromSeconds(30), log: log), async () =>
         {
-            cts.Cancel();
-            await run;
-        }
+            var after = await WaitForAsync(s => s.Read == 1 && s.State == "idle"); // the second one
+            Assert.Equal((0, "connected"), (after.Failed, after.Connection));
+        });
+        Assert.Equal(2, server.Results.Count);
+        Assert.Empty(server.Errors);
+        Assert.Contains($"the server doesn't take the result ({(int)answer})", log.ToString());
+        AssertNoContent(log.ToString());
+    }
+
+    [Fact]
+    public async Task Token_refused_with_the_result_stops_the_agent()
+    {
+        var server = new FakeServer { FailSubmits = 1, SubmitAnswer = HttpStatusCode.Unauthorized };
+        var log = new StringWriter();
+        await Assert.ThrowsAsync<AgentUnauthorizedException>(() => Runner(server, new HookHost(), TimeSpan.FromSeconds(30), log: log).RunAsync(CancellationToken.None));
+        Assert.Single(server.Results);
+        Assert.Empty(server.Errors);
+        Assert.Contains("the server doesn't take the result (401)", log.ToString());
+        AssertNoContent(log.ToString());
+        AssertStopped();
+    }
+
+    /// <summary>The server can't use it, now or later: the person who sent the receipt is told.</summary>
+    [Fact]
+    public async Task Result_the_server_calls_wrong_is_reported_as_failed()
+    {
+        var server = new FakeServer { FailSubmits = 1, SubmitAnswer = HttpStatusCode.BadRequest };
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromSeconds(30)), async () =>
+        {
+            var after = await WaitForAsync(s => s.Failed == 1 && s.State == "idle");
+            Assert.Equal((0, AgentRunner.ResultNotAccepted), (after.Read, after.LastError));
+        });
+        Assert.Single(server.Results);
+        Assert.Contains(AgentRunner.ResultNotAccepted, Assert.Single(server.Errors));
+    }
+
+    [Fact]
+    public async Task Result_is_given_up_after_the_time_allowed()
+    {
+        var server = new FakeServer { FailSubmits = int.MaxValue };
+        var log = new StringWriter();
+        var runner = new AgentRunner(Client(server), new HookHost(), Config(), log)
+            { RetryDelay = TimeSpan.FromMilliseconds(100), ResultPatience = TimeSpan.FromSeconds(1) };
+        await WhileRunningAsync(runner, async () =>
+        {
+            await WaitUntilAsync(() => server.Results.Count >= 3);
+            var after = await WaitForAsync(s => s.State == "idle"); // "reading" until then
+            var sent = server.Results.Count;
+            Assert.InRange(sent, 3, 7);
+            Assert.Equal((0, 0), (after.Read, after.Failed)); // not reported as failed: the server hands it out again
+            server.FailSubmits = 0;
+            server.Jobs = 1;
+            await WaitForAsync(s => s.Read == 1);
+            Assert.Equal(sent + 1, server.Results.Count);
+        });
+        Assert.Contains("given up", log.ToString());
+        Assert.Empty(server.Errors);
+        AssertNoContent(log.ToString());
+    }
+
+    /// <summary>A server that only turns results away still hears from the agent and doesn't call it offline.</summary>
+    [Fact]
+    public async Task Server_hears_from_the_agent_while_a_result_waits()
+    {
+        var server = new FakeServer { FailSubmits = int.MaxValue, SubmitAnswer = HttpStatusCode.TooManyRequests };
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100)), async () =>
+        {
+            await WaitUntilAsync(() => server.Results.Count == 1);
+            var seen = server.Heartbeats.Count;
+            await WaitUntilAsync(() => server.Heartbeats.Count >= seen + 3);
+            Assert.Equal("connected", AgentStatusFile.Read(_dir)!.Connection);
+        });
+    }
+
+    private static void AssertNoContent(string text)
+    {
+        foreach (var secret in new[] { "LIPA", "KRUH", "16,62", "1662" }) Assert.DoesNotContain(secret, text);
     }
 
     [Fact]
     public async Task After_reconnecting_the_retry_time_is_gone_while_the_next_scan_is_read()
     {
-        var server = new FakeServer { FailSubmits = 2, Jobs = 2 }; // the result and the error report of the first scan
+        var server = new FakeServer { FailSubmits = 2, Jobs = 2 }; // the result of the first scan, twice
         var seen = new List<AgentStatus>();
         var host = new HookHost { OnRead = () => seen.Add(AgentStatusFile.Read(_dir)!) };
         var runner = Runner(server, host, TimeSpan.FromMilliseconds(100));
         using var cts = new CancellationTokenSource();
         var run = runner.RunAsync(cts.Token);
-        try { await WaitForAsync(s => s.Read == 1 && s.State == "idle"); }
+        try { await WaitForAsync(s => s.Read == 2 && s.State == "idle"); }
         finally
         {
             cts.Cancel();
@@ -991,6 +1105,29 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Null(AgentStatusFile.Read(_dir)!.LastError);
     }
 
+    /// <summary>What ends llama-server when the app or a terminal agent is killed: Windows closes the handle then.</summary>
+    [Fact]
+    public async Task Closing_the_job_object_ends_the_programs_in_it()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var job = WindowsJob.CreateKillOnClose();
+        Assert.NotEqual(IntPtr.Zero, job);
+        using var child = Process.Start(new ProcessStartInfo("ping", ["-n", "60", "127.0.0.1"]) { RedirectStandardOutput = true })!;
+        try
+        {
+            Assert.True(WindowsJob.Add(job, child));
+            Assert.False(child.WaitForExit(1000));
+            Assert.True(CloseHandle(job));
+            using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await child.WaitForExitAsync(soon.Token);
+        }
+        finally { if (!child.HasExited) child.Kill(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
     private void AssertStopped()
     {
         var status = AgentStatusFile.Read(_dir)!;
@@ -999,9 +1136,10 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.False(AgentStatusFile.IsLive(status, DateTime.UtcNow, _ => true));
     }
 
+    private static CtrackClient Client(FakeServer server) => new(new HttpClient(server) { BaseAddress = new Uri("http://localhost/") }, "ctra_test");
+
     private AgentRunner Runner(FakeServer server, IModelHost host, TimeSpan retry, TimeSpan? heartbeat = null, TextWriter? log = null) =>
-        new(new CtrackClient(new HttpClient(server) { BaseAddress = new Uri("http://localhost/") }, "ctra_test"), host, Config(),
-            log ?? TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
+        new(Client(server), host, Config(), log ?? TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
 
     /// <summary>The /agent API, in memory, with failures on demand.</summary>
     internal sealed class FakeServer : HttpMessageHandler
@@ -1010,6 +1148,11 @@ public sealed class AgentDesktopTests : IDisposable
         public int Jobs { get; set; } = 1;
         /// <summary>How many result or error posts fail as if the server were down.</summary>
         public int FailSubmits { get; set; }
+        /// <summary>What the failing posts are answered with; null: the connection is refused.</summary>
+        public HttpStatusCode? SubmitAnswer { get; init; }
+        /// <summary>The results posted, also those that failed, and when.</summary>
+        public ConcurrentQueue<string> Results { get; } = new();
+        public ConcurrentQueue<DateTime> ResultTimes { get; } = new();
         public volatile bool Revoked;
         public volatile bool FailHeartbeats;
         public (int Version, object Values) Settings { get; set; } = (1, new { });
@@ -1045,10 +1188,16 @@ public sealed class AgentDesktopTests : IDisposable
                 return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
             }
             if (path.EndsWith("/error")) Errors.Enqueue(await request.Content!.ReadAsStringAsync(ct));
+            else
+            {
+                ResultTimes.Enqueue(DateTime.UtcNow);
+                Results.Enqueue($"{path} {await request.Content!.ReadAsStringAsync(ct)}");
+            }
             if (FailSubmits > 0)
             {
                 FailSubmits--;
-                throw new HttpRequestException("Connection refused");
+                if (SubmitAnswer is { } refused) return Answer(refused, "LIPA 16,62");
+                throw new HttpRequestException("Connection refused: LIPA 16,62");
             }
             return Answer(HttpStatusCode.NoContent);
         }
@@ -1088,7 +1237,7 @@ public sealed class AgentDesktopTests : IDisposable
         {
             OnRead?.Invoke();
             if (Reading is not null) await Reading();
-            return new ReceiptResult(null, null, 100, "EUR", []);
+            return new ReceiptResult("LIPA", null, 1662, "EUR", [new ResultLine("KRUH", 1, 1662)]);
         }
         public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
     }

@@ -16,6 +16,7 @@ on:
       - "tests/Ctrack.ReceiptBench/**"
       - "agent/bundle.json"
       - "agent/fetch-runtime.sh"
+      - "agent/download.sh"
       - ".github/workflows/receipt-reading.yml"
       - "Directory.Packages.props"
 
@@ -35,7 +36,7 @@ jobs:
         # The list is in tests/Ctrack.ReceiptBench/Program.cs; 5 is the default, 6 the default for PDFs.
         variant: ${{ fromJSON(inputs.full && '[0, 1, 2, 3, 4, 5, 6, 7]' || '[5, 6]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 120   # usually 15 to 40
     env:
       GH_TOKEN: ${{ github.token }}
       DOTNET_NOLOGO: "true"
@@ -78,6 +79,7 @@ jobs:
     needs: measure
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:

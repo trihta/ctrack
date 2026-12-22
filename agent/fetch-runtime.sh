@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts llama.cpp (llama/, with its licence) and the model files named in bundle.json into an agent folder.
 # Usage: agent/fetch-runtime.sh <win-x64|linux-x64> <agent folder>     Needs gh (with GH_TOKEN), jq and curl.
-# Model files are kept in ~/model-cache and checked against their SHA-256.
+# Everything is checked against the SHA-256 in bundle.json. Model files are kept in ~/model-cache.
 set -euo pipefail
 RID=$1
 mkdir -p "$2"
@@ -10,28 +10,20 @@ BUNDLE_JSON=$(cd "$(dirname "$0")" && pwd)/bundle.json
 
 REPO=$(jq -r .llamaCpp.repo "$BUNDLE_JSON")
 REL=$(jq -r .llamaCpp.release "$BUNDLE_JSON")
-PATTERN=$(jq -r --arg r "$RID" '.llamaCpp.assets[$r]' "$BUNDLE_JSON")
-if [ "$REL" = latest ]; then
-  # The newest release that actually carries a binary for this platform (some releases only point to builds).
-  REL=$(gh api "repos/$REPO/releases?per_page=40" \
-    | jq -r --arg p "$PATTERN" '[.[] | select(.draft | not) | select(any(.assets[]; .name | test($p)))][0].tag_name // empty')
-  if [ -z "$REL" ]; then echo "No recent $REPO release has an asset matching '$PATTERN'"; exit 1; fi
-fi
-ASSETS=$(gh release view "$REL" --repo "$REPO" --json assets -q '.assets[].name')
-ASSET=$(echo "$ASSETS" | grep -E "$PATTERN" | head -1 || true)
-if [ -z "$ASSET" ]; then echo "No asset matching '$PATTERN' in $REPO $REL. Available:"; echo "$ASSETS"; exit 1; fi
+ASSET=$(jq -r --arg r "$RID" '.llamaCpp.assets[$r].name' "$BUNDLE_JSON")
 echo "llama.cpp $REL: $ASSET"
 if [ -n "${GITHUB_ENV:-}" ]; then echo "LLAMA_RELEASE=$REL" >> "$GITHUB_ENV"; fi
 WORK=$(mktemp -d)
 mkdir "$WORK/x"
-gh release download "$REL" --repo "$REPO" --pattern "$ASSET" --dir "$WORK" --clobber
+"$(dirname "$BUNDLE_JSON")/download.sh" "https://github.com/$REPO/releases/download/$REL/$ASSET" \
+  "$(jq -r --arg r "$RID" '.llamaCpp.assets[$r].sha256' "$BUNDLE_JSON")" "$WORK/$ASSET"
 cd "$WORK/x"
 case "$ASSET" in *.zip) unzip -q "../$ASSET" ;; *.tar.gz) tar xzf "../$ASSET" ;; esac
 SERVER=$(find . -type f \( -name llama-server -o -name llama-server.exe \) | head -1)
 if [ -z "$SERVER" ]; then echo "llama-server not found in $ASSET"; find . | head -50; exit 1; fi
 mkdir -p "$DEST/llama" "$DEST/licenses"
 cp -a "$(dirname "$SERVER")"/. "$DEST/llama/"
-gh api "repos/$REPO/contents/LICENSE" -H "Accept: application/vnd.github.raw" > "$DEST/licenses/llama.cpp-LICENSE.txt"
+gh api "repos/$REPO/contents/LICENSE?ref=$REL" -H "Accept: application/vnd.github.raw" > "$DEST/licenses/llama.cpp-LICENSE.txt"
 
 mkdir -p ~/model-cache
 jq -c '.model.files[]' "$BUNDLE_JSON" | while read -r f; do

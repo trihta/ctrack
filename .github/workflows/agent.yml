@@ -1,14 +1,15 @@
 name: agent
 
-# Builds the all-in-one receipt agent bundles: the agent (self-contained, single file), llama.cpp's
-# llama-server, and the Qwen3-VL-2B model, per platform. The Linux bundle is smoke-tested by reading
-# a sample receipt with the real model. Publishes a GitHub release for tags agent-v* (or when asked).
+# Builds the all-in-one receipt agent bundles: the agent as a program for the command line and as a desktop app
+# (self-contained, single files), llama.cpp's llama-server, and the Qwen3-VL-2B model, for Linux and Windows. The Linux
+# bundle is smoke-tested by reading a sample receipt with the real model. Runs on pull requests that change the agent and
+# keeps both bundles there as artifacts for a week. Publishes a GitHub release for tags agent-v* (or when asked).
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version, e.g. 0.1.0
-        default: 0.1.0
+        description: Version, e.g. 0.3.0
+        default: 0.3.0
       publish:
         description: Publish a GitHub release with the bundles
         type: boolean
@@ -16,10 +17,14 @@ on:
   push:
     tags: ["agent-v*"]
   pull_request:
-    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Packages.props", "global.json"]
+    paths: ["agent/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Build.props", "Directory.Packages.props", "global.json"]
 
 permissions:
   contents: write
+
+concurrency:
+  group: agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bundle:
@@ -27,7 +32,8 @@ jobs:
       fail-fast: false
       matrix:
         rid: [linux-x64, win-x64]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest   # never self-hosted: the repository is public
+    timeout-minutes: 60       # usually about 5
     env:
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}
@@ -40,11 +46,25 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.1.0' }}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.3.0' }}"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
 
-      - name: Agent
-        run: dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
+      - name: Agent and desktop app
+        run: |
+          dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
+
+      - name: Probe (temporary)
+        run: |
+          ls -l bundle
+          gh api repos/ggml-org/llama.cpp/releases/tags/b13605 --jq '.assets[]|[.name,.digest]|@tsv' | grep -E 'win-cpu-x64|ubuntu-x64'
+          gh api repos/bblanchon/pdfium-binaries/releases/tags/chromium%2F8218 --jq '.assets[]|[.name,.digest]|@tsv' | grep -E 'linux-x64'
+          jq -r '.libraries|keys[]' src/Ctrack.ReceiptAgent.Desktop/obj/project.assets.json | while read -r l; do
+            d=~/.nuget/packages/$(echo "$l" | tr A-Z a-z); echo "== $l"; [ -d "$d" ] || continue
+            (cd "$d" && ls -p | grep -v /; grep -hoE '<(license|licenseUrl|projectUrl|repository)[^>]*>[^<]*' *.nuspec; find . -path '*native*' -type f | grep -E 'linux-x64|win-x64|build' | head -4)
+          done
+          V=$(jq -r '.libraries|keys[]' src/Ctrack.ReceiptAgent.Desktop/obj/project.assets.json | sed -n 's|^Avalonia/||p')
+          gh api "repos/AvaloniaUI/Avalonia/contents?ref=$V" --jq '.[].name' | grep -iE 'licen|notice' || true
 
       - name: Model cache
         uses: actions/cache@v4
@@ -84,12 +104,12 @@ jobs:
 
       - name: The desktop app runs the model and ends it on SIGTERM
         if: matrix.rid == 'linux-x64'
-        # In a folder of its own (it writes a log and its status there), with a made-up pairing and no server.
+        # The bundle's own files, linked into a folder where it can write its log and status, with a made-up pairing and no server.
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/app"
-          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o "$APP"
-          ln -s "$PWD/bundle/llama" "$PWD/bundle/model" "$APP/"
+          cp -al bundle "$APP"
+          rm "$APP/agent.json"
           echo '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up" }' > "$APP/agent.json"
           sudo apt-get install -y -qq xvfb xdotool > /dev/null
           export DISPLAY=:7
@@ -118,6 +138,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          EXE=""; if [ "$RID" = win-x64 ]; then EXE=.exe; fi
+          for f in "ctrack-agent$EXE" "ctrack-agent-gui$EXE" "llama/llama-server$EXE"; do
+            chmod +x "bundle/$f"   # fails if it isn't there
+          done
+          jq -e '.token == "" and .serverUrl == ""' bundle/agent.json
+          for f in status.json agent.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
+          ls -l bundle bundle/licenses
           NAME="ctrack-agent-$VERSION-$RID"
           mv bundle "$NAME"
           if [ "$RID" = win-x64 ]; then zip -r -1 -q "$NAME.zip" "$NAME"; F="$NAME.zip"; else tar czf "$NAME.tar.gz" "$NAME"; F="$NAME.tar.gz"; fi
@@ -126,12 +153,22 @@ jobs:
           [ "$SIZE" -lt 2147483648 ] || { echo "Bundle exceeds GitHub's 2 GiB asset limit"; exit 1; }
           echo "FILE=$F" >> "$GITHUB_ENV"
 
+      - name: Keep the bundle for a try by hand
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
         shell: bash
         run: |
           TAG="agent-v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "ctrack receipt agent $VERSION" \
-            --notes "Local receipt reader for ctrack. Bundles llama.cpp $LLAMA_RELEASE and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md." \
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "cTrack receipt agent $VERSION" \
+            --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA_RELEASE and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md." \
             || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$FILE" --clobber
