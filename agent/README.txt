@@ -33,6 +33,5 @@ What is in this folder
      Linux:                            sudo ./ctrack-agent service install
    Also: service status | stop | start | uninstall. Put this folder where it will stay first.
 
-Needs: 64-bit Windows 10+, Linux (glibc), or macOS on Apple silicon; about 3 GB of free RAM.
-macOS: if the system refuses to open it, run:  xattr -dr com.apple.quarantine .
+Needs: 64-bit Windows 10+ or Linux (glibc); about 3 GB of free RAM.
 Full guide: docs/receipt-agent.md in the ctrack repository.

@@ -26,14 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: linux-x64
-            os: ubuntu-latest
-          - rid: win-x64
-            os: ubuntu-latest
-          - rid: osx-arm64
-            os: macos-latest   # macOS executables must be (ad-hoc) signed, which needs a Mac
-    runs-on: ${{ matrix.os }}
+        rid: [linux-x64, win-x64]
+    runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}

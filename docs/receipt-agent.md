@@ -43,16 +43,15 @@ Download from the repository's GitHub Releases (`agent-v…`), one file per plat
 |---|---|
 | `ctrack-agent-<version>-win-x64.zip` | Windows 10/11, 64-bit |
 | `ctrack-agent-<version>-linux-x64.tar.gz` | Linux x64 (glibc) |
-| `ctrack-agent-<version>-osx-arm64.tar.gz` | macOS on Apple silicon |
 
 Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB) and a sample receipt. Needs about 3 GB free RAM; a modern 4-core CPU reads a receipt in roughly 15 to 60 seconds. No installation and no administrator rights.
 
 ## Setup
 
-1. Unpack the bundle in a folder of its own (e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent`). macOS: `xattr -dr com.apple.quarantine ~/ctrack-agent` first.
+1. Unpack the bundle in a folder of its own (e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent`).
 2. Optional test: `ctrack-agent read sample-receipt.png` (the first start loads the model, about a minute).
 3. Get a pairing code: in the app's receipt-agent settings once the frontend has them, until then `POST /api/agents/pairing`. You get a code like `ABCD-2345`, valid 15 minutes.
-4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux/macOS). Your receipt reader switches to this agent.
+4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux). Your receipt reader switches to this agent.
 5. `ctrack-agent run` and leave it running, or install it as a background service (below). `ctrack-agent status` checks settings and the connection.
 
 ## Background service (Windows, Linux)
@@ -70,7 +69,6 @@ Without the rights these need, the command says so and exits with code 5. The se
 
 - **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too. Installing in the root of a drive is refused.
 - **Linux:** systemd unit `/etc/systemd/system/ctrack-agent.service`, enabled and started at once, running as the user who ran `sudo` (or `doas`). It is never installed as root: from a root login, `install` is refused. The file system is read-only for it except the agent folder, and in that folder the program, `agent.json`, `llama/` and `model/` are read-only too: the service reads untrusted photos and must not be able to change what you later run, perhaps with `sudo`. (A unit installed by an earlier version gets this with `uninstall` and `install`.) It is restarted after 60 seconds whenever it ends, except when the agent is not paired or its token is refused (exit code 2 or 3): pair again, then `sudo ./ctrack-agent service start`.
-- **macOS:** no service support; `service` commands say so.
 
 ### Start at login
 
@@ -78,7 +76,6 @@ Instead of a service:
 
 - **Windows:** Task Scheduler › Create task › *At log on* › action `%LOCALAPPDATA%\ctrack-agent\ctrack-agent.exe` with argument `run`, *Start in* `%LOCALAPPDATA%\ctrack-agent` (the folder you unpacked it to).
 - **Linux (systemd user service):** `~/.config/systemd/user/ctrack-agent.service` with `ExecStart=%h/ctrack-agent/ctrack-agent run`, `WorkingDirectory=%h/ctrack-agent`, `Restart=on-failure`; then `systemctl --user enable --now ctrack-agent`.
-- **macOS:** a LaunchAgent plist in `~/Library/LaunchAgents` running `ctrack-agent run` with `RunAtLoad` and `KeepAlive`.
 
 ## Choosing and sharing
 
@@ -117,7 +114,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 ## GPU
 
-The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
+The Windows and Linux bundles use the CPU only; with the 2-billion-parameter model a receipt takes about 10–20 seconds on a recent desktop CPU. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
 
 ## Local settings (`agent.json`)
 
@@ -145,4 +142,4 @@ The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use t
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform (macOS on a Mac runner so the binary is signed), downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and checks that it reads the total. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.

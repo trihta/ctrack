@@ -36,7 +36,7 @@ public sealed class InstanceLock : IDisposable
     /// <summary>Somebody else has the file open exclusively (as opposed to: no permission, read-only, missing).</summary>
     private static bool IsHeld(IOException ex) => OperatingSystem.IsWindows()
         ? ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) // sharing or lock violation
-        : ex.HResult == (OperatingSystem.IsMacOS() ? 35 : 11); // EWOULDBLOCK from flock
+        : ex.HResult == 11; // EWOULDBLOCK from flock
 
     public void Dispose() => _file?.Dispose();
 }

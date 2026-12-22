@@ -4,8 +4,7 @@
     "release": "latest",
     "assets": {
       "win-x64": "bin-win-cpu-x64\\.zip$",
-      "linux-x64": "bin-ubuntu-x64\\.(zip|tar\\.gz)$",
-      "osx-arm64": "bin-macos-arm64\\.(zip|tar\\.gz)$"
+      "linux-x64": "bin-ubuntu-x64\\.(zip|tar\\.gz)$"
     }
   },
   "model": {
