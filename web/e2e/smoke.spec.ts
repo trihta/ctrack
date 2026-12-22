@@ -272,7 +272,7 @@ test("a payment slip is read from its QR code: to pay, then paid; a duplicate is
   await expect(page.getByText("1 payment slip found.")).toBeVisible();
   await page.getByRole("link", { name: "Review it" }).click();
   const slip = page.getByRole("form", { name: "Payment slip" });
-  await expect(slip.getByLabel("To")).toHaveValue("Elektro Žarek d.o.o.");
+  await expect(slip.getByLabel("To", { exact: true })).toHaveValue("Elektro Žarek d.o.o.");
   await expect(slip.getByLabel("Amount")).toHaveValue(/^86[.,]42$/);
   await expect(slip.getByLabel("Due")).toHaveValue("2027-01-15");
   await expect(slip.getByLabel("Purpose")).toHaveValue("Električna energija november");

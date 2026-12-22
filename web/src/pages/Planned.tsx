@@ -269,9 +269,9 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
         note: note || null, iban: bill.iban, reference: bill.reference || null, communityId: communityOf(community), allowDuplicate,
       })).id;
       setSavedId(id);
-      await settle("planned", id, community);
     }
     if (paid) await api.post(`/api/planned/${id}/pay`, { dueOn: due, accountId: account, paidOn: on, amountMinor: minor, visibility: visibility || null, categoryId: category || null });
+    else await settle("planned", id, community);
   }, paidKeys);
   const duplicate = !savedId && save.error instanceof ApiError && save.error.status === 409;
 
