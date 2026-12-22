@@ -55,7 +55,7 @@ The repository is private, so GitHub Actions minutes count against the account's
 ## Release details
 
 - The deploy job runs in the GitHub environment `production`: it waits for a required reviewer, and only it can read `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The SSH host key is pinned through `DEPLOY_KNOWN_HOSTS`.
-- The web app is copied as a tarball and unpacked over the old files; stale files are removed afterwards, so open browser tabs keep loading their assets during a deploy.
+- The web app is copied as a tarball and unpacked over the old files (`deploy/unpack-web.sh`); files not in the build are removed afterwards. The release fails if a file of the build is missing or the live page's scripts don't load.
 - `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older SHA (operations.md).
 - Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.
 - Images in GHCR are private; the server pulls them with a read-only token (install.md step 7).

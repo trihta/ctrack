@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix: a release could delete the app's new files together with the old ones and leave a white page. The release now checks that the app loads.
 - Communities can own accounts, assets, items, planned costs and lists. Every form asks who a thing belongs to: only me, me but shared, or the community. What a community owns stays when someone leaves; what a person shares now leaves with them (before, it stayed visible). Each community has a page with its accounts, what is coming up, its things and people. Its owner can pass it on, and deleting it first shows what goes along.
 - On an account a community owns, its owner and admins see the details of entries made from then on, including those marked amount only.
 - The app is now written cTrack. Technical names (repository, addresses, containers, database, the `ctrack-agent` program) stay lower case.
