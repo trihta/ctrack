@@ -72,6 +72,7 @@ export function Dashboard() {
                 </div>
                 <div className="legend"><span><i style={{ background: "var(--green)" }} />Income</span><span><i style={{ background: "var(--ink)" }} />Spending</span></div>
                 {flow.data?.some((m) => m.leftOut.length > 0) && <p className="muted small">Without {[...new Set(flow.data.flatMap((m) => m.leftOut))].join(", ")}: there is no exchange rate for it.</p>}
+                {flow.data?.some((m) => m.oldRates.length > 0) && <p className="muted small">{[...new Set(flow.data.flatMap((m) => m.oldRates))].join(", ")} is converted at an old rate, because no newer one is published.</p>}
               </>
             )}
           </Section>

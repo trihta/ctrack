@@ -14,7 +14,7 @@ export const fileUrl = (versionId: string, show = false) => `/api/document-versi
 export const canShow = (contentType: string) => ["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"].includes(contentType);
 
 export const size = (bytes: number) =>
-  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+  bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} kB` : `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
 
 export const closedText = {
   key: "Files can't be stored yet: the server has no key for them. Whoever runs the server sets it (docs/documents.md).",

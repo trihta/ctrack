@@ -21,8 +21,12 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
     private DateTimeOffset? _changed;
 
     /// <summary>How many rates were new or corrected.</summary>
-    public async Task<int> RunOnceAsync(CancellationToken ct)
+    public async Task<int> RunOnceAsync(CancellationToken stop)
     {
+        // The whole run: the client's own limit ends with the headers, and a download that stalls would hold this up for good.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromMinutes(5));
+        var ct = limit.Token;
         using var request = new HttpRequestMessage(HttpMethod.Get, Url);
         request.Headers.IfModifiedSince = _changed;
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -51,16 +55,24 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
         var head = csv.ReadLine()?.Split(',').Select(x => x.Trim()).ToArray() ?? [];
         if (head.Length < 2 || head[0] != "Date") throw new InvalidDataException("Not a table of rates");
         var rates = new List<DayRate>();
+        var last = new Dictionary<string, decimal>();
+        var columns = Array.FindLastIndex(head, h => h.Length > 0) + 1;
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
         while (csv.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var cells = line.Split(',');
             if (!DateOnly.TryParseExact(cells[0].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var on)) throw new InvalidDataException("A line without a date");
-            for (var i = 1; i < Math.Min(head.Length, cells.Length); i++)
+            if (on > tomorrow) throw new InvalidDataException("A day that is still to come");
+            if (cells.Length < columns) throw new InvalidDataException("A line that was cut off");
+            for (var i = 1; i < columns; i++)
             {
                 var cell = cells[i].Trim();
                 if (head[i].Length != 3 || cell is "" or "N/A") continue;
                 if (!decimal.TryParse(cell, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate) || rate <= 0) throw new InvalidDataException("A rate that isn't a number");
+                // No currency has moved like this from one published day to the next; a shifted comma does.
+                if (last.TryGetValue(head[i], out var before) && (rate > before * 5 || rate < before / 5)) throw new InvalidDataException("A rate that can't be right");
+                last[head[i]] = rate;
                 rates.Add(new DayRate(head[i], on, rate));
             }
         }
@@ -79,7 +91,9 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
         cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = rates.Select(r => r.Currency).ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Array | NpgsqlDbType.Date) { Value = rates.Select(r => r.On).ToArray() });
         cmd.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = rates.Select(r => r.PerEuro).ToArray() });
-        return await cmd.ExecuteNonQueryAsync(ct);
+        var saved = await cmd.ExecuteNonQueryAsync(ct);
+        await using var any = data.CreateCommand("select exists (select 1 from app.exchange_rates)");
+        return await any.ExecuteScalarAsync(ct) is true ? saved : throw new InvalidDataException("None of the currencies is known");
     }
 
     private static async Task CopyAsync(Stream from, Stream to, int max, CancellationToken ct)
@@ -96,19 +110,21 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var failures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
             var wait = TimeSpan.FromHours(6);
             try
             {
                 var n = await RunOnceAsync(stoppingToken);
+                failures = 0;
                 if (n > 0) log.LogInformation("Exchange rates: {Count} new", n);
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {
                 // Yesterday's rates go on being used, with their date.
-                log.LogWarning("Exchange rates could not be loaded ({Kind}); trying again in an hour", e.GetType().Name);
-                wait = TimeSpan.FromHours(1);
+                wait = TimeSpan.FromHours(Math.Min(24, Math.Pow(2, failures++)));
+                log.LogWarning("Exchange rates could not be loaded ({Kind}); trying again in {Hours} h", e.GetType().Name, wait.TotalHours);
             }
             try { await Task.Delay(wait, stoppingToken); } catch (OperationCanceledException) { return; }
         }

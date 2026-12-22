@@ -89,7 +89,11 @@ export function Ledger() {
     currencies.map((c) => money(amounts.filter((x) => x.currency === c).reduce((t, x) => t + x.minor, 0), c)).join(" + ");
   // Counted in the currency of the chosen account it touches.
   const currencyOf = (e: Entry) => (chosen.find((a) => a.id === e.accountId) ?? chosen.find((a) => a.id === e.toAccountId))?.currency ?? e.currency;
-  const sumRows = (rs: typeof rows, pick: (n: number) => number) => total(rs.map((r) => ({ currency: currencyOf(r.e), minor: pick(r.signed ?? 0) })));
+  // Between two chosen accounts nothing is earned or spent, but in different currencies one goes down and the other up.
+  const partsOf = ({ e, signed, between }: (typeof rows)[number]) => (between && e.toAmountMinor !== null && e.amountMinor !== null
+    ? [{ currency: e.currency, minor: -e.amountMinor }, { currency: everyAccount.find((a) => a.id === e.toAccountId)?.currency ?? "", minor: e.toAmountMinor }]
+    : [{ currency: currencyOf(e), minor: signed ?? 0 }]);
+  const sumRows = (rs: typeof rows, pick: (n: number) => number) => total(rs.flatMap(partsOf).map((p) => ({ ...p, minor: pick(p.minor) })));
   const words = search.trim().toLowerCase();
   const shown = rows.filter(({ e }) =>
     (!words || `${e.details?.payee ?? ""} ${e.details?.note ?? ""}`.toLowerCase().includes(words))
@@ -286,7 +290,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [arrived, setArrived] = useState<string | null>(null);
   const rate = useQuery({
     queryKey: ["rates", account.currency, other, on],
-    queryFn: () => api.get<{ rate: number; on: string }>(`/api/rates?from=${account.currency}&to=${other}&on=${on}`), enabled: !!other && !!on, retry: false,
+    queryFn: () => api.get<{ rate: number; on: string; old: boolean }>(`/api/rates?from=${account.currency}&to=${other}&on=${on}`), enabled: !!other && !!on, retry: false,
   });
   const sent = parseMoney(amount);
   const suggested = rate.data && sent ? minorToInput(Math.round(sent * rate.data.rate)) : "";
@@ -364,7 +368,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">
-            {rate.data ? `Suggested from the central bank's rate of ${date(rate.data.on)}. ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
+            {rate.data ? `Suggested from the central bank's rate (${date(rate.data.on)}${rate.data.old ? ", which is old" : ""}). ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
           </p>
         )}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>

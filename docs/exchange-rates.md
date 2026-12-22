@@ -9,14 +9,14 @@ Design: superpowers/specs/2026-12-22-exchange-rates-design.md
 ## Rates
 
 - `exchange_rates`: currency, day, how much one euro was worth. About 30 currencies since January 1999. Public data; everyone signed in reads it, only the worker writes it.
-- The worker asks for one public file (`eurofxref-hist.zip`) at start and every six hours, with If-Modified-Since. Nothing about users is sent. A file that can't be understood completely changes nothing; yesterday's rates go on being used. The admin console's overview shows the newest day.
+- The worker asks for one public file (`eurofxref-hist.zip`) at start and every six hours, with If-Modified-Since. Nothing about users is sent. A file that can't be understood completely (a line cut off, a day still to come, a rate five times the one before) changes nothing; yesterday's rates go on being used. The admin console's overview shows the newest day.
 - No rate on a day (weekend, holiday): the last one before it counts. `app.convert(minor, from, to, day)` goes through the euro and returns null without a rate.
 
 ## Rules for totals
 
 - What there is now: the newest rate. Income and spending: the rate of each entry's day.
 - Convert, add up, then round once. Never store a converted amount.
-- Null must not vanish in a sum: what has no rate is shown apart (`others`, `leftOut`). A rate older than ten days is marked as old.
+- Null must not vanish in a sum: what has no rate is shown apart (`others`, `leftOut`). A rate that was more than ten days old on its day is named (`app.rate_is_old`).
 - A page that shows single accounts or entries keeps their own currency. The ledger with accounts in several currencies shows a sum per currency.
 
 ## Transfers between currencies
@@ -24,6 +24,10 @@ Design: superpowers/specs/2026-12-22-exchange-rates-design.md
 `amount_minor` left, `to_amount_minor` arrived. The trigger `check_entry_currency` demands it between currencies and refuses a different amount within one. The form suggests it from the rate of the day; what the bank really credited is what counts. When a community is deleted, the other side of a transfer keeps what arrived.
 
 Between servers a transfer will carry both amounts, so instances never have to agree on a rate.
+
+## Rolling back a release
+
+The version before this one doesn't know `to_amount_minor`: it shows what left as what arrived, so accounts that received a transfer in another currency have a wrong balance there. Nothing stored is changed, and the figure is right again after the update.
 
 ## Not built
 

@@ -197,10 +197,12 @@ public static class LedgerExtras
                        round(coalesce(sum(e.minor) filter (where e.kind = 'income'), 0))::bigint as "incomeMinor",
                        round(coalesce(sum(e.minor) filter (where e.kind = 'expense'), 0))::bigint as "expenseMinor",
                        coalesce(bool_or(e.currency <> @currency and e.minor is not null), false) as converted,
-                       coalesce(array_agg(distinct e.currency) filter (where e.minor is null and e.kind is not null), '{}') as "leftOut"
+                       coalesce(array_agg(distinct e.currency) filter (where e.minor is null and e.kind is not null), '{}') as "leftOut",
+                       coalesce(array_agg(distinct e.currency) filter (where e.minor is not null and e.old), '{}') as "oldRates"
                 from m left join (
                   -- One conversion per day and currency, not per entry.
-                  select date_trunc('month', occurred_on)::date as month, kind, currency::text as currency, app.convert(sum(amount_minor), currency::text, @currency, occurred_on) as minor
+                  select date_trunc('month', occurred_on)::date as month, kind, currency::text as currency, app.convert(sum(amount_minor), currency::text, @currency, occurred_on) as minor,
+                         app.rate_is_old(currency::text, @currency, occurred_on) as old
                   from app.entries where kind in ('income', 'expense') and amount_minor is not null
                     and occurred_on >= date_trunc('month', current_date) - make_interval(months => @n - 1)
                   group by occurred_on, kind, currency) e on e.month = m.month
@@ -211,7 +213,7 @@ public static class LedgerExtras
         // The rate between two currencies on a day, to suggest what arrives in a transfer. "on" is the day the rate is from.
         api.MapGet("/rates", (string from, string to, DateOnly on, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             await Cmd(c, t, """
-                select app.convert(1, @from, @to, @on) as rate, least(app.rate_day(@from, @on), app.rate_day(@to, @on)) as on
+                select app.convert(1, @from, @to, @on) as rate, least(app.rate_day(@from, @on), app.rate_day(@to, @on)) as on, app.rate_is_old(@from, @to, @on) as old
                 """).P("from", from.ToUpperInvariant(), NpgsqlDbType.Text).P("to", to.ToUpperInvariant(), NpgsqlDbType.Text).P("on", on, NpgsqlDbType.Date).RowAsync()
                 is { } r && r["rate"] is not null ? Results.Ok(r) : Results.NotFound("There is no exchange rate for this")));
 
