@@ -23,7 +23,8 @@ public sealed class InstanceLock : IDisposable
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException && !IsHeld((IOException)ex))
             {
-                // Not writable: a read-only disk, or another user's file. Locking it for reading still tells whether somebody holds it, and holds it for us.
+                // Not writable: a read-only disk, or another user's file. Locking it for reading still tells whether
+                // somebody holds it, and holds it for us.
                 return new InstanceLock(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 1));
             }
         }
