@@ -41,6 +41,11 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>The last error of an agent whose token the server refused; the desktop app looks for it.</summary>
     public const string TokenRefused = "The server refused this agent's token";
 
+    /// <summary>The last error while the local model doesn't run; also what the person who sent a photo is told.</summary>
+    public const string ModelNotStarted = "The local model could not be started";
+    /// <summary>The <see cref="State"/> while the local model can't be started: nothing is read, and it is tried again.</summary>
+    public const string NoModel = "no model";
+
     /// <summary>The first wait after a failure; it doubles up to 5 minutes.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
 

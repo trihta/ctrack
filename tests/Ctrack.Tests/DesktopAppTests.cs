@@ -205,6 +205,66 @@ public sealed class DesktopAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Agent_without_a_running_model_is_not_green()
+    {
+        Pair();
+        var main = Main();
+        var retry = DateTime.UtcNow.AddMinutes(1);
+        AgentStatusFile.Write(_dir, Status(state: AgentRunner.NoModel) with { LastError = AgentRunner.ModelNotStarted, NextRetryAt = retry });
+        await main.RefreshAsync();
+        Assert.Equal(Indicator.Amber, main.Indicator);
+        Assert.Contains(retry.ToLocalTime().ToString("HH:mm"), main.IndicatorText);
+        Assert.Contains(AgentRunner.ModelNotStarted, main.Problem);
+        AgentStatusFile.Write(_dir, Status(state: "starting"));
+        await main.RefreshAsync();
+        Assert.Equal(Indicator.Amber, main.Indicator);
+    }
+
+    [Fact]
+    public async Task Refusal_is_forgotten_after_unpairing_and_pairing_again()
+    {
+        Pair();
+        var server = new AgentDesktopTests.FakeServer { Revoked = true };
+        var host = Host(server);
+        var main = Main(host);
+        await main.RefreshAsync();
+        await main.Start.RunAsync();
+        await UntilAsync(() => !host.IsRunning);
+        await main.RefreshAsync();
+        Assert.Equal(Indicator.Red, main.Indicator);
+
+        await main.ConfirmUnpair.RunAsync();
+        var pairing = Pairing(new PairingServer());
+        pairing.ServerUrl = "https://ctrack.example.com";
+        pairing.Code = "ABCD-2345";
+        Assert.True(await pairing.PairAsync(CancellationToken.None));
+        await main.RefreshAsync();
+        Assert.Null(main.Problem);
+        Assert.Equal(Indicator.Grey, main.Indicator);
+    }
+
+    /// <summary>Starting or stopping, or restarting after a failure: the service will want the folder.</summary>
+    [Fact]
+    public async Task Service_that_is_changing_state_is_what_start_and_stop_mean()
+    {
+        Pair();
+        _services.State = ServiceState.Unknown;
+        var host = Host(new AgentDesktopTests.FakeServer { Jobs = 0 });
+        var main = Main(host);
+        await main.RefreshAsync();
+        Assert.True(main.Stop.CanExecute(null));
+        await main.Start.RunAsync();
+        Assert.False(host.IsRunning);
+        Assert.Equal(["start"], _serviceCommands);
+        _services.State = ServiceState.Unknown;
+        await main.RefreshAsync();
+        main.AskServiceNow();
+        await main.RefreshAsync();
+        await main.Stop.RunAsync();
+        Assert.Equal(["start", "stop"], _serviceCommands);
+    }
+
+    [Fact]
     public async Task Status_shows_who_runs_the_agent_and_only_what_can_be_done()
     {
         Pair();

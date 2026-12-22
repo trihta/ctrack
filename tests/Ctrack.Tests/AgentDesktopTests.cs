@@ -736,6 +736,152 @@ public sealed class AgentDesktopTests : IDisposable
         AssertStopped();
     }
 
+    /// <summary>The scan was handed out already, so it is reported; no other is taken until the model runs again.</summary>
+    [Fact]
+    public async Task Model_that_cannot_be_started_again_fails_the_scan_shows_and_is_tried_again()
+    {
+        var server = new FakeServer { Jobs = 2 };
+        var tries = 0;
+        var host = new HookHost();
+        host.Restarting = () => { tries++; throw new InvalidOperationException("llama-server stopped: LIPA 16,62"); };
+        var runner = Runner(server, host, TimeSpan.FromMilliseconds(200));
+        using var cts = new CancellationTokenSource();
+        var run = runner.RunAsync(cts.Token);
+        try
+        {
+            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
+            Assert.Equal(("connected", AgentRunner.ModelNotStarted, 1), (down.Connection, down.LastError, down.Failed));
+            Assert.Contains(AgentRunner.ModelNotStarted, Assert.Single(server.Errors));
+            Assert.DoesNotContain("LIPA", server.Errors.Single());
+            var before = tries;
+            await WaitUntilAsync(() => tries > before + 1);
+            Assert.Equal(1, server.Jobs);
+            host.Restarting = null;
+            var up = await WaitForAsync(s => s.Read == 1 && s.State == "idle");
+            Assert.Null(up.LastError);
+            Assert.Equal(1, up.Failed);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Settings_the_model_does_not_start_with_show_and_are_tried_again()
+    {
+        var server = new FakeServer { Jobs = 0 };
+        var applied = 0;
+        var restarts = 0;
+        var host = new HookHost { OnApply = () => { if (++applied == 2) throw new TimeoutException("The local model did not start."); } };
+        host.Restarting = () => { restarts++; return Task.CompletedTask; };
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, host, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(100)).StartAndRunAsync(cts.Token);
+        try
+        {
+            server.Settings = (2, new { threads = 99, pollSeconds = 2 });
+            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel);
+            Assert.Equal(AgentRunner.ModelNotStarted, down.LastError);
+            var up = await WaitForAsync(s => s.State == "idle");
+            Assert.Null(up.LastError);
+            Assert.True(restarts > 0);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Server_hears_from_the_agent_while_the_model_is_started_again()
+    {
+        var server = new FakeServer();
+        var finish = new TaskCompletionSource();
+        var host = new HookHost { Restarting = () => finish.Task };
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, host, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100)).RunAsync(cts.Token);
+        try
+        {
+            await WaitUntilAsync(() => server.Jobs == 0);
+            var seen = server.Heartbeats.Count;
+            await WaitUntilAsync(() => server.Heartbeats.Count >= seen + 3);
+            finish.SetResult();
+            await WaitForAsync(s => s.Read == 1);
+        }
+        finally
+        {
+            finish.TrySetResult();
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Heartbeat_that_breaks_as_the_read_ends_does_not_cost_the_result()
+    {
+        var server = new FakeServer();
+        var finish = new TaskCompletionSource();
+        var host = new HookHost { Reading = () => finish.Task };
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, host, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100)).RunAsync(cts.Token);
+        try
+        {
+            await WaitForAsync(s => s.State == "reading");
+            var under = new TaskCompletionSource();
+            server.OnHeartbeat = async ct =>
+            {
+                server.OnHeartbeat = null;
+                under.SetResult();
+                try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { }
+                throw new InvalidOperationException("The connection broke.");
+            };
+            await under.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            finish.SetResult();
+            Assert.Equal(0, (await WaitForAsync(s => s.Read + s.Failed == 1)).Failed);
+        }
+        finally
+        {
+            finish.TrySetResult();
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Strange_answer_at_the_start_is_not_called_a_model_error()
+    {
+        var server = new FakeServer { Jobs = 0, OnHeartbeat = _ => Task.FromResult<object>(new { hello = "world" }) };
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, new HookHost(), TimeSpan.FromMilliseconds(100)).StartAndRunAsync(cts.Token);
+        try
+        {
+            var waiting = await WaitForAsync(s => s.NextRetryAt is not null);
+            Assert.Null(waiting.LastError);
+            server.OnHeartbeat = null;
+            await WaitForAsync(s => s.Connection == "connected" && s.State == "idle");
+        }
+        finally
+        {
+            cts.Cancel();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Ordinary_stop_gives_no_old_error_as_its_reason()
+    {
+        var runner = Runner(new FakeServer(), new HookHost { OnRead = () => throw new InvalidOperationException() }, TimeSpan.FromSeconds(30));
+        using var cts = new CancellationTokenSource();
+        var run = runner.RunAsync(cts.Token);
+        Assert.NotNull((await WaitForAsync(s => s.Failed == 1 && s.State == "idle")).LastError);
+        cts.Cancel();
+        await run;
+        AssertStopped();
+        Assert.Null(AgentStatusFile.Read(_dir)!.LastError);
+    }
+
     private void AssertStopped()
     {
         var status = AgentStatusFile.Read(_dir)!;
@@ -758,6 +904,10 @@ public sealed class AgentDesktopTests : IDisposable
         public volatile bool Revoked;
         public volatile bool FailHeartbeats;
         public (int Version, object Values) Settings { get; set; } = (1, new { });
+        /// <summary>Runs instead of the usual answer to a heartbeat.</summary>
+        public Func<CancellationToken, Task<object>>? OnHeartbeat { get; set; }
+        /// <summary>The errors reported for scans.</summary>
+        public ConcurrentQueue<string> Errors { get; } = new();
         /// <summary>The status posted with each heartbeat.</summary>
         public ConcurrentQueue<string> Heartbeats { get; } = new();
 
@@ -769,6 +919,7 @@ public sealed class AgentDesktopTests : IDisposable
             {
                 if (FailHeartbeats) throw new HttpRequestException("Connection refused");
                 Heartbeats.Enqueue(await request.Content!.ReadAsStringAsync(ct));
+                if (OnHeartbeat is { } other) return Answer(HttpStatusCode.OK, await other(ct));
                 return Answer(HttpStatusCode.OK, new { settingsVersion = Settings.Version, settings = Settings.Values });
             }
             if (path == "/agent/jobs/next")
@@ -778,6 +929,7 @@ public sealed class AgentDesktopTests : IDisposable
                 using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
                 return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
             }
+            if (path.EndsWith("/error")) Errors.Enqueue(await request.Content!.ReadAsStringAsync(ct));
             if (FailSubmits > 0)
             {
                 FailSubmits--;
@@ -806,7 +958,9 @@ public sealed class AgentDesktopTests : IDisposable
             Applied.Enqueue(threads);
             return Task.CompletedTask;
         }
-        public Task EnsureRunningAsync(CancellationToken ct) => Task.CompletedTask;
+        /// <summary>What starting a stopped model does.</summary>
+        public Func<Task>? Restarting { get; set; }
+        public Task EnsureRunningAsync(CancellationToken ct) => Restarting?.Invoke() ?? Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
         {
