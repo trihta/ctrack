@@ -30,7 +30,8 @@ public sealed class ModelHostTests : IDisposable
                 def do_GET(self): self.send_response(200); self.end_headers()
                 def do_POST(self):
                     if os.path.exists("crash"): os.remove("crash"); os._exit(9)
-                    self.rfile.read(int(self.headers["Content-Length"]))
+                    while size := int(self.rfile.readline(), 16): self.rfile.read(size + 2) # HttpClient sends JSON in chunks
+                    self.rfile.readline()
                     answer = json.dumps(dict(store="LIPA", date=None, currency="EUR", total=1, lines=[]))
                     body = json.dumps(dict(choices=[dict(message=dict(content=answer))])).encode()
                     self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
