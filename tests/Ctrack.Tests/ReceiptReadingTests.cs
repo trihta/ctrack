@@ -320,12 +320,18 @@ public sealed class ReceiptReadingTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(2)] // out of focus
+    [InlineData(2)] // out of focus, with the grain of a phone photo
     public async Task Fiscal_code_on_the_receipt_gives_the_date_and_other_codes_are_ignored(double blur)
     {
         using var paper = Paper(Qr);
         using var photo = Photo(paper);
-        if (blur > 0) Cv2.GaussianBlur(photo, photo, new Size(), blur);
+        if (blur > 0)
+        {
+            Cv2.GaussianBlur(photo, photo, new Size(), blur);
+            using var grain = new Mat(photo.Size(), MatType.CV_16SC3);
+            Cv2.Randn(grain, new Scalar(0, 0, 0), new Scalar(8, 8, 8));
+            Cv2.Add(photo, grain, photo, dtype: MatType.CV_8UC3);
+        }
         // Old, but certain: the code overrides the model's date and nothing is asked again.
         Assert.Equal((new DateOnly(2015, 8, 15), 0), await ReadAsync(photo, new FakeModel(new(2026, 12, 20))));
         Assert.Equal((new DateOnly(2015, 8, 15), 0), await ReadAsync(photo, new FakeModel(null)));
