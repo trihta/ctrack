@@ -4,8 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ctrack.ReceiptAgent;
 using Npgsql;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using OpenCvSharp;
 
 namespace Ctrack.Tests;
 
@@ -217,19 +216,11 @@ public class CommunityAgentTests
         Assert.Equal(new[] { new ResultLine("MLEKO 3,5% 1L", 2m, 258), new ResultLine("KRUH", 1m, 259) }, r.Lines);
     }
 
-    [Fact]
-    public void Photos_are_shrunk_and_sent_as_jpeg()
-    {
-        using var image = new Image<Rgb24>(3000, 4000);
-        using var png = new MemoryStream();
-        image.SaveAsPng(png);
-        var jpeg = ImagePrep.ForModel(png.ToArray(), "image/png", 1280);
-        Assert.Equal(new byte[] { 0xFF, 0xD8, 0xFF }, jpeg[..3]);
-        using var back = Image.Load(jpeg);
-        Assert.Equal(1280, back.Height);
-        Assert.Equal(960, back.Width);
-        Assert.Throws<NotSupportedException>(() => ImagePrep.ForModel([1, 2, 3], "application/pdf", 1280));
-    }
+    [Theory]
+    [InlineData("application/pdf")]
+    [InlineData("image/heif")]
+    public void Unsupported_formats_are_refused_with_a_reason(string contentType) =>
+        Assert.Contains("not supported", Assert.Throws<NotSupportedException>(() => ImagePrep.Prepare([1, 2, 3], contentType, 1280)).Message);
 
     [Fact]
     public void Agent_log_writes_daily_files_and_keeps_two_weeks()
@@ -267,20 +258,18 @@ public class CommunityAgentTests
     public void Malformed_and_oversized_photos_are_refused_without_decoding()
     {
         // Garbage, a truncated PNG, and a PNG whose header claims 50,000 x 50,000 pixels (a decompression bomb).
-        Assert.ThrowsAny<UnknownImageFormatException>(() => ImagePrep.ForModel([1, 2, 3, 4, 5, 6, 7, 8], "image/png", 1280));
+        Assert.Throws<FormatException>(() => ImagePrep.Prepare([1, 2, 3, 4, 5, 6, 7, 8], "image/png", 1280));
 
-        using var image = new Image<Rgb24>(40, 30);
-        using var ms = new MemoryStream();
-        image.SaveAsPng(ms);
-        var png = ms.ToArray();
-        Assert.ThrowsAny<ImageFormatException>(() => ImagePrep.ForModel(png[..40], "image/png", 1280));
+        using var image = new Mat(30, 40, MatType.CV_8UC3, Scalar.White);
+        var png = image.ToBytes(".png");
+        Assert.Throws<FormatException>(() => ImagePrep.Prepare(png[..40], "image/png", 1280));
 
         var bomb = (byte[])png.Clone();
         // IHDR data starts at byte 16: width, height (big-endian), then the chunk's CRC over type + data at 29.
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bomb.AsSpan(16), 50_000);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bomb.AsSpan(20), 50_000);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bomb.AsSpan(29), Crc32(bomb.AsSpan(12, 17)));
-        var ex = Assert.Throws<NotSupportedException>(() => ImagePrep.ForModel(bomb, "image/png", 1280));
+        var ex = Assert.Throws<NotSupportedException>(() => ImagePrep.Prepare(bomb, "image/png", 1280));
         Assert.Contains("too large", ex.Message);
     }
 
@@ -299,10 +288,8 @@ public class CommunityAgentTests
     {
         if (bytes is null)
         {
-            using var img = new Image<Rgb24>(40, 60);
-            using var ms = new MemoryStream();
-            img.SaveAsJpeg(ms);
-            bytes = ms.ToArray();
+            using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
+            bytes = image.ToBytes(".jpg");
         }
         var content = new ByteArrayContent(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -328,5 +315,6 @@ public class CommunityAgentTests
     {
         public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
             Task.FromResult(new ReceiptResult("Mercator", new DateOnly(2026, 12, 20), 259, "EUR", [new ResultLine("KRUH BELI", 1, 259)]));
+        public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
     }
 }

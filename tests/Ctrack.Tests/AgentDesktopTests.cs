@@ -2,8 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Ctrack.ReceiptAgent;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using OpenCvSharp;
 
 namespace Ctrack.Tests;
 
@@ -637,10 +636,8 @@ public sealed class AgentDesktopTests : IDisposable
             {
                 if (Jobs == 0) return Answer(HttpStatusCode.NoContent);
                 Jobs--;
-                using var image = new Image<Rgb24>(40, 60);
-                using var jpeg = new MemoryStream();
-                image.SaveAsJpeg(jpeg);
-                return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(jpeg.ToArray())));
+                using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
+                return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
             }
             if (FailSubmits > 0)
             {
@@ -667,6 +664,7 @@ public sealed class AgentDesktopTests : IDisposable
             OnRead?.Invoke();
             return Task.FromResult(new ReceiptResult(null, null, 100, "EUR", []));
         }
+        public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
     }
 
     private async Task<AgentStatus> WaitForAsync(Func<AgentStatus, bool> ready, int seconds = 10)

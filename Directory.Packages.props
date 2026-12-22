@@ -14,9 +14,10 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <!-- Held at 3.1.11: 3.2.0+ needs a Six Labors licence key at build time. Known advisories are suppressed
-         until 2027-01-31 in Directory.Build.props while the licence decision is made (issue #39). -->
-    <PackageVersion Include="SixLabors.ImageSharp" Version="3.1.11" />
+    <!-- Receipt agent: image decoding and preparation. The three belong together; the slim runtimes have what it uses. -->
+    <PackageVersion Include="OpenCvSharp4" Version="4.14.0.20261127" />
+    <PackageVersion Include="OpenCvSharp4.runtime.win.slim" Version="4.14.0.20261127" />
+    <PackageVersion Include="OpenCvSharp4.official.runtime.linux-x64.slim" Version="4.14.0.20261127" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.0" />
     <!-- Pinned transitive dependency with security fixes (CODE_REVIEW.md F-07). -->
