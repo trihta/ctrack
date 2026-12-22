@@ -22,6 +22,8 @@ public sealed class MainViewModel : Observable
     private readonly LogTail _log = new();
     private DateTime _serviceAsked = DateTime.MinValue;
     private bool _paired, _live, _busy, _askingToUnpair;
+    /// <summary>The operating system has said once how the service is. Until then <see cref="Service"/> means nothing.</summary>
+    private bool _serviceKnown;
     private Indicator _indicator = Indicator.Grey;
     private AgentStatus? _status;
     private ServiceState _service = ServiceState.Unknown;
@@ -34,10 +36,10 @@ public sealed class MainViewModel : Observable
     {
         (_configPath, _host, _services, _serviceCommand) = (configPath, host, services, serviceCommand);
         FolderWarning = FolderProblem(Path.GetDirectoryName(Path.GetFullPath(configPath))!);
-        Start = new Command(() => DoAsync(StartAgentAsync), () => !Busy && _paired && !Running);
+        Start = new Command(() => DoAsync(StartAgentAsync), () => !Busy && _serviceKnown && _paired && !Running);
         Stop = new Command(() => DoAsync(StopAgentAsync), () => !Busy && (_host.IsRunning || ServiceRuns));
         InstallService = new Command(() => DoAsync(InstallAsync), () => !Busy && Service == ServiceState.NotInstalled);
-        RemoveService = new Command(() => DoAsync(RemoveAsync), () => !Busy && Service != ServiceState.NotInstalled);
+        RemoveService = new Command(() => DoAsync(RemoveAsync), () => !Busy && _serviceKnown && Service != ServiceState.NotInstalled);
         OpenLogFolder = new Command(() => { Message = Links.OpenFolder(_logDirectory); return Task.CompletedTask; });
         Unpair = new Command(() => { AskingToUnpair = true; return Task.CompletedTask; }, () => !Busy);
         KeepPairing = new Command(() => { AskingToUnpair = false; return Task.CompletedTask; });
@@ -79,7 +81,8 @@ public sealed class MainViewModel : Observable
     public ObservableCollection<string> LogLines { get; } = [];
 
     /// <summary>Also while it starts, stops or waits to be restarted (Unknown): everything but NotInstalled is the service's.</summary>
-    private bool ServiceRuns => Service is ServiceState.Running or ServiceState.Unknown || _live && Status?.RunMode == "service";
+    private bool ServiceRuns => _serviceKnown
+        && (Service is ServiceState.Running or ServiceState.Unknown || _live && Status?.RunMode == "service");
     private bool Running => _live || _host.IsRunning || Service == ServiceState.Running;
 
     /// <summary>The next refresh asks the operating system again.</summary>
@@ -102,7 +105,7 @@ public sealed class MainViewModel : Observable
                 return (found, found is not null && AgentStatusFile.IsLive(found, DateTime.UtcNow, Processes.IsAlive),
                     askService ? _services.Query() : (ServiceState?)null, _log.Read(_logDirectory));
             });
-            if (service is { } state) (Service, _serviceAsked) = (state, DateTime.UtcNow);
+            if (service is { } state) (Service, _serviceAsked, _serviceKnown) = (state, DateTime.UtcNow, true);
             if (_token is not null && _token != config.Token) _host.ForgetError(); // unpaired or paired again, here or in a terminal
             _token = config.Token;
             _paired = config.ServerUrl.Length > 0 && config.Token.Length > 0;
@@ -196,13 +199,16 @@ public sealed class MainViewModel : Observable
         await RefreshAsync();
     }
 
-    private async Task StartAgentAsync() =>
+    private async Task StartAgentAsync()
+    {
+        if (!_serviceKnown) return; // the service or this program? The next refresh tells
         Message = Service != ServiceState.NotInstalled ? await ServiceAsync("start") : await _host.StartAsync();
+    }
 
     private async Task StopAgentAsync()
     {
         if (_host.IsRunning) await _host.StopAsync();
-        else Message = await ServiceAsync("stop");
+        else if (_serviceKnown) Message = await ServiceAsync("stop");
     }
 
     private async Task InstallAsync()

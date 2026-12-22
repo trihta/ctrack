@@ -91,13 +91,17 @@ jobs:
           xdotool mousemove --window "$W" 630 102 click 1   # Start
           for i in $(seq 60); do grep -qs '"state": "idle"' "$APP/status.json" && break; sleep 2; done
           cat "$APP/status.json"
-          grep -q '"state": "idle"' "$APP/status.json" && pgrep -x llama-server
+          # One command per line: with "set -e", a failure on the left of && would not end the step.
+          grep -q '"state": "idle"' "$APP/status.json"
+          pgrep -x llama-server
           kill -TERM $P
           CODE=0; wait $P || CODE=$?
           cat "$APP/status.json" "$APP"/logs/*.log
           kill $SCREEN
-          [ "$CODE" = 0 ] && grep -q '"state": "stopped"' "$APP/status.json"
-          ! pgrep -x llama-server || { echo "llama-server was left behind"; exit 1; }
+          echo "exit code $CODE"
+          [ "$CODE" = 0 ]
+          grep -q '"state": "stopped"' "$APP/status.json"
+          if pgrep -x llama-server; then echo "llama-server was left behind"; exit 1; fi
 
       - name: Package
         shell: bash

@@ -20,6 +20,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private int _read, _failed;
     private double? _lastSeconds;
     private string? _lastError;
+    /// <summary>Set while the newest settings from the server can't be read; the last good ones stay in effect.</summary>
+    private string? _settingsError;
     private string _connection = "connecting";
     private DateTime? _connectedSince;
     private DateTime? _nextRetryAt;
@@ -43,7 +45,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>The last error of an agent whose token the server refused; the desktop app looks for it.</summary>
     public const string TokenRefused = "The server refused this agent's token";
 
-    /// <summary>The last error while the local model doesn't run; also what the person who sent a photo is told.</summary>
+    /// <summary>The last error while the local model doesn't run.</summary>
     public const string ModelNotStarted = "The local model could not be started";
     /// <summary>The <see cref="State"/> while the local model can't be started: nothing is read, and it is tried again.</summary>
     public const string NoModel = "no model";
@@ -76,7 +78,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         read = _read,
         failed = _failed,
         lastSeconds = _lastSeconds,
-        lastError = _lastError,
+        lastError = _lastError ?? _settingsError,
         connectedSince = _connectedSince,
     };
 
@@ -108,13 +110,13 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     {
         lock (_statusGate)
         {
-            _lastError = reason; // an old error of some scan is no reason for having stopped
-            _written = Snapshot() with { State = AgentStatusFile.Stopped, NextRetryAt = null };
+            // The reason only: an old error of some scan or of the settings is none for having stopped.
+            _written = Snapshot() with { State = AgentStatusFile.Stopped, NextRetryAt = null, LastError = _lastError = reason };
             AgentStatusFile.Write(config.BaseDirectory, _written);
         }
     }
 
-    private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _lastError, _nextRetryAt,
+    private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _lastError ?? _settingsError, _nextRetryAt,
         host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
         _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
         Environment.ProcessId, DateTime.UtcNow);
@@ -162,9 +164,17 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         });
     }
 
+    /// <summary>
+    /// Makes sure the model runs, without a word when it does. Asked in every round before a scan is taken, so a model
+    /// that died shows while the agent is idle and no receipt has to find out.
+    /// </summary>
+    private Task EnsureModelAsync(CancellationToken ct) =>
+        _modelError is null && host.IsRunning ? Task.CompletedTask : ModelAsync(() => host.EnsureRunningAsync(ct), ct);
+
     private Task ApplySettingsAsync(CancellationToken ct) =>
         ModelAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct), ct);
 
+    private static bool Unreachable(Exception ex) => ex is HttpRequestException or TaskCanceledException;
     private static bool Stops(Exception ex, CancellationToken ct) => ex is AgentUnauthorizedException || ct.IsCancellationRequested;
     private static string? Refused(Exception ex) => ex is AgentUnauthorizedException ? TokenRefused : null;
 
@@ -198,41 +208,77 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         if (version == _settingsVersion) return;
         var first = _settingsVersion < 0;
         _settingsVersion = version;
-        var applied = settings.Deserialize<ServerSettings>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? _settings;
-        Update(() => _settings = applied);
-        if (!first) log.WriteLine($"{DateTime.Now:HH:mm:ss} new settings from the server (version {version})");
+        ServerSettings? applied = null;
+        string? error = null;
+        try { applied = settings.Deserialize<ServerSettings>(new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
+        catch (JsonException) { error = SettingsNotRead; } // looked at again when the version changes
+        Update(() => { _settings = applied ?? _settings; _settingsError = error; });
+        if (error is not null) log.WriteLine($"{DateTime.Now:HH:mm:ss} {error} (version {version})");
+        else if (!first) log.WriteLine($"{DateTime.Now:HH:mm:ss} new settings from the server (version {version})");
         await ApplySettingsAsync(ct);
         Update(() => _state = Paused ? "paused" : "idle");
         await HeartbeatAsync(ct, force: true); // report what is now in effect (returns at once: same version)
     }
 
-    /// <summary>Handles one scan if there is one. Returns false when there is nothing to do (or paused).</summary>
+    /// <summary>
+    /// Handles one scan if there is one. Returns false when there is nothing to do (or paused). Throws when the server or
+    /// the model fails; a scan that was taken and not read then waits for its lease to end.
+    /// </summary>
     public async Task<bool> ProcessOnceAsync(CancellationToken ct)
     {
-        await HeartbeatAsync(ct);
-        if (_modelError is not null) await ModelAsync(() => host.EnsureRunningAsync(ct), ct); // before a scan is taken
+        try { await HeartbeatAsync(ct); }
+        catch (Exception ex) when (!Stops(ex, ct) && !ReferenceEquals(ex, _modelError) && (_modelError is not null || !host.IsRunning))
+        {
+            // The model doesn't wait for the server to come back. (When it can't start, that is the error to show.)
+            if (Unreachable(ex))
+            {
+                if (_connection != "offline") log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable; starting the local model meanwhile");
+                Update(() => _connection = "offline");
+            }
+            await EnsureModelAsync(ct);
+            throw;
+        }
+        await EnsureModelAsync(ct);
         if (Paused) { Update(() => _state = "paused"); return false; }
         var job = await server.NextAsync(ct);
         Connected();
         if (job is null) { Update(() => _state = "idle"); return false; }
-        try { await ModelAsync(() => host.EnsureRunningAsync(ct), ct); }
-        catch (Exception ex) when (ReferenceEquals(ex, _modelError))
+        try
         {
-            // This scan has been handed out already, and nobody else would read it now.
-            Update(() => _failed++);
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {ModelNotStarted} ({ex.GetType().Name})");
-            await server.SubmitErrorAsync(job.ScanId, ModelNotStarted, ct);
+            await EnsureModelAsync(ct); // it can have died while the server answered
+            await ReadScanAsync(job, ct);
             return true;
         }
+        catch (Exception ex) when (ReferenceEquals(ex, _modelError))
+        {
+            // Nothing is wrong with the receipt, so it isn't reported as failed.
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} not read: {ModelNotStarted}. The server hands it out again after 10 minutes.");
+            throw;
+        }
+    }
 
+    /// <summary>
+    /// Reads the scan and sends the result, or the reason why it can't be read. Throws <see cref="_modelError"/>, without
+    /// telling the server, when the model died and can't be started again.
+    /// </summary>
+    private async Task ReadScanAsync(AgentJob job, CancellationToken ct)
+    {
         Update(() => { _state = "reading"; _nextRetryAt = null; });
         var started = DateTime.UtcNow;
         try
         {
-            ReceiptResult? result = null;
-            await ReportingMeanwhileAsync(async () => result = await ReceiptReader.ReadAsync(host.Model, Convert.FromBase64String(job.Image),
-                job.ContentType, MaxImageSide, DateOnly.FromDateTime(DateTime.Now), ct, log), ct);
-            await server.SubmitResultAsync(job.ScanId, result!, ct);
+            ReceiptResult result;
+            try { result = await ReadAsync(); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                if (!await ModelDiedAsync(ex, ct)) throw;
+                // Perhaps not the receipt's fault (memory, somebody ended it): once more, and only once.
+                log.WriteLine($"{DateTime.Now:HH:mm:ss} the local model stopped while reading scan {job.ScanId}; reading it once more");
+                await EnsureModelAsync(ct);
+                Update(() => _state = "reading");
+                result = await ReadAsync();
+            }
+            await server.SubmitResultAsync(job.ScanId, result, ct);
             Update(() =>
             {
                 _read++;
@@ -240,9 +286,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 _lastSeconds = Math.Round((DateTime.UtcNow - started).TotalSeconds, 1);
             });
             // No store or amounts in the log: an agent shared with a community reads other people's receipts.
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result!.Lines.Count} lines ({_lastSeconds:0}s)");
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} read scan {job.ScanId}: {result.Lines.Count} lines ({_lastSeconds:0}s)");
         }
-        catch (Exception ex) when (ex is not AgentUnauthorizedException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is not AgentUnauthorizedException && !ct.IsCancellationRequested && !ReferenceEquals(ex, _modelError))
         {
             var reason = Describe(ex);
             Update(() => { _failed++; _lastError = reason; });
@@ -253,9 +299,27 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         finally
         {
             // Also when even the error report fails (server down): the scan is over for this agent.
-            Update(() => _state = "idle");
+            Update(() => _state = _modelError is null ? "idle" : NoModel);
         }
-        return true;
+
+        async Task<ReceiptResult> ReadAsync()
+        {
+            ReceiptResult? result = null;
+            await ReportingMeanwhileAsync(async () => result = await ReceiptReader.ReadAsync(host.Model, Convert.FromBase64String(job.Image),
+                job.ContentType, MaxImageSide, DateOnly.FromDateTime(DateTime.Now), ct, log), ct);
+            return result!;
+        }
+    }
+
+    /// <summary>
+    /// Whether the read failed because our llama-server ended. Its connections break a moment before the system reports
+    /// the end of the process, so after a broken connection this waits a little.
+    /// </summary>
+    private async Task<bool> ModelDiedAsync(Exception ex, CancellationToken ct)
+    {
+        if (ex is HttpRequestException or IOException)
+            for (var i = 0; i < 20 && host.IsRunning; i++) await Task.Delay(100, ct);
+        return !host.IsRunning;
     }
 
     /// <summary>
@@ -329,7 +393,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             try { await HeartbeatAsync(ct, force: true); }
             catch (Exception ex) when (!Stops(ex, ct) && !ReferenceEquals(ex, _modelError)) // no answer, or a strange one
             {
-                var what = ex is HttpRequestException or TaskCanceledException ? "server not reachable yet" : $"error ({ex.GetType().Name})";
+                var what = Unreachable(ex) ? "server not reachable yet" : $"error ({ex.GetType().Name})";
                 log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; starting with local settings and retrying");
                 await ApplySettingsAsync(ct);
             }
@@ -377,9 +441,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 // Server unreachable or restarting, a timeout, an unexpected answer, the local model stopping:
                 // never give up, retry with backoff up to every 5 minutes.
-                // While only the model is missing, no longer than a heartbeat: the server is there and wants to hear.
+                // While the model is missing, no longer than a heartbeat, whether or not the server is there.
                 var model = ReferenceEquals(ex, _modelError);
-                var unreachable = !model && ex is (HttpRequestException or TaskCanceledException);
+                var unreachable = !model && Unreachable(ex);
                 var longest = model ? HeartbeatInterval : TimeSpan.FromMinutes(5);
                 backoff = backoff == TimeSpan.Zero ? RetryDelay : TimeSpan.FromSeconds(Math.Min(longest.TotalSeconds, backoff.TotalSeconds * 2));
                 var what = model ? $"{ModelNotStarted} ({ex.GetType().Name})" : unreachable ? "server not reachable" : $"error ({ex.GetType().Name})";

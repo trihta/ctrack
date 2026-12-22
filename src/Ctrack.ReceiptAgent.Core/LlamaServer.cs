@@ -3,32 +3,56 @@ using System.Net.NetworkInformation;
 
 namespace Ctrack.ReceiptAgent;
 
+/// <summary>What is done to the model's process besides starting it. Tests put failures here.</summary>
 internal sealed class ModelProcess
 {
+    private bool _told;
     public Action<Process> Kill { get; init; } = process => process.Kill(entireProcessTree: true);
-    public Func<Process, bool> Protect { get; init; } = _ => true;
+    /// <summary>Makes the process end when this program is killed; false when that couldn't be set up.</summary>
+    public Func<Process, bool> Protect { get; init; } = process => !OperatingSystem.IsWindows() || EndWithParent.Add(process);
+
+    /// <summary>A failure costs only this protection, not the model. It is said once, not at every start.</summary>
+    public void ProtectOrSay(Process process, TextWriter log)
+    {
+        if (Protect(process) || _told) return;
+        _told = true;
+        log.WriteLine("Windows did not accept that the local model ends together with the agent: if the agent is killed, llama-server can stay behind.");
+    }
 }
 
 /// <summary>Starts the bundled llama-server on 127.0.0.1, waits until the model is loaded, and stops it on exit.</summary>
 public sealed class LlamaServer : IAsyncDisposable
 {
+    private readonly ModelProcess _rules;
+    private readonly Queue<string> _tail = new();
     private Process? _process;
-    private ModelProcess _rules = new();
-    /// <summary>The process started here has ended. Never so for a server that somebody else runs.</summary>
-    public bool HasExited => _process is { HasExited: true };
+    private bool _ready;
+
+    private LlamaServer(ModelProcess rules) => _rules = rules;
+
+    /// <summary>Loaded, and the process started here has not ended. A server that somebody else runs counts as running.</summary>
+    public bool IsRunning => _ready && _process is not { HasExited: true };
 
     public Uri BaseAddress { get; private set; } = new("http://127.0.0.1/");
 
-    public static Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct) => StartAsync(config, log, new ModelProcess(), ct);
-
-    internal static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, ModelProcess rules, CancellationToken ct)
+    public static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct)
     {
-        var server = new LlamaServer { _rules = rules };
+        var server = Launch(config, log, new ModelProcess());
+        try { await server.WaitUntilReadyAsync(log, ct); }
+        catch { await server.DisposeAsync(); throw; }
+        return server;
+    }
+
+    /// <summary>Starts the process; the model still has to load (<see cref="WaitUntilReadyAsync"/>). The caller ends it, whatever happens.</summary>
+    internal static LlamaServer Launch(AgentConfig config, TextWriter log, ModelProcess rules)
+    {
+        var server = new LlamaServer(rules);
         var o = config.Llama;
         if (!string.IsNullOrWhiteSpace(o.ExternalUrl))
         {
             server.BaseAddress = new Uri(o.ExternalUrl.TrimEnd('/') + "/");
             log.WriteLine($"Using model server at {server.BaseAddress}");
+            server._ready = true;
             return server;
         }
 
@@ -59,17 +83,13 @@ public sealed class LlamaServer : IAsyncDisposable
 
         log.WriteLine($"Starting local model ({Path.GetFileName(model)}) ...");
         server._process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
-        if (OperatingSystem.IsWindows()) EndWithParent.Add(server._process);
-        var tail = new Queue<string>();
-        void Keep(string? line) { if (line is null) return; lock (tail) { tail.Enqueue(line); if (tail.Count > 30) tail.Dequeue(); } }
+        rules.ProtectOrSay(server._process, log);
+        void Keep(string? line) { if (line is null) return; lock (server._tail) { server._tail.Enqueue(line); if (server._tail.Count > 30) server._tail.Dequeue(); } }
         server._process.OutputDataReceived += (_, e) => Keep(e.Data);
         server._process.ErrorDataReceived += (_, e) => Keep(e.Data);
         server._process.BeginOutputReadLine();
         server._process.BeginErrorReadLine();
         server.BaseAddress = new Uri($"http://127.0.0.1:{port}/");
-        // Stopped while the model loads (a service stop): don't leave llama-server running.
-        try { await server.WaitUntilReadyAsync(tail, log, ct); }
-        catch { await server.DisposeAsync(); throw; }
         return server;
     }
 
@@ -82,8 +102,9 @@ public sealed class LlamaServer : IAsyncDisposable
         return Enumerable.Range(first, 100).FirstOrDefault(port => port <= 65535 && !used.Contains(port), first);
     }
 
-    private async Task WaitUntilReadyAsync(Queue<string> tail, TextWriter log, CancellationToken ct)
+    internal async Task WaitUntilReadyAsync(TextWriter log, CancellationToken ct)
     {
+        if (_ready) return; // somebody else's
         using var probe = new HttpClient { BaseAddress = BaseAddress, Timeout = TimeSpan.FromSeconds(5) };
         var deadline = DateTime.UtcNow.AddMinutes(5);
         while (DateTime.UtcNow < deadline)
@@ -92,14 +113,14 @@ public sealed class LlamaServer : IAsyncDisposable
             if (_process!.HasExited)
             {
                 string lastLines;
-                lock (tail) lastLines = string.Join(Environment.NewLine, tail);
+                lock (_tail) lastLines = string.Join(Environment.NewLine, _tail);
                 throw new InvalidOperationException($"llama-server stopped (exit code {_process.ExitCode}):{Environment.NewLine}{lastLines}");
             }
             try
             {
                 using var health = await probe.GetAsync("health", ct);
                 // Still running: it has the port, so the answer was its own.
-                if (health.IsSuccessStatusCode && !_process.HasExited) { log.WriteLine("Local model is ready."); return; }
+                if (health.IsSuccessStatusCode && !_process.HasExited) { _ready = true; log.WriteLine("Local model is ready."); return; }
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
@@ -108,13 +129,18 @@ public sealed class LlamaServer : IAsyncDisposable
         throw new TimeoutException("The local model did not start within 5 minutes.");
     }
 
+    /// <summary>Ends the process. Throws when it can't be ended; calling this again then tries again.</summary>
     public async ValueTask DisposeAsync()
     {
-        if (_process is { HasExited: false })
+        _ready = false;
+        if (_process is null) return;
+        if (!_process.HasExited)
         {
-            try { _rules.Kill(_process); await _process.WaitForExitAsync(); }
-            catch (InvalidOperationException) { }
+            try { _rules.Kill(_process); }
+            catch (InvalidOperationException) { } // it has just ended by itself
+            await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
-        _process?.Dispose();
+        _process.Dispose();
+        _process = null;
     }
 }

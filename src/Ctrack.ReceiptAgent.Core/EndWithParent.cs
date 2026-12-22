@@ -18,11 +18,12 @@ internal static class EndWithParent
     private const uint KillOnJobClose = 0x2000;
     private static readonly Lazy<IntPtr> Job = new(Create); // never closed: Windows does that with the process
 
-    /// <summary>A failure costs only this protection, not the model.</summary>
-    public static void Add(Process process)
+    /// <summary>False when Windows refused, or the job object couldn't be made. A process that has ended needs no protection.</summary>
+    public static bool Add(Process process)
     {
-        try { if (Job.Value != IntPtr.Zero) AssignProcessToJobObject(Job.Value, process.Handle); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { /* it has ended already */ }
+        try { return Job.Value != IntPtr.Zero && AssignProcessToJobObject(Job.Value, process.Handle) || process.HasExited; }
+        catch (InvalidOperationException) { return true; } // it has ended already
+        catch (Win32Exception) { return false; }
     }
 
     private static IntPtr Create()
