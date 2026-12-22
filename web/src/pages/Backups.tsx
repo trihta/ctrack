@@ -88,6 +88,7 @@ function BackupCard({ backup: b }: { backup: Backup }) {
         {b.lastGoodAt ? `Last copy ${dateTime(b.lastGoodAt)}, ${size(b.lastGoodBytes)}${b.copies ? ` · ${b.copies} copies kept` : ""}` : "No copy yet"} · last heard {ago(b.lastHeartbeatAt)}
       </span>
       {failed && <p className="neg">The backup of {dateTime(b.runs[0].at)} failed: {reasons[failed]}.</p>}
+      {b.missingFiles > 0 && <p className="neg">The newest copy lacks {b.missingFiles === 1 ? "one file" : `${b.missingFiles} files`} of your documents, because the server could not read them. Older copies are kept. Tell whoever runs the server.</p>}
       {b.late && !failed && <p className="neg">The newest copy is older than your schedule allows. Is the computer on, and the program running?</p>}
       <form className="stack" aria-label={`Settings of ${b.name}`} onSubmit={(e) => { e.preventDefault(); save.mutate(undefined); }}>
         <div className="fields">

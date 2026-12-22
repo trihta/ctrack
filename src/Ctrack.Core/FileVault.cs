@@ -16,11 +16,19 @@ public interface IFileStore
     Task DeleteAsync(Guid key, CancellationToken ct);
     /// <summary>Files stored before the given moment.</summary>
     IAsyncEnumerable<Guid> ListAsync(DateTime before, CancellationToken ct);
+    /// <summary>Whether this much fits and leaves enough free for everything else on the same disk, like the database.</summary>
+    bool HasRoom(long bytes);
 }
 
 /// <summary>Files in a folder, spread over 256 subfolders.</summary>
-public sealed class DiskFileStore(string root) : IFileStore
+public sealed class DiskFileStore(string root, long keepFree = 0) : IFileStore
 {
+    public bool HasRoom(long bytes)
+    {
+        Directory.CreateDirectory(root);
+        return new DriveInfo(root).AvailableFreeSpace - bytes >= keepFree;
+    }
+
     private const string Unfinished = ".part";
 
     private string PathOf(Guid key) => Path.Combine(root, key.ToString("N")[..2], key.ToString("N"));
@@ -114,6 +122,8 @@ public sealed class FileVault
     public bool Ready => _key is not null;
     public bool KeyInvalid { get; }
     public IFileStore Store => _store;
+    /// <summary>Whether a file was stored with the key this server has now.</summary>
+    public bool HasKeyFor(ReadOnlySpan<byte> wrapped) => _key is not null && wrapped.Length > KeyIdSize && wrapped.Slice(1, KeyIdSize).SequenceEqual(KeyId(_key));
 
     public async Task<StoredFile> SaveAsync(Stream content, long maxBytes, CancellationToken ct)
     {

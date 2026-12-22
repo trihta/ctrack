@@ -148,15 +148,19 @@ public static class ExportEndpoints
         // decimalComma: spreadsheets in many countries expect "12,50" and semicolons between the columns.
         api.MapGet("/export", async (bool? decimalComma, HttpContext ctx, Db db, FileVault vault) =>
         {
-            var file = await CreateAsync(db, vault, ctx.User.UserId(), decimalComma ?? false, raw: false,
-                (c, t) => Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export"), ctx.RequestAborted);
+            FileStream file;
+            try { (file, _) = await CreateAsync(db, vault, ctx.User.UserId(), decimalComma ?? false, raw: false,
+                (c, t) => Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export"), ctx.RequestAborted); }
+            catch (IOException) { return NoSpace(); }
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file, "application/zip", $"ctrack-export-{DateTime.UtcNow:yyyy-MM-dd}.zip");
         }).RequireRateLimiting(RatePolicy);
     }
 
+    internal static IResult NoSpace() => Results.Problem("The server has too little free space to put the copy together.", statusCode: StatusCodes.Status507InsufficientStorage);
+
     /// <summary>The ZIP as an open temporary file at its start; it disappears when it is closed.</summary>
-    internal static async Task<FileStream> CreateAsync(Db db, FileVault vault, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
+    internal static async Task<(FileStream File, int Missing)> CreateAsync(Db db, FileVault vault, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
     {
         // On disk, not in memory: photos can add up.
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
@@ -164,6 +168,7 @@ public static class ExportEndpoints
             Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
             UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
         });
+        var missing = 0;
         try
         {
             await db.AsUserAsync(user, async (c, t) =>
@@ -171,14 +176,14 @@ public static class ExportEndpoints
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
                 {
                     await WriteAsync(zip, c, t, user, decimalComma);
-                    await WriteFilesAsync(zip, c, t, vault, user, ct);
+                    missing = await WriteFilesAsync(zip, c, t, vault, user, bin: raw, ct);
                     if (raw) await WriteRawAsync(zip, c, t, user);
                 }
                 await audit(c, t);
                 return true;
             }, ct, System.Data.IsolationLevel.RepeatableRead); // everything as of one moment, also when someone writes meanwhile
             file.Position = 0;
-            return file;
+            return (file, missing);
         }
         catch
         {
@@ -228,27 +233,32 @@ public static class ExportEndpoints
     /// Every version of the documents, readable, in a folder per document. A file the server can't read doesn't stop the copy of all the
     /// others, but it is said, in the copy itself.
     /// </summary>
-    private static async Task WriteFilesAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, FileVault vault, Guid me, CancellationToken ct)
+    private static async Task<int> WriteFilesAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, FileVault vault, Guid me, bool bin, CancellationToken ct)
     {
         var files = await Cmd(c, t, Expand("""
-            select d.id, d.title, v.no, v.file_name as name, v.storage_key as key, v.wrapped_key as wrapped
-            from app.documents d join app.document_versions v on v.document_id = d.id where own(d) and d.deleted_at is null order by d.title, d.id, v.no
-            """)).P("me", me, NpgsqlDbType.Uuid).RowsAsync();
+            select d.id, d.title, v.no, v.file_name as name, v.storage_key as key, v.wrapped_key as wrapped, v.bytes, d.deleted_at is not null as binned
+            from app.documents d join app.document_versions v on v.document_id = d.id where own(d) and (d.deleted_at is null or @bin) order by d.title, d.id, v.no
+            """)).P("me", me, NpgsqlDbType.Uuid).P("bin", bin, NpgsqlDbType.Boolean).RowsAsync();
+        // The copy lies on the server's disk until it is sent, next to the database.
+        if (files.Count > 0 && new DriveInfo(Path.GetTempPath()).AvailableFreeSpace < files.Sum(f => (long)f["bytes"]!) + (512L << 20))
+            throw new IOException("Not enough space for the copy");
         var unreadable = new StringBuilder();
+        var missing = 0;
         foreach (var f in files)
         {
             var title = DocumentEndpoints.CleanName(((string)f["title"]!).Replace('/', '-').Replace('\\', '-'));
             // The short id keeps two documents with the same title apart; the version's number keeps their files apart.
-            var path = $"documents/{(title.Length > 80 ? title[..80].Trim() : title)} ({f["id"]!.ToString()![..8]})/{f["no"]} {f["name"]}";
+            var path = $"documents/{(f["binned"] is true ? "in the bin/" : "")}{(title.Length > 80 ? title[..80].Trim() : title)} ({f["id"]!.ToString()![..8]})/{f["no"]} {f["name"]}";
             try
             {
                 await using var file = await vault.OpenAsync((Guid)f["key"]!, (byte[])f["wrapped"]!, ct);
                 await using var entry = zip.CreateEntry(path, CompressionLevel.NoCompression).Open();
                 await file.CopyToAsync(entry, ct);
             }
-            catch (FileUnreadableException e) { unreadable.Append(path).Append(": ").Append(e.Message).Append("\r\n"); }
+            catch (FileUnreadableException e) { missing++; unreadable.Append(path).Append(": ").Append(e.Message).Append("\r\n"); }
         }
         if (unreadable.Length > 0) await TextAsync(zip, "documents/MISSING.txt", "These files could not be read on the server:\r\n" + unreadable);
+        return missing;
     }
 
     private static async Task TextAsync(ZipArchive zip, string name, string text)

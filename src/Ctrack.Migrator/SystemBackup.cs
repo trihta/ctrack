@@ -11,7 +11,7 @@ namespace Ctrack.Migrator;
 /// database's superuser password and no way in or out but the database, so the API and the admin console never hold that right.
 /// Each database is dumped and encrypted in one pipe: nothing readable touches the disk. The key is the public half of the
 /// recovery key from the server's .env; nothing in the database can change it.
-/// The stored documents go along as they are: each is encrypted already, and its key is in the encrypted dump.
+/// The stored documents go along as one more encrypted part: the program that fetches the copy takes only parts made with age.
 /// </summary>
 public sealed partial class SystemBackup(string connectionString, string recipient, string directory, TextWriter log, string? files = null)
 {
@@ -41,28 +41,30 @@ public sealed partial class SystemBackup(string connectionString, string recipie
 
         string? error = null, sha256 = null;
         long bytes = 0;
-        try { (error, bytes, sha256) = await MakeAsync(id, ct); }
+        var missing = 0;
+        try { (error, bytes, sha256, missing) = await MakeAsync(id, ct); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             log.WriteLine($"The backup failed: {ex.GetType().Name}");
             error = "other";
         }
         await using var save = data.CreateCommand("""
-            update app.system_backups set error = @e, bytes = @b, sha256 = @s, with_files = @f and @e is null, created_at = case when @e is null then now() end, finished_at = now() where id = @id
+            update app.system_backups set error = @e, bytes = @b, sha256 = @s, with_files = @f and @e is null and @m = 0, missing_files = @m, created_at = case when @e is null then now() end, finished_at = now() where id = @id
             """);
         save.Parameters.Add(new NpgsqlParameter("e", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("b", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = error is null ? bytes : DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)sha256 ?? DBNull.Value });
         save.Parameters.AddWithValue("f", files is not null);
+        save.Parameters.AddWithValue("m", missing);
         save.Parameters.AddWithValue("id", id);
         await save.ExecuteNonQueryAsync(ct);
         log.WriteLine(error is null ? $"Backup ready, {bytes} bytes." : $"No backup: {error}.");
         return true;
     }
 
-    private async Task<(string? Error, long Bytes, string? Sha256)> MakeAsync(Guid id, CancellationToken ct)
+    private async Task<(string? Error, long Bytes, string? Sha256, int Missing)> MakeAsync(Guid id, CancellationToken ct)
     {
-        if (!Recipient().IsMatch(recipient)) return ("key", 0, null);
+        if (!Recipient().IsMatch(recipient)) return ("key", 0, null, 0);
         Directory.CreateDirectory(directory);
         // What an interrupted run left behind.
         foreach (var old in Directory.EnumerateFiles(directory).Where(f => !f.EndsWith(".tar", StringComparison.Ordinal))) File.Delete(old);
@@ -70,7 +72,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
         await using (var data = NpgsqlDataSource.Create(connectionString))
         await using (var size = data.CreateCommand("select sum(pg_database_size(datname))::bigint from pg_database where datname in ('ctrack', 'ctrack_admin')"))
             // A dump is compressed, so twice (parts and the finished file) the databases' size is on the safe side.
-            if (new DriveInfo(directory).AvailableFreeSpace < 2 * (long)(await size.ExecuteScalarAsync(ct))! + StoredFiles().Sum(f => f.Length)) return ("space", 0, null);
+            if (new DriveInfo(directory).AvailableFreeSpace < 2 * (long)(await size.ExecuteScalarAsync(ct))! + 2 * StoredFiles().Sum(f => f.Length)) return ("space", 0, null, 0);
 
         var finished = Path.Combine(directory, $"{id}.tar");
         var parts = new List<string>();
@@ -80,20 +82,26 @@ public sealed partial class SystemBackup(string connectionString, string recipie
             {
                 var part = Path.Combine(directory, $"{database}.dump.age");
                 parts.Add(part);
-                if (!await DumpAsync(database, part, ct)) return ("other", 0, null);
+                if (!await DumpAsync(database, part, ct)) return ("other", 0, null, 0);
+            }
+            // After the dump: every document it knows is on the disk, because nothing is deleted while a backup is asked for.
+            var missing = 0;
+            if (files is not null)
+            {
+                var part = Path.Combine(directory, "files.tar.age");
+                parts.Add(part);
+                missing = await MissingAsync(ct);
+                if (missing > 0) log.WriteLine($"{missing} documents have no file on the disk, so the copy lacks them too.");
+                if (!await PackFilesAsync(part, ct)) return ("other", 0, null, 0);
             }
             await using (var tar = new TarWriter(new FileStream(finished + ".new", FileMode.Create, FileAccess.Write)))
-            {
                 foreach (var part in parts) await tar.WriteEntryAsync(part, Path.GetFileName(part), ct);
-                // After the dump: every document it knows is on the disk, because nothing is deleted while a backup is asked for.
-                foreach (var file in StoredFiles()) await tar.WriteEntryAsync(file.FullName, "files/" + Path.GetRelativePath(files!, file.FullName).Replace('\\', '/'), ct);
-            }
             string sha256;
             await using (var file = File.OpenRead(finished + ".new")) sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
             File.Move(finished + ".new", finished, overwrite: true);
             // The server keeps the newest only; the copies are kept by the program that fetches them.
             foreach (var old in Directory.EnumerateFiles(directory, "*.tar").Where(f => f != finished)) File.Delete(old);
-            return (null, new FileInfo(finished).Length, sha256);
+            return (null, new FileInfo(finished).Length, sha256, missing);
         }
         finally
         {
@@ -104,11 +112,30 @@ public sealed partial class SystemBackup(string connectionString, string recipie
     private IEnumerable<FileInfo> StoredFiles() => files is null || !Directory.Exists(files) ? []
         : new DirectoryInfo(files).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.Extension != ".part"); // still arriving
 
-    private async Task<bool> DumpAsync(string database, string target, CancellationToken ct)
+    /// <summary>Documents the database knows and the disk doesn't: after a restore without the files, for example.</summary>
+    private async Task<int> MissingAsync(CancellationToken ct)
+    {
+        var stored = StoredFiles().Select(f => f.Name).ToHashSet();
+        await using var data = NpgsqlDataSource.Create(connectionString);
+        await using var all = data.CreateCommand("select replace(storage_key::text, '-', '') from app.document_versions where store = 'disk'");
+        await using var r = await all.ExecuteReaderAsync(ct);
+        var missing = 0;
+        while (await r.ReadAsync(ct)) if (!stored.Contains(r.GetString(0))) missing++;
+        return missing;
+    }
+
+    // tar's 1 only says that something was added meanwhile, which belongs to the next copy.
+    private Task<bool> PackFilesAsync(string target, CancellationToken ct) => PipeAsync(
+        "set -o pipefail; mkdir -p /tmp/none; [ -d \"$1\" ] || set -- /tmp/none \"$2\" \"$3\"; { tar -C \"$1\" --exclude='*.part' -cf - . || [ $? = 1 ]; } | age -r \"$2\" -o \"$3\"", files!, target, ct);
+
+    private Task<bool> DumpAsync(string database, string target, CancellationToken ct) =>
+        PipeAsync("set -o pipefail; pg_dump -Fc \"$1\" | age -r \"$2\" -o \"$3\"", database, target, ct);
+
+    private async Task<bool> PipeAsync(string script, string what, string target, CancellationToken ct)
     {
         var c = new NpgsqlConnectionStringBuilder(connectionString);
         // The values are the script's arguments, never part of its text. pipefail: a dump that breaks off isn't a backup.
-        var info = new ProcessStartInfo("bash", ["-c", "set -o pipefail; pg_dump -Fc \"$1\" | age -r \"$2\" -o \"$3\"", "backup", database, recipient, target])
+        var info = new ProcessStartInfo("bash", ["-c", script, "backup", what, recipient, target])
         {
             RedirectStandardError = true,
             Environment = { ["PGHOST"] = c.Host, ["PGPORT"] = c.Port.ToString(), ["PGUSER"] = c.Username, ["PGPASSWORD"] = c.Password },
@@ -116,7 +143,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
         using var process = Process.Start(info)!;
         var errors = await process.StandardError.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);
-        if (process.ExitCode != 0) log.WriteLine($"pg_dump or age failed for {database}: {errors.Trim()}");
+        if (process.ExitCode != 0) log.WriteLine($"Packing or encrypting failed for {what}: {errors.Trim()}");
         return process.ExitCode == 0;
     }
 }

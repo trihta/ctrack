@@ -27,7 +27,10 @@ docker compose cp "backup:/data/backups/$id.tar" "$work/copy.tar"
 if grep -aq "Marked\|ana@example.com" "$work/copy.tar"; then echo "The copy is readable without the key"; exit 1; fi
 
 mkdir "$work/open"; tar -xf "$work/copy.tar" -C "$work/open"
-[ "$(cat "$work/open/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/open/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
+# Everything in it is made with age: the backup program refuses anything else.
+for part in "$work"/open/*; do [ "$(head -c 21 "$part")" = age-encryption.org/v1 ] || { echo "$part is not encrypted with age"; exit 1; }; done
+mkdir "$work/files"; age -d -i "$work/key.txt" "$work/open/files.tar.age" | tar -x -C "$work/files"
+[ "$(cat "$work/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
 [ "$(db -d ctrack -c "select app.files_open()")" = t ] || { echo "Files stay closed after a good backup"; exit 1; }
 docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17 > /dev/null
 for i in $(seq 1 30); do docker exec restore-test pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done

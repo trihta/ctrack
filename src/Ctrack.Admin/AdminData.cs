@@ -136,10 +136,11 @@ public sealed class AdminData(NpgsqlDataSource data)
     /// <summary>Why the server's newest copy could not be made, or null.</summary>
     public async Task<string?> SystemBackupProblemAsync()
     {
-        await using var cmd = data.CreateCommand("select error from app.system_backups where finished_at is not null order by finished_at desc limit 1");
+        await using var cmd = data.CreateCommand("select coalesce(error, case when missing_files > 0 then 'files' end) from app.system_backups where finished_at is not null order by finished_at desc limit 1");
         return await cmd.ExecuteScalarAsync() switch
         {
             "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
+            "files" => "The newest copy lacks documents, because their files are not on the server's disk. If you have just restored, restore the files too (docs/operations.md).",
             "space" => "The server has too little free disk space to make a copy.",
             string => "The server could not make the copy; see `docker compose logs backup`.",
             _ => null,

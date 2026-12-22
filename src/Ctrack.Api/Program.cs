@@ -17,7 +17,7 @@ builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton(sp =>
 {
     var files = sp.GetRequiredService<IConfiguration>().GetSection("Files");
-    return new FileVault(new DiskFileStore(files["Path"] ?? "/data/files"), files["Key"]);
+    return new FileVault(new DiskFileStore(files["Path"] ?? "/data/files", files.GetValue("KeepFreeMegabytes", 1024L) << 20), files["Key"]);
 });
 builder.Services.AddSingleton<FileTidying>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<FileTidying>());
