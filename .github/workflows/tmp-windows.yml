@@ -1,0 +1,38 @@
+name: tmp-windows
+# Temporary: removed before this round ends. Does Windows end the model with a killed app?
+on:
+  push:
+    branches: [feature/agent-desktop]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - name: The published app with a stand-in for llama-server
+        shell: pwsh
+        run: |
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r win-x64 --self-contained -o pub
+          mkdir $env:RUNNER_TEMP\fake; Push-Location $env:RUNNER_TEMP\fake
+          Set-Content llama-server.csproj '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+          Set-Content Program.cs 'var l = new System.Net.HttpListener(); l.Prefixes.Add("http://127.0.0.1:" + args[System.Array.IndexOf(args, "--port") + 1] + "/"); l.Start(); while (true) l.GetContext().Response.Close();'
+          dotnet publish -c Release -r win-x64 --self-contained -o out; Pop-Location
+          New-Item -ItemType Directory pub\model | Out-Null; Copy-Item $env:RUNNER_TEMP\fake\out pub\llama -Recurse
+          Set-Content pub\model\Qwen3VL-2B-Instruct-Q4_K_M.gguf x; Set-Content pub\model\mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf x
+          Set-Content pub\agent.json '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up" }'
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $p = Start-Process pub\ctrack-agent-gui.exe -PassThru; Start-Sleep 12; $p.Refresh()
+          $w = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+          $w.FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Start')).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          Start-Sleep 20; Get-Content pub\status.json, pub\logs\*.log
+          $before = @(Get-Process llama-server -ErrorAction SilentlyContinue).Count
+          Stop-Process -Id $p.Id -Force; Start-Sleep 3
+          $after = @(Get-Process llama-server -ErrorAction SilentlyContinue).Count
+          "model servers before the kill: $before, after: $after"
+          if ($before -ne 1 -or $after -ne 0) { exit 1 }
+      - name: Tests
+        if: always()
+        run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~Desktop|FullyQualifiedName~ModelHost" --logger "console;verbosity=normal"
