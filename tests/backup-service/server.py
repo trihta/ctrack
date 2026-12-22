@@ -17,6 +17,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def body(self):
+        if self.headers.get("Transfer-Encoding") != "chunked":
+            return self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        parts = b""
+        while size := int(self.rfile.readline().split(b";")[0], 16):
+            parts += self.rfile.read(size)
+            self.rfile.readline()
+        self.rfile.readline()
+        return parts
+
     def do_GET(self):
         if self.path == "/state":
             return self.answer(json.dumps(state).encode())
@@ -25,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(COPY, kind="application/zip", headers=[("X-Content-SHA256", hashlib.sha256(COPY).hexdigest())])
 
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        body = json.loads(self.body() or b"{}")
         if self.path == "/set":
             state["settings"].update(body)
             return self.answer(b"{}")

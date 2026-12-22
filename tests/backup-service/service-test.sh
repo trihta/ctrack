@@ -37,7 +37,7 @@ $win || [ "$(stat -c '%U %a' "$f")" = "$USER 600" ]
 
 echo "Another folder, set on the server only: the operating system refuses the service."
 set_ "$work/second" 2026-12-22T11:00:00Z
-refused() { [ "$(state 's["runs"][-1].get("error")')" = folder ]; }
+refused() { [ "$(state '(s["runs"] or [{}])[-1].get("error")')" = folder ]; }
 becomes "it reported the refusal" refused
 copies "$work/second" 1 && { echo "::error::It wrote where it may not"; exit 1; }
 $sudo "$program" service allow "$(native "$work/second")"
