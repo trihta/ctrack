@@ -1,0 +1,33 @@
+cTrack backup
+=============
+
+Saves full copies of your cTrack data in a folder on this computer, on the schedule you set in cTrack. This computer only
+makes outgoing connections to your cTrack server; nothing listens here.
+
+1. Unpack this folder where it can stay: %LOCALAPPDATA%\ctrack-backup on Windows, ~/ctrack-backup on Linux.
+
+2. Get a code in cTrack, Settings > Backups, and run here (Windows PowerShell: .\ctrack-backup, Linux: ./ctrack-backup):
+     ctrack-backup pair https://your-ctrack-server ABCD-2345
+
+3. In cTrack, choose the folder, how often, and how many copies are kept. The folder must exist.
+
+4. Run it:
+     ctrack-backup run               as long as this window is open
+   or in the background, without anyone signed in:
+     Windows, administrator terminal:  .\ctrack-backup service install
+     Linux:                            sudo ./ctrack-backup service install
+   Also: service status | stop | start | uninstall, and "ctrack-backup status" shows the copies.
+
+The copies are in "cTrack backups" inside your folder. Only that folder is written to, and only this program's own copies are
+ever deleted; the newest three always stay. The service may write to the folder it was installed with. After choosing another
+one in cTrack, allow it once:  ctrack-backup service allow <folder>
+
+On Windows the service can't reach network shares (\\nas\...), because it has no user of its own there. Use "run", or a Linux
+computer with the share mounted.
+
+Your copies are not encrypted: they hold everything you have in cTrack. The backup of a whole server is encrypted; keep the
+recovery key somewhere else.
+
+Upgrading: service uninstall, unpack the new version over this folder, service install. backup.json holds the pairing.
+
+Needs: 64-bit Windows 10 or later, or Linux (glibc). Guide: docs/backups.md in the cTrack repository.

@@ -1,6 +1,6 @@
 # Backups
 Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Backups) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
-Code: db/migrations/0019_backups.sql, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
+Code: db/migrations/0019_backups.sql, src/Ctrack.BackupAgent, src/Ctrack.AgentBase, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
 Last updated: 2026-12-22
 
@@ -10,7 +10,19 @@ Last updated: 2026-12-22
 - `backup_agent_pairings`: one-time codes, valid 15 minutes.
 - `backup_runs`: the last 200 results per computer: size and copies kept, or one of six fixed errors. No free text, so nothing private can end up there.
 
-## The program's side
+## The program (`ctrack-backup`)
+
+`src/Ctrack.BackupAgent`, one file for Windows and Linux, with `src/Ctrack.AgentBase` in common with the receipt agent (service, one running copy per folder, log). Setup for people: `backup-agent/README.txt`. It has no window: folder and schedule are set in cTrack.
+
+- It asks for the settings every minute. A copy is due when none was made since the latest planned time, so one that was missed while the computer was off is made up for, or when someone pressed "Back up now". After a failure it tries again in 15 minutes, then less and less often, at least every 6 hours.
+- A copy is written under another name, its size and SHA-256 are checked, and only then it gets its own: `ctrack-data-<mark>-<time>.zip` or `ctrack-server-…tar`. The mark is this program's, so several can share a folder.
+- **Not trusting the server blindly:** it writes only into "cTrack backups" inside the chosen folder, never makes the chosen folder itself (a missing one is usually a drive that isn't connected), refuses a link in its place, deletes only files with its own mark, and always keeps the newest three.
+- **As a service** it may write only to the folder it was installed with, held by the operating system. After choosing another one in cTrack, `service allow <folder>` is needed once on the computer. On Windows the service's account can't reach network shares.
+- The log and `state.json` never hold anything from a copy.
+
+Tested by `BackupAgentTests` (also on Windows) and by `tests/backup-service/service-test.sh`, which installs the published program as a real service on Windows and Linux.
+
+## The program's API
 
 All under `/agent/backup`, with the token `ctrb_…`:
 
