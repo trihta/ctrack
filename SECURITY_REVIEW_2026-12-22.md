@@ -122,8 +122,8 @@ Every finding was checked against the code.
 | Finding | Result |
 |---|---|
 | F-09 self-hosted runner | Right as a design risk; not exploited: the recent jobs all ran on GitHub's machines. **Fixed:** the variable is gone from every workflow, so no setting can send a pull request to a private machine. |
-| F-10 `http://localhost…` prefix | Right, in agent 0.1.0 and 0.2.0. **Fixed in agent 0.3.0** (branch `feature/agent-desktop`, not released yet): the address is parsed and plain HTTP is accepted only for the host `localhost` itself, with tests. Until then: type the server's address with `https://`. |
-| F-11 llama.cpp not pinned | Right. **Open, part of the 0.3.0 bundle:** an exact release with the SHA-256 of each file, and the build fails on a mismatch. |
-| F-12 ImageSharp | Right for the released agent. **Fixed in agent 0.3.0:** ImageSharp and its audit exceptions are gone. Photos are decoded by OpenCV, with size limits checked before decoding and in the decoder, tested with malicious files. |
+| F-10 `http://localhost…` prefix | Right, in agent 0.1.0 and 0.2.0. **Fixed in agent 0.3.0** (pull request #86, not released yet): the address is parsed and plain HTTP is accepted only for the host `localhost` itself, with tests. Until then: type the server's address with `https://`. |
+| F-11 llama.cpp not pinned | Right. **Fixed in agent 0.3.0** (pull request #86): `agent/bundle.json` names one exact release with the SHA-256 of each file, and the build fails on a mismatch. The archives that licences are taken from are pinned too. |
+| F-12 ImageSharp | Right for the released agent. **Fixed in agent 0.3.0** (pull request #86): ImageSharp and its audit exceptions are gone. Photos are decoded by OpenCV, with size limits checked before decoding and in the decoder, tested with malicious files. |
 | F-13 share target | Right; what mattered more than storage was that a shared file was uploaded without asking. **Fixed:** forms that say they come from another website are refused, only photos and PDFs up to 10 MB (60 MB together) are taken, and the app asks before it uploads. A service worker can't see the `Origin` and Fetch Metadata headers, so asking is what the protection rests on. |
 

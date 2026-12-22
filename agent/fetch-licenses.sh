@@ -6,6 +6,9 @@
 set -euo pipefail
 mkdir -p "$1"
 DEST=$(cd "$1" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+# pinned <url> <file name>: downloads an archive whose SHA-256 is under licenceArchives in bundle.json
+pinned() { "$HERE/download.sh" "$1" "$(jq -r --arg n "$2" '.licenceArchives[$n]' "$HERE/bundle.json")" "$WORK/$2"; }
 PACKAGES=$(cd "$(dirname "$0")/.." && pwd)/Directory.Packages.props
 OPENCVSHARP=$(sed -n 's/.*Include="OpenCvSharp4" Version="\([^"]*\)".*/\1/p' "$PACKAGES")
 OPENCV=$(echo "$OPENCVSHARP" | cut -d. -f1-3)
@@ -71,11 +74,9 @@ AVALONIA=$(version Avalonia)
 for f in licence.md NOTICE.md; do
   gh api "repos/AvaloniaUI/Avalonia/contents/$f?ref=$AVALONIA" -H "Accept: application/vnd.github.raw" > "$DEST/avalonia-$f"
 done
+# The same files in the packages for each system.
 packaged SkiaSharp LICENSE.txt THIRD-PARTY-NOTICES.txt
-for os in Linux Win32; do
-  packaged "SkiaSharp.NativeAssets.$os" LICENSE.txt THIRD-PARTY-NOTICES.txt
-  packaged "HarfBuzzSharp.NativeAssets.$os" LICENSE.txt THIRD-PARTY-NOTICES.txt
-done
+packaged HarfBuzzSharp.NativeAssets.Linux LICENSE.txt THIRD-PARTY-NOTICES.txt
 packaged Avalonia.Angle.Windows.Natives LICENSE
 licences tmds-dbus tmds/Tmds.DBus "$(commit tmds.dbus.protocol "$(version Tmds.DBus.Protocol)")" ""
 gh api repos/kekekeks/MicroCom/license -H "Accept: application/vnd.github.raw" > "$DEST/microcom-LICENSE.txt"
@@ -88,8 +89,8 @@ licences zint zint/zint "$(gh api "repos/zxing-cpp/zxing-cpp/contents/zint?ref=$
 # PDFium: the release its NuGet package was made from holds its licence and those of everything in it.
 PDFIUM=$(sed -n 's/.*Include="bblanchon.PDFium.Linux" Version="[0-9]*\.[0-9]*\.\([0-9]*\)".*/\1/p' "$PACKAGES")
 WORK=$(mktemp -d)
-curl -fsSL --retry 3 -o "$WORK/pdfium.tgz" "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$PDFIUM/pdfium-linux-x64.tgz"
-tar xzf "$WORK/pdfium.tgz" -C "$WORK" --wildcards '*LICENSE*' '*licenses/*' || { echo "No licences of PDFium $PDFIUM:"; tar tzf "$WORK/pdfium.tgz"; exit 1; }
+pinned "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$PDFIUM/pdfium-linux-x64.tgz" pdfium-linux-x64.tgz
+tar xzf "$WORK/pdfium-linux-x64.tgz" -C "$WORK" --wildcards '*LICENSE*' '*licenses/*' || { echo "No licences of PDFium $PDFIUM:"; tar tzf "$WORK/pdfium-linux-x64.tgz"; exit 1; }
 (cd "$WORK" && find . -type f ! -name '*.tgz' | while read -r p; do cp "$p" "$DEST/pdfium-$(basename "$p")"; done)
 [ -s "$DEST/pdfium-LICENSE" ] && [ -s "$DEST/pdfium-freetype.txt" ] || { echo "PDFium's licences are not where they were"; ls "$WORK"; exit 1; }
 
@@ -98,8 +99,9 @@ CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$O
 COMMIT=$(echo "$CMAKE" | sed -n 's/.*IPPICV_COMMIT "\([0-9a-f]*\)".*/\1/p' | head -1)
 ARCHIVE=$(echo "$CMAKE" | grep -oE 'ippicv_[A-Za-z0-9_.]*lnx_intel64[A-Za-z0-9_.]*\.tgz' | head -1)
 WORK=$(mktemp -d)
-curl -fsSL --retry 3 -o "$WORK/ippicv.tgz" "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE"
-FOUND=$(tar tzf "$WORK/ippicv.tgz" | grep -iE '/[^/]*(license|licence|eula|third-party)[^/]*\.(txt|rtf|md)$' || true)
-if [ -z "$FOUND" ]; then echo "No licence in $ARCHIVE:"; tar tzf "$WORK/ippicv.tgz" | head -40; exit 1; fi
-for p in $FOUND; do tar xzOf "$WORK/ippicv.tgz" "$p" > "$DEST/intel-ipp-$(basename "$p")"; done
+echo "$CMAKE" | grep -iE 'lnx_intel64|HASH'; curl -fsSL "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE" | md5sum
+pinned "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE" "$ARCHIVE"
+FOUND=$(tar tzf "$WORK/$ARCHIVE" | grep -iE '/[^/]*(license|licence|eula|third-party)[^/]*\.(txt|rtf|md)$' || true)
+if [ -z "$FOUND" ]; then echo "No licence in $ARCHIVE:"; tar tzf "$WORK/$ARCHIVE" | head -40; exit 1; fi
+for p in $FOUND; do tar xzOf "$WORK/$ARCHIVE" "$p" > "$DEST/intel-ipp-$(basename "$p")"; done
 ls -l "$DEST"

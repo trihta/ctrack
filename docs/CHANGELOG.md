@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Receipt agent 0.3.0: one download for Windows or Linux with the desktop app and the command line program. The lines about the receipt agent below, down to `status.json`, are part of it.
+- Receipt agent: a finished result is no longer thrown away when the server is away for a moment. It waits in memory and is sent again for up to 10 minutes.
+- Receipt agent bundle: llama.cpp is an exact release, and every downloaded file is checked against its SHA-256; the licences of the desktop app's libraries are included.
+- Receipts: a scanned PDF has the link "Open the PDF" instead of a broken picture, and the page says which files can be read.
 - Receipt agent reads PDF receipts: up to 5 pages, joined into one receipt, with the file's own text beside the picture. PDFs are opened (PDFium) in a process of their own with limits for time and memory.
 - Receipt agent: a local model that stopped is noticed before a receipt is taken, shown (state *no model*) and started again, also while the server is unreachable; a receipt it stopped at is read once more, and is not reported as failed because the model can't be started; a model server left behind by a killed agent is no longer mistaken for the new one, and on Windows none is left behind.
 - Receipt agent desktop app (`ctrack-agent-gui`, Windows and Linux): pairs the computer, shows connection, state and today's log, runs the agent while you are signed in (tray icon) or installs it as a background service. `pair` now refuses `http://` addresses that only begin with localhost.

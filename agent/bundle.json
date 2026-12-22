@@ -13,6 +13,9 @@
       }
     }
   },
+  "licenceArchives": {
+    "pdfium-linux-x64.tgz": "56a043d7a70a28d990a6dad6a72c84f7587d41c5ed763c830da58e06e3fcbc3b"
+  },
   "model": {
     "name": "Qwen3-VL-2B-Instruct (Q4_K_M) with Q8_0 vision projector",
     "license": "Apache-2.0",

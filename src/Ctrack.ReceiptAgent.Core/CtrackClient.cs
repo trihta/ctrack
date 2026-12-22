@@ -60,6 +60,7 @@ public sealed class CtrackClient : IDisposable
         return await response.Content.ReadFromJsonAsync<AgentJob>(Json, ct);
     }
 
+    /// <summary>Throws an <see cref="HttpRequestException"/> with the status when the server doesn't take it, also for 409.</summary>
     public async Task SubmitResultAsync(Guid scanId, ReceiptResult result, CancellationToken ct = default)
     {
         using var response = await _http.PostAsJsonAsync($"agent/jobs/{scanId}/result", new
@@ -70,7 +71,8 @@ public sealed class CtrackClient : IDisposable
             currency = result.Currency,
             lines = result.Lines.Select(l => new { text = l.Text, qty = l.Qty, totalMinor = l.TotalMinor }),
         }, Json, ct);
-        await EnsureAsync(response);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task SubmitErrorAsync(Guid scanId, string message, CancellationToken ct = default)

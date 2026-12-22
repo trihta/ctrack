@@ -12,7 +12,7 @@
         </StackPanel>
       </Border>
       <TextBlock Classes="h1" Text="Pair this computer" />
-      <TextBlock Classes="muted" Text="This program reads your receipt photos here, with a local model. Get a pairing code in cTrack under Receipt agents; it is valid for 15 minutes." />
+      <TextBlock Classes="muted" Text="This program reads your receipt photos here, with a local model. Get a pairing code in cTrack under Settings › Receipt reading; it is valid for 15 minutes." />
       <StackPanel Spacing="5">
         <TextBlock Text="Address of your cTrack server" />
         <TextBox Text="{Binding ServerUrl}" Watermark="https://budget.example.com" AutomationProperties.Name="Address of your cTrack server" />

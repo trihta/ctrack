@@ -6,10 +6,10 @@ Last updated: 2026-12-22
 
 ## How it works
 
-1. You upload a receipt photo in ctrack. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
+1. You upload a receipt photo or PDF in cTrack. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
 2. The agent, running on your computer, asks the server every 10 seconds for waiting scans (`GET /agent/jobs/next`). It only makes outgoing HTTPS requests; nothing listens on your computer.
 3. It prepares the photo (below), reads it with the bundled model and sends back store, date, total and lines. The scan shows as *read*; you review and apply it as usual.
-4. If your computer is off, scans wait. If the agent stops mid-scan, the scan is handed out again after 10 minutes.
+4. If your computer is off, scans wait. If the agent stops mid-scan, the scan is handed out again after 10 minutes. If the server is away just when a receipt is finished, the result waits (*Running* below).
 
 ## What happens to a photo
 
@@ -60,15 +60,32 @@ Download from the repository's GitHub Releases (`agent-v…`), one file per plat
 | `ctrack-agent-<version>-win-x64.zip` | Windows 10/11, 64-bit |
 | `ctrack-agent-<version>-linux-x64.tar.gz` | Linux x64 (glibc) |
 
-Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB) and a sample receipt. Needs about 3 GB free RAM; reading time depends on the CPU: on a GitHub-hosted runner (4 virtual CPU cores, no GPU) a receipt takes 50 to 100 seconds on average, one with 26 items 1.5 to 2.5 minutes. Desktop computers have not been measured; the app shows the average of yours. No installation and no administrator rights.
+Each holds two programs, `ctrack-agent` (command line and background service) and `ctrack-agent-gui` (desktop app), and what both use: `agent.json`, `llama/` (llama.cpp `llama-server`, MIT), `model/` (Qwen3-VL-2B-Instruct Q4_K_M with Q8_0 vision projector, Apache-2.0, ~1.5 GB), `licenses/` and a sample receipt. Needs about 3 GB free RAM; reading time depends on the CPU: on a GitHub-hosted runner (4 virtual CPU cores, no GPU) a receipt takes 50 to 100 seconds on average, one with 26 items 1.5 to 2.5 minutes. Desktop computers have not been measured; the app shows the average of yours. No installation and no administrator rights.
 
 ## Setup
 
-1. Unpack the bundle in a folder of its own (e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent`).
-2. Optional test: `ctrack-agent read sample-receipt.png` (any photo or PDF; the first start loads the model, about a minute).
-3. Get a pairing code: in the app's receipt-agent settings once the frontend has them, until then `POST /api/agents/pairing`. You get a code like `ABCD-2345`, valid 15 minutes.
-4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux). Your receipt reader switches to this agent.
-5. `ctrack-agent run` and leave it running, or install it as a background service (below). `ctrack-agent status` checks settings and the connection.
+1. Unpack the bundle in a folder of its own where it can stay, e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent` (not *Downloads*).
+2. In cTrack, open **Settings › Receipt reading** and get a pairing code. It looks like `ABCD-2345`, is valid for 15 minutes and works once.
+3. Start `ctrack-agent-gui`, type the address of your cTrack server (`https://…`), the code and a name for the computer, and click **Pair**. The app keeps the agent's token in `agent.json` (on Linux readable only by you). Your receipt reader switches to this agent.
+4. Click **Start**, or install the background service.
+
+The programs are not signed: Windows may warn at the first start (SmartScreen: *More info › Run anyway*). Do that only with a bundle from this repository.
+
+On the command line, for a computer without a screen:
+
+1. Optional test: `ctrack-agent read sample-receipt.png` (any photo or PDF; the first start loads the model, about a minute).
+2. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`
+3. `ctrack-agent run`, or `ctrack-agent service install`. `ctrack-agent status` checks settings and the connection.
+
+### Run modes
+
+Only one agent runs per folder. Whichever it is, the desktop app shows it.
+
+| Mode | Started with | Runs |
+|---|---|---|
+| Desktop app | *Start* in `ctrack-agent-gui` | while you are signed in and the app is open or in the tray |
+| Background service | *Install service* in the app, or `service install` | from the start of the computer, without anyone signed in |
+| Terminal | `ctrack-agent run` | until Ctrl+C or the terminal is closed |
 
 ## Desktop app (`ctrack-agent-gui`)
 
@@ -94,7 +111,7 @@ It opens no port: it reads `agent.json`, `status.json` and the log every 2 secon
 
 ## Background service (Windows, Linux)
 
-The service runs the agent without anyone signed in. Unpack the bundle in its permanent folder first and pair (step 4) as your own user, then:
+The service runs the agent without anyone signed in. Unpack the bundle in its permanent folder first and pair as your own user, then:
 
 | Command | Windows (administrator terminal) | Linux |
 |---|---|---|
@@ -123,7 +140,7 @@ Instead of a service:
 
 ## Status, metrics and settings in the app
 
-The **Receipt agents** page shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+**Settings › Receipt reading** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
 
 The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
 
@@ -142,7 +159,8 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 ## Running: connection, retries and logs
 
 - The console shows connection changes: `connected to …`, `server not reachable; retrying in …s`, `reconnected to …`. The status sent to the app includes `connectedSince`.
-- It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. Before it asks for a receipt the agent checks that the local model runs, and starts it again if its process has ended. While that fails the state is *no model* and no receipts are taken; starting it is tried again at least every minute, with the settings last asked for, also while the server can't be reached. If the model's process ends while a receipt is read, it is started again and that receipt read once more; only if that fails too is the receipt reported as failed. If the model can't be started again, the receipt is not reported: the server hands it out again after 10 minutes, and the log says so. Only a revoked or wrong token stops the agent (exit code 3).
+- It never gives up on its own: any error (server down or restarting, timeouts, unexpected answers) is retried with backoff from 15 seconds up to every 5 minutes. Before it asks for a receipt the agent checks that the local model runs, and starts it again if its process has ended. While that fails the state is *no model* and no receipts are taken; starting it is tried again at least every minute, with the settings last asked for, also while the server can't be reached (about every 2 minutes when the server doesn't refuse connections but silently drops them, because each try first waits up to 60 seconds for an answer). If the model's process ends while a receipt is read, it is started again and that receipt read once more; only if that fails too is the receipt reported as failed. If the model can't be started again, the receipt is not reported: the server hands it out again after 10 minutes, and the log says so. Only a revoked or wrong token stops the agent (exit code 3).
+- A finished result isn't thrown away when the server is away for a while (no answer, a 5xx error, too many requests): the agent keeps it in memory, never on the disk or in the log, and sends it again after 15 seconds, then with growing pauses of up to 2 minutes, for 10 minutes. It reads nothing else meanwhile, shows *reading* and goes on with its heartbeats. After that, or if the agent is stopped, the server hands the scan out again. If the server refuses the result for good (the scan was deleted or is no longer this agent's, or an earlier try did arrive), the log says so, without content; a result the server calls wrong is reported as failed.
 - If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
 - Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons (for a preparation step that failed: its name and the kind of error), never stores, items or amounts: a shared agent reads other people's receipts.
 - Only one agent runs per agent folder: `run` holds `agent.lock`, and a second one exits with code 4. The file stays in the folder; it counts only while an agent holds it (not after one stopped or was killed).
@@ -158,7 +176,7 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 | Key | Default | Meaning |
 |---|---|---|
-| `serverUrl`, `token` | set by `pair` | ctrack address and this agent's secret |
+| `serverUrl`, `token` | set by `pair` | cTrack address and this agent's secret |
 | `pollSeconds` | 10 | how often to ask for new scans |
 | `maxImageSide` | 1280 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
 | `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only); if it is in use, the next free one is taken |
@@ -181,4 +199,20 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 ## Building the bundle
 
-`.github/workflows/agent.yml` builds the bundles: it publishes the agent self-contained per platform, downloads the newest llama.cpp release that has binaries for the platform and the model files pinned with SHA-256 in `agent/bundle.json` (`agent/fetch-runtime.sh`), adds the licences of the bundled libraries (`licenses/`), and on Linux runs the real model on `agent/samples/receipt-sl.png` and on the same receipt as a PDF, and checks that it reads the total. There it also starts the desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent; it publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+`.github/workflows/agent.yml` builds the bundles for Windows and Linux: it publishes both programs self-contained into one folder, adds llama.cpp and the model (`agent/fetch-runtime.sh`) and the licences of everything inside (`agent/fetch-licenses.sh`, `licenses/`). On Linux it runs the real model on `agent/samples/receipt-sl.png` and on the same receipt as a PDF, and checks that it reads the total; then it starts the bundle's desktop app on a virtual screen with the real model, ends it with SIGTERM and checks that the agent says *stopped* and no `llama-server` is left. It runs on pull requests that touch the agent and keeps both bundles there as artifacts for 7 days, to try them by hand (GitHub wraps each in a ZIP of its own). It publishes a release for tags `agent-v<version>` or when started by hand with *publish*.
+
+`.github/workflows/agent-windows.yml` runs the agent's own tests on Windows and opens a PDF with the published Windows programs, on pull requests that change the agent.
+
+The version is in the three csproj files of the agent and in `agent.yml` (default of a run by hand).
+
+### Pinned downloads
+
+Every file the build downloads by itself is named in `agent/bundle.json` with its SHA-256, and the build fails if one doesn't match (`agent/download.sh`): llama.cpp (one exact release), the model, and the two archives only licences are taken from (PDFium's, Intel IPP's). NuGet packages and GitHub actions are not in it.
+
+To update llama.cpp:
+
+1. Choose a release of `ggml-org/llama.cpp` that has both files, and get their digests: `gh api repos/ggml-org/llama.cpp/releases/tags/<tag> --jq '.assets[] | [.name, .digest] | @tsv'`.
+2. Set `release`, and `name` and `sha256` for both platforms, in `agent/bundle.json`. The licence comes from the same tag by itself.
+3. Open a pull request. `agent` must be green, and `receipt-reading` (it starts by itself) must read as well as before: compare its table with *Measured* above.
+
+After an update of the PDFium or OpenCV packages the build can stop at the archive of their licences: check that the new address belongs to that version, then put the digest from the message (for PDFium also shown on its release page) into `licenceArchives`.
