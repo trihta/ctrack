@@ -12,7 +12,7 @@ public static class FiscalCodeReader
     /// <summary>A larger copy than this costs seconds and memory.</summary>
     private const double MaxPixels = 32_000_000;
 
-    /// <summary>Looks at full size, then at an enlarged copy of the receipt (of the photo if none was found) for small codes.</summary>
+    /// <summary>Looks at full size, then at the receipt (at the photo if none was found), enlarged for small codes unless it is large already.</summary>
     public static FiscalCode? Read(Mat photo, Mat? receipt)
     {
         using var grey = new Mat();
@@ -21,7 +21,7 @@ public static class FiscalCodeReader
 
         if (receipt is not null) Cv2.CvtColor(receipt, grey, ColorConversionCodes.BGR2GRAY);
         var scale = Math.Min(2, Math.Sqrt(MaxPixels / ((double)grey.Width * grey.Height)));
-        if (scale <= 1) return null;
+        if (scale <= 1) return receipt is null ? null : Decode(grey);
         using var larger = new Mat();
         Cv2.Resize(grey, larger, new Size(), scale, scale, InterpolationFlags.Cubic);
         return Decode(larger);
