@@ -47,8 +47,15 @@ public static class ImageHeader
             var entry = directory.Slice(2 + (i - 1) * 12, 12);
             var tag = U16(entry, bigEndian);
             if (tag is not (width or height)) continue;
-            // 3: a 16-bit value, else 32 bits. Named twice: the larger one counts.
-            long value = U16(entry[2..], bigEndian) == 3 ? U16(entry[8..], bigEndian) : U32(entry[8..], bigEndian);
+            // One 16-bit (type 3) or 32-bit (4) value stands here itself. Decoders take other types too, but for those this
+            // can be the place in the file where the real size is (64 bits, type 16). Named twice: the larger one counts.
+            if (U32(entry[4..], bigEndian) != 1) throw new FormatException("The TIFF photo has an unusual size field.");
+            long value = U16(entry[2..], bigEndian) switch
+            {
+                3 => U16(entry[8..], bigEndian),
+                4 => U32(entry[8..], bigEndian),
+                _ => throw new FormatException("The TIFF photo has an unusual size field."),
+            };
             if (tag == width) w = Math.Max(w, value); else h = Math.Max(h, value);
         }
         return (w, h);

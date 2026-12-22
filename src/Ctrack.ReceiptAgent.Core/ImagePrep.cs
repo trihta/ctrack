@@ -15,6 +15,8 @@ public enum PrepSteps { None = 0, FindReceipt = 1, EvenLighting = 2, All = FindR
 /// </summary>
 public static class ImagePrep
 {
+    static ImagePrep() => OpenCvLimits.Apply(); // before OpenCV is loaded
+
     /// <summary>Largest accepted photo: 100 megapixels (a phone photo is 12-50). It bounds the decoder's memory too.</summary>
     public const long MaxPixels = 100_000_000;
 
