@@ -64,7 +64,7 @@ export function Receipts() {
           <Link to="/scan" className="btn primary only-sm"><Icon name="camera" size={18} />Scan</Link>
           <FileButton label="Add files" disabled={uploading} onFiles={upload} />
         </div>
-        <p className="muted">Choose as many files as you like, one receipt or payment slip each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
+        <p className="muted">Choose as many files as you like, one receipt or payment slip each: JPEG, PNG or PDF, up to 10 MB. A receipt agent reads PDFs of up to 5 pages from version 0.3.0 on; older ones can't read PDFs. Photos: flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
         <ErrorText error={shareError} />
         {offered.length > 0 && (
           <div role="group" aria-label="Shared with cTrack" className="stack">
@@ -258,7 +258,9 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       {applied && <Matched lines={applied} />}
       {s.imagePurgedAt
         ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
-        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
+        : s.contentType === "application/pdf"
+          ? <p><a href={`/api/receipts/scans/${id}/image`} target="_blank" rel="noopener">Open the PDF</a></p> // the browser's own viewer, not inside this page
+          : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
     </Section>
   );
 }

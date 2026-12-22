@@ -307,6 +307,21 @@ test("several receipts are sent in one go; a bad file does not stop the rest", a
   await shot(page, "receipts-batch");
 });
 
+test("a PDF receipt has a link that opens it, not a broken picture", async ({ page }) => {
+  await signIn(page, "petra");
+  await page.goto("/receipts");
+  await page.getByLabel("Add files").setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 made up") });
+  const link = page.getByRole("link", { name: "Open the PDF" });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener");
+  await expect(page.getByAltText("Receipt photo")).toHaveCount(0);
+  const file = await page.request.get((await link.getAttribute("href"))!);
+  expect(file.headers()["content-type"]).toBe("application/pdf");
+  expect(file.headers()["content-disposition"]).toBeUndefined(); // shown, not saved
+  await shot(page, "receipts-pdf");
+});
+
 test("a payment slip is read from its QR code: to pay, then paid; a duplicate is noticed", async ({ page }) => {
   await signIn(page, "klara");
   await ok(page, "POST", "/api/accounts", { name: "Card" });
