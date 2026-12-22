@@ -20,7 +20,7 @@ public static class PdfPages
         Empty = "The PDF has no page with anything on it.",
         TooSlow = "The PDF took too long to open; upload a photo of the receipt instead.";
 
-    /// <summary>For the whole file. An ordinary page takes less than a second.</summary>
+    /// <summary>For the whole file, without what the agent does with the pages itself. An ordinary page takes less than a second.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
     private static (string Program, string[] Arguments)? _program;
@@ -39,7 +39,10 @@ public static class PdfPages
     /// At most 5 pages, without empty ones, in their order. A page is straight and evenly lit: only its fiscal code is looked
     /// for, and it is shrunk. Throws <see cref="UnreadablePdfException"/> when the file can't be read as a whole.
     /// </summary>
-    public static async Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, int maxSide, TextWriter? log, CancellationToken ct, TimeSpan? limit = null)
+    public static Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, int maxSide, TextWriter? log, CancellationToken ct, TimeSpan? limit = null) =>
+        ReadAsync(pdf, page => ImagePrep.PreparePage(page, maxSide, log), ct, limit ?? Limit);
+
+    internal static async Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, Func<Mat, PreparedPhoto> prepare, CancellationToken ct, TimeSpan limit)
     {
         // Tests call this from a program that isn't the agent's.
         var (program, arguments) = _program ?? ("dotnet", [Path.Combine(AppContext.BaseDirectory, "ctrack-agent.dll")]);
@@ -50,32 +53,48 @@ public static class PdfPages
         using var process = Process.Start(info) ?? throw new InvalidOperationException("The PDF reader could not be started.");
         if (OperatingSystem.IsWindows()) EndWithParent.Add(process);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        stop.CancelAfter(limit ?? Limit);
+        stop.CancelAfter(limit);
+        var waiting = Stopwatch.StartNew();
         try
         {
             // Ending the process is what ends the waiting below: its pipes close.
             using var ending = stop.Token.Register(() => Kill(process));
             var sending = SendAsync(process, pdf);
             var ignoring = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None); // a crash can be loud
-            var pages = await ReceiveAsync(process.StandardOutput.BaseStream, maxSide, log);
+            var pages = await ReceiveAsync(process.StandardOutput.BaseStream, OwnWork);
             if (pages is null) Kill(process); // it may be waiting for its nonsense to be read
             await Task.WhenAll(sending, ignoring, process.WaitForExitAsync(CancellationToken.None));
 
             ct.ThrowIfCancellationRequested();
             if (process.ExitCode == PdfWorker.Done && pages is not null)
                 return pages.Count > 0 ? pages : throw new UnreadablePdfException(Empty);
-            if (process.ExitCode == PdfWorker.NoPdfium) throw new InvalidOperationException("PDFium could not be loaded.");
-            throw new UnreadablePdfException(process.ExitCode switch
-            {
-                PdfWorker.Protected => Protected,
-                PdfWorker.TooManyPages => TooManyPages,
-                PdfWorker.NoPages => Empty,
-                PdfWorker.Damaged => Damaged,
-                _ => stop.IsCancellationRequested ? TooSlow : Damaged, // ended by us, by its limits, or it crashed
-            });
+            throw Problem(process.ExitCode, tooSlow: stop.IsCancellationRequested);
         }
         finally { Kill(process); }
+
+        // The clock stands still: a slow computer that prepares five pages is not the file's fault.
+        PreparedPhoto? OwnWork(byte[] grey, int width, int height, string text)
+        {
+            try { return Prepare(grey, width, height, text, prepare); }
+            finally
+            {
+                var left = limit - waiting.Elapsed;
+                stop.CancelAfter(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+                waiting.Start();
+            }
+        }
     }
+
+    /// <summary>What an exit code means. Only what is wrong with the file is told as such; the rest is a failed reading.</summary>
+    internal static Exception Problem(int exitCode, bool tooSlow) => exitCode switch
+    {
+        PdfWorker.NoPdfium => new InvalidOperationException("PDFium could not be loaded."),
+        PdfWorker.Protected => new UnreadablePdfException(Protected),
+        PdfWorker.TooManyPages => new UnreadablePdfException(TooManyPages),
+        PdfWorker.NoPages => new UnreadablePdfException(Empty),
+        PdfWorker.Damaged => new UnreadablePdfException(Damaged),
+        _ => new UnreadablePdfException(tooSlow ? TooSlow : Damaged), // ended by us, by its limits, or it crashed
+    };
 
     private static void Kill(Process process)
     {
@@ -97,7 +116,7 @@ public static class PdfPages
     /// Null when the answer breaks off or makes no sense: the process has had a hostile file in its hands, so nothing it says
     /// is taken for granted. Each page is prepared as it comes, so there is never more than one in memory at full size.
     /// </summary>
-    private static async Task<List<PreparedPhoto>?> ReceiveAsync(Stream from, int maxSide, TextWriter? log)
+    private static async Task<List<PreparedPhoto>?> ReceiveAsync(Stream from, Func<byte[], int, int, string, PreparedPhoto?> prepare)
     {
         var pages = new List<PreparedPhoto>();
         try
@@ -110,8 +129,7 @@ public static class PdfPages
                 if (width is < 1 or > PdfWorker.MaxSide || height is < 1 or > PdfWorker.MaxSide || length is < 0 or > PdfWorker.MaxText * 4) return null;
                 var grey = await BytesAsync(width * height);
                 var text = Encoding.UTF8.GetString(await BytesAsync(length));
-                if (grey.Max() - grey.Min() < 16) continue; // empty: the model would invent something
-                pages.Add(Prepare(grey, width, height, maxSide, log) with { Text = Usable(text) ? text : null });
+                if (prepare(grey, width, height, text) is { } page) pages.Add(page);
             }
             return pages;
         }
@@ -131,13 +149,15 @@ public static class PdfPages
         }
     }
 
-    private static PreparedPhoto Prepare(byte[] grey, int width, int height, int maxSide, TextWriter? log)
+    /// <summary>Null for an empty page: the model would invent something.</summary>
+    private static PreparedPhoto? Prepare(byte[] grey, int width, int height, string text, Func<Mat, PreparedPhoto> prepare)
     {
+        if (grey.Max() - grey.Min() < 16) return null;
         using var page = new Mat(height, width, MatType.CV_8UC1);
         Marshal.Copy(grey, 0, page.Data, grey.Length); // a new Mat has no gaps between its rows
         using var colour = new Mat();
         Cv2.CvtColor(page, colour, ColorConversionCodes.GRAY2BGR);
-        return ImagePrep.PreparePage(colour, maxSide, log);
+        return prepare(colour) with { Text = Usable(text) ? text : null };
     }
 
     /// <summary>

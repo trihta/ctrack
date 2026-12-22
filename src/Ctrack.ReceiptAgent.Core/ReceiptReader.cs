@@ -25,7 +25,7 @@ public static class ReceiptReader
     /// The pages of one receipt as one result: the store from the first page that names one, the total from the last page
     /// that shows one (earlier ones carry a subtotal forward), and all lines in order. The date is left to the caller.
     /// </summary>
-    internal static ReceiptResult Join(IReadOnlyList<ReceiptResult> pages)
+    internal static ReceiptResult Join(IReadOnlyList<ReceiptResult> pages, TextWriter? log = null)
     {
         if (pages.Count == 1) return pages[0];
         var total = pages.LastOrDefault(p => p.TotalMinor is not (null or 0))?.TotalMinor ?? pages.LastOrDefault(p => p.TotalMinor is not null)?.TotalMinor;

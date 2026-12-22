@@ -16,7 +16,7 @@ public static class PdfWorker
     internal const string Argument = "read-pdf-pages";
 
     /// <summary>Exit codes.</summary>
-    internal const int Done = 0, Damaged = 20, Protected = 21, TooManyPages = 22, NoPages = 23, NoPdfium = 24;
+    internal const int Done = 0, Damaged = 20, Protected = 21, TooManyPages = 22, NoPages = 23, NoPdfium = 24, NoLimit = 25;
 
     internal const int MaxPages = 5;
     internal const int MaxSide = 4000;
@@ -25,7 +25,7 @@ public static class PdfWorker
     private const double DotsPerInch = 200, PointsPerInch = 72;
 
     private const ulong MaxMemory = 1536UL * 1024 * 1024;
-    private const ulong MaxCpuSeconds = 120; // in case the agent, which looks at the clock, is gone
+    private const int MaxCpuSeconds = 120; // in case the agent, which looks at the clock, is gone
 
     /// <summary>
     /// To be called first by every program that reads receipts: null for an ordinary start, and the exit code when this
@@ -38,14 +38,21 @@ public static class PdfWorker
             PdfPages.RememberProgram();
             return null;
         }
+        using var input = Console.OpenStandardInput();
+        using var output = Console.OpenStandardOutput();
+        return Open(input, output, LimitItself);
+    }
+
+    /// <param name="limit">Sets the limits; false when the memory can't be limited. Then the file is not even read.</param>
+    internal static int Open(Stream input, Stream output, Func<bool> limit)
+    {
         try
         {
-            LimitItself();
-            using var input = Console.OpenStandardInput();
-            using var output = new BufferedStream(Console.OpenStandardOutput(), 1 << 16);
+            limit();
+            using var buffered = new BufferedStream(output, 1 << 16);
             using var file = new MemoryStream();
             input.CopyTo(file);
-            return Read(file.ToArray(), output);
+            return Read(file.ToArray(), buffered);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
@@ -130,8 +137,9 @@ public static class PdfWorker
     }
 
     /// <summary>
-    /// The text of the page that can be seen, in the order it stands in the file. What is written invisibly is left out: the
-    /// guesses that a scanner's text recognition puts behind its picture, and anything else the person doesn't see.
+    /// The text of the page in the order it stands in the file, without text in the "invisible" mode: scanners write the
+    /// guesses of their text recognition that way behind the picture. Text hidden otherwise (white, covered, tiny) is not
+    /// noticed, so the model may be shown words that the person doesn't see.
     /// </summary>
     private static string Text(IntPtr page)
     {
@@ -158,32 +166,41 @@ public static class PdfWorker
 
     // ---------- limits ----------
 
-    /// <summary>What can't be set is left out; <see cref="PdfPages"/> still looks at the clock.</summary>
-    private static void LimitItself()
+    /// <summary>
+    /// False when the memory can't be limited: the agent then doesn't open PDFs. The other limits are left out where they
+    /// can't be set; <see cref="PdfPages"/> still looks at the clock.
+    /// </summary>
+    private static bool LimitItself()
     {
         if (OperatingSystem.IsWindows())
         {
             const uint failCriticalErrors = 1, noGeneralFaultBox = 2;
             SetErrorMode(failCriticalErrors | noGeneralFaultBox); // no window and no error report (with the receipt in it) after a crash
-            WindowsJob.LimitThisProcess(MaxMemory);
+            return WindowsJob.LimitThisProcess(MaxMemory, TimeSpan.FromSeconds(MaxCpuSeconds));
         }
-        else if (OperatingSystem.IsLinux())
+        if (OperatingSystem.IsLinux())
         {
             const int cpu = 0, data = 2, core = 4;
-            Limit(cpu, MaxCpuSeconds);
-            Limit(data, MaxMemory); // what is really written to: .NET reserves far more addresses than it uses
-            Limit(core, 0);         // no memory image with the receipt in it after a crash
+            _ = Limit(cpu, MaxCpuSeconds);
+            _ = Limit(core, 0); // no memory image with the receipt in it after a crash
+            return Limit(data, MaxMemory); // what is really written to: .NET reserves far more addresses than it uses
         }
+        return false;
 
-        static void Limit(int resource, ulong value)
+        static bool Limit(int resource, ulong value)
         {
-            var limit = new ResourceLimit { Current = value, Maximum = value };
-            _ = setrlimit(resource, in limit);
+            if (getrlimit(resource, out var limit) != 0) return false;
+            value = Math.Min(value, limit.Maximum); // a stricter limit from outside stays
+            limit = new ResourceLimit { Current = value, Maximum = value };
+            return setrlimit(resource, in limit) == 0;
         }
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct ResourceLimit { public ulong Current, Maximum; }
+
+    [DllImport("libc")]
+    private static extern int getrlimit(int resource, out ResourceLimit limit);
 
     [DllImport("libc")]
     private static extern int setrlimit(int resource, in ResourceLimit limit);
