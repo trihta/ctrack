@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
+import { sendReceipts, type Upload } from "../scans";
+import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction } from "../ui";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
 
@@ -14,40 +15,45 @@ export function Receipts() {
     refetchInterval: (q) => (q.state.data?.some((s) => s.status === "pending" || s.status === "reading") ? 4000 : false),
   });
   const [selected, setSelected] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<unknown>(null);
-  const [uploading, setUploading] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const uploading = uploads.some((u) => u.state === "waiting" || u.state === "sending");
   const [lastReader, setLastReader] = useState<string | null>(null);
 
-  const upload = async (file: File) => {
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const r = await api.post<{ id: string; reader: string }>("/api/receipts/scans", form);
-      setLastReader(r.reader);
-      setSelected(r.id);
-      await scans.refetch();
-    } catch (e) {
-      setUploadError(e);
-    } finally {
-      setUploading(false);
+  // The + menu sends a photo and then opens it here as ?scan=<id>.
+  useEffect(() => {
+    const scan = params.get("scan");
+    if (!scan) return;
+    setSelected(scan);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
+
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
+    const sent = await sendReceipts(files, setUploads);
+    if (sent.length) {
+      setLastReader(sent[0].reader);
+      setSelected(sent[0].id);
     }
+    await scans.refetch();
   };
 
   return (
     <main className="page">
       <h1>Receipts</h1>
       <div className="card">
-        <label className="f wide" style={{ fontSize: 15 }}>
-          <b>Scan a receipt</b>
-          <span className="muted">Take a photo or choose one (JPEG, PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</span>
-          <input type="file" accept="image/*,application/pdf" capture="environment" disabled={uploading}
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
-        </label>
-        {uploading && <p className="muted">Uploading…</p>}
-        {lastReader && <p className="muted">Sent to {lastReader === "agent" ? "your receipt agent" : "the server's reader"}. It appears below when it has been read.</p>}
-        <ErrorText error={uploadError} />
+        <div className="row">
+          <FileButton label="Take a photo" primary camera className="only-sm" disabled={uploading} onFiles={upload} />
+          <FileButton label="Add files" disabled={uploading} onFiles={upload} />
+        </div>
+        <p className="muted">Choose as many files as you like, one receipt each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
+        {uploads.length > 0 && (
+          <div role="status">
+            <p>{uploading ? `Sending ${uploads.filter((u) => u.state === "sent" || u.state === "failed").length + 1} of ${uploads.length}…` : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.length} sent.`}
+              {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted"> {lastReader === "agent" ? "Your receipt agent reads" : "The server reads"} them one by one; they appear below.</span>}</p>
+            {uploads.filter((u) => u.state === "failed").map((u, i) => <p key={i} className="error">{u.name}: {u.error}</p>)}
+          </div>
+        )}
       </div>
       <div className="grid">
         <Section title="Scans">

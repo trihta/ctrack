@@ -46,7 +46,8 @@ button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius:
 .menu a, .menu button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 400; }
 .menu a:hover, .menu button:hover { background: var(--paper); }
 .spacer { flex: 1; }
-.only-sm, .side nav a.only-sm, .menu a.only-sm { display: none; }
+.only-sm, .menu a.only-sm { display: none; }
+.menu .filebtn { justify-content: flex-start; min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; font-weight: 400; }
 .page { padding: 24px 28px 60px; display: flex; flex-direction: column; gap: 24px; }
 .page.narrow { max-width: 760px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
@@ -157,7 +158,13 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
   .side .brand, .side nav a.hide-phone { display: none; }
   .side nav { flex-direction: row; gap: 0; }
   .side nav a, .side nav a[aria-current="page"] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; font-size: 11px; background: transparent; }
-  .side nav a.add.only-sm { display: flex; flex: 0 0 56px; min-height: 48px; margin: 4px 6px; border-radius: 12px; background: var(--green); color: #fff; }
+  .filebtn.only-sm { display: inline-flex; }
+  .side { overflow: visible; }
+  .addbox.only-sm { display: block; flex: 0 0 56px; position: relative; margin: 4px 6px; }
+  button.add { width: 56px; min-height: 48px; padding: 0; border: 0; border-radius: 12px; background: var(--green); color: #fff; }
+  .menu.up { top: auto; bottom: 60px; right: 50%; transform: translateX(50%); width: 220px; }
+  .side .menu.up a { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 0 10px; font-size: 15px; font-weight: 400; color: var(--ink); }
+  .menu.up .filebtn { min-height: 48px; }
   .topbar { padding: 6px 14px; }
   .topbar nav { margin-left: 0; }
   .topbar nav a { min-height: 44px; padding: 0 10px; }
@@ -178,3 +185,10 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 .btn { text-decoration: none; width: 100%; }
+/* the real file input lies invisibly over its label, so it keeps focus, keyboard and screen reader support */
+.filebtn { position: relative; width: auto; cursor: pointer; overflow: hidden; }
+.menu .filebtn { width: 100%; }
+.filebtn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.filebtn:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
+.filebtn.disabled { opacity: 0.55; }
+@media (min-width: 801px) { .filebtn.only-sm { display: none; } }

@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
 import { Icon, Logo, type IconName } from "./icons";
+import { sendReceipt } from "./scans";
+import { ErrorText, FileButton } from "./ui";
 
 interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
 
@@ -35,7 +37,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
           {modules.map((m) => (
             <Fragment key={m.name}>
               {/* Phones: adding an entry is one tap away, in the middle of the bar. */}
-              {m.name === "Receipts" && <Link to="/ledger?new=1" className="add only-sm" aria-label="New entry"><Icon name="plus" size={26} /></Link>}
+              {m.name === "Receipts" && <AddButton />}
               <Link to={m.sections[0][0]} className={inMenuOnPhones.includes(m.name) ? "hide-phone" : undefined} aria-current={m === current ? "page" : undefined}>
                 <Icon name={m.icon} />{m.name}
               </Link>
@@ -59,23 +61,65 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   );
 }
 
-/** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
-function AccountMenu({ me }: { me?: Me }) {
+/** The + on phones: scan one receipt with the camera, or type an entry. */
+function AddButton() {
+  const go = useNavigate();
   const qc = useQueryClient();
+  const { box, open, setOpen } = usePopup();
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const scan = async ([file]: File[]) => {
+    if (!file) return;
+    setSending(true);
+    setError(null);
+    try {
+      const { id } = await sendReceipt(file);
+      await qc.invalidateQueries({ queryKey: ["scans"] });
+      setOpen(false);
+      go(`/receipts?scan=${id}`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="addbox only-sm" ref={box}>
+      <button type="button" className="add" aria-label="Add" aria-expanded={open} onClick={() => { setError(null); setOpen(!open); }}><Icon name={open ? "close" : "plus"} size={26} /></button>
+      {open && (
+        <div className="menu up">
+          <FileButton label={sending ? "Sending…" : "Scan receipt"} camera disabled={sending} onFiles={scan} />
+          <Link to="/ledger?new=1" onClick={() => setOpen(false)}><Icon name="money" size={18} />New entry</Link>
+          <ErrorText error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A menu that closes on a click elsewhere, on Escape and when the page changes. */
+function usePopup() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return;
     const click = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
     document.addEventListener("mousedown", click);
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
   }, [open]);
+  return { box, open, setOpen };
+}
+
+/** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
+function AccountMenu({ me }: { me?: Me }) {
+  const qc = useQueryClient();
+  const { box, open, setOpen } = usePopup();
 
   const signOut = async () => {
     await api.post("/api/logout");
@@ -85,7 +129,7 @@ function AccountMenu({ me }: { me?: Me }) {
 
   return (
     <div className="account" ref={box}>
-      <button ref={button} type="button" className="avatar" aria-label="Your account" aria-expanded={open} onClick={() => setOpen(!open)}>{initials(me)}</button>
+      <button type="button" className="avatar" aria-label="Your account" aria-expanded={open} onClick={() => setOpen(!open)}>{initials(me)}</button>
       {open && (
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>

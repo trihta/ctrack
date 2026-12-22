@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Phones: the + button offers Scan receipt (camera, sent and opened for review at once) and New entry. Receipts: add several files in one go; a bad file doesn't stop the others. The default limit is now 100 uploads per hour and user (was 30).
 - Releases validate and reload the web server settings (Caddyfile); before, a changed file was copied but not used until Caddy restarted.
 - Fix: the receipt photo in the review was stretched sideways.
 - New layout: modules in a menu on the left (at the bottom on phones), the sections of the open module on top, and an account menu under your initials (profile, sign out). New logo and icons. Pantry is now called Consumables; old addresses redirect. The admin console has the same look.

@@ -19,8 +19,9 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 - `src/api.ts`: `api.get/post/put/del` (same-origin, CSRF header on writes, `ApiError` with the server's message) and the response types.
 - `src/format.ts`: money from minor units, dates, relative times. `src/ui.tsx`: shared pieces (`Section`, `Field`, `Money`, `useAction` = mutation plus cache invalidation, `ShareSelect`).
-- `src/Shell.tsx`: the frame. The `modules` table there defines the left menu (bottom bar on phones) and each module's sections in the top menu; phones have four modules plus the + (new entry) button, with Communities and Settings in the account menu; add a page to it and to the routes in `App.tsx`. The account menu (initials, top right) holds only what concerns the person; how the app behaves goes under Settings.
+- `src/Shell.tsx`: the frame. The `modules` table there defines the left menu (bottom bar on phones) and each module's sections in the top menu; phones have four modules plus the + (new entry) button, with Communities and Settings in the account menu, and the + opens a small menu (Scan receipt, New entry); add a page to it and to the routes in `App.tsx`. The account menu (initials, top right) holds only what concerns the person; how the app behaves goes under Settings.
 - `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).
+- `src/scans.ts`: sending receipt photos, one after another.
 - `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities, Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 

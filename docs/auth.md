@@ -2,7 +2,7 @@
 Summary: Users sign in with Google or Microsoft Entra through the OpenID Connect code flow with PKCE, handled entirely by the API. The browser only holds an HttpOnly session cookie with the ctrack user id.
 Code: src/Ctrack.Api/SignIn.cs, src/Ctrack.Api/SignInPolicy.cs, src/Ctrack.Api/ActiveUserMiddleware.cs, src/Ctrack.Api/CsrfHeaderMiddleware.cs, src/Ctrack.Api/Program.cs, db/migrations/0009_review_fixes.sql
 Related: security-privacy.md, admin.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Flow
 
@@ -35,7 +35,7 @@ A refused or failed sign-in (`OnRemoteFailure`) goes back to `/?signin_error=<re
 - Cookie: HttpOnly, Secure, SameSite=Lax, 8 hours sliding. Logout: `POST /api/logout`.
 - Every signed-in request checks that the user is still active (`ActiveUserMiddleware`, `app.session_user_active`, cached 30 seconds per user). A user disabled in the admin console is refused within 30 seconds and their cookie is removed; their receipt agents stop working at once (`app.agent_authenticate` requires an active owner).
 - State-changing `/api` calls must send the `X-Ctrack-Csrf` header; browsers cannot add it cross-site without CORS, which is not enabled.
-- Rate limit: 300 requests per minute per user (or IP when signed out); receipt uploads additionally `Receipts:UploadsPerHour` (default 30) per user.
+- Rate limit: 300 requests per minute per user (or IP when signed out); receipt uploads additionally `Receipts:UploadsPerHour` (default 100) per user.
 
 ## Known gaps
 

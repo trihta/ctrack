@@ -208,6 +208,7 @@ test("the plus button on a phone opens a new entry from any page", async ({ page
   await ok(page, "POST", "/api/accounts", { name: "Card" });
   const cash = (await ok(page, "POST", "/api/accounts", { name: "Wallet" })).id;
   await page.goto("/shopping");
+  await page.locator(".addbox button").click();
   await page.getByRole("link", { name: "New entry" }).click();
   const form = page.getByRole("form", { name: "New entry" });
   await expect(form.getByLabel("Amount")).toBeFocused();
@@ -220,6 +221,28 @@ test("the plus button on a phone opens a new entry from any page", async ({ page
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("row", { name: /Kiosk/ })).toBeVisible();
+});
+
+test("the plus button on a phone scans one receipt from any page", async ({ page }) => {
+  test.skip(test.info().project.name !== "phone", "phones only");
+  await signIn(page, "ivan");
+  await page.locator(".addbox button").click();
+  await shot(page, "plus-menu");
+  await page.getByLabel("Scan receipt").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
+  // It is sent and opened for review at once.
+  await expect(page).toHaveURL(/\/receipts$/);
+  await expect(page.getByAltText("Receipt photo")).toBeVisible();
+});
+
+test("several receipts are sent in one go; a bad file does not stop the rest", async ({ page }) => {
+  await signIn(page, "jana");
+  await page.goto("/receipts");
+  const png = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.from(PNG) });
+  await page.getByLabel("Add files").setInputFiles([png("one.png"), { name: "note.png", mimeType: "image/png", buffer: Buffer.from("not a picture") }, png("two.png")]);
+  await expect(page.getByText("2 of 3 sent.")).toBeVisible();
+  await expect(page.getByText(/note\.png: Upload a JPEG/)).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await shot(page, "receipts-batch");
 });
 
 test("the account menu holds the profile and sign out", async ({ page }) => {
