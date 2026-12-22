@@ -1015,6 +1015,8 @@ public sealed class AgentDesktopTests : IDisposable
         public (int Version, object Values) Settings { get; set; } = (1, new { });
         /// <summary>Runs instead of the usual answer to a heartbeat.</summary>
         public Func<CancellationToken, Task<object>>? OnHeartbeat { get; set; }
+        /// <summary>What is handed out; a small white photo if nothing is set.</summary>
+        public (string ContentType, byte[] File)? Scan { get; set; }
         /// <summary>Runs as a scan is handed out.</summary>
         public Action? OnNext { get; init; }
         /// <summary>The errors reported for scans.</summary>
@@ -1038,6 +1040,7 @@ public sealed class AgentDesktopTests : IDisposable
                 if (Jobs == 0) return Answer(HttpStatusCode.NoContent);
                 OnNext?.Invoke();
                 Jobs--;
+                if (Scan is { } scan) return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), scan.ContentType, Convert.ToBase64String(scan.File)));
                 using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
                 return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
             }
@@ -1081,7 +1084,7 @@ public sealed class AgentDesktopTests : IDisposable
             Running = true;
         }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
+        public async Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct)
         {
             OnRead?.Invoke();
             if (Reading is not null) await Reading();

@@ -58,6 +58,9 @@ public sealed class ReceiptReadingTests
 
     private const int PaperWidth = 800, PaperHeight = 1500, Marker = 24, MarkerInset = 12;
 
+    /// <summary>A receipt with the fiscal code of 15 August 2015.</summary>
+    internal static Mat FiscalReceipt() => Paper(Qr);
+
     /// <summary>A white receipt with rows of text and a red square in each corner, to see where the corners end up.</summary>
     private static Mat Paper(string[]? code = null, bool markers = true)
     {
@@ -337,7 +340,7 @@ public sealed class ReceiptReadingTests
     private sealed class FakeModel(DateOnly? date, params DateOnly?[] second) : IReceiptModel
     {
         public int Asked { get; private set; }
-        public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
+        public Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct) =>
             Task.FromResult(new ReceiptResult("Store", date, 1000, "EUR", [new ResultLine("ITEM", 2, 1000)]));
         public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) =>
             Asked < second.Length ? Task.FromResult(second[Asked++]) : throw new HttpRequestException($"asked {++Asked} times");

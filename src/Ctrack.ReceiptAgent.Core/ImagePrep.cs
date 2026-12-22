@@ -3,7 +3,8 @@ using OpenCvSharp;
 namespace Ctrack.ReceiptAgent;
 
 /// <summary>The picture for the model, and the fiscal code if the photo shows a valid one.</summary>
-public sealed record PreparedPhoto(byte[] Jpeg, FiscalCode? Code);
+/// <param name="Text">What a page of a PDF says according to the file itself; null for photos, scans and unusable text.</param>
+public sealed record PreparedPhoto(byte[] Jpeg, FiscalCode? Code, string? Text = null);
 
 /// <summary>Steps that can be left out, to measure what each is worth (tests/Ctrack.ReceiptBench).</summary>
 [Flags]
@@ -40,12 +41,20 @@ public static class ImagePrep
     public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide,
         Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light, TextWriter? log = null)
     {
-        if (contentType == "application/pdf")
-            throw new NotSupportedException("PDF receipts are not supported by the local agent yet; upload a photo instead.");
         if (contentType == "image/heif")
             throw new NotSupportedException("HEIF/HEIC photos are not supported by the local agent; set the phone camera to JPEG (\"Most Compatible\").");
 
         using var photo = Decode(input);
+        return Prepare(photo, maxSide, find, readCode, light, log);
+    }
+
+    /// <summary>A page of a PDF: nothing has to be found, straightened or lit.</summary>
+    internal static PreparedPhoto PreparePage(Mat page, int maxSide, TextWriter? log) =>
+        Prepare(page, maxSide, _ => null, FiscalCodeReader.Read, _ => null, log);
+
+    private static PreparedPhoto Prepare(Mat photo, int maxSide,
+        Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light, TextWriter? log)
+    {
         using var receipt = OrNull("finding the receipt", () => find(photo));
         var code = OrNull("reading the fiscal code", () => readCode(photo, receipt));
         using var even = OrNull("evening out the lighting", () => light(receipt ?? photo));

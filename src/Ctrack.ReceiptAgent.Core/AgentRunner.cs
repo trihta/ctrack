@@ -375,6 +375,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
+        UnreadablePdfException => ex.Message, // one of a few fixed ones
         FormatException => "The photo could not be opened",
         System.Text.Json.JsonException => "The model's answer could not be understood",
         HttpRequestException => "The local model or the server could not be reached",

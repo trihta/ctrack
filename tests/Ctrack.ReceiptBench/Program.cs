@@ -44,7 +44,7 @@ foreach (var receipt in receipts)
     var photo = ImagePrep.Prepare(await File.ReadAllBytesAsync(Path.Combine(folder, receipt.File)), "image/jpeg", v.Side, v.Steps);
     var prepared = watch.Elapsed;
     ReceiptResult result;
-    try { result = await model.ReadAsync(photo.Jpeg, CancellationToken.None); }
+    try { result = await model.ReadAsync(photo.Jpeg, null, CancellationToken.None); }
     catch (JsonException ex) // an answer cut off in the middle
     {
         Console.WriteLine($"{v.Name} {receipt.File}: {ex.GetType().Name}");

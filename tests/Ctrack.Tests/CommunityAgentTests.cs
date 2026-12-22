@@ -153,7 +153,7 @@ public class CommunityAgentTests
     /// <summary>Fails with a real OpenCV error, whose message names source files and values.</summary>
     private sealed class OpenCvErrorModel : IReceiptModel
     {
-        public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
+        public Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct)
         {
             using var empty = new Mat();
             Cv2.CvtColor(empty, empty, ColorConversionCodes.BGR2GRAY);
@@ -243,7 +243,6 @@ public class CommunityAgentTests
     }
 
     [Theory]
-    [InlineData("application/pdf")]
     [InlineData("image/heif")]
     public void Unsupported_formats_are_refused_with_a_reason(string contentType) =>
         Assert.Contains("not supported", Assert.Throws<NotSupportedException>(() => ImagePrep.Prepare([1, 2, 3], contentType, 1280)).Message);
@@ -340,7 +339,7 @@ public class CommunityAgentTests
 
     private sealed class FakeModel : IReceiptModel
     {
-        public Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
+        public Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct) =>
             Task.FromResult(new ReceiptResult("Mercator", new DateOnly(2026, 12, 20), 259, "EUR", [new ResultLine("KRUH BELI", 1, 259)]));
         public Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct) => Task.FromResult<DateOnly?>(null);
     }

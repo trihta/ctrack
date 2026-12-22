@@ -8,7 +8,8 @@ namespace Ctrack.ReceiptAgent;
 
 public interface IReceiptModel
 {
-    Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct);
+    /// <param name="text">What the page says according to the file it comes from (PDF), to read the digits right.</param>
+    Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct);
     /// <summary>Asks for the purchase date only; null when there is no readable one.</summary>
     Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct);
 }
@@ -18,7 +19,8 @@ public interface IReceiptModel
 /// llama-server). The answer is constrained to a JSON schema, then converted to minor units.
 /// </summary>
 /// <param name="prompt">Another question than <see cref="Prompt"/>, to measure the difference.</param>
-public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : IReceiptModel
+/// <param name="contextSize">The model's context, in tokens; a text that doesn't fit is left out.</param>
+public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null, int contextSize = 8192) : IReceiptModel
 {
     /// <summary>
     /// An HTTP client for the model at this address. Half an hour: a long receipt takes many minutes on a slow computer.
@@ -43,6 +45,13 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
         The number next to the unit (KOS = pieces, KG, L) is the quantity, the other one is the price.
         Do not include subtotals, VAT/DDV summary rows, payment, change or loyalty lines as items.
         Use numbers with a dot as decimal separator, e.g. 2.59, never 2,59.
+        """;
+
+    private const string TextPrompt = """
+
+
+        The file itself says that this is written on the page. Copy names and numbers from here, not from the picture; the picture shows what belongs together.
+
         """;
 
     public const string DatePrompt = """
@@ -84,8 +93,25 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     // About 60 per item, so 60 items. Fits the default context with the question and the picture (ImagePrep).
     private const int MaxAnswerTokens = 4096;
 
-    public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
-        Parse(await AskAsync(jpeg, prompt ?? Prompt, "receipt", Schema, MaxAnswerTokens, ct));
+    // The question (400) and what the chat format adds.
+    private const int QuestionTokens = 560;
+
+    public async Task<ReceiptResult> ReadAsync(byte[] jpeg, string? text, CancellationToken ct)
+    {
+        var question = prompt ?? Prompt;
+        if (false && text is not null && Tokens(text) <= contextSize - MaxAnswerTokens - QuestionTokens - PictureTokens(jpeg)) question += TextPrompt + text;
+        return Parse(await AskAsync(jpeg, question, "receipt", Schema, MaxAnswerTokens, ct));
+    }
+
+    /// <summary>One for each 32x32 pixels.</summary>
+    private static int PictureTokens(byte[] jpeg)
+    {
+        var (width, height) = ImageHeader.ReadSize(jpeg);
+        return (int)((width + 31) / 32 * ((height + 31) / 32));
+    }
+
+    /// <summary>Rather too many than too few: the model takes each digit and sign for itself, and words in pieces of two or three letters.</summary>
+    internal static int Tokens(string text) => (int)Math.Ceiling(text.Sum(c => char.IsAsciiLetter(c) ? .6 : c == ' ' ? .3 : 1));
 
     public async Task<DateOnly?> ReadDateAsync(byte[] jpeg, CancellationToken ct)
     {

@@ -60,7 +60,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
             catch (Exception ex) { log.WriteLine($"The local model's process could not be ended ({ex.GetType().Name}); that is tried again before the next start."); }
             throw;
         }
-        _model = new LlamaReceiptModel(LlamaReceiptModel.Client(_server.BaseAddress));
+        _model = new LlamaReceiptModel(LlamaReceiptModel.Client(_server.BaseAddress), contextSize: settings.Context);
         _running = settings;
     }
 
