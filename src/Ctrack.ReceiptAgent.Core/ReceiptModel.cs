@@ -63,8 +63,8 @@ public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = 
     /// <summary>The text between its marks. Taking one mark out can leave another, so until there is none.</summary>
     internal static string AsData(string text)
     {
-        for (string before = ""; before != text;) before = text;
-        return text;
+        for (string before = ""; before != text;) (before, text) = (text, Marks().Replace(text, ""));
+        return $"{TextBegins}\n{text}\n{TextEnds}";
     }
 
     public const string DatePrompt = """

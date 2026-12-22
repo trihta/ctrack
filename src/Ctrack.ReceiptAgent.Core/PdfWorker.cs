@@ -48,7 +48,7 @@ public static class PdfWorker
     {
         try
         {
-            limit();
+            if (!limit()) return NoLimit;
             using var buffered = new BufferedStream(output, 1 << 16);
             using var file = new MemoryStream();
             input.CopyTo(file);

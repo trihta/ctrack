@@ -75,6 +75,8 @@ public static class PdfPages
         // The clock stands still: a slow computer that prepares five pages is not the file's fault.
         PreparedPhoto? OwnWork(byte[] grey, int width, int height, string text)
         {
+            waiting.Stop();
+            stop.CancelAfter(Timeout.InfiniteTimeSpan);
             try { return Prepare(grey, width, height, text, prepare); }
             finally
             {
@@ -89,6 +91,7 @@ public static class PdfPages
     internal static Exception Problem(int exitCode, bool tooSlow) => exitCode switch
     {
         PdfWorker.NoPdfium => new InvalidOperationException("PDFium could not be loaded."),
+        PdfWorker.NoLimit => new InvalidOperationException("The memory for opening PDFs could not be limited."),
         PdfWorker.Protected => new UnreadablePdfException(Protected),
         PdfWorker.TooManyPages => new UnreadablePdfException(TooManyPages),
         PdfWorker.NoPages => new UnreadablePdfException(Empty),
