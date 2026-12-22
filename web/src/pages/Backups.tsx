@@ -7,7 +7,7 @@ import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 const releases = "https://github.com/trihta/ctrack/releases";
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const reasons: Record<BackupError, string> = {
-  folder: "the folder can't be written to",
+  folder: "the folder isn't there, can't be written to, or is on another computer and wasn't confirmed; run ctrack-backup status there",
   space: "not enough free space",
   network: "the download was interrupted",
   checksum: "the file arrived damaged and was discarded",

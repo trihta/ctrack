@@ -32,7 +32,7 @@ BackupConfig config;
 try { config = BackupConfig.Load(directory); }
 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
 {
-    if (command is "run" or "pair" or "status")
+    if (command is "run" or "pair" or "status" or "allow-share")
     {
         // Never quotes the file: the token is in it.
         var text = $"{BackupConfig.FileName} can't be read. Delete it and pair this computer again.";
@@ -153,6 +153,8 @@ async Task<int> ServiceAsync(string action, string? folder)
             folder = (await client.HeartbeatAsync(new { state = "installing" }, cts.Token)).Folder;
         }
         if (folder is null) { Console.Error.WriteLine("Choose the folder in cTrack first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
+        // Before anything looks at it: the name may be the server's, and opening a share signs this computer in there.
+        if (config.FolderProblem(argList.ElementAtOrDefault(2) is null ? folder : Path.GetFullPath(folder)) is { } wrong) { Console.Error.WriteLine(wrong); return 1; }
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (OperatingSystem.IsWindows() && folder.StartsWith(@"\\", StringComparison.Ordinal))
         {

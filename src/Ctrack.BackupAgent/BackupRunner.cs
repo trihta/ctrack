@@ -10,6 +10,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     private string? _error;
     private DateTime _notBefore = DateTime.MinValue;
     private int _failures;
+    private string? _failedIn;
     private DateTime _looked = DateTime.MinValue;
 
     public TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(60);
@@ -53,7 +54,8 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     {
         var settings = await client.HeartbeatAsync(new { state = _error is null ? "idle" : "failed", lastGood = _state.LastGood, error = _error }, ct);
         var asked = Schedule.Asked(settings, _state);
-        if (asked) _notBefore = DateTime.MinValue; // now means now
+        // Now means now; another folder may be the cure; and a clock that was set back must not hold up the next try.
+        if (asked || settings.Folder != _failedIn || _notBefore > _now().AddHours(6)) _notBefore = DateTime.MinValue;
         if (_now() < _notBefore || !Schedule.IsDue(settings, _state, _now()) && !Emptied(settings)) return false;
 
         log.WriteLine("Making a copy…");
@@ -76,7 +78,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
             // Asked for and answered, with a failure: the retries go on as for a planned copy, or "now" would mean every minute.
             _state = _state with { HandledRequest = settings.RequestedAt ?? _state.HandledRequest };
             _state.Save(directory);
-            _error = ex.Reason;
+            (_error, _failedIn) = (ex.Reason, settings.Folder);
             var pause = TimeSpan.FromMinutes(Math.Min(360, 15 * Math.Pow(2, _failures++)));
             _notBefore = _now() + pause;
             log.WriteLine($"{ex.Message} Trying again in {pause.TotalMinutes:0} minutes.");
@@ -90,7 +92,11 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     {
         if (settings.Paused || settings.Folder is null || _now() - _looked is { TotalMinutes: >= 0 and < 60 } || config.FolderProblem(settings.Folder) is not null) return false;
         _looked = _now();
-        try { return Directory.Exists(CopyStore.FolderIn(settings.Folder)) && new CopyStore(settings.Folder, config.Mark).Copies().Count == 0; }
+        try
+        {
+            return Directory.Exists(CopyStore.FolderIn(settings.Folder)) ? new CopyStore(settings.Folder, config.Mark).Copies().Count == 0
+                : Directory.Exists(settings.Folder); // a blank drive in the old one's place
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 

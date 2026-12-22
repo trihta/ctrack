@@ -145,7 +145,7 @@ public sealed class BackupAgentTests : IDisposable
     {
         var config = new BackupConfig { Shares = [@"\\nas\backup"] };
         foreach (var good in new[] { @"D:\Backups", "C:/x", @"\\nas\backup", @"\\NAS\backup\ana", "//nas/backup" }) Assert.Null(config.FolderProblem(good, windows: true));
-        foreach (var bad in new[] { @"\\evil\x", @"\\nas\backup2", @"\\nas\backup\..\c$", @"\\?\C:\x", @"\\.\pipe\x", "x", @"\x", "/x" }) Assert.NotNull(config.FolderProblem(bad, windows: true));
+        foreach (var bad in new[] { @"\\evil\x", @"\\nas\backup2", @"\\nas\backup\..\c$", @"\\?\C:\x", @"\\.\pipe\x", @"\??\UNC\evil\x", "x", @"\x", "/x" }) Assert.NotNull(config.FolderProblem(bad, windows: true));
         Assert.Null(config.FolderProblem("/home/ana", windows: false));
         Assert.NotNull(config.FolderProblem(@"D:\x", windows: false));
     }
@@ -219,6 +219,14 @@ public sealed class BackupAgentTests : IDisposable
         Assert.Null(runs[1]);
         Directory.CreateDirectory(Path.Combine(_dir, "usb"));
         now = now.AddMinutes(16);
+        Assert.True(await runner.RoundAsync(default));
+        // A failure, then a folder that works: no waiting. And a blank drive in the old one's place gets a copy at once.
+        await SetAsync(Path.Combine(_dir, "gone"));
+        Assert.False(await runner.RoundAsync(default));
+        await SetAsync(target);
+        Assert.True(await runner.RoundAsync(default));
+        Directory.Delete(Path.Combine(target, CopyStore.FolderName), recursive: true);
+        now = now.AddHours(1.1);
         Assert.True(await runner.RoundAsync(default));
 
         await a.PostAsJsonAsync($"/api/backups/{id}/revoke", new { });
