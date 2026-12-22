@@ -52,7 +52,7 @@ export function Receipts() {
         <p className="muted">Choose as many files as you like, one receipt or payment slip each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
         {uploads.length > 0 && (
           <div role="status">
-            <p>{uploading ? `Sending ${uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1} of ${uploads.length}…` : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.length} sent.`}
+            <p>{uploading ? `Working on ${uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1} of ${uploads.length}…` : uploads.every((u) => u.state === "bill") ? "" : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.filter((u) => u.state !== "bill").length} sent.`}
               {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted"> {lastReader === "agent" ? "Your receipt agent reads" : "The server reads"} them one by one; they appear below.</span>}</p>
             {bills.length > 0 && !uploading && (
               <p className="row"><span>{bills.length === 1 ? "1 payment slip found." : `${bills.length} payment slips found.`}</span>

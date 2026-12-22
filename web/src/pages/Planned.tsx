@@ -68,9 +68,9 @@ export function Planned() {
                       <td className="hide-sm muted">{belongs(p)}</td>
                       <td className="hide-sm muted">{p.communityId ? communities?.find((c) => c.id === p.communityId)?.name ?? "A community" : "Only me"}</td>
                       <td className="num">{money(p.expectedMinor, p.currency)}</td>
-                      <td className="right nowrap">
+                      <td className="right actions">
                         {p.canEdit && <>
-                          <button type="button" className="small" aria-label={`Pay ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>Pay</button>{" "}
+                          <button type="button" className="small" aria-label={`Pay ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>Pay</button>
                           <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>
                         </>}
                       </td>
