@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Security: the Content-Security-Policy no longer allows inline styles; end-to-end tests run under the production policy (read from the Caddyfile) and fail on any violation.
 - Fix: a refused or failed Google/Microsoft sign-in returns to the sign-in page with the reason (e.g. "Registration is closed") instead of an HTTP 500, and is logged. Live check no longer mistakes the web app's fallback page for a federation document.
 - Admin console without a VPN: HTTPS on port 8443 through Caddy, only for allowlisted public IPs (`CTRACK_ADMIN_ALLOW`); `finish-setup.sh` offers it; the live check verifies other IPs are dropped.
 - First-boot script: WireGuard to your own router (e.g. MikroTik) as an alternative to Tailscale for the admin VPN; finish-setup writes the tunnel and prints the router command.
