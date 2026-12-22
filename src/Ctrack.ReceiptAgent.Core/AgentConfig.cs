@@ -39,6 +39,9 @@ public sealed class AgentConfig
     [JsonIgnore] public string Path { get; private set; } = "";
     [JsonIgnore] public string BaseDirectory => System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
 
+    /// <summary>Without details: they could quote the file, which holds the token.</summary>
+    public const string Unreadable = "The settings file agent.json can't be read. Correct it, or delete it and pair this computer again.";
+
     public static string DefaultPath => System.IO.Path.Combine(AppContext.BaseDirectory, "agent.json");
 
     public static AgentConfig Load(string? path = null)

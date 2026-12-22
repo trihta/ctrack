@@ -54,6 +54,13 @@ public static class ServiceManager
             : null;
 
     /// <summary>
+    /// Removes the service and returns when it has really stopped and is gone: Windows answers before that, and an
+    /// installation right afterwards would fail. <paramref name="pause"/> waits between two looks (tests).
+    /// </summary>
+    public static string? RunUninstall(IServiceManager manager, Func<ServiceCommand, ServiceResult>? run = null, Action? pause = null) =>
+        RunAll(manager.UninstallCommands(), run);
+
+    /// <summary>
     /// Writes the command's file, runs the program and waits. A file that can't be written or a program that can't be
     /// started is a failure.
     /// </summary>

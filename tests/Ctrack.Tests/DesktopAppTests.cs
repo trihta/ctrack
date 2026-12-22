@@ -541,6 +541,40 @@ public sealed class DesktopAppTests : IDisposable
         Assert.Equal(Indicator.Red, main.Indicator);
     }
 
+    [Fact]
+    public async Task Half_written_status_does_not_flash_as_stopped()
+    {
+        Pair();
+        _services.State = ServiceState.Running;
+        _services.Folder = _dir;
+        AgentStatusFile.Write(_dir, Status());
+        var main = Main();
+        await main.RefreshAsync();
+        Assert.Equal(Indicator.Green, main.Indicator);
+        File.WriteAllText(Path.Combine(_dir, AgentStatusFile.FileName), "{ \"connection\": \"conn");
+        await main.RefreshAsync();
+        Assert.Equal((Indicator.Green, "12"), (main.Indicator, main.Read));
+        await main.RefreshAsync(); // not half written: broken
+        Assert.Equal(Indicator.Grey, main.Indicator);
+    }
+
+    [Fact]
+    public void Second_start_asks_the_first_window_to_come_forward()
+    {
+        using (var first = SingleWindow.TryTake(_dir))
+        {
+            Assert.False(first!.WasAsked());
+            Assert.Null(SingleWindow.TryTake(_dir));
+            Assert.True(first.WasAsked());
+            Assert.False(first.WasAsked()); // once
+            Assert.Null(SingleWindow.TryTake(_dir));
+        }
+        using var next = SingleWindow.TryTake(_dir);
+        Assert.False(next!.WasAsked()); // that was for the window before
+        using var agent = InstanceLock.TryAcquire(_dir);
+        Assert.NotNull(agent); // the agent's own lock is another
+    }
+
     // ---------- the window ----------
 
     private (MainWindow Window, ShellViewModel Shell) Open(AgentHost? host = null)

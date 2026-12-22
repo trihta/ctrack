@@ -546,6 +546,7 @@ public sealed class AgentDesktopTests : IDisposable
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
     public async Task Finished_result_is_sent_again_until_the_server_takes_it(HttpStatusCode? answer)
     {
         var server = new FakeServer { FailSubmits = 3, SubmitAnswer = answer, Jobs = 2 };
@@ -577,8 +578,9 @@ public sealed class AgentDesktopTests : IDisposable
             AssertNoContent(File.ReadAllText(Path.Combine(_dir, AgentStatusFile.FileName)));
         });
         var times = server.ResultTimes.ToArray();
-        Assert.InRange((times[1] - times[0]).TotalSeconds, 0.9, 1.8);
-        Assert.InRange((times[2] - times[1]).TotalSeconds, 1.9, 3.5);
+        // Never earlier than said; how much later is up to the computer.
+        Assert.True((times[1] - times[0]).TotalSeconds > 0.9);
+        Assert.True((times[2] - times[1]).TotalSeconds > 1.9);
         // Stopped while waiting: said in the log, and nothing of the result is left on the disk.
         Assert.Contains("stopped before the result", log.ToString());
         AssertNoContent(log.ToString());
@@ -652,6 +654,29 @@ public sealed class AgentDesktopTests : IDisposable
         });
         Assert.Contains("given up", log.ToString());
         Assert.Empty(server.Errors);
+        AssertNoContent(log.ToString());
+    }
+
+    [Fact]
+    public async Task Result_is_sent_again_after_a_try_that_took_too_long()
+    {
+        var server = new FakeServer { FailSubmits = 1, SubmitsTimeOut = true };
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromMilliseconds(50)), async () =>
+            Assert.Equal(0, (await WaitForAsync(s => s.Read == 1 && s.State == "idle")).Failed));
+        Assert.Equal(2, server.Results.Count);
+        Assert.Empty(server.Errors);
+    }
+
+    /// <summary>The server itself fails on this result each time: handed out again, the scan would be read for ever.</summary>
+    [Fact]
+    public async Task Result_that_still_breaks_the_server_when_the_time_is_up_is_reported_as_failed()
+    {
+        var server = new FakeServer { FailSubmits = int.MaxValue, SubmitAnswer = HttpStatusCode.InternalServerError, OnlyResultsFail = true };
+        var log = new StringWriter();
+        var runner = new AgentRunner(Client(server), new HookHost(), Config(), log)
+            { RetryDelay = TimeSpan.FromMilliseconds(100), ResultPatience = TimeSpan.FromSeconds(1) };
+        await WhileRunningAsync(runner, async () => await WaitForAsync(s => s.Failed == 1 && s.State == "idle"));
+        Assert.Contains(AgentRunner.ResultNotAccepted, Assert.Single(server.Errors));
         AssertNoContent(log.ToString());
     }
 
@@ -1216,6 +1241,52 @@ public sealed class AgentDesktopTests : IDisposable
         if (warned) Assert.Contains(@"%LOCALAPPDATA%\ctrack-agent", warning);
     }
 
+    [Fact]
+    public async Task Broken_settings_file_ends_the_agent_with_a_plain_text_also_in_the_log()
+    {
+        var path = Path.Combine(_dir, "agent.json");
+        File.WriteAllText(path, "{ \"token\": \"ctra_SECRET");
+        using (var terminal = Agent("status", "--config", path))
+        {
+            var (exitCode, output, error) = await FinishAsync(terminal);
+            Assert.Equal((2, AgentConfig.Unreadable), (exitCode, error.Trim()));
+            Assert.DoesNotContain("SECRET", output);
+        }
+        if (OperatingSystem.IsWindows()) return; // there "--service" waits for the service manager
+        using var service = Agent("run", "--service", "--config", path);
+        Assert.Equal(2, (await FinishAsync(service)).ExitCode); // systemd doesn't start it again
+        var log = File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, "logs"))));
+        Assert.Contains(AgentConfig.Unreadable, log);
+        Assert.DoesNotContain("SECRET", log);
+    }
+
+    /// <summary>`sc stop` and `sc delete` answer before the service has stopped or is gone.</summary>
+    [Fact]
+    public void Uninstall_returns_when_the_service_is_gone()
+    {
+        const string running = "STATE : 4 RUNNING", stopping = "STATE : 3 STOP_PENDING", stopped = "STATE : 1 STOPPED";
+        var (state, looks, done) = (running, 0, new List<string>());
+        ServiceResult Windows(ServiceCommand c)
+        {
+            done.Add(c.Arguments[0]);
+            if (c.Arguments[0] == "query") return new(state.Length == 0 ? 1060 : 0, state);
+            if (c.Arguments[0] == "stop") state = stopping;
+            else Assert.Equal(stopped, state); // deleted only after it has stopped
+            looks = 0;
+            return new(0, "");
+        }
+        void Pause() { if (++looks == 3) state = state == stopping ? stopped : ""; }
+        Assert.Null(ServiceManager.RunUninstall(new WindowsServiceManager(Windows, System32), Windows, Pause));
+        Assert.Equal("", state);
+        Assert.Equal("query", done[^1]);
+
+        // One that doesn't stop is not deleted, and it is said.
+        state = running;
+        done.Clear();
+        Assert.Contains("did not stop", ServiceManager.RunUninstall(new WindowsServiceManager(Windows, System32), Windows, () => { }));
+        Assert.DoesNotContain("delete", done);
+    }
+
     /// <summary>What ends llama-server when the app or a terminal agent is killed: Windows closes the handle then.</summary>
     [Fact]
     public async Task Closing_the_job_object_ends_the_programs_in_it()
@@ -1261,6 +1332,10 @@ public sealed class AgentDesktopTests : IDisposable
         public int FailSubmits { get; set; }
         /// <summary>What the failing posts are answered with; null: the connection is refused.</summary>
         public HttpStatusCode? SubmitAnswer { get; init; }
+        /// <summary>The failing posts get no answer in the time allowed.</summary>
+        public bool SubmitsTimeOut { get; init; }
+        /// <summary>Error reports always arrive.</summary>
+        public bool OnlyResultsFail { get; init; }
         /// <summary>The results posted, also those that failed, and when.</summary>
         public ConcurrentQueue<string> Results { get; } = new();
         public ConcurrentQueue<DateTime> ResultTimes { get; } = new();
@@ -1304,9 +1379,10 @@ public sealed class AgentDesktopTests : IDisposable
                 ResultTimes.Enqueue(DateTime.UtcNow);
                 Results.Enqueue($"{path} {await request.Content!.ReadAsStringAsync(ct)}");
             }
-            if (FailSubmits > 0)
+            if (FailSubmits > 0 && !(OnlyResultsFail && path.EndsWith("/error")))
             {
                 FailSubmits--;
+                if (SubmitsTimeOut) throw new TaskCanceledException("LIPA 16,62");
                 if (SubmitAnswer is { } refused) return Answer(refused, "LIPA 16,62");
                 throw new HttpRequestException("Connection refused: LIPA 16,62");
             }
