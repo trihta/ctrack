@@ -30,7 +30,7 @@ All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 24.04 and 26.04 runners (Tailscale and WireGuard), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
 | `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
-| `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles per platform and publishes a GitHub release (receipt-agent.md). |
+| `agent.yml` | pull requests touching the agent (Linux bundle and real-model test only), tags `agent-v*` and by hand (Linux and Windows bundles) | Builds the receipt agent bundles and publishes a GitHub release (receipt-agent.md). No macOS bundle for now. |
 
 Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Take patch and minor updates; hold major versions (.NET 11, Npgsql 11, ImageSharp 4) for a deliberate upgrade: ImageSharp 4 also changes its licence terms.
 
@@ -42,6 +42,15 @@ Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub A
 - **Base images**: `Dockerfile` uses the floating `10.0` tags and every image build pulls them fresh (`pull: true`), so each release carries the newest .NET 10 runtime patch. Release at least monthly for that reason.
 - **SBOM and provenance**: release images are pushed with SBOM and provenance attestations (`docker buildx imagetools inspect ghcr.io/<owner>/ctrack-api:<sha> --format '{{ json .SBOM }}'`).
 - The SDK is pinned in `global.json` (10.0.405, rolling forward to newer feature bands).
+
+## Keeping Actions cheap
+
+The repository is private, so GitHub Actions minutes count against the account's allowance (on 2026-12-22 a day of heavy work used it up and every job stopped). Therefore:
+
+- `ci` runs once per pull request and on `main`, not again for every push to the branch; a newer push cancels the running one.
+- The fresh-machine bootstrap tests (three VMs doing a full system upgrade) run only when `deploy/bootstrap/` or `ci.yml` change; Docker image builds only on pull requests.
+- The agent workflow builds only the Linux bundle on pull requests; no macOS bundle at all.
+- **Self-hosted runner (optional):** set the repository variable `CTRACK_RUNNER` to a runner label (e.g. `self-hosted`) and the Linux jobs of `ci`, `release` and `agent` run there for free. The runner needs Linux with Docker (WSL2 with Ubuntu and Docker on Windows works). The bootstrap tests always stay on GitHub's machines because they rewrite the users, SSH and firewall of the machine they run on. Never use a self-hosted runner if the repository becomes public: anyone's pull request could then run code on it.
 
 ## Release details
 

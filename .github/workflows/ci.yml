@@ -1,15 +1,47 @@
 name: ci
 
+# Cost: runs once per pull request (and on main), not for every push to a branch as well; a newer push
+# cancels the older run. Linux jobs run on vars.CTRACK_RUNNER (a self-hosted runner label) when set,
+# else on GitHub's machines. The bootstrap job always uses GitHub's machines: it rewrites users, SSH and
+# the firewall of the machine it runs on.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-test:
+  # Which expensive jobs are needed: the bootstrap tests only when the first-boot script or this file changed.
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      bootstrap: ${{ steps.diff.outputs.bootstrap }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo bootstrap=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(deploy/bootstrap/|\.github/workflows/ci\.yml$)'; then
+            echo bootstrap=true >> "$GITHUB_OUTPUT"
+          else
+            echo bootstrap=false >> "$GITHUB_OUTPUT"
+          fi
+
+  build-test:
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:17
@@ -40,7 +72,7 @@ jobs:
       - run: dotnet test ctrack.slnx --no-build -c Release --logger "console;verbosity=normal"
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: web
@@ -58,7 +90,7 @@ jobs:
 
   # The production stack files must parse: compose with the example .env, and the Caddyfile.
   deploy-config:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: docker compose config
@@ -75,15 +107,15 @@ jobs:
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 24.04 and 26.04 runner VMs.
   bootstrap:
+    needs: changes
+    if: needs.changes.outputs.bootstrap == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-24.04, vpn: tailscale }
-          - { os: ubuntu-24.04, vpn: wireguard }
           - { os: ubuntu-26.04, vpn: wireguard }
-          - { os: ubuntu-26.04, vpn: tailscale }
           - { os: ubuntu-26.04, vpn: none }
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +161,7 @@ jobs:
 
   # The whole stack in the browser: Postgres, migrations, the API in Development with the dev sign-in, vite preview.
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     needs: [build-test, web]
     services:
       postgres:
@@ -198,8 +230,10 @@ jobs:
             web/test-results
           if-no-files-found: ignore
 
+  # Image builds are checked on pull requests; the release workflow builds the real ones.
   docker:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     needs: build-test
     strategy:
       matrix:

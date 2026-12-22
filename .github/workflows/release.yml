@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   images:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     strategy:
       matrix:
         include:
@@ -48,7 +48,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.project }}
 
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
     needs: images
     environment: production   # add required reviewers to this environment in repo settings
     steps:

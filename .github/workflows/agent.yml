@@ -3,6 +3,8 @@ name: agent
 # Builds the all-in-one receipt agent bundles: the agent (self-contained, single file), llama.cpp's
 # llama-server, and the Qwen3-VL-2B model, per platform. The Linux bundle is smoke-tested by reading
 # a sample receipt with the real model. Publishes a GitHub release for tags agent-v* (or when asked).
+# Cost: pull requests build and smoke-test only the Linux bundle; releases and manual runs build Linux and
+# Windows. No macOS bundle for now.
 on:
   workflow_dispatch:
     inputs:
@@ -21,18 +23,34 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          RUNNER: ${{ vars.CTRACK_RUNNER || 'ubuntu-latest' }}
+        run: |
+          linux="{\"rid\":\"linux-x64\",\"os\":\"$RUNNER\"}"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "matrix={\"include\":[$linux]}" >> "$GITHUB_OUTPUT"
+          else
+            # No macOS bundle for now (nobody uses one; Mac runner minutes are the expensive ones). To bring it
+            # back, add {"rid":"osx-arm64","os":"macos-latest"}: the macOS steps below are still in place.
+            echo "matrix={\"include\":[$linux,{\"rid\":\"win-x64\",\"os\":\"$RUNNER\"}]}" >> "$GITHUB_OUTPUT"
+          fi
+
   bundle:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - rid: linux-x64
-            os: ubuntu-latest
-          - rid: win-x64
-            os: ubuntu-latest
-          - rid: osx-arm64
-            os: macos-latest   # macOS executables must be (ad-hoc) signed, which needs a Mac
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ github.token }}
