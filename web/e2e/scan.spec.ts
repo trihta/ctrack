@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { chromium, devices, expect, test, type Page } from "@playwright/test";
 
 // The live camera, played from a made-up film, and files shared from another app.
-test.skip(({}, info) => info.project.name !== "phone", "phones only");
+test.skip(({ isMobile }) => !isMobile, "phones only");
 
-const signIn = (page: Page, name: string) => page.goto(`/auth/dev?email=${name}@example.com&returnUrl=/`);
+const signIn = (page: Page, name: string) => page.goto(`/auth/dev?email=${name}-${Date.now()}@example.test&returnUrl=/`);
 
 /** A film (motion JPEG) drawn in the browser: `draw` gets a 960 x 1280 canvas context and the number of the picture. */
 async function film(page: Page, pictures: number, draw: string, image = ""): Promise<string> {
