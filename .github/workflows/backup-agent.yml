@@ -57,8 +57,9 @@ jobs:
         run: |
           NAME="ctrack-backup-$VERSION-$RID"; mv out "$NAME"
           if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$NAME.zip" "$NAME"; else chmod +x "$NAME/ctrack-backup"; tar -czf "$NAME.tar.gz" "$NAME"; fi
+          mkdir finished; mv "$NAME".zip "$NAME".tar.gz finished/ 2> /dev/null || true; ls -l finished; [ "$(ls finished | wc -l)" = 1 ]
       - uses: actions/upload-artifact@v4
-        with: { name: "ctrack-backup-${{ matrix.rid }}", path: "ctrack-backup-*.*", retention-days: 7, if-no-files-found: error }
+        with: { name: "ctrack-backup-${{ matrix.rid }}", path: finished/*, retention-days: 7, if-no-files-found: error }
 
   # The only job that may write to the repository; it runs nothing it gets.
   publish:
@@ -74,6 +75,7 @@ jobs:
       - run: |
           PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
           if gh release view "backup-v$VERSION" > /dev/null 2>&1; then echo "::error::backup-v$VERSION exists already; a published version is never replaced"; exit 1; fi
+          ls -l files; [ "$(find files -type f | wc -l)" = 2 ] || { echo "::error::Expected exactly the two finished files"; exit 1; }
           (cd files && sha256sum ctrack-backup-* > SHA256SUMS)
           gh release create "backup-v$VERSION" "${PRE[@]}" --latest=false --target "$GITHUB_SHA" \
             --title "cTrack backup $VERSION" --notes "Saves copies of your cTrack data on your own computer. Setup: README.txt in the download, or docs/backups.md." files/ctrack-backup-* files/SHA256SUMS
