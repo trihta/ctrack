@@ -170,6 +170,21 @@ export interface Doc extends Home {
 export interface DocVersion { id: string; no: number; fileName: string; contentType: string; bytes: number; createdAt: string; addedBy: string | null }
 /** closed: why nothing can be stored now. "key": the server has no key for files; "backup": no backup holds them yet. */
 export interface DocStatus { maxFileBytes: number; quotaBytes: number; usedBytes: number; closed: "key" | "backup" | null }
+export type ForecastKind = "income" | "expense" | "saving";
+/** A period split into parts of whole months, with an amount per part and row. */
+export interface Forecast extends Home {
+  id: string; name: string; note: string | null; currency: string; start: string; months: number; parts: number; canEdit: boolean; canDelete: boolean;
+  incomeMinor: number; expenseMinor: number; savingMinor: number; rows: number;
+}
+export interface ForecastRow {
+  id: string; kind: ForecastKind; categoryId: string | null; group: string | null; accountId: string | null; name: string | null; ofGroup: string | null; amounts: number[];
+  /** Per month. */ actual: number[] | null;
+  /** Savings: the balance before the period and after each month that has begun. */ balances?: number[];
+}
+export interface ForecastDetail {
+  forecast: Forecast; rows: ForecastRow[]; other: { kind: "income" | "expense"; categoryId: string | null; name: string | null; actual: number[] }[];
+  hidden: { kind: "income" | "expense"; actual: number[] }[]; accounts: { id: string; name: string }[]; hiddenAccounts: number; leftOut: string[];
+}
 /** Default settings on one level; null in a user's own means "as the system is set". */
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
 /** What applies to the user, and the two levels it comes from. */

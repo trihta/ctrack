@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { api, type Category, type Location, type LocationType, type Payee, type Product } from "../api";
-import { minorToInput, money, parseMoney } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { Suggestions } from "../Suggestions";
@@ -96,8 +95,8 @@ function Categories() {
   return (
     <ListPage
       one="category" rows={categories.data} loading={categories.isLoading} empty="No categories yet. Add the first one, such as Groceries."
-      columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Monthly budget", num: true }, { label: "Belongs to", hideSm: true }]}
-      cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", c.monthlyBudgetMinor ? money(c.monthlyBudgetMinor) : "", home(c)]}
+      columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Belongs to", hideSm: true }]}
+      cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", home(c)]}
       form={(c, close) => <CategoryForm category={c} onClose={close} />}
       fill={(close) => <Suggestions what="categories" existing={categories.data ?? []} onClose={close} keys={[["categories"]]}
         add={(s, home) => createIn("category", "/api/categories", { name: s.name, kind: s.income ? "income" : "expense", group: s.group }, home)} />}
@@ -110,10 +109,9 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
   const [name, setName] = useState(category?.name ?? "");
   const [kind, setKind] = useState<string>(category?.kind ?? "expense");
   const [group, setGroup] = useState(category?.group ?? "");
-  const [budget, setBudget] = useState(minorToInput(category?.monthlyBudgetMinor));
   const [community, setCommunity] = useState(startHome(category, defaults.defaultCommunityId));
   const save = useAction((archived: boolean) => {
-    const body = { name, group, monthlyBudgetMinor: parseMoney(budget) };
+    const body = { name, group };
     return category
       ? saveIn("category", `/api/categories/${category.id}`, category.id, { ...body, archived }, community, category)
       : createIn("category", "/api/categories", { ...body, kind }, community);
@@ -127,7 +125,6 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Groceries" /></Field>
       {!category && <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="expense">Expense</option><option value="income">Income</option></select></Field>}
       <Field label="Group"><input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Household" /></Field>
-      <Field label="Monthly budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="0,00" /></Field>
       <ShareSelect value={community} onChange={setCommunity} record={category} />
     </Form>
   );

@@ -300,3 +300,15 @@ td select { min-width: 130px; }
 /* documents */
 fieldset.plain { border: 0; margin: 0; padding: 0; }
 .main.drop { outline: 2px dashed var(--green); outline-offset: 6px; border-radius: var(--radius); }
+
+/* forecasts: a wide table whose first column stays in view */
+.forecast tbody th { font-weight: 400; min-width: 150px; }
+.forecast th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
+.forecast thead th:first-child { background: var(--paper); }
+.forecast tr.kind th { font-weight: 600; background: var(--paper); }
+.forecast tr.selected th:first-child { background: var(--green-soft); }
+.forecast tr.sum > * { font-weight: 600; border-top: 1px solid var(--edge); }
+.scroll.plain { border: 0; }
+.row.part { flex-wrap: nowrap; align-items: flex-end; }
+.row.part button { flex: none; min-height: 44px; }
+.offers label.check { min-height: 36px; }

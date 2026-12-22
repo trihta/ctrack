@@ -10,6 +10,8 @@ import { CommunityPage } from "./pages/CommunityPage";
 import { Dashboard } from "./pages/Dashboard";
 import { Defaults } from "./pages/Defaults";
 import { Documents } from "./pages/Documents";
+import { ForecastPage } from "./pages/ForecastPage";
+import { Forecasts } from "./pages/Forecasts";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -44,6 +46,8 @@ export function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/ledger" element={<Ledger />} />
         <Route path="/planned" element={<Planned />} />
+        <Route path="/forecasts" element={<Forecasts />} />
+        <Route path="/forecasts/:id" element={<ForecastPage />} />
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/consumables" element={<Consumables />} />

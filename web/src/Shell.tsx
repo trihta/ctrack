@@ -11,7 +11,7 @@ interface Module { name: string; icon: IconName; sections: [path: string, label:
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 const modules: Module[] = [
   { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
-  { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
+  { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/forecasts", "Forecasts"], ["/accounts", "Accounts"]] },
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
   { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase lists"]] },
   { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
