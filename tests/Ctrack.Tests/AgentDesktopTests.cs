@@ -771,7 +771,7 @@ public sealed class AgentDesktopTests : IDisposable
     [Fact]
     public async Task Settings_the_model_does_not_start_with_show_and_are_tried_again()
     {
-        var server = new FakeServer { Jobs = 0 };
+        var server = new FakeServer { Jobs = 0, Settings = (1, new { pollSeconds = 2 }) };
         var applied = 0;
         var restarts = 0;
         var host = new HookHost { OnApply = () => { if (++applied == 2) throw new TimeoutException("The local model did not start."); } };
