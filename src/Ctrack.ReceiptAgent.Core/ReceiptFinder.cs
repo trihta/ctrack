@@ -238,10 +238,10 @@ public static class ReceiptFinder
             {
                 Cv2.MorphologyEx(_grey, print, MorphTypes.BlackHat, kernel);
                 Cv2.MorphologyEx(_grey, ground, MorphTypes.Close, kernel);
-                Cv2.Compare(print, ground * .12, print, CmpType.GT);
-                Cv2.Compare(ground, new Scalar(.25 * Brightest!.Value), no, CmpType.LE);
+                Cv2.Compare(print, ground * .12, print, CmpTypes.GT);
+                Cv2.Compare(ground, new Scalar(.25 * Brightest!.Value), no, CmpTypes.LE);
                 print.SetTo(Scalar.Black, no);
-                Cv2.Compare(_saturation, new Scalar(90), no, CmpType.GT);
+                Cv2.Compare(_saturation, new Scalar(90), no, CmpTypes.GT);
                 print.SetTo(Scalar.Black, no);
             }
             using var inside = new Mat(_grey.Size(), MatType.CV_8UC1, Scalar.Black);
