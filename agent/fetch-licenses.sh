@@ -25,7 +25,7 @@ for lib in include/opencl libjpeg-turbo libpng libtiff libwebp openexr openjpeg 
 done
 # ittnotify has its licence only at the top of its files.
 gh api "repos/opencv/opencv/contents/3rdparty/ittnotify/include/ittnotify.h?ref=$OPENCV" -H "Accept: application/vnd.github.raw" \
-  | awk '{ print } /\*\// { exit }' > "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt"
+  | awk '!done { print } /\*\// { done = 1 }' > "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt"
 grep -qi license "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt" || { echo "No licence of ittnotify"; exit 1; }
 licences zxing-cpp zxing-cpp/zxing-cpp HEAD "(core/(.*/)?)?"
 
