@@ -47,6 +47,8 @@ How well this works is measured with made-up receipts and the real model by `.gi
 
 Store, total and the final date (with the fiscal code or the second question) were right in all of them. On one and the same runner 2048 px took twice as long as 1280 (180 against 90 seconds) and brought nothing here; for tiny print it can be raised.
 
+PDFs, measured the same day on two made-up ones (`pdf-01-invoice`: real text in small print, 12 items on two pages with a subtotal; `pdf-02-scan`: a picture only): 16/16 lines and quantities, store, date and total right, 225 and 90 seconds. Without its text the invoice had the same amounts, but the model misread letters in names, and on the first page the subtotal (100.00 instead of 223.66, which would have been the total of a one-page invoice). In print of 9 points only the currency was wrong without the text. The text costs roughly a tenth more time.
+
 ## Bundle
 
 Download from the repository's GitHub Releases (`agent-v…`), one file per platform:
