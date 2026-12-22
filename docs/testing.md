@@ -1,8 +1,8 @@
 # Testing
 Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
-Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, HttpTestSupport)
+Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, ReceiptReadingTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
 Related: security-privacy.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Running
 
@@ -16,7 +16,9 @@ Each test creates a fresh database with the production roles and all migrations.
 
 - `ApiHttpTests` host the real API with `WebApplicationFactory`. Google/Entra sign-in is replaced by `TestAuthHandler`, which trusts an `X-Test-User` header with a ctrack user id; CSRF, rate limiting and row-level security are the production code paths. `api.As(userId)` gives a signed-in client that sends the CSRF header.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
-- `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing and image preparation; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
+- `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
+- `ReceiptReadingTests`: from a photo to a result, with drawn receipts and a fake model: fiscal codes (the tax office's own examples), finding and straightening the paper, lighting, size limits, the doubt check.
+- `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts, one preparation step after the other (workflow `receipt-reading`, by hand or when the agent's code changes; about an hour; table in the job summary). Never put a real receipt in the repository.
 - The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png` and must find the total 16.62.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 
