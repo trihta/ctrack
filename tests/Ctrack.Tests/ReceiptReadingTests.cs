@@ -400,7 +400,7 @@ public sealed class ReceiptReadingTests
 
         // A header that claims 50,000 x 50,000 pixels (a decompression bomb), in each format.
         var jpeg = image.ToBytes(".jpg");
-        var frame = jpeg.AsSpan().IndexOf([0xFF, 0xC0]);
+        var frame = jpeg.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0xC0]);
         byte[] big = [0xC3, 0x50]; // 50,000
         big.CopyTo(jpeg, frame + 5);
         big.CopyTo(jpeg, frame + 7);
