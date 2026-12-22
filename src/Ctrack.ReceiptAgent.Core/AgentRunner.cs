@@ -8,9 +8,9 @@ public sealed record ServerSettings(int? PollSeconds, int? MaxImageSide, int? Th
 
 /// <summary>
 /// The agent loop: report status and pull settings (heartbeat), ask the server for a scan, read it
-/// locally, send back the result or the error.
+/// locally, send back the result or the error. What it is doing is also written to status.json in the agent folder.
 /// </summary>
-public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfig config, TextWriter log)
+public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfig config, TextWriter log, string runMode = "cli")
 {
     private readonly DateTime _started = DateTime.UtcNow;
     private DateTime _lastHeartbeat = DateTime.MinValue;
@@ -22,6 +22,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private string? _lastError;
     private string _connection = "connecting";
     private DateTime? _connectedSince;
+    private DateTime? _nextRetryAt;
+    private readonly object _statusGate = new();
+    private AgentStatus? _written;
 
     public TimeSpan PollInterval => TimeSpan.FromSeconds(Math.Max(2, _settings.PollSeconds ?? config.PollSeconds));
     public int MaxImageSide => _settings.MaxImageSide ?? config.MaxImageSide;
@@ -29,6 +32,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public string State => _state;
     /// <summary>connecting, connected, or offline (server not reachable, retrying).</summary>
     public string Connection => _connection;
+    /// <summary>How often status.json is rewritten while waiting or busy; readers call it stale after 2 minutes.</summary>
+    public TimeSpan StatusRefresh { get; init; } = TimeSpan.FromSeconds(30);
 
     public object Status() => new
     {
@@ -51,12 +56,57 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         connectedSince = _connectedSince,
     };
 
+    /// <summary>
+    /// Writes status.json: at once when something changed or when forced (heartbeat), otherwise at most once a second.
+    /// </summary>
+    private void WriteStatus(bool force = false)
+    {
+        lock (_statusGate)
+        {
+            var now = DateTime.UtcNow;
+            var status = new AgentStatus(_connection, _state, _read, _failed, _lastSeconds, _lastError, _nextRetryAt,
+                host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
+                _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
+                Environment.ProcessId, now);
+            if (!force && _written is { } last && now - last.UpdatedAt < TimeSpan.FromSeconds(1)
+                && status == last with { UpdatedAt = now }) return;
+            AgentStatusFile.Write(config.BaseDirectory, status);
+            _written = status;
+        }
+    }
+
+    /// <summary>Does long work (model start, a slow scan, waiting to retry) without status.json going stale.</summary>
+    private async Task KeepingStatusFreshAsync(Func<Task> work)
+    {
+        WriteStatus();
+        using var done = new CancellationTokenSource();
+        var refresh = RefreshAsync(done.Token);
+        try { await work(); }
+        finally
+        {
+            done.Cancel();
+            await refresh;
+        }
+
+        async Task RefreshAsync(CancellationToken ct)
+        {
+            using var timer = new PeriodicTimer(StatusRefresh);
+            try { while (await timer.WaitForNextTickAsync(ct)) WriteStatus(force: true); }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    /// <summary>Starts the model with the settings known so far (used when the server isn't reachable at start).</summary>
+    public Task StartModelAsync(CancellationToken ct) =>
+        KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct));
+
     private void Connected()
     {
         if (_connection == "connected") return;
         log.WriteLine(_connection == "offline" ? $"{DateTime.Now:HH:mm:ss} reconnected to {config.ServerUrl}" : $"{DateTime.Now:HH:mm:ss} connected to {config.ServerUrl}");
         _connection = "connected";
         _connectedSince = DateTime.UtcNow;
+        WriteStatus();
     }
 
     /// <summary>Reports status and applies new settings from the server (restarting the model if needed).</summary>
@@ -66,12 +116,13 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         var (version, settings) = await server.HeartbeatAsync(Status(), ct);
         _lastHeartbeat = DateTime.UtcNow;
         Connected();
+        WriteStatus(force: true);
         if (version == _settingsVersion) return;
         var first = _settingsVersion < 0;
         _settingsVersion = version;
         _settings = settings.Deserialize<ServerSettings>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? _settings;
         if (!first) log.WriteLine($"{DateTime.Now:HH:mm:ss} new settings from the server (version {version})");
-        await host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct);
+        await KeepingStatusFreshAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct));
         _state = Paused ? "paused" : "idle";
         await HeartbeatAsync(ct, force: true); // report what is now in effect (returns at once: same version)
     }
@@ -80,13 +131,14 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public async Task<bool> ProcessOnceAsync(CancellationToken ct)
     {
         await HeartbeatAsync(ct);
-        if (Paused) { _state = "paused"; return false; }
+        if (Paused) { _state = "paused"; WriteStatus(); return false; }
         var job = await server.NextAsync(ct);
         Connected();
-        if (job is null) { _state = "idle"; return false; }
+        if (job is null) { _state = "idle"; WriteStatus(); return false; }
         await host.EnsureRunningAsync(ct);
 
         _state = "reading";
+        WriteStatus();
         var started = DateTime.UtcNow;
         try
         {
@@ -107,6 +159,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             await server.SubmitErrorAsync(job.ScanId, ex.Message, ct);
         }
         _state = "idle";
+        WriteStatus();
         return true;
     }
 
@@ -124,7 +177,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         _ => $"Reading failed ({ex.GetType().Name})",
     };
 
-    public async Task RunAsync(CancellationToken ct)
+    public Task RunAsync(CancellationToken ct) => KeepingStatusFreshAsync(() => LoopAsync(ct));
+
+    private async Task LoopAsync(CancellationToken ct)
     {
         var backoff = TimeSpan.Zero;
         log.WriteLine("Waiting for receipts. Press Ctrl+C to stop.");
@@ -132,8 +187,11 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         {
             try
             {
-                if (await ProcessOnceAsync(ct)) { backoff = TimeSpan.Zero; continue; }
+                var handled = await ProcessOnceAsync(ct);
                 backoff = TimeSpan.Zero;
+                _nextRetryAt = null;
+                WriteStatus();
+                if (handled) continue;
                 await Task.Delay(PollInterval, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -153,6 +211,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 if (_connection != "offline" || backoff.TotalSeconds >= 300)
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; retrying in {backoff.TotalSeconds:0}s");
                 if (ex is HttpRequestException or TaskCanceledException) _connection = "offline";
+                _nextRetryAt = DateTime.UtcNow + backoff;
+                WriteStatus();
                 try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { break; }
             }
         }

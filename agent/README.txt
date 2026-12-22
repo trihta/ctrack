@@ -23,6 +23,7 @@ What is in this folder
 3. Run it
      ctrack-agent run
    Leave it running (or start it at login). It checks for new receipts every 10 seconds.
+   Only one agent runs per folder; while it runs, status.json shows what it is doing.
    Receipts uploaded while the computer is off are read when it is back.
 
 Needs: 64-bit Windows 10+, Linux (glibc), or macOS on Apple silicon; about 3 GB of free RAM.

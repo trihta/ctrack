@@ -89,6 +89,13 @@ try
                 Console.Error.WriteLine("  ctrack-agent pair https://your-ctrack-server <code>");
                 return 2;
             }
+            // Before the model starts: a second agent (service and app, two terminals) would fight over it.
+            using var instance = InstanceLock.TryAcquire(config.BaseDirectory);
+            if (instance is null)
+            {
+                Console.Error.WriteLine("Another ctrack agent is already running in this folder (see status.json).");
+                return 4;
+            }
             using var log = new AgentLog(Console.Out, config.Resolve(config.LogDirectory));
             log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
             await using var host = new LlamaModelHost(config, log);
@@ -99,7 +106,7 @@ try
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cts.IsCancellationRequested)
             {
                 log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
-                await host.ApplyAsync(null, null, cts.Token);
+                await runner.StartModelAsync(cts.Token);
             }
             await runner.RunAsync(cts.Token);
             return 0;
