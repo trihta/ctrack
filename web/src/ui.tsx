@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
-import { api, type Community } from "./api";
+import { api, type Community, type Preferences } from "./api";
 import { money, visibilityLabel } from "./format";
 import { Icon } from "./icons";
 
@@ -56,6 +56,15 @@ export function useAction<TArgs, TResult = unknown>(fn: (args: TArgs) => Promise
     mutationFn: fn,
     onSuccess: () => Promise.all(invalidate.map((key) => qc.invalidateQueries({ queryKey: key }))),
   });
+}
+
+/** The user's defaults. The app loads them before the first page, so they are there when a form opens. */
+export function useDefaults(): Preferences {
+  const { data } = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences") });
+  return data ?? {
+    receiptReader: "server", receiptAgentId: null, defaultCurrency: "EUR", defaultVisibility: null,
+    defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null,
+  };
 }
 
 export function useCommunities() {

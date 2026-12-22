@@ -1,7 +1,12 @@
 # Changelog
 
 ## Unreleased
-- Money > Planned: one-off and repeating costs, bills and loan instalments with due dates and totals (overdue, 30 days, 12 months), and Pay, which writes the entry (a transfer for a loan). The overview shows what is coming up.
+- The app is now written cTrack. Technical names (repository, addresses, containers, database, the `ctrack-agent` program) stay lower case.
+- Lists: Add several fills categories, items and location types from suggestions (English or Slovenian) or from pasted names. Places are now Locations, with types you edit yourself (existing ones are kept). Stores and payees are now Payees.
+- Settings > Defaults: account, what the ledger opens with, who sees the details, who new things are shared with, currency for new accounts, and how numbers and dates look. Each form still lets you choose something else.
+- Ledger: show one, several or all accounts together. Transfers between the chosen accounts count neither as in nor as out; with different currencies, totals are per currency and there is no running balance.
+- Menu: Money is now Finance, and Home (assets, consumables, shopping) is Inventory.
+- Finance > Planned: one-off and repeating costs, bills and loan instalments with due dates and totals (overdue, 30 days, 12 months), and Pay, which writes the entry (a transfer for a loan). The overview shows what is coming up.
 - Payment slips (UPN QR): scanned with the same button as receipts. The QR code is read in the browser, so the photo isn't sent anywhere. A slip becomes a planned cost or, when already paid, an expense; the same slip twice is noticed.
 - Security: records can be shared only with accounts and communities one may write to (issue #63; row-level security, migration 0010). The Content-Security-Policy allows WebAssembly (`wasm-unsafe-eval`) for the QR reader; scripts still come only from this server.
 - Phones: the + button offers Scan receipt (camera, sent and opened for review at once) and New entry. Receipts: add several files in one go; a bad file doesn't stop the others. The default limit is now 100 uploads per hour and user (was 30).

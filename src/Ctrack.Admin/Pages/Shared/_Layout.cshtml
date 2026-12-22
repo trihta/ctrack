@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@ViewData["Title"] · ctrack admin</title>
+    <title>@ViewData["Title"] · cTrack admin</title>
     <style>
         /* Same look as the web app (web/src/styles.css). */
         :root { color-scheme: light; }
@@ -31,7 +31,7 @@
 </head>
 <body>
 <header>
-    <b><svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#007a47"/><path d="M22.6 11.2a9 9 0 1 0 0 9.6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle cx="23.4" cy="16" r="2.2" fill="#fff"/></svg>ctrack <span>Admin</span></b>
+    <b><svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#007a47"/><path d="M22.6 11.2a9 9 0 1 0 0 9.6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle cx="23.4" cy="16" r="2.2" fill="#fff"/></svg>cTrack <span>Admin</span></b>
     @if (User.Identity?.IsAuthenticated == true)
     {
         <form method="post" asp-page="/Logout">

@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
 import { findBill } from "./bill";
 import { Icon, Logo, type IconName } from "./icons";
+import { usePopup } from "./popup";
 import { sendReceipt } from "./scans";
 import { ErrorText, FileButton } from "./ui";
 
@@ -12,11 +13,11 @@ interface Module { name: string; icon: IconName; sections: [path: string, label:
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 const modules: Module[] = [
   { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
-  { name: "Money", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
+  { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
-  { name: "Home", icon: "home", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Shopping"]] },
+  { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Shopping"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
-  { name: "Settings", icon: "settings", sections: [["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
+  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
 ];
 
 // The phone bar has room for four modules and the add button; these two are in the account menu there.
@@ -33,7 +34,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="shell">
       <div className="side">
-        <Link to="/" className="brand"><Logo />ctrack</Link>
+        <Link to="/" className="brand"><Logo />cTrack</Link>
         <nav aria-label="Main">
           {modules.map((m) => (
             <Fragment key={m.name}>
@@ -48,7 +49,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
       </div>
       <div className="body">
         <header className="topbar">
-          <Link to="/" className="brand only-sm" aria-label="ctrack, overview"><Logo size={28} /></Link>
+          <Link to="/" className="brand only-sm" aria-label="cTrack, overview"><Logo size={28} /></Link>
           {current ? (
             <nav aria-label="Sections">
               {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/"}>{label}</NavLink>)}
@@ -107,23 +108,6 @@ function AddButton() {
   );
 }
 
-/** A menu that closes on a click elsewhere, on Escape and when the page changes. */
-function usePopup() {
-  const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const click = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
-    document.addEventListener("mousedown", click);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
-  }, [open]);
-  return { box, open, setOpen };
-}
-
 /** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
 function AccountMenu({ me }: { me?: Me }) {
   const qc = useQueryClient();
@@ -143,7 +127,7 @@ function AccountMenu({ me }: { me?: Me }) {
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
           <Link to="/communities" className="only-sm"><Icon name="communities" size={18} />Communities</Link>
-          <Link to="/settings/lists" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
+          <Link to="/settings/defaults" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
         </div>
       )}

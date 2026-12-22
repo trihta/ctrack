@@ -3,14 +3,14 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ShoppingItem } from "../api";
 import { money } from "../format";
-import { Empty, ErrorText, Field, Loading, ShareSelect, useAction } from "../ui";
+import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults } from "../ui";
 
 const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
 
 export function Shopping() {
   const list = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
   const [text, setText] = useState("");
-  const [community, setCommunity] = useState("");
+  const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
   const add = useAction((b: object) => api.post("/api/shopping", b), [["shopping"]]);
   const done = useAction((id: string) => api.post(`/api/shopping/${id}/done`, {}), [["shopping"]]);
   const remove = useAction((id: string) => api.del(`/api/shopping/${id}`), [["shopping"]]);

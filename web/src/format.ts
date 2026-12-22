@@ -1,6 +1,14 @@
-const locale = typeof navigator !== "undefined" ? navigator.language : "sl-SI";
+const browserLocale = typeof navigator !== "undefined" ? navigator.language : "sl-SI";
+let locale = browserLocale;
+let defaultCurrency = "EUR";
 
-export function money(minor: number | null | undefined, currency = "EUR"): string {
+/** The user's choices from Settings > Defaults. Called before anything is drawn. */
+export function setFormats(chosenLocale: string | null | undefined, currency: string | undefined): void {
+  locale = chosenLocale ?? browserLocale;
+  defaultCurrency = currency ?? "EUR";
+}
+
+export function money(minor: number | null | undefined, currency = defaultCurrency): string {
   if (minor === null || minor === undefined) return "—";
   return new Intl.NumberFormat(locale, { style: "currency", currency, useGrouping: "always" }).format(minor / 100);
 }
@@ -14,10 +22,8 @@ export function parseMoney(text: string): number | null {
   return Math.round(parseFloat(s) * 100);
 }
 
-const decimalSign = (1.5).toLocaleString(locale).includes(",") ? "," : ".";
-
 export function minorToInput(minor: number | null | undefined): string {
-  return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2).replace(".", decimalSign);
+  return minor === null || minor === undefined ? "" : (minor / 100).toFixed(2).replace(".", (1.5).toLocaleString(locale).includes(",") ? "," : ".");
 }
 
 export function date(iso: string | null | undefined): string {

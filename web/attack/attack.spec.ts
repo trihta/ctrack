@@ -11,7 +11,7 @@ type Victim = {
   user: Actor;
   secrets: string[];
   ids: {
-    account: string; category: string; entry: string; item: string; recurring: string; location: string;
+    account: string; category: string; entry: string; item: string; recurring: string; location: string; locationType: string;
     product: string; batch: string; shopping: string; community: string; agent: string; scan: string;
   };
   agentToken: string;
@@ -22,7 +22,7 @@ let victim: Victim;
 async function setupVictim(user: Actor): Promise<Victim> {
   const s = {
     account: marker("account"), category: marker("category"), payee: marker("payee"), note: marker("note"),
-    item: marker("item"), recurring: marker("recurring"), location: marker("location"), product: marker("product"),
+    item: marker("item"), recurring: marker("recurring"), location: marker("location"), locationType: marker("locationtype"), product: marker("product"),
     shopping: marker("shopping"), community: marker("community"), agent: marker("agent"),
   };
   const p = user.page;
@@ -34,7 +34,8 @@ async function setupVictim(user: Actor): Promise<Victim> {
   })).id;
   const item = (await ok(p, "POST", "/api/items", { name: s.item, purchasedOn: today(), purchaseMinor: 50000, valuation: "manual" })).id;
   const recurring = (await ok(p, "POST", "/api/recurring", { name: s.recurring, intervalUnit: "month", intervalCount: 1, nextDue: today(), expectedMinor: 999, itemId: item })).id;
-  const location = (await ok(p, "POST", "/api/locations", { name: s.location, kind: "fridge" })).id;
+  const locationType = (await ok(p, "POST", "/api/location-types", { name: s.locationType })).id;
+  const location = (await ok(p, "POST", "/api/locations", { name: s.location, typeId: locationType })).id;
   const product = (await ok(p, "POST", "/api/products", { name: s.product, unit: "pcs", trackMode: "stock", isFood: true, minQty: 1 })).id;
   const batch = (await ok(p, "POST", "/api/stock", { productId: product, qty: 3, totalMinor: 300, locationId: location })).id;
   const shopping = (await ok(p, "POST", "/api/shopping", { text: s.shopping })).id;
@@ -48,7 +49,7 @@ async function setupVictim(user: Actor): Promise<Victim> {
 
   return {
     user, secrets: Object.values(s),
-    ids: { account, category, entry, item, recurring, location, product, batch, shopping, community, agent: paired.agentId, scan: scan.json.id },
+    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, community, agent: paired.agentId, scan: scan.json.id },
     agentToken: paired.token,
   };
 }
@@ -63,7 +64,7 @@ async function snapshot(v: Victim) {
     entries: (await get(`/api/accounts/${v.ids.account}/entries?month=${today().slice(0, 7)}`)).length,
     item: JSON.stringify((await get(`/api/items/${v.ids.item}`)).item),
     categories: (await get("/api/categories?archived=true")).map((c: any) => `${c.id}:${c.name}:${c.archived}`).sort().join(),
-    locations: (await get("/api/locations")).map((l: any) => `${l.id}:${l.name}`).sort().join(),
+    locations: (await get("/api/locations")).map((l: any) => `${l.id}:${l.name}:${l.type}`).sort().join(),
     products: (await get("/api/products?archived=true")).map((x: any) => `${x.id}:${x.name}:${x.archived}`).sort().join(),
     planned: JSON.stringify(await get("/api/planned")),
     stock: (await get("/api/stock")).map((b: any) => `${b.id}:${b.qtyLeft}`).sort().join(),
@@ -106,6 +107,8 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/categories/${i.category}`, { name: "pwned", archived: true }],
     ["PUT", `/api/locations/${i.location}`, { name: "pwned" }],
     ["DELETE", `/api/locations/${i.location}`],
+    ["PUT", `/api/location-types/${i.locationType}`, { name: "pwned" }],
+    ["DELETE", `/api/location-types/${i.locationType}`],
     ["POST", `/api/products/${i.product}/archive`, { archived: true }],
     ["POST", `/api/items/${i.item}/sell`, { soldOn: today(), soldMinor: 1 }],
     ["POST", `/api/recurring/${i.recurring}/done`, {}],
@@ -134,6 +137,7 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/agents/${i.agent}/settings`, { paused: true }],
     ["POST", `/api/agents/${i.agent}/revoke`, {}],
     ["PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: i.agent }],
+    ["PUT", "/api/preferences/defaults", { defaultCurrency: "EUR", defaultAccountId: i.account, defaultCommunityId: i.community }],
   ];
   for (const [method, url, body] of attempts) {
     const r = await call(p, method, url, body);
