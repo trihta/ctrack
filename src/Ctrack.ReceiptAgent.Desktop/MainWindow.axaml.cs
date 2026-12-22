@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 
 namespace Ctrack.ReceiptAgent.Desktop;
@@ -16,6 +17,23 @@ public sealed partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        if (Screens.ScreenFromWindow(this) is { } screen) FitInto(screen.WorkingArea, screen.Scaling);
+    }
+
+    /// <summary>On a low screen (a laptop with 768 rows) the title bar would be above its edge.</summary>
+    public void FitInto(PixelRect area, double scaling)
+    {
+        const double titleBar = 40;
+        var room = area.Height / scaling - titleBar;
+        if (Height <= room) return;
+        MinHeight = Math.Min(MinHeight, room);
+        Height = room;
+        Position = new PixelPoint(Position.X, area.Y);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

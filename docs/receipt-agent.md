@@ -1,6 +1,6 @@
 # Local receipt agent
-Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
-Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
+Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos locally, with a desktop app or from the command line. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
+Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), src/Ctrack.ReceiptAgent.Desktop/ (desktop app), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
 Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
 Last updated: 2026-12-22
 
@@ -54,6 +54,28 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 4. `ctrack-agent pair https://budget.example.com ABCD-2345 --name "Home PC"`. The agent stores its token in `agent.json` (readable only by you on Linux). Your receipt reader switches to this agent.
 5. `ctrack-agent run` and leave it running, or install it as a background service (below). `ctrack-agent status` checks settings and the connection.
 
+## Desktop app (`ctrack-agent-gui`)
+
+A window for what the command line does, in the same folder and with the same `agent.json`. It is written with Avalonia and shows the *cTrack receipt agent*:
+
+- **Pairing** while `agent.json` holds none: server address, code, name of the computer. The address must be `https://…` (or `http://localhost…` for development), checked before anything is sent, as is that `agent.json` can be changed: a code works only once.
+- **Status**, whoever runs the agent (this app, the service or a terminal), from `status.json`:
+
+  | Colour | Meaning |
+  |---|---|
+  | green | running and connected |
+  | amber | starting, connecting or reconnecting (with the time of the next try) |
+  | red | not paired, or the server refused the token |
+  | grey | not running; the reason is shown if it ended with an error |
+
+  Also what it is doing, receipts read and failed since the agent started, the time of the last one, the model and the settings in effect (they are changed in cTrack).
+- **Start / Stop:** runs the agent inside the app while you are signed in. Closing the window then leaves it in the tray (Open, Start/Stop, Quit); on a Linux desktop without tray icons (plain GNOME) the window is minimized instead. Quitting stops the agent and the model. The app does not start by itself at sign-in.
+- **Install / Remove service:** runs `ctrack-agent service …` (next section) with administrator rights: the Windows prompt, or `pkexec` on Linux. The app itself never has them. Once the service is installed, Start and Stop control the service. The app warns when the folder is in *Downloads*.
+- **Today's log:** the last 500 lines, following new ones.
+- **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in cTrack too.
+
+It opens no port: it reads `status.json`, `agent.lock` and the log every 2 seconds and asks the operating system about the service every 10.
+
 ## Background service (Windows, Linux)
 
 The service runs the agent without anyone signed in. Unpack the bundle in its permanent folder first and pair (step 4) as your own user, then:
@@ -68,7 +90,7 @@ The service runs the agent without anyone signed in. Unpack the bundle in its pe
 Without the rights these need, the command says so and exits with code 5. The service uses `agent.json` next to the program (`--config` is refused), and logs, `status.json` and the lock work as for `run` (run mode `service`). Messages that would go to the console go to the log file. Stopping the service stops the model and leaves state `stopped`. To install again (after moving the folder, or after an install that failed half way), run `uninstall` first.
 
 - **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too. Installing in the root of a drive is refused.
-- **Linux:** systemd unit `/etc/systemd/system/ctrack-agent.service`, enabled and started at once, running as the user who ran `sudo` (or `doas`). It is never installed as root: from a root login, `install` is refused. The file system is read-only for it except the agent folder, and in that folder the programs, `agent.json`, `llama/` and `model/` are read-only too: the service reads untrusted photos and must not be able to change what you later run, perhaps with `sudo`. (A unit installed by an earlier version gets this with `uninstall` and `install`.) It is restarted after 60 seconds whenever it ends, except when the agent is not paired or its token is refused (exit code 2 or 3): pair again, then `sudo ./ctrack-agent service start`.
+- **Linux:** systemd unit `/etc/systemd/system/ctrack-agent.service`, enabled and started at once, running as the user who ran `sudo` (or `doas`, or `pkexec` from the desktop app). It is never installed as root: from a root login, `install` is refused. The file system is read-only for it except the agent folder, and in that folder the programs, `agent.json`, `llama/` and `model/` are read-only too: the service reads untrusted photos and must not be able to change what you later run, perhaps with `sudo`. (A unit installed by an earlier version gets this with `uninstall` and `install`.) It is restarted after 60 seconds whenever it ends, except when the agent is not paired or its token is refused (exit code 2 or 3): pair again, then `sudo ./ctrack-agent service start`.
 
 ### Start at login
 
@@ -108,7 +130,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 - If the server can't be reached at start, the agent starts the model with its local settings and keeps trying; the app's settings apply once it connects.
 - Log files: `logs/agent-YYYY-MM-DD.log` next to the agent (setting `logDirectory`), one per day, the newest 14 kept. Logs hold scan ids, line counts, times and error reasons (for a preparation step that failed: its name and the kind of error), never stores, items or amounts: a shared agent reads other people's receipts.
 - Only one agent runs per agent folder: `run` holds `agent.lock`, and a second one exits with code 4. The file stays in the folder; it counts only while an agent holds it (not after one stopped or was killed).
-- A running agent writes `status.json` next to `agent.json` for other programs on the same computer: connection, state, read and failed counts, last error reason, next retry, settings in effect, version, run mode, process id and `updatedAt` (UTC). Like the log it holds no stores, items or amounts. It is rewritten at least every 30 seconds. The agent is not running if the state is `stopped` (written when it stops, its token is refused or the model can't be started; `lastError` says which), the file is older than 2 minutes, or its process is gone.
+- A running agent writes `status.json` next to `agent.json` for other programs on the same computer: connection, state, read and failed counts, last error reason, next retry, settings in effect, version, run mode (`cli`, `app` or `service`), process id and `updatedAt` (UTC). Like the log it holds no stores, items or amounts. It is rewritten at least every 30 seconds. The agent is not running if the state is `stopped` (written when it stops, its token is refused or the model can't be started; `lastError` says which), the file is older than 2 minutes, or its process is gone.
 - A folder that can't be written to (permissions, read-only disk) costs the status file and the log, not the agent.
 - Windows: start it as `.\ctrack-agent run` in PowerShell (PowerShell doesn't run programs from the current folder without `.\`).
 

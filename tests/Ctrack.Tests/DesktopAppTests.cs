@@ -491,6 +491,48 @@ public sealed class DesktopAppTests : IDisposable
         Assert.True(closed);
     }
 
+    [AvaloniaFact]
+    public async Task Log_stays_at_its_end_unless_scrolled_up()
+    {
+        Pair();
+        var log = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "logs")).FullName, $"agent-{DateTime.Now:yyyy-MM-dd}.log");
+        void Write(string text) => File.AppendAllLines(log, Enumerable.Range(1, 60).Select(i => $"2026-12-22 10:00:00 {text} {i}"));
+        Write("first");
+        var (window, shell) = Open();
+        await shell.RefreshAsync();
+        Assert.True(Shows<MainView>(window));
+        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "LogScroll");
+        bool AtEnd()
+        {
+            for (var i = 0; i < 3; i++) window.CaptureRenderedFrame(); // lays out, then draws
+            return scroll.Offset.Y > 0 && scroll.Offset.Y + scroll.Viewport.Height >= scroll.Extent.Height - 1;
+        }
+        Assert.True(AtEnd());
+        Write("second");
+        await shell.RefreshAsync();
+        Assert.True(AtEnd());
+
+        scroll.Offset = new Vector(0, 100); // reading something older
+        AtEnd();
+        Write("third");
+        await shell.RefreshAsync();
+        Assert.False(AtEnd());
+        Assert.Equal(100, scroll.Offset.Y);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Window_fits_on_a_low_screen()
+    {
+        var (window, _) = Open();
+        window.FitInto(new PixelRect(0, 0, 1366, 720), 1);
+        Assert.Equal(680, window.Height);
+        window.FitInto(new PixelRect(0, 30, 1920, 1010), 2); // a small screen with 200 % scaling
+        Assert.Equal(465, window.Height);
+        Assert.Equal(30, window.Position.Y);
+        window.Close();
+    }
+
     /// <summary>
     /// Draws every state, checks the colour of the dot, and keeps the pictures where CTRACK_SCREENSHOTS says (CI uploads
     /// them): look at them when changing the app.
@@ -515,6 +557,7 @@ public sealed class DesktopAppTests : IDisposable
 
         AgentStatusFile.Write(_dir, Status(state: "reading"));
         _services.State = ServiceState.Running;
+        shell.Main.AskServiceNow();
         await CheckAsync("3-green-reading", 0x007a47);
 
         AgentStatusFile.Write(_dir, Status("offline") with { NextRetryAt = DateTime.UtcNow.AddMinutes(4), LastError = "The local model or the server could not be reached" });
@@ -547,6 +590,7 @@ public sealed class DesktopAppTests : IDisposable
     private static WriteableBitmap Save(Window window, string name)
     {
         Dispatcher.UIThread.RunJobs();
+        for (var i = 0; i < 2; i++) window.CaptureRenderedFrame(); // the log scrolls to its end after the first layout
         var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         if (Environment.GetEnvironmentVariable("CTRACK_SCREENSHOTS") is { Length: > 0 } folder)

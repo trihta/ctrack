@@ -5,7 +5,7 @@
         x:DataType="app:ShellViewModel"
         Title="cTrack receipt agent"
         Icon="avares://ctrack-agent-gui/Assets/app.ico"
-        Width="780" Height="780" MinWidth="600" MinHeight="640"
+        Width="780" Height="740" MinWidth="600" MinHeight="600"
         WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
     <DataTemplate DataType="app:PairingViewModel"><app:PairingView /></DataTemplate>

@@ -15,8 +15,9 @@
     <SolidColorBrush x:Key="Line" Color="#dfe5e2" />
     <SolidColorBrush x:Key="Paper" Color="#f5f7f6" />
     <SolidColorBrush x:Key="Edge" Color="#c5cfca" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#c5cfca" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#56605b" />
     <SolidColorBrush x:Key="Red" Color="#b3261e" />
-    <SolidColorBrush x:Key="RedSoft" Color="#fff4f2" />
     <SolidColorBrush x:Key="AmberSoft" Color="#fff3dc" />
   </Application.Resources>
   <Application.Styles>

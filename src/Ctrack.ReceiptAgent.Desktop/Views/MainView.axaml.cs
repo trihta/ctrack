@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace Ctrack.ReceiptAgent.Desktop;
 
@@ -28,7 +29,7 @@ public sealed partial class MainView : UserControl
         {
             if (e.ExtentDelta.Y == 0 && e.ViewportDelta.Y == 0)
                 _atEnd = LogScroll.Offset.Y + LogScroll.Viewport.Height >= LogScroll.Extent.Height - 2;
-            else if (_atEnd) LogScroll.ScrollToEnd();
+            else if (_atEnd) Dispatcher.UIThread.Post(LogScroll.ScrollToEnd); // when the new size is settled
         };
     }
 }

@@ -69,8 +69,8 @@
         <Button Grid.Column="1" Content="Open log folder" Command="{Binding OpenLogFolder}" />
       </Grid>
       <Border Classes="card" Padding="0">
-        <ScrollViewer x:Name="LogScroll" Padding="12,8">
-          <ItemsControl ItemsSource="{Binding LogLines}">
+        <ScrollViewer x:Name="LogScroll">
+          <ItemsControl ItemsSource="{Binding LogLines}" Margin="12,8">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
                 <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12.5" LineHeight="19" />

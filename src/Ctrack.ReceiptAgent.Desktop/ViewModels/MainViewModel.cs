@@ -136,7 +136,7 @@ public sealed class MainViewModel : Observable
             : _host.IsRunning ? "Running while I'm signed in"
             : Service == ServiceState.Running ? "Background service"
             : "Stopped";
-        Problem = _live ? status!.LastError
+        Problem = _live ? status!.LastError is { } last ? $"Last error: {last}" : null
             : _host.IsRunning ? null
             : _host.Error ?? (status?.LastError == AgentRunner.TokenRefused ? AgentHost.RefusedHelp : status?.LastError);
         Read = _live ? $"{status!.Read}" : "–";

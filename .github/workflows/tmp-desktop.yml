@@ -25,7 +25,7 @@ jobs:
           "$RUNNER_TEMP/pub/ctrack-agent-gui" & P=$!; sleep 12
           mkdir -p "$RUNNER_TEMP/shots"; import -window root "$RUNNER_TEMP/shots/linux-real.png"
           xdotool search --name "cTrack receipt agent" | head -1
-          kill -TERM $P; wait $P; echo "exit code after SIGTERM: $?"
+          kill -TERM $P; C=0; wait $P || C=$?; echo "exit code after SIGTERM: $C"
       - name: Pictures as text
         if: always()
         run: for f in "$RUNNER_TEMP"/shots/*.png; do echo "PNG $(basename "$f")"; base64 -w 400 "$f" | sed 's/^/B64 /'; done
