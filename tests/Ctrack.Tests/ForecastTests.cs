@@ -170,8 +170,9 @@ public class ForecastTests
             var made = (await a.PostJsonAsync("/api/forecasts", new { name = "Next", currency = "EUR", start = Month(1), months = 1, parts = 1, accountIds = new[] { joint }, from = "actual", communityId = community })).Id();
             return [.. (await a.GetJsonAsync($"/api/forecasts/{made}")).GetProperty("rows").EnumerateArray().Select(r => Longs(r.GetProperty("amounts"))[0]).Order()];
         }
-        Assert.Equal([100], await PlannedAsync(home));
-        Assert.Equal([40, 100], await PlannedAsync(null));
+        var (open, own_) = (await PlannedAsync(home), await PlannedAsync(null));
+        Assert.Equal([100], open);
+        Assert.Equal([40, 100], own_);
 
         // A viewer changes nothing; a stranger finds nothing.
         var row = hers.GetProperty("rows")[0].Id();
