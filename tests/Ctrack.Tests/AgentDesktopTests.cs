@@ -266,6 +266,16 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Contains("Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/ctrack agent/.net\"", lines);
     }
 
+    /// <summary>The service decodes untrusted photos: it must not be able to change what is later run with sudo.</summary>
+    [Fact]
+    public void Systemd_unit_keeps_the_programs_the_model_and_the_settings_read_only()
+    {
+        // "-": a missing one doesn't stop the service from starting.
+        Assert.Contains("ReadOnlyPaths=\"-/opt/ctrack agent/ctrack-agent\" \"-/opt/ctrack agent/agent.json\" "
+            + "\"-/opt/ctrack agent/llama\" \"-/opt/ctrack agent/model\"", Unit("ana", "/opt/ctrack agent").Split('\n'));
+        Assert.Contains("\"-/opt/100%% \\\"mine\\\"/llama\"", Unit("ana", "/opt/100% \"mine\""));
+    }
+
     [Fact]
     public void Systemd_unit_escapes_what_systemd_would_expand()
     {
@@ -297,6 +307,7 @@ public sealed class AgentDesktopTests : IDisposable
         // The check does notice a path split at its space.
         Assert.Contains("ReadWritePaths", Complaints(unit.Replace($"ReadWritePaths=\"{dir.Replace("%", "%%")}\"",
             $"ReadWritePaths={dir.Replace("%", "%%")}")));
+        Assert.Contains("ReadOnlyPaths", Complaints(unit.Replace("ReadOnlyPaths=\"-", "ReadOnlyPaths=\"-not/absolute")));
     }
 
     [Fact]
@@ -381,6 +392,16 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.Contains("No mapping.", error);
         Assert.Contains("ctrack-agent service uninstall", error);
         Assert.Null(ServiceManager.RunInstall(commands, _ => new ServiceResult(0, "")));
+    }
+
+    [Fact]
+    public void Service_hints_say_which_rights_the_command_needs()
+    {
+        Assert.Equal("`sudo ./ctrack-agent service start`", ServiceManager.Hint("start", windows: false));
+        Assert.Equal(@"`.\ctrack-agent service start` in an administrator terminal", ServiceManager.Hint("start", windows: true));
+        var error = ServiceManager.RunInstall(new SystemdServiceManager("ana").InstallCommands("/opt/c/ctrack-agent", "/opt/c"),
+            _ => new ServiceResult(1, "No."));
+        Assert.Contains(ServiceManager.Hint("uninstall"), error);
     }
 
     [Fact]
