@@ -68,7 +68,7 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         $"ReadWritePaths={Quote(agentDir)}",
         // "-": a missing one is no reason not to start.
         "ReadOnlyPaths=" + string.Join(' ', new[] { agentExe }
-            .Concat(new[] { "agent.json", "llama", "model" }.Select(name => $"{agentDir.TrimEnd('/')}/{name}"))
+            .Concat(new[] { "agent.json", "ctrack-agent-gui", "llama", "model" }.Select(name => $"{agentDir.TrimEnd('/')}/{name}"))
             .Select(path => Quote("-" + path))),
         "",
         "[Install]",
