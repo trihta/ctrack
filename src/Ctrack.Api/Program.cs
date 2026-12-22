@@ -32,10 +32,10 @@ var auth = builder.Services
 SignIn.AddProviders(auth, builder.Configuration);
 builder.Services.AddAuthorization();
 
-var requestsPerMinute = builder.Configuration.GetValue("RateLimit:RequestsPerMinute", 300);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var requestsPerMinute = builder.Configuration.GetValue("RateLimit:RequestsPerMinute", 300);
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
