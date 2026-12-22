@@ -47,6 +47,13 @@ button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius:
 .menu a:hover, .menu button:hover { background: var(--paper); }
 .spacer { flex: 1; }
 .only-sm, .menu a.only-sm { display: none; }
+.picker { position: relative; }
+.picker > button { width: 100%; justify-content: space-between; font-weight: 400; font-size: 15px; padding: 0 12px; }
+.picker > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .menu { left: 0; right: auto; top: 48px; z-index: 5; width: max(100%, 260px); max-height: 60vh; overflow-y: auto; }
+.picker .check { flex: 1; min-height: 44px; padding: 0 8px; }
+.pick { display: flex; align-items: center; gap: 8px; }
+.menu .pick button.small { width: auto; min-height: 36px; border: 1px solid var(--edge); font-size: 14px; }
 .menu .filebtn { justify-content: flex-start; min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; font-weight: 400; }
 .page { padding: 24px 28px 60px; display: flex; flex-direction: column; gap: 24px; }
 .page.narrow { max-width: 760px; }

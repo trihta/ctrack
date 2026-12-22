@@ -322,6 +322,37 @@ test("the UPN QR parser refuses anything that is not a whole, unchanged payment 
   expect(parseUpn(latin2("https://example.test/pay"))).toBeNull();
 });
 
+test("ledger: several accounts at once; a transfer between them is neither in nor out", async ({ page }) => {
+  await signIn(page, "nejc");
+  const card = (await ok(page, "POST", "/api/accounts", { name: "Card", openingMinor: 10000 })).id;
+  const savings = (await ok(page, "POST", "/api/accounts", { name: "Savings", openingMinor: 5000 })).id;
+  const cash = (await ok(page, "POST", "/api/accounts", { name: "Cash" })).id;
+  const on = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  await ok(page, "POST", "/api/entries", { accountId: card, kind: "expense", occurredOn: on, amountMinor: 1234, payee: "Bakery" });
+  await ok(page, "POST", "/api/entries", { accountId: card, toAccountId: savings, kind: "transfer", occurredOn: on, amountMinor: 3000 });
+  await ok(page, "POST", "/api/entries", { accountId: cash, kind: "income", occurredOn: on, amountMinor: 700, payee: "Flea market" });
+  const stat = (name: string) => page.locator(".stats > div", { hasText: name });
+
+  await page.goto(`/ledger?account=${card}`);
+  await expect(page.getByRole("heading", { name: "Card" })).toBeVisible();
+  await expect(stat("Out during the month")).toContainText(/42[.,]34/); // 12,34 spent and 30,00 moved away
+  await page.getByLabel("Account", { exact: true }).click();
+  await page.getByLabel("Savings", { exact: true }).check();
+  await expect(page.getByRole("heading", { name: "2 accounts" })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(2); // the transfer once
+  await expect(stat("Out during the month")).toContainText(/12[.,]34/);
+  await expect(stat("Balance at month end")).toContainText(/137[.,]66/);
+
+  await page.getByLabel("All accounts").check();
+  await expect(page.getByRole("heading", { name: "All accounts" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Flea market/ })).toBeVisible();
+  await expect(stat("Balance at month end")).toContainText(/144[.,]66/);
+  await shot(page, "ledger-all-accounts");
+  await page.getByRole("button", { name: "Only Cash" }).click();
+  await expect(page.getByRole("heading", { name: "Cash" })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+});
+
 test("the menu names the modules", async ({ page }) => {
   await signIn(page, "mina");
   const menu = page.getByRole("navigation", { name: "Main" });

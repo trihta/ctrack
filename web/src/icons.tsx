@@ -22,6 +22,7 @@ const paths = {
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" /></>,
   out: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" />,
   left: <path d="M15 5l-7 7 7 7" />,
+  down: <path d="M6 9l6 6 6-6" />,
   right: <path d="M9 5l7 7-7 7" />,
   camera: <><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.4" /></>,
   plus: <path d="M12 5v14M5 12h14" />,

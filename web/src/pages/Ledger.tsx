@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { AccountPicker } from "../AccountPicker";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
@@ -12,27 +13,30 @@ export function Ledger() {
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
   // Archived ones keep their name on old entries, but can't be chosen any more.
   const choices = (categories.data ?? []).filter((c) => !c.archived);
-  const accountId = params.get("account") ?? accounts.data?.[0]?.id ?? "";
+  // ?account= holds one id, several separated by commas, or "all".
+  const wanted = params.get("account");
+  const everyAccount = accounts.data ?? [];
+  const found = wanted === "all" ? everyAccount : everyAccount.filter((a) => wanted?.split(",").includes(a.id));
+  const chosen = found.length ? found : everyAccount.slice(0, 1);
+  const several = chosen.length > 1;
   const month = params.get("month") ?? thisMonth();
-  const account = accounts.data?.find((a) => a.id === accountId);
+  const currencies = [...new Set(chosen.map((a) => a.currency))];
 
-  const entries = useQuery({
-    queryKey: ["entries", accountId, month],
-    queryFn: () => api.get<Entry[]>(`/api/accounts/${accountId}/entries?month=${month}`),
-    enabled: !!accountId,
+  // Everything under the "entries" key, so that whatever adds an entry refreshes it too.
+  const entries = useQueries({
+    queries: chosen.map((a) => ({ queryKey: ["entries", a.id, month], queryFn: () => api.get<Entry[]>(`/api/accounts/${a.id}/entries?month=${month}`) })),
   });
-  // Under the "entries" key so that everything that adds an entry refreshes it too.
-  const months = useQuery({
-    queryKey: ["entries", accountId, "months"],
-    queryFn: () => api.get<{ month: string; count: number }[]>(`/api/accounts/${accountId}/months`),
-    enabled: !!accountId,
+  const months = useQueries({
+    queries: chosen.map((a) => ({ queryKey: ["entries", a.id, "months"], queryFn: () => api.get<{ month: string; count: number }[]>(`/api/accounts/${a.id}/months`) })),
   });
+  const closings = useQueries({
+    queries: chosen.map((a) => ({ queryKey: ["entries", a.id, "closing", month], queryFn: () => api.get<{ closingMinor: number }>(`/api/accounts/${a.id}/balance?month=${month}`) })),
+  });
+  const loading = entries.some((q) => q.isLoading);
+  // A transfer between two chosen accounts comes with both of them; it is one entry.
+  const list = [...new Map(entries.flatMap((q) => q.data ?? []).map((e) => [e.id, e])).values()];
+  if (several) list.sort((x, y) => y.occurredOn.localeCompare(x.occurredOn));
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
-  const closing = useQuery({
-    queryKey: ["entries", accountId, "closing", month],
-    queryFn: () => api.get<{ closingMinor: number }>(`/api/accounts/${accountId}/balance?month=${month}`),
-    enabled: !!accountId,
-  });
   // The side panel: a new entry, or the id of the one being edited.
   const [panel, setPanel] = useState<string | null>(null);
   // "New entry" from anywhere in the app lands here as ?new=1.
@@ -46,9 +50,13 @@ export function Ledger() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [kind, setKind] = useState("");
-  const edited = entries.data?.find((e) => e.id === panel);
-  const otherMonths = (months.data ?? []).filter((m) => m.month !== month);
+  const edited = list.find((e) => e.id === panel);
+  const counts = new Map<string, number>();
+  for (const m of months.flatMap((q) => q.data ?? [])) counts.set(m.month, (counts.get(m.month) ?? 0) + m.count);
+  const otherMonths = [...counts].map(([m, count]) => ({ month: m, count })).filter((m) => m.month !== month).sort((x, y) => y.month.localeCompare(x.month));
   const categoryName = (id: string | null) => categories.data?.find((c) => c.id === id)?.name ?? "";
+
+  const accountName = (id: string) => everyAccount.find((a) => a.id === id)?.name ?? "Another account";
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -60,17 +68,24 @@ export function Ledger() {
   if (accounts.isLoading) return <main className="page"><Loading /></main>;
   if (!accounts.data?.length) return <main className="page"><h1>Ledger</h1><Empty>Create an account first, under <Link to="/accounts">Accounts</Link>.</Empty></main>;
 
+  const has = (id: string | null) => chosen.some((a) => a.id === id);
+  const oneCurrency = currencies.length === 1;
   // Newest first, so each row's balance is the one above it minus that row's amount.
-  let balance = closing.data?.closingMinor;
-  const rows = (entries.data ?? []).map((e) => {
-    const incoming = e.kind === "income" || (e.kind === "transfer" && e.toAccountId === accountId);
-    const signed = e.amountMinor === null ? null : incoming ? e.amountMinor : -e.amountMinor;
-    const row = { e, signed, balance };
+  let balance = oneCurrency && closings.every((q) => q.data) ? closings.reduce((t, q) => t + q.data!.closingMinor, 0) : undefined;
+  const rows = list.map((e) => {
+    const between = e.kind === "transfer" && has(e.accountId) && has(e.toAccountId);
+    const incoming = e.kind === "income" || (e.kind === "transfer" && !has(e.accountId));
+    // Moving money between the chosen accounts is neither income nor spending.
+    const signed = e.amountMinor === null ? null : between ? 0 : incoming ? e.amountMinor : -e.amountMinor;
+    const row = { e, signed, between, balance };
     if (balance !== undefined) balance -= signed ?? 0;
     return row;
   });
-  const inMinor = rows.reduce((t, r) => t + Math.max(r.signed ?? 0, 0), 0);
-  const outMinor = rows.reduce((t, r) => t - Math.min(r.signed ?? 0, 0), 0);
+  const total = (amounts: { currency: string; minor: number }[]) =>
+    currencies.map((c) => money(amounts.filter((x) => x.currency === c).reduce((t, x) => t + x.minor, 0), c)).join(" + ");
+  // Counted in the currency of the chosen account it touches.
+  const currencyOf = (e: Entry) => (chosen.find((a) => a.id === e.accountId) ?? chosen.find((a) => a.id === e.toAccountId))?.currency ?? e.currency;
+  const sumRows = (rs: typeof rows, pick: (n: number) => number) => total(rs.map((r) => ({ currency: currencyOf(r.e), minor: pick(r.signed ?? 0) })));
   const words = search.trim().toLowerCase();
   const shown = rows.filter(({ e }) =>
     (!words || `${e.details?.payee ?? ""} ${e.details?.note ?? ""}`.toLowerCase().includes(words))
@@ -82,7 +97,7 @@ export function Ledger() {
   // Show the account and month the new entry went to, so it never seems to vanish.
   const added = (toAccount: string, on: string) => {
     const next = new URLSearchParams(params);
-    next.set("account", toAccount);
+    if (!has(toAccount)) next.set("account", toAccount);
     next.set("month", on.slice(0, 7));
     setParams(next, { replace: true });
     setPanel(null);
@@ -91,7 +106,7 @@ export function Ledger() {
   return (
     <main className="page">
       <div className="head">
-        <h1>{account?.name ?? "Ledger"}</h1>
+        <h1>{!several ? chosen[0].name : chosen.length === everyAccount.length ? "All accounts" : `${chosen.length} accounts`}</h1>
         <div className="stepper">
           <button type="button" aria-label="Previous month" onClick={() => set("month", shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
           <input type="month" aria-label="Month" value={month} onChange={(e) => set("month", e.target.value || thisMonth())} />
@@ -101,19 +116,18 @@ export function Ledger() {
       </div>
 
       <div className="stats">
-        <div><span>Balance now</span><b>{account ? money(account.balanceMinor, account.currency) : "—"}</b></div>
-        <div><span>In during the month</span><b className="pos">{money(inMinor, account?.currency)}</b></div>
-        <div><span>Out during the month</span><b>{money(outMinor, account?.currency)}</b></div>
-        <div><span>Balance at month end</span><b>{closing.data ? money(closing.data.closingMinor, account?.currency) : "—"}</b></div>
+        <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b></div>
+        <div><span>In during the month</span><b className="pos">{sumRows(rows, (n) => Math.max(n, 0))}</b></div>
+        <div><span>Out during the month</span><b>{sumRows(rows, (n) => Math.max(-n, 0))}</b></div>
+        <div><span>Balance at month end</span><b>{closings.every((q) => q.data) ? total(chosen.map((a, i) => ({ currency: a.currency, minor: closings[i].data!.closingMinor }))) : "—"}</b></div>
       </div>
 
       <div className="split">
         <div className="stack main">
           <div className="fields">
             <Field label="Account">
-              <select value={accountId} onChange={(e) => set("account", e.target.value)}>
-                {accounts.data.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
+              <AccountPicker accounts={everyAccount} chosen={chosen.map((a) => a.id)}
+                onChange={(ids) => set("account", ids.length === everyAccount.length && ids.length > 1 ? "all" : ids.join(","))} />
             </Field>
             <Field label="Search"><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Payee or note" /></Field>
             <Field label="Show category">
@@ -128,12 +142,12 @@ export function Ledger() {
               </select>
             </Field>
           </div>
-          {entries.isLoading ? <Loading /> : shown.length ? (
+          {loading ? <Loading /> : shown.length ? (
             <div className="scroll">
               <table>
-                <thead><tr><th>Date</th><th>Payee</th><th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th><th className="num hide-sm">Balance</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Date</th><th>Payee</th>{several && <th className="hide-sm">Account</th>}<th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th>{oneCurrency && <th className="num hide-sm">Balance</th>}<th aria-label="Actions" /></tr></thead>
                 <tbody>
-                  {shown.map(({ e, signed, balance }) => (
+                  {shown.map(({ e, signed, between, balance }) => (
                     <tr key={e.id} className={panel === e.id ? "selected" : undefined}>
                       <td className="nowrap">{date(e.occurredOn)}</td>
                       <td>
@@ -141,18 +155,19 @@ export function Ledger() {
                         {e.source !== "manual" && <span className="muted small"> {e.source}</span>}
                         {e.details?.note && <div className="muted small">{e.details.note}</div>}
                       </td>
+                      {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && ` to ${accountName(e.toAccountId)}`}</td>}
                       <td className="hide-sm muted">{e.details ? categoryName(e.details.categoryId) : "Hidden"}</td>
                       <td className="hide-sm"><VisibilityChip v={e.visibility} /></td>
-                      <td className="num"><b><Money minor={signed} currency={e.currency} signed /></b></td>
-                      <td className="num hide-sm muted">{balance === undefined ? "—" : money(balance, account?.currency)}</td>
+                      <td className="num">{between ? <span className="muted" title="Between the chosen accounts">{money(e.amountMinor, e.currency)}</span> : <b><Money minor={signed} currency={e.currency} signed /></b>}</td>
+                      {oneCurrency && <td className="num hide-sm muted">{balance === undefined ? "—" : money(balance, currencies[0])}</td>}
                       <td className="right">{e.createdBy === me.data?.id && <button type="button" className="small" onClick={() => setPanel(e.id)} aria-label={`Edit ${e.details?.payee || "entry"} of ${date(e.occurredOn)}`}>Edit</button>}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" colSpan={2}>{filtered ? `Total of ${shown.length} shown` : "Total"}</th><td className="hide-sm" /><td className="hide-sm" />
-                    <td className="num">{money(shown.reduce((t, r) => t + (r.signed ?? 0), 0), account?.currency)}</td><td className="hide-sm" /><td />
+                    <th scope="row" colSpan={2}>{filtered ? `Total of ${shown.length} shown` : "Total"}</th>{several && <td className="hide-sm" />}<td className="hide-sm" /><td className="hide-sm" />
+                    <td className="num">{sumRows(shown, (n) => n)}</td>{oneCurrency && <td className="hide-sm" />}<td />
                   </tr>
                 </tfoot>
               </table>
@@ -160,14 +175,14 @@ export function Ledger() {
           ) : <Empty>{rows.length ? "No entry matches these filters." : "No entries in this month."}</Empty>}
           {otherMonths.length > 0 && (
             <div className="row">
-              <span className="muted">Also in this account:</span>
+              <span className="muted">Also in {several ? "these accounts" : "this account"}:</span>
               {otherMonths.slice(0, 6).map((m) => (
-                <button key={m.month} type="button" className="small" onClick={() => set("month", m.month)}>{monthYear(m.month)} ({m.count})</button>
+                <button key={m.month} type="button" className="small" onClick={() => set("month", m.month)}>{monthYear(m.month)}{!several && ` (${m.count})`}</button>
               ))}
             </div>
           )}
         </div>
-        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => a.id === accountId) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
+        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
         {edited && <EditEntry key={edited.id} entry={edited} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
       </div>
     </main>

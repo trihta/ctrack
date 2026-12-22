@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Ledger: show one, several or all accounts together. Transfers between the chosen accounts count neither as in nor as out; with different currencies, totals are per currency and there is no running balance.
 - Menu: Money is now Finance, and Home (assets, consumables, shopping) is Inventory.
 - Finance > Planned: one-off and repeating costs, bills and loan instalments with due dates and totals (overdue, 30 days, 12 months), and Pay, which writes the entry (a transfer for a loan). The overview shows what is coming up.
 - Payment slips (UPN QR): scanned with the same button as receipts. The QR code is read in the browser, so the photo isn't sent anywhere. A slip becomes a planned cost or, when already paid, an expense; the same slip twice is noticed.

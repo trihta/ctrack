@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
 import { findBill } from "./bill";
 import { Icon, Logo, type IconName } from "./icons";
+import { usePopup } from "./popup";
 import { sendReceipt } from "./scans";
 import { ErrorText, FileButton } from "./ui";
 
@@ -105,23 +106,6 @@ function AddButton() {
       )}
     </div>
   );
-}
-
-/** A menu that closes on a click elsewhere, on Escape and when the page changes. */
-function usePopup() {
-  const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const click = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
-    document.addEventListener("mousedown", click);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", click); document.removeEventListener("keydown", key); };
-  }, [open]);
-  return { box, open, setOpen };
 }
 
 /** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
