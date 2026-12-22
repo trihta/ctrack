@@ -291,6 +291,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 log.WriteLine($"{DateTime.Now:HH:mm:ss} server not reachable yet; starting with local settings and retrying");
                 await StartModelAsync(ct);
+                Update(() => _state = "idle"); // no longer starting, whenever the server answers
             }
         }
         catch (Exception ex) when (!Stops(ex, ct)) // what stops the agent on purpose has been written already
@@ -312,7 +313,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private async Task LoopAsync(CancellationToken ct)
     {
         var backoff = TimeSpan.Zero;
-        log.WriteLine("Waiting for receipts. Press Ctrl+C to stop.");
+        log.WriteLine(runMode == "cli" ? "Waiting for receipts. Press Ctrl+C to stop." : "Waiting for receipts.");
         while (!ct.IsCancellationRequested)
         {
             try

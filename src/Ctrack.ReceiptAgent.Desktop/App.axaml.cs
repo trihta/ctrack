@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -10,6 +11,8 @@ namespace Ctrack.ReceiptAgent.Desktop;
 /// <summary>Puts the parts together: the window, the tray icon and the agent this program may run.</summary>
 public sealed partial class App : Application
 {
+    private PosixSignalRegistration[] _signals = []; // they end with their registration
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -31,7 +34,13 @@ public sealed partial class App : Application
         void StopAgent() => Task.Run(host.StopAsync).Wait(TimeSpan.FromSeconds(10));
         desktop.ShutdownRequested += (_, _) => StopAgent(); // signing out
         desktop.Exit += (_, _) => StopAgent();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAgent(); // SIGTERM
+        // `kill`, Ctrl+C or a closed terminal: without this .NET just ends the program.
+        if (!OperatingSystem.IsWindows())
+            _signals = [.. new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP }.Select(s => PosixSignalRegistration.Create(s, signal =>
+            {
+                signal.Cancel = true;
+                Dispatcher.UIThread.Post(() => desktop.Shutdown());
+            }))];
 
         var refresh = Task.CompletedTask;
         void Refresh(object? sender, EventArgs e)

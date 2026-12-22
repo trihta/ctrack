@@ -723,7 +723,7 @@ public sealed class AgentDesktopTests : IDisposable
         var run = Runner(server, host, TimeSpan.FromMilliseconds(100)).StartAndRunAsync(cts.Token);
         try
         {
-            await WaitForAsync(s => s.Connection == "offline");
+            await WaitForAsync(s => s.Connection == "offline" && s.State == "idle"); // not "starting" for as long as it is offline
             Assert.NotEmpty(host.Applied); // the model runs with the local settings
             server.FailHeartbeats = false;
             await WaitForAsync(s => s.Connection == "connected" && s.State == "idle");
