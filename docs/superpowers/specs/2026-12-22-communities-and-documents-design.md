@@ -1,6 +1,6 @@
 # Communities that own things, and documents: design
 
-Status: waiting for the owner's approval. Requested on 2026-12-22.
+Status: approved by the owner on 2026-12-22.
 
 ## Why
 
@@ -68,6 +68,14 @@ So a resident who signs in sees the common things and their own apartment, never
 Overview (balance, what is due, what each owes, documents that expire), Money, Things (assets, items, lists), Documents, People (members, groups, roles). Empty sections explain themselves in one line. Finance, Inventory and Overview keep showing everything together and can be filtered by community.
 
 ## 5. Documents
+
+**Documents is a module of its own in the left menu**, beside the Documents section on a community's page and the documents shown on each record.
+
+- Sections on top: All documents, Expiring, Pages, Bin.
+- A table with title, type, belongs to, attached to, valid until, changed; sortable, with a preview beside it.
+- Filters that combine: text (title, party, notes, tags and contents), type, tag, whose (only me, a community, a group), attached to, valid or expired, date range, file or page. The filter is in the address, without names or text of documents, so it survives a reload.
+- Several files can be dropped in at once and sorted afterwards.
+- On phones it is in the account menu, and Scan in the + menu can save a photo as a document.
 
 A document is a **file** (PDF, image, Office file) or a **page** written in cTrack (house rules, how to bleed the radiators, meeting minutes).
 
