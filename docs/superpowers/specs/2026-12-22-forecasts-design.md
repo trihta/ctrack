@@ -1,5 +1,5 @@
 # Forecasts
-Status: outline agreed with the owner on 2026-12-22 (chat); details to be confirmed before building
+Status: agreed with the owner on 2026-12-22 (chat)
 Date: 2026-12-22
 
 Finance › Forecasts: plan income, expenses and savings for a period by category, and compare with what really happens.
@@ -14,8 +14,8 @@ Finance › Forecasts: plan income, expenses and savings for a period by categor
 - Private, shared or a community's, like everything else, and bound to chosen accounts.
 - In a shared forecast, entries marked amount only appear as one sum without a category.
 - The monthly budget on categories is removed when forecasts arrive; its amounts become the starting numbers of a first forecast.
+- Categories only. A forecast is high-level planning of a period: planned costs, bills and projects are neither filled in nor shown beside it. They stay in Planned and Projects.
 
 ## Open
 
-- Planned costs (Planned) that are already known: shown beside the plan, or filled in as a start.
 - Several currencies: one currency per forecast until exchange rates exist (#23).
