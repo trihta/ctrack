@@ -24,6 +24,10 @@ set_ "$work/first" 2026-12-22T10:00:00Z
 $sudo "$program" service install
 becomes "the service runs" is Running
 becomes "it saved a copy" copies "$work/first" 1
+if ! $win; then
+  systemctl cat ctrack-backup; systemctl show ctrack-backup -p ProtectSystem -p ReadWritePaths -p ReadOnlyPaths -p User; sudo systemd-analyze verify /etc/systemd/system/ctrack-backup.service || true
+  pid=$(systemctl show ctrack-backup -p MainPID --value); sudo grep -n " / \|home" /proc/$pid/mountinfo; sudo readlink /proc/$pid/ns/mnt /proc/1/ns/mnt; systemctl --version | head -1; sudo journalctl -u ctrack-backup --no-pager | tail -20
+fi
 f=$(find "$work/first/cTrack backups" -name 'ctrack-data-*.zip' | head -1)
 [ "$($sudo cat "$f" | wc -c)" -eq 130000 ]
 $win || [ "$(stat -c '%U %a' "$f")" = "$USER 600" ]

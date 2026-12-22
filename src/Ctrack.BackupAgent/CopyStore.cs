@@ -34,7 +34,8 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
     /// <summary>Makes the folder if the chosen one exists. That one is never made: a missing one is usually a drive that isn't there.</summary>
     public void Open()
     {
-        if (!Path.IsPathFullyQualified(chosen) || !Directory.Exists(chosen))
+        // The Windows service may look into its own folder only: for it the chosen one around it seems not to exist.
+        if (!Path.IsPathFullyQualified(chosen) || !Directory.Exists(Folder) && !Directory.Exists(chosen))
             throw new BackupFailedException("folder", $"The folder {chosen} isn't there (a drive that isn't connected?).");
         try
         {
