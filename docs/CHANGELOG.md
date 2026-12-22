@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Finance › Forecasts: plan income, expenses and savings for a year, a quarter or any other period, with an amount per category and part. Start from what was really earned and spent before, from a copy or empty. The page shows planned against real, whether you are ahead or behind today, and every month. As many forecasts as you like, private, shared or a community's.
+- The monthly budget of a category is gone; forecasts replace it. If you had set some, a new forecast can start with them.
 - Several currencies: totals on the Overview are in your default currency, converted with the European Central Bank's rates, and say so. What there is now uses the newest rate, income and spending the rate of their day.
 - Transfers between accounts in different currencies: enter what left and what arrived. cTrack suggests the second amount from the rate of the day.
 - Documents: a module of its own for contracts, invoices, warranties and other files. Drop in several at once, search and filter, attach them to accounts, entries, planned costs, assets and projects, share them like everything else. New versions keep the old ones, deleted documents wait 30 days in a bin, and what ends or needs notice soon is on the Overview. Files are stored encrypted. Needs CTRACK_FILES_KEY and a backup of the server first (docs/documents.md).
