@@ -91,7 +91,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     {
         var answer = await AskAsync(jpeg, DatePrompt, "date", DateSchema, 64, ct);
         try { using var doc = Json(answer); return Date(Str(doc.RootElement, "date")); }
-        catch (Exception ex) when (ex is FormatException or JsonException) { return null; }
+        catch (JsonException) { return null; }
     }
 
     private async Task<string> AskAsync(byte[] jpeg, string question, string name, JsonObject schema, int maxTokens, CancellationToken ct)
@@ -152,7 +152,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     {
         var start = content.IndexOf('{');
         var end = content.LastIndexOf('}');
-        if (start < 0 || end <= start) throw new FormatException("The model did not answer with JSON.");
+        if (start < 0 || end <= start) throw new JsonException("The model did not answer with JSON.");
         return JsonDocument.Parse(content[start..(end + 1)]);
     }
 
@@ -191,7 +191,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     private static decimal? Num(JsonElement e, string name)
     {
         if (!e.TryGetProperty(name, out var v)) return null;
-        if (v.ValueKind == JsonValueKind.Number) return v.GetDecimal();
+        if (v.ValueKind == JsonValueKind.Number) return v.TryGetDecimal(out var number) ? number : null;
         if (v.ValueKind == JsonValueKind.String)
         {
             // Tolerate "2,59" and "1.234,56" in case the model ignores the instruction.
@@ -204,7 +204,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     }
 
     private static long? Minor(JsonElement e, string name) =>
-        Num(e, name) is { } d ? (long)Math.Round(d * 100m, MidpointRounding.AwayFromZero) : null;
+        Num(e, name) is { } d && Math.Abs(d) < 1e15m ? (long)Math.Round(d * 100m, MidpointRounding.AwayFromZero) : null;
 
     private static DateOnly? Date(string? s)
     {

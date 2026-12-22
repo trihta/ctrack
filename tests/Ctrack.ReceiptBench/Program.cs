@@ -45,7 +45,7 @@ foreach (var receipt in receipts)
     var prepared = watch.Elapsed;
     ReceiptResult result;
     try { result = await model.ReadAsync(photo.Jpeg, CancellationToken.None); }
-    catch (Exception ex) when (ex is JsonException or FormatException) // an answer cut off in the middle
+    catch (JsonException ex) // an answer cut off in the middle
     {
         Console.WriteLine($"{v.Name} {receipt.File}: {ex.GetType().Name}");
         result = new ReceiptResult(null, null, null, null, []);
