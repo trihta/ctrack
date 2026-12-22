@@ -48,6 +48,9 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// <summary>The <see cref="State"/> while the local model can't be started: nothing is read, and it is tried again.</summary>
     public const string NoModel = "no model";
 
+    /// <summary>The last error while the newest settings from the server can't be read.</summary>
+    public const string SettingsNotRead = "The settings from cTrack could not be read; the last ones stay in effect";
+
     /// <summary>The first wait after a failure; it doubles up to 5 minutes.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
 

@@ -736,36 +736,145 @@ public sealed class AgentDesktopTests : IDisposable
         AssertStopped();
     }
 
-    /// <summary>The scan was handed out already, so it is reported; no other is taken until the model runs again.</summary>
-    [Fact]
-    public async Task Model_that_cannot_be_started_again_fails_the_scan_shows_and_is_tried_again()
+    /// <summary>Runs an agent until the end of the block, whatever happens in it.</summary>
+    private static async Task WhileRunningAsync(AgentRunner runner, Func<Task> test)
     {
-        var server = new FakeServer { Jobs = 2 };
-        var tries = 0;
-        var host = new HookHost();
-        host.Restarting = () => { tries++; throw new InvalidOperationException("llama-server stopped: LIPA 16,62"); };
-        var runner = Runner(server, host, TimeSpan.FromMilliseconds(200));
         using var cts = new CancellationTokenSource();
         var run = runner.RunAsync(cts.Token);
-        try
-        {
-            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
-            Assert.Equal(("connected", AgentRunner.ModelNotStarted, 1), (down.Connection, down.LastError, down.Failed));
-            Assert.Contains(AgentRunner.ModelNotStarted, Assert.Single(server.Errors));
-            Assert.DoesNotContain("LIPA", server.Errors.Single());
-            var before = tries;
-            await WaitUntilAsync(() => tries > before + 1);
-            Assert.Equal(1, server.Jobs);
-            host.Restarting = null;
-            var up = await WaitForAsync(s => s.Read == 1 && s.State == "idle");
-            Assert.Null(up.LastError);
-            Assert.Equal(1, up.Failed);
-        }
+        try { await test(); }
         finally
         {
             cts.Cancel();
             await run;
         }
+    }
+
+    [Fact]
+    public async Task Model_that_dies_while_idle_shows_and_costs_no_receipt()
+    {
+        var server = new FakeServer { Jobs = 0, Settings = (1, new { pollSeconds = 2 }) };
+        var host = new HookHost();
+        var tries = 0;
+        await WhileRunningAsync(Runner(server, host, TimeSpan.FromMilliseconds(200)), async () =>
+        {
+            await WaitForAsync(s => s.Connection == "connected" && s.State == "idle");
+            host.Restarting = () => { tries++; throw new InvalidOperationException("llama-server stopped: LIPA 16,62"); };
+            host.Running = false;
+            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
+            Assert.Equal(("connected", AgentRunner.ModelNotStarted, 0), (down.Connection, down.LastError, down.Failed));
+            server.Jobs = 1;
+            var before = tries;
+            await WaitUntilAsync(() => tries > before + 1);
+            Assert.Equal(1, server.Jobs); // waits on the server
+            host.Restarting = null;
+            var up = await WaitForAsync(s => s.Read == 1 && s.State == "idle");
+            Assert.Equal(((string?)null, 0), (up.LastError, up.Failed));
+            Assert.Empty(server.Errors);
+        });
+    }
+
+    /// <summary>Nothing is wrong with the receipt: the server hands it out again when the lease ends.</summary>
+    [Fact]
+    public async Task Scan_taken_as_the_model_dies_is_left_to_its_lease()
+    {
+        var host = new HookHost();
+        var server = new FakeServer { OnNext = () => host.Running = false };
+        host.Restarting = () => throw new InvalidOperationException("LIPA 16,62");
+        var log = new StringWriter();
+        await WhileRunningAsync(Runner(server, host, TimeSpan.FromMilliseconds(100), log: log), async () =>
+        {
+            await WaitUntilAsync(() => server.Jobs == 0);
+            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
+            Assert.Equal(0, down.Failed);
+            host.Restarting = null;
+            await WaitForAsync(s => s.State == "idle" && s.LastError is null);
+        });
+        Assert.Empty(server.Errors);
+        Assert.Contains("hands it out again after 10 minutes", log.ToString());
+        Assert.DoesNotContain("LIPA", log.ToString());
+    }
+
+    [Theory]
+    [InlineData(1, true, 2, 1, 0)]  // dies once: started again, read
+    [InlineData(2, true, 2, 0, 1)]  // dies each time: probably the receipt's doing, reported
+    [InlineData(1, false, 1, 0, 0)] // can't be started again: left to its lease
+    [InlineData(0, true, 1, 0, 1)]  // fails without dying: reported at once
+    public async Task Scan_is_read_once_more_only_when_the_model_died(int deaths, bool restarts, int reads, int read, int failed)
+    {
+        var server = new FakeServer();
+        var asked = 0;
+        HookHost host = null!;
+        host = new HookHost
+        {
+            OnRead = () =>
+            {
+                asked++;
+                if (deaths > 0 && asked > deaths) return;
+                if (deaths > 0) host.Running = false;
+                throw new HttpRequestException("LIPA 16,62");
+            },
+        };
+        if (!restarts) host.Restarting = () => throw new InvalidOperationException();
+        await WhileRunningAsync(Runner(server, host, TimeSpan.FromSeconds(30)), async () =>
+        {
+            var after = await WaitForAsync(s => restarts ? s.Read + s.Failed == 1 && s.State == "idle" : s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
+            Assert.Equal((read, failed), (after.Read, after.Failed));
+        });
+        Assert.Equal(reads, asked);
+        Assert.Equal(failed, server.Errors.Count);
+        Assert.DoesNotContain(server.Errors, e => e.Contains("LIPA"));
+    }
+
+    [Fact]
+    public async Task Model_is_started_again_also_while_the_server_is_unreachable()
+    {
+        var server = new FakeServer { FailHeartbeats = true };
+        var tries = 0;
+        var host = new HookHost { Running = false, Restarting = () => { tries++; throw new InvalidOperationException(); } };
+        await WhileRunningAsync(Runner(server, host, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200)), async () =>
+        {
+            // Never less often than the heartbeats: without that limit the 8 tries would take 12 seconds.
+            await WaitUntilAsync(() => tries >= 8);
+            var down = await WaitForAsync(s => s.State == AgentRunner.NoModel && s.NextRetryAt is not null);
+            Assert.Equal(("offline", AgentRunner.ModelNotStarted), (down.Connection, down.LastError));
+            host.Restarting = null;
+            var up = await WaitForAsync(s => s.State == "idle");
+            Assert.Equal(("offline", (string?)null), (up.Connection, up.LastError));
+        });
+    }
+
+    [Fact]
+    public async Task Settings_that_cannot_be_read_show_and_the_last_good_ones_stay()
+    {
+        var server = new FakeServer { Jobs = 0, Settings = (1, new { pollSeconds = 2, threads = 3 }) };
+        await WhileRunningAsync(Runner(server, new HookHost(), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100)), async () =>
+        {
+            await WaitForAsync(s => s.Threads == 3 && s.State == "idle");
+            server.Settings = (2, new { pollSeconds = 5, threads = "many" });
+            var broken = await WaitForAsync(s => s.LastError is not null);
+            Assert.Equal((AgentRunner.SettingsNotRead, 2, 3, "connected"), (broken.LastError, broken.PollSeconds, broken.Threads, broken.Connection));
+            server.Jobs = 1; // the agent works on, and the error stays while the settings are what they are
+            Assert.Equal(AgentRunner.SettingsNotRead, (await WaitForAsync(s => s.Read == 1 && s.State == "idle")).LastError);
+            server.Settings = (3, new { pollSeconds = 2, threads = 4 });
+            Assert.Null((await WaitForAsync(s => s.Threads == 4 && s.State == "idle")).LastError);
+        });
+        Assert.Null(AgentStatusFile.Read(_dir)!.LastError);
+    }
+
+    [Fact]
+    public async Task First_settings_that_cannot_be_read_do_not_keep_the_model_from_starting()
+    {
+        var host = new HookHost();
+        var server = new FakeServer { Settings = (7, new { paused = "perhaps" }) };
+        using var cts = new CancellationTokenSource();
+        var run = Runner(server, host, TimeSpan.FromSeconds(30)).StartAndRunAsync(cts.Token);
+        try { Assert.Equal(AgentRunner.SettingsNotRead, (await WaitForAsync(s => s.Read == 1 && s.State == "idle")).LastError); }
+        finally
+        {
+            cts.Cancel();
+            await run;
+        }
+        Assert.NotEmpty(host.Applied);
     }
 
     [Fact]
@@ -800,14 +909,13 @@ public sealed class AgentDesktopTests : IDisposable
     {
         var server = new FakeServer();
         var finish = new TaskCompletionSource();
-        var host = new HookHost { Restarting = () => finish.Task };
+        var host = new HookHost { Running = false, Restarting = () => finish.Task };
         using var cts = new CancellationTokenSource();
         var run = Runner(server, host, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100)).RunAsync(cts.Token);
         try
         {
-            await WaitUntilAsync(() => server.Jobs == 0);
-            var seen = server.Heartbeats.Count;
-            await WaitUntilAsync(() => server.Heartbeats.Count >= seen + 3);
+            await WaitUntilAsync(() => server.Heartbeats.Count(h => h.Contains("\"state\":\"starting\"")) >= 4); // the first can be the loop's own
+            Assert.Equal(1, server.Jobs);
             finish.SetResult();
             await WaitForAsync(s => s.Read == 1);
         }
@@ -891,9 +999,9 @@ public sealed class AgentDesktopTests : IDisposable
         Assert.False(AgentStatusFile.IsLive(status, DateTime.UtcNow, _ => true));
     }
 
-    private AgentRunner Runner(FakeServer server, IModelHost host, TimeSpan retry, TimeSpan? heartbeat = null) =>
+    private AgentRunner Runner(FakeServer server, IModelHost host, TimeSpan retry, TimeSpan? heartbeat = null, TextWriter? log = null) =>
         new(new CtrackClient(new HttpClient(server) { BaseAddress = new Uri("http://localhost/") }, "ctra_test"), host, Config(),
-            TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
+            log ?? TextWriter.Null) { RetryDelay = retry, HeartbeatInterval = heartbeat ?? TimeSpan.FromSeconds(60), StatusRefresh = heartbeat ?? TimeSpan.FromSeconds(30) };
 
     /// <summary>The /agent API, in memory, with failures on demand.</summary>
     internal sealed class FakeServer : HttpMessageHandler
@@ -907,6 +1015,8 @@ public sealed class AgentDesktopTests : IDisposable
         public (int Version, object Values) Settings { get; set; } = (1, new { });
         /// <summary>Runs instead of the usual answer to a heartbeat.</summary>
         public Func<CancellationToken, Task<object>>? OnHeartbeat { get; set; }
+        /// <summary>Runs as a scan is handed out.</summary>
+        public Action? OnNext { get; init; }
         /// <summary>The errors reported for scans.</summary>
         public ConcurrentQueue<string> Errors { get; } = new();
         /// <summary>The status posted with each heartbeat.</summary>
@@ -926,6 +1036,7 @@ public sealed class AgentDesktopTests : IDisposable
             if (path == "/agent/jobs/next")
             {
                 if (Jobs == 0) return Answer(HttpStatusCode.NoContent);
+                OnNext?.Invoke();
                 Jobs--;
                 using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
                 return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
@@ -959,9 +1070,16 @@ public sealed class AgentDesktopTests : IDisposable
             Applied.Enqueue(threads);
             return Task.CompletedTask;
         }
-        /// <summary>What starting a stopped model does.</summary>
+        /// <summary>Set to false: the model's process has ended.</summary>
+        public volatile bool Running = true;
+        public bool IsRunning => Running;
+        /// <summary>What starting a stopped model does, besides that it runs afterwards.</summary>
         public Func<Task>? Restarting { get; set; }
-        public Task EnsureRunningAsync(CancellationToken ct) => Restarting?.Invoke() ?? Task.CompletedTask;
+        public async Task EnsureRunningAsync(CancellationToken ct)
+        {
+            if (Restarting is not null) await Restarting();
+            Running = true;
+        }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct)
         {

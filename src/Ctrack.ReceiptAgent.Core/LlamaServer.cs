@@ -3,18 +3,27 @@ using System.Net.NetworkInformation;
 
 namespace Ctrack.ReceiptAgent;
 
+internal sealed class ModelProcess
+{
+    public Action<Process> Kill { get; init; } = process => process.Kill(entireProcessTree: true);
+    public Func<Process, bool> Protect { get; init; } = _ => true;
+}
+
 /// <summary>Starts the bundled llama-server on 127.0.0.1, waits until the model is loaded, and stops it on exit.</summary>
 public sealed class LlamaServer : IAsyncDisposable
 {
     private Process? _process;
+    private ModelProcess _rules = new();
     /// <summary>The process started here has ended. Never so for a server that somebody else runs.</summary>
     public bool HasExited => _process is { HasExited: true };
 
     public Uri BaseAddress { get; private set; } = new("http://127.0.0.1/");
 
-    public static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct)
+    public static Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct) => StartAsync(config, log, new ModelProcess(), ct);
+
+    internal static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, ModelProcess rules, CancellationToken ct)
     {
-        var server = new LlamaServer();
+        var server = new LlamaServer { _rules = rules };
         var o = config.Llama;
         if (!string.IsNullOrWhiteSpace(o.ExternalUrl))
         {
@@ -103,7 +112,7 @@ public sealed class LlamaServer : IAsyncDisposable
     {
         if (_process is { HasExited: false })
         {
-            try { _process.Kill(entireProcessTree: true); await _process.WaitForExitAsync(); }
+            try { _rules.Kill(_process); await _process.WaitForExitAsync(); }
             catch (InvalidOperationException) { }
         }
         _process?.Dispose();

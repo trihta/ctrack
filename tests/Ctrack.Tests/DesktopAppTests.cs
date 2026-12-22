@@ -264,6 +264,25 @@ public sealed class DesktopAppTests : IDisposable
         Assert.Equal(["start", "stop"], _serviceCommands);
     }
 
+    /// <summary>The first look at the service can take seconds; until then nobody knows whose agent this is.</summary>
+    [Fact]
+    public async Task Nothing_is_done_to_the_service_before_its_state_is_known()
+    {
+        Pair();
+        _services.State = ServiceState.Running;
+        var host = Host(new AgentDesktopTests.FakeServer { Jobs = 0 });
+        foreach (var command in new Func<MainViewModel, Command>[] { m => m.Start, m => m.Stop, m => m.RemoveService })
+            Assert.False(command(Main(host)).CanExecute(null));
+        await Main(host).Start.RunAsync();
+        await Main(host).Stop.RunAsync();
+        Assert.Empty(_serviceCommands);
+        Assert.False(host.IsRunning);
+        var main = Main(host);
+        await main.RefreshAsync();
+        await main.Stop.RunAsync();
+        Assert.Equal(["stop"], _serviceCommands);
+    }
+
     [Fact]
     public async Task Status_shows_who_runs_the_agent_and_only_what_can_be_done()
     {

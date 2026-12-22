@@ -6,6 +6,9 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="OpenCvSharp4" />
     <PackageReference Include="OpenCvSharp4.runtime.win.slim" />
     <PackageReference Include="OpenCvSharp4.official.runtime.linux-x64.slim" />

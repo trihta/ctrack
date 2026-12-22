@@ -330,6 +330,7 @@ public class CommunityAgentTests
     {
         public IReceiptModel Model { get; } = model ?? new FakeModel();
         public string ModelName => "fake-model";
+        public bool IsRunning => true;
         public int Applied { get; private set; }
         public (int? Threads, int? Context) Last { get; private set; }
         public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct) { Applied++; Last = (threads, contextSize); return Task.CompletedTask; }
