@@ -3,12 +3,12 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "../api";
 import { parseMoney } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
+import { communityOf, createIn, settle, startHome } from "../home";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
-  const communities = useCommunities();
-  const communityName = (id: string | null) => communities.data?.find((c) => c.id === id)?.name;
+  const home = useHomeName();
 
   return (
     <main className="page">
@@ -26,7 +26,7 @@ export function Accounts() {
                     </span>
                     <span className="num" style={{ fontSize: 20 }}><Money minor={a.balanceMinor} currency={a.currency} /></span>
                   </div>
-                  {a.communityId && <span className="muted">Shared with <b>{communityName(a.communityId) ?? "a community"}</b></span>}
+                  {a.communityId && <span className="muted">Belongs to: {home(a)}</span>}
                   {(a.role === "owner" || a.role === "manager") && <Sharing account={a} />}
                 </div>
               ))}
@@ -46,7 +46,7 @@ function NewAccount() {
   const [currency, setCurrency] = useState(defaults.defaultCurrency);
   const [opening, setOpening] = useState("");
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
-  const create = useAction((b: object) => api.post("/api/accounts", b), [["accounts"], ["networth"]]);
+  const create = useAction((b: object) => createIn("account", "/api/accounts", b, community), [["accounts"], ["networth"]]);
   return (
     <Section title="New account">
       <form
@@ -54,7 +54,7 @@ function NewAccount() {
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate(
-            { name, type, currency, openingMinor: parseMoney(opening) ?? 0, communityId: community || null },
+            { name, type, currency, openingMinor: parseMoney(opening) ?? 0 },
             { onSuccess: () => { setName(""); setOpening(""); } },
           );
         }}
@@ -76,24 +76,27 @@ function NewAccount() {
 }
 
 function Sharing({ account }: { account: Account }) {
-  const [community, setCommunity] = useState(account.communityId ?? "");
-  const [role, setRole] = useState("contributor");
+  const [community, setCommunity] = useState(startHome(account, null));
+  const [role, setRole] = useState(account.communityRole);
   const [email, setEmail] = useState("");
   const [memberRole, setMemberRole] = useState("contributor");
-  const share = useAction((b: object) => api.put(`/api/accounts/${account.id}/community`, b), [["accounts"]]);
+  const share = useAction(async () => {
+    await api.put(`/api/accounts/${account.id}/community`, { communityId: communityOf(community), role });
+    await settle("account", account.id, community, account);
+  }, [["accounts"], ["communities"]]);
   const addMember = useAction((b: object) => api.post(`/api/accounts/${account.id}/members`, b), [["accounts"]]);
   return (
     <details>
       <summary className="muted">Sharing</summary>
       <div className="stack" style={{ marginTop: 10 }}>
         <div className="fields">
-          <ShareSelect value={community} onChange={setCommunity} label="Community" />
-          <Field label="Their role">
+          <ShareSelect value={community} onChange={setCommunity} record={account} />
+          <Field label="Role of its members">
             <select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option>
             </select>
           </Field>
-          <button className="small" onClick={() => share.mutate({ communityId: community || null, role })}>Save</button>
+          <button className="small" disabled={share.isPending} onClick={() => share.mutate(undefined)}>Save</button>
         </div>
         <ErrorText error={share.error} />
         <form className="fields" onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>

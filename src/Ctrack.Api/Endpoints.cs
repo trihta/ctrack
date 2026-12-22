@@ -8,7 +8,7 @@ namespace Ctrack.Api;
 
 public sealed record MeDto(Guid Id, string Name, string Email);
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
-    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId);
+    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
 public sealed record NewMember(string Email, string Role);
@@ -65,7 +65,7 @@ public static class Endpoints
                        + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                    from app.entries e where e.account_id = a.id), 0)
                        + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0),
-                       a.community_id
+                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role
                 from app.accounts a
                 where not a.archived
                 order by a.kind, a.name
@@ -75,7 +75,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12)));
             return Results.Ok(list);
         })));
 

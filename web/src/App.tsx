@@ -5,6 +5,7 @@ import { setFormats } from "./format";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
 import { Communities } from "./pages/Communities";
+import { CommunityPage } from "./pages/CommunityPage";
 import { Dashboard } from "./pages/Dashboard";
 import { Defaults } from "./pages/Defaults";
 import { Inventory } from "./pages/Inventory";
@@ -41,6 +42,7 @@ export function App() {
         <Route path="/shopping" element={<Shopping />} />
         <Route path="/receipts" element={<Receipts />} />
         <Route path="/communities" element={<Communities />} />
+        <Route path="/communities/:id" element={<CommunityPage />} />
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />

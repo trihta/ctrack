@@ -43,9 +43,9 @@ export const api = {
 export type Visibility = "account" | "amount_only" | "custom";
 
 export interface Me { id: string; name: string; email: string }
-export interface Account {
+export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
-  role: string; defaultVisibility: Visibility; balanceMinor: number; communityId: string | null;
+  role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {
@@ -58,8 +58,10 @@ export interface RecentEntry {
   accountName: string; visibility: Visibility; source: string; createdByName: string; hasDetails: boolean;
   payee: string | null; category: string | null;
 }
-export interface Category { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; communityId: string | null; archived: boolean }
-export interface Payee { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; communityId: string | null }
+/** Whose a record is: mine, someone's who shares it, or the community's own. */
+export interface Home { communityId: string | null; communityOwned: boolean; mine: boolean }
+export interface Category extends Home { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; archived: boolean }
+export interface Payee extends Home { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; }
 export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
 export interface Networth { accountsMinor: number; assetsMinor: number; netWorthMinor: number }
 
@@ -67,8 +69,8 @@ export interface Member { userId: string; name: string; email: string; role: str
 export interface Community { id: string; name: string; myRole: string; members: Member[] }
 export interface Invitation { id: string; communityId: string; communityName: string; role: string; invitedBy: string; expiresAt: string }
 
-export interface Item {
-  id: string; name: string; category: string; status: string; parentId: string | null; communityId: string | null;
+export interface Item extends Home {
+  id: string; name: string; category: string; status: string; parentId: string | null;
   purchasedOn: string | null; purchaseMinor: number | null; currency: string; warrantyUntil: string | null;
   valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number;
 }
@@ -83,23 +85,23 @@ export interface Recurring {
   id: string; name: string; kind: string; intervalUnit: string; intervalCount: number; nextDue: string;
   daysLeft?: number; expectedMinor: number | null; itemName?: string | null; productName?: string | null;
 }
-export interface Planned {
+export interface Planned extends Home {
   id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string;
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null; accountId: string | null; toAccountId: string | null;
-  note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; communityId: string | null; canEdit: boolean;
+  note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
 }
-export interface Location { id: string; name: string; typeId: string | null; type: string | null; communityId: string | null }
-export interface LocationType { id: string; name: string; communityId: string | null }
-export interface Product {
+export interface Location extends Home { id: string; name: string; typeId: string | null; type: string | null; }
+export interface LocationType extends Home { id: string; name: string; }
+export interface Product extends Home {
   id: string; name: string; brand: string | null; category: string; isFood: boolean; unit: string; trackMode: "stock" | "spending";
-  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; sharedAccountId: string | null; communityId: string | null;
+  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; sharedAccountId: string | null;
   defaultLocationId: string | null; archived: boolean; onHand: number; low: boolean;
 }
 export interface Batch {
   id: string; productId: string; productName: string; unit: string; isFood: boolean; qtyLeft: number; bestBefore: string | null;
   daysLeft: number | null; openedOn: string | null; location: string | null; purchasedOn: string; store: string | null;
 }
-export interface ShoppingItem {
+export interface ShoppingItem extends Home {
   id: string; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
   unit: string | null; cheapestStore: string | null; cheapestPricePerBaseMinor: number | null;
 }

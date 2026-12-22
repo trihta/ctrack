@@ -54,7 +54,8 @@ public static partial class InventoryEndpoints
         // ---------- locations ----------
         api.MapGet("/locations", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select l.id, l.name, l.type_id as "typeId", t.name as type, l.shared_account_id as "sharedAccountId", l.community_id as "communityId"
+                select l.id, l.name, l.type_id as "typeId", t.name as type, l.shared_account_id as "sharedAccountId", l.community_id as "communityId",
+                       (l.owner_id is null) as "communityOwned", (l.owner_id = app.current_user_id()) is true as mine
                 from app.locations l left join app.location_types t on t.id = l.type_id order by l.name
                 """).RowsAsync())));
 
@@ -92,7 +93,7 @@ public static partial class InventoryEndpoints
 
         api.MapGet("/location-types", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select id, name, community_id as "communityId" from app.location_types order by name
+                select id, name, community_id as "communityId", (owner_id is null) as "communityOwned", (owner_id = app.current_user_id()) is true as mine from app.location_types order by name
                 """).RowsAsync())));
 
         api.MapPost("/location-types", (LocationTypeBody b, HttpContext ctx, Db db) =>
@@ -130,7 +131,8 @@ public static partial class InventoryEndpoints
         api.MapGet("/items", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
-                       i.community_id as "communityId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
+                       i.community_id as "communityId", (i.owner_id is null) as "communityOwned", (i.owner_id = app.current_user_id()) is true as mine,
+                       i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
                        i.warranty_until as "warrantyUntil", c.value_minor as "valueMinor",
                        c.monthly_12m_minor as "monthlyCostMinor", c.total_cost_minor as "totalCostMinor"
                 from app.items i cross join lateral app.item_costs(i.id) c
@@ -141,7 +143,8 @@ public static partial class InventoryEndpoints
         {
             var item = await Cmd(c, t, """
                 select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
-                       i.community_id as "communityId", i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
+                       i.community_id as "communityId", (i.owner_id is null) as "communityOwned", (i.owner_id = app.current_user_id()) is true as mine,
+                       i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
                        i.currency, i.purchase_entry_id as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
                        i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor",
                        i.warranty_until as "warrantyUntil", i.serial, i.loan_account_id as "loanAccountId",
@@ -293,7 +296,7 @@ public static partial class InventoryEndpoints
             Results.Ok(await Cmd(c, t, """
                 select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.track_mode as "trackMode",
                        p.min_qty as "minQty", p.keeps_opened_days as "keepsOpenedDays", p.barcode,
-                       p.shared_account_id as "sharedAccountId", p.community_id as "communityId",
+                       p.shared_account_id as "sharedAccountId", p.community_id as "communityId", (p.owner_id is null) as "communityOwned", (p.owner_id = app.current_user_id()) is true as mine,
                        p.default_location_id as "defaultLocationId", p.archived,
                        app.product_on_hand(p.id) as "onHand",
                        (p.track_mode = 'stock' and p.min_qty is not null and app.product_on_hand(p.id) < p.min_qty) as low
@@ -419,7 +422,7 @@ public static partial class InventoryEndpoints
         api.MapGet("/shopping", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select s.id, s.text, s.qty, s.source, s.product_id as "productId", s.shared_account_id as "sharedAccountId",
-                       s.community_id as "communityId",
+                       s.community_id as "communityId", (s.owner_id is null) as "communityOwned", (s.owner_id = app.current_user_id()) is true as mine,
                        u.display_name as "addedBy", s.created_at as "createdAt", p.unit,
                        best.store as "cheapestStore", best.price_per_base_minor as "cheapestPricePerBaseMinor"
                 from app.shopping_items s

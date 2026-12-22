@@ -58,7 +58,8 @@ public static class LedgerExtras
         api.MapGet("/categories", (bool? archived, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, name, kind, grp as "group", monthly_budget_minor as "monthlyBudgetMinor", color,
-                       shared_account_id as "sharedAccountId", community_id as "communityId", archived
+                       shared_account_id as "sharedAccountId", community_id as "communityId", archived,
+                       (owner_id is null) as "communityOwned", (owner_id = app.current_user_id()) is true as mine
                 from app.categories where not archived or @all order by kind, grp, name
                 """).P("all", archived ?? false, NpgsqlDbType.Boolean).RowsAsync())));
 

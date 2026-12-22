@@ -3,9 +3,10 @@ import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { api, type Category, type Location, type LocationType, type Payee, type Product } from "../api";
 import { minorToInput, money, parseMoney } from "../format";
+import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { Suggestions } from "../Suggestions";
-import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
+import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const lists: [string, string][] = [["categories", "Categories"], ["items", "Items"], ["locations", "Locations"], ["location-types", "Location types"], ["payees", "Payees"]];
 
@@ -29,11 +30,6 @@ export function Lists() {
       {list === "payees" && <Payees />}
     </main>
   );
-}
-
-function useCommunityName() {
-  const { data } = useCommunities();
-  return (id: string | null, shared?: string | null) => (id ? data?.find((c) => c.id === id)?.name ?? "A community" : shared ? "An account" : "Only me");
 }
 
 /** The table on the left, the form for a new or chosen row on the right. */
@@ -96,15 +92,15 @@ function Form({ title, onSubmit, onClose, pending, error, extra, children }: {
 
 function Categories() {
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
-  const sharedWith = useCommunityName();
+  const home = useHomeName();
   return (
     <ListPage
       one="category" rows={categories.data} loading={categories.isLoading} empty="No categories yet. Add the first one, such as Groceries."
-      columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Monthly budget", num: true }, { label: "Shared with", hideSm: true }]}
-      cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", c.monthlyBudgetMinor ? money(c.monthlyBudgetMinor) : "", sharedWith(c.communityId)]}
+      columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Monthly budget", num: true }, { label: "Belongs to", hideSm: true }]}
+      cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", c.monthlyBudgetMinor ? money(c.monthlyBudgetMinor) : "", home(c)]}
       form={(c, close) => <CategoryForm category={c} onClose={close} />}
       fill={(close) => <Suggestions what="categories" existing={categories.data ?? []} onClose={close} keys={[["categories"]]}
-        add={(s, communityId) => api.post("/api/categories", { name: s.name, kind: s.income ? "income" : "expense", group: s.group, communityId })} />}
+        add={(s, home) => createIn("category", "/api/categories", { name: s.name, kind: s.income ? "income" : "expense", group: s.group }, home)} />}
     />
   );
 }
@@ -115,10 +111,12 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
   const [kind, setKind] = useState<string>(category?.kind ?? "expense");
   const [group, setGroup] = useState(category?.group ?? "");
   const [budget, setBudget] = useState(minorToInput(category?.monthlyBudgetMinor));
-  const [community, setCommunity] = useState(category ? category.communityId ?? "" : defaults.defaultCommunityId ?? "");
+  const [community, setCommunity] = useState(startHome(category, defaults.defaultCommunityId));
   const save = useAction((archived: boolean) => {
-    const body = { name, group, monthlyBudgetMinor: parseMoney(budget), communityId: community || null };
-    return category ? api.put(`/api/categories/${category.id}`, { ...body, archived }) : api.post("/api/categories", { ...body, kind });
+    const body = { name, group, monthlyBudgetMinor: parseMoney(budget) };
+    return category
+      ? saveIn("category", `/api/categories/${category.id}`, category.id, { ...body, archived }, community, category)
+      : createIn("category", "/api/categories", { ...body, kind }, community);
   }, [["categories"]]);
   const submit = (archived: boolean) => save.mutate(archived, { onSuccess: onClose });
   return (
@@ -130,22 +128,22 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
       {!category && <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="expense">Expense</option><option value="income">Income</option></select></Field>}
       <Field label="Group"><input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Household" /></Field>
       <Field label="Monthly budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="0,00" /></Field>
-      <ShareSelect value={community} onChange={setCommunity} />
+      <ShareSelect value={community} onChange={setCommunity} record={category} />
     </Form>
   );
 }
 
 function Items() {
   const products = useQuery({ queryKey: ["products", "all"], queryFn: () => api.get<Product[]>("/api/products?archived=true") });
-  const sharedWith = useCommunityName();
+  const home = useHomeName();
   return (
     <ListPage
       one="item" rows={products.data} loading={products.isLoading} empty="No items yet. Items are what you buy again: milk, coffee, detergent."
-      columns={[{ label: "Unit" }, { label: "Counted at home", hideSm: true }, { label: "At home", num: true }, { label: "Minimum", num: true, hideSm: true }, { label: "Shared with", hideSm: true }]}
-      cells={(p) => [p.unit, p.trackMode === "stock" ? "Yes" : "Prices only", p.trackMode === "stock" ? p.onHand : "", p.minQty ?? "", sharedWith(p.communityId, p.sharedAccountId)]}
+      columns={[{ label: "Unit" }, { label: "Counted at home", hideSm: true }, { label: "At home", num: true }, { label: "Minimum", num: true, hideSm: true }, { label: "Belongs to", hideSm: true }]}
+      cells={(p) => [p.unit, p.trackMode === "stock" ? "Yes" : "Prices only", p.trackMode === "stock" ? p.onHand : "", p.minQty ?? "", home(p)]}
       form={(p, close) => <ItemForm product={p} onClose={close} />}
       fill={(close) => <Suggestions what="items" existing={products.data ?? []} onClose={close} keys={[["products"]]}
-        add={(s, communityId) => api.post("/api/products", { name: s.name, unit: "pcs", trackMode: "stock", isFood: s.food ?? false, communityId })} />}
+        add={(s, home) => createIn("product", "/api/products", { name: s.name, unit: "pcs", trackMode: "stock", isFood: s.food ?? false }, home)} />}
     />
   );
 }
@@ -160,16 +158,16 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
   const [keeps, setKeeps] = useState(product?.keepsOpenedDays?.toString() ?? "");
   const [food, setFood] = useState(product?.isFood ?? true);
   const [place, setPlace] = useState(product?.defaultLocationId ?? "");
-  const [community, setCommunity] = useState(product ? product.communityId ?? "" : defaults.defaultCommunityId ?? "");
+  const [community, setCommunity] = useState(startHome(product, defaults.defaultCommunityId));
   const keys = [["products"], ["stock"], ["shopping"]];
-  const save = useAction((b: object) => (product ? api.put(`/api/products/${product.id}`, b) : api.post("/api/products", b)), keys);
+  const save = useAction((b: object) => (product ? saveIn("product", `/api/products/${product.id}`, product.id, b, community, product) : createIn("product", "/api/products", b, community)), keys);
   const archive = useAction((archived: boolean) => api.post(`/api/products/${product?.id}/archive`, { archived }), keys);
   return (
     <Form
       title={product ? "Edit item" : "New item"} onClose={onClose} pending={save.isPending} error={save.error ?? archive.error}
       onSubmit={() => save.mutate({
         name, unit, trackMode: mode, isFood: food, minQty: min ? parseFloat(min.replace(",", ".")) : null, keepsOpenedDays: keeps ? parseInt(keeps, 10) : null,
-        defaultLocationId: place || null, communityId: community || null,
+        defaultLocationId: place || null,
         // Kept as they are: this form doesn't show them.
         brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.sharedAccountId ?? null,
       }, { onSuccess: onClose })}
@@ -186,7 +184,7 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
           {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </Field>
-      <ShareSelect value={community} onChange={setCommunity} />
+      <ShareSelect value={community} onChange={setCommunity} record={product} />
       <label className="check"><input type="checkbox" checked={food} onChange={(e) => setFood(e.target.checked)} /> Food</label>
     </Form>
   );
@@ -194,12 +192,12 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
 
 function Locations() {
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });
-  const sharedWith = useCommunityName();
+  const home = useHomeName();
   return (
     <ListPage
       one="location" rows={locations.data} loading={locations.isLoading} empty="No locations yet. Add where you keep things, such as the kitchen fridge."
-      columns={[{ label: "Type" }, { label: "Shared with", hideSm: true }]}
-      cells={(l) => [l.type, sharedWith(l.communityId)]}
+      columns={[{ label: "Type" }, { label: "Belongs to", hideSm: true }]}
+      cells={(l) => [l.type, home(l)]}
       form={(l, close) => <LocationForm location={l} onClose={close} />}
     />
   );
@@ -210,14 +208,14 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
   const types = useQuery({ queryKey: ["location-types"], queryFn: () => api.get<LocationType[]>("/api/location-types") });
   const [name, setName] = useState(location?.name ?? "");
   const [type, setType] = useState(location?.typeId ?? "");
-  const [community, setCommunity] = useState(location ? location.communityId ?? "" : defaults.defaultCommunityId ?? "");
+  const [community, setCommunity] = useState(startHome(location, defaults.defaultCommunityId));
   const keys = [["locations"], ["stock"], ["products"]];
-  const save = useAction((b: object) => (location ? api.put(`/api/locations/${location.id}`, b) : api.post("/api/locations", b)), keys);
+  const save = useAction((b: object) => (location ? saveIn("location", `/api/locations/${location.id}`, location.id, b, community, location) : createIn("location", "/api/locations", b, community)), keys);
   const remove = useAction(() => api.del(`/api/locations/${location?.id}`), keys);
   return (
     <Form
       title={location ? "Edit location" : "New location"} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
-      onSubmit={() => save.mutate({ name, typeId: type || null, communityId: community || null }, { onSuccess: onClose })}
+      onSubmit={() => save.mutate({ name, typeId: type || null }, { onSuccess: onClose })}
       extra={location && <button type="button" className="danger" onClick={() => {
         if (window.confirm(`Delete ${location.name}? What is kept there stays in stock, without a location.`)) remove.mutate(undefined, { onSuccess: onClose });
       }}>Delete</button>}
@@ -229,7 +227,7 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
           {types.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </Field>
-      <ShareSelect value={community} onChange={setCommunity} />
+      <ShareSelect value={community} onChange={setCommunity} record={location} />
       {types.data?.length === 0 && <p className="muted small">Add types such as Fridge or Garage under Location types.</p>}
     </Form>
   );
@@ -237,14 +235,14 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
 
 function LocationTypes() {
   const types = useQuery({ queryKey: ["location-types"], queryFn: () => api.get<LocationType[]>("/api/location-types") });
-  const sharedWith = useCommunityName();
+  const home = useHomeName();
   return (
     <ListPage
       one="location type" rows={types.data} loading={types.isLoading} empty="No types yet. Add your own, or start from suggestions."
-      columns={[{ label: "Shared with" }]} cells={(t) => [sharedWith(t.communityId)]}
+      columns={[{ label: "Belongs to" }]} cells={(t) => [home(t)]}
       form={(t, close) => <LocationTypeForm type={t} onClose={close} />}
       fill={(close) => <Suggestions what="locationTypes" existing={types.data ?? []} onClose={close} keys={[["location-types"]]}
-        add={(s, communityId) => api.post("/api/location-types", { name: s.name, communityId })} />}
+        add={(s, home) => createIn("location-type", "/api/location-types", { name: s.name }, home)} />}
     />
   );
 }
@@ -252,20 +250,20 @@ function LocationTypes() {
 function LocationTypeForm({ type, onClose }: { type: LocationType | null; onClose: () => void }) {
   const defaults = useDefaults();
   const [name, setName] = useState(type?.name ?? "");
-  const [community, setCommunity] = useState(type ? type.communityId ?? "" : defaults.defaultCommunityId ?? "");
+  const [community, setCommunity] = useState(startHome(type, defaults.defaultCommunityId));
   const keys = [["location-types"], ["locations"]];
-  const save = useAction((b: object) => (type ? api.put(`/api/location-types/${type.id}`, b) : api.post("/api/location-types", b)), keys);
+  const save = useAction((b: object) => (type ? saveIn("location-type", `/api/location-types/${type.id}`, type.id, b, community, type) : createIn("location-type", "/api/location-types", b, community)), keys);
   const remove = useAction(() => api.del(`/api/location-types/${type?.id}`), keys);
   return (
     <Form
       title={type ? "Edit location type" : "New location type"} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
-      onSubmit={() => save.mutate({ name, communityId: community || null }, { onSuccess: onClose })}
+      onSubmit={() => save.mutate({ name }, { onSuccess: onClose })}
       extra={type && <button type="button" className="danger" onClick={() => {
         if (window.confirm(`Delete ${type.name}? Locations of this type stay, without a type.`)) remove.mutate(undefined, { onSuccess: onClose });
       }}>Delete</button>}
     >
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Fridge" /></Field>
-      <ShareSelect value={community} onChange={setCommunity} />
+      <ShareSelect value={community} onChange={setCommunity} record={type} />
     </Form>
   );
 }
@@ -273,12 +271,12 @@ function LocationTypeForm({ type, onClose }: { type: LocationType | null; onClos
 function Payees() {
   const payees = useQuery({ queryKey: ["payees"], queryFn: () => api.get<Payee[]>("/api/payees") });
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
-  const sharedWith = useCommunityName();
+  const home = useHomeName();
   return (
     <ListPage
       one="payee" rows={payees.data} loading={payees.isLoading} empty="No payees yet. A payee is whoever you pay or get money from: a store, landlord or employer. Add a store and its usual category, and scanned receipts from it are filed there."
-      columns={[{ label: "Usual category" }, { label: "Shared with", hideSm: true }]}
-      cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", sharedWith(p.communityId, p.sharedAccountId)]}
+      columns={[{ label: "Usual category" }, { label: "Belongs to", hideSm: true }]}
+      cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", home(p)]}
       form={(p, close) => <PayeeForm payee={p} categories={categories.data ?? []} onClose={close} />}
     />
   );
@@ -288,13 +286,13 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
   const defaults = useDefaults();
   const [name, setName] = useState(payee?.name ?? "");
   const [category, setCategory] = useState(payee?.defaultCategoryId ?? "");
-  const [community, setCommunity] = useState(payee ? payee.communityId ?? "" : defaults.defaultCommunityId ?? "");
-  const save = useAction((b: object) => (payee ? api.put(`/api/payees/${payee.id}`, b) : api.post("/api/payees", b)), [["payees"]]);
+  const [community, setCommunity] = useState(startHome(payee, defaults.defaultCommunityId));
+  const save = useAction((b: object) => (payee ? saveIn("payee", `/api/payees/${payee.id}`, payee.id, b, community, payee) : createIn("payee", "/api/payees", b, community)), [["payees"]]);
   return (
     <Form
       title={payee ? "Edit payee" : "New payee"} onClose={onClose} pending={save.isPending} error={save.error}
       onSubmit={() => save.mutate({
-        name, defaultCategoryId: category || null, communityId: community || null,
+        name, defaultCategoryId: category || null,
         defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.sharedAccountId ?? null,
       }, { onSuccess: onClose })}
     >
@@ -305,7 +303,7 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
           {categories.filter((c) => !c.archived || c.id === category).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
-      <ShareSelect value={community} onChange={setCommunity} />
+      <ShareSelect value={community} onChange={setCommunity} record={payee} />
     </Form>
   );
 }

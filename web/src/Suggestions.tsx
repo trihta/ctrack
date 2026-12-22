@@ -1,5 +1,6 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
+import type { HomeChoice } from "./home";
 import { Icon } from "./icons";
 import { suggestions, type Language, type Suggestion, type SuggestionList } from "./suggestionLists";
 import { ErrorText, Field, ShareSelect, useDefaults } from "./ui";
@@ -8,7 +9,7 @@ const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim()
 
 /** Fills a list in one go: tick suggestions, or paste names of your own. What is already in the list is left out. */
 export function Suggestions({ what, existing, add, keys, onClose }: {
-  what: SuggestionList; existing: { name: string }[]; add: (s: Suggestion, communityId: string | null) => Promise<unknown>; keys: QueryKey[]; onClose: () => void;
+  what: SuggestionList; existing: { name: string }[]; add: (s: Suggestion, home: HomeChoice) => Promise<unknown>; keys: QueryKey[]; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const defaults = useDefaults();
@@ -41,7 +42,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
     try {
       // One after another; if one fails, those before it are in the list and are no longer offered.
       for (const s of todo) {
-        await add(s, community || null);
+        await add(s, community);
         setDone(++n);
       }
       onClose();

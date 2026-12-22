@@ -191,6 +191,118 @@ public class CommunityAgentTests
         Assert.Equal("paused", runner.State);
     }
 
+    /// <summary>What a community owns stays with it; what people share leaves with them (issue #75).</summary>
+    [Fact]
+    public async Task A_community_keeps_what_it_owns_and_members_keep_what_they_share()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await JoinAsync(api, ana, home, luka, "luka@example.com");
+        Task<HttpResponseMessage> Give(HttpClient who, string kind, Guid id, Guid? to = null) =>
+            who.PostAsJsonAsync($"/api/communities/{to ?? home}/hand-over", new { kind, recordId = id });
+
+        // Luka gives an account and one record of every other kind to the community.
+        var account = (await l.PostJsonAsync("/api/accounts", new { name = "House costs", communityId = home })).Id();
+        await l.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1000, visibility = "amount_only", payee = "Before" });
+        var records = new Dictionary<string, Guid>
+        {
+            ["account"] = account,
+            ["category"] = (await l.PostJsonAsync("/api/categories", new { name = "Repairs", kind = "expense", communityId = home })).Id(),
+            ["payee"] = (await l.PostJsonAsync("/api/payees", new { name = "Plumber", communityId = home })).Id(),
+            ["location"] = (await l.PostJsonAsync("/api/locations", new { name = "Cellar", communityId = home })).Id(),
+            ["location-type"] = (await l.PostJsonAsync("/api/location-types", new { name = "Shed", communityId = home })).Id(),
+            ["item"] = (await l.PostJsonAsync("/api/items", new { name = "Mower", communityId = home })).Id(),
+            ["product"] = (await l.PostJsonAsync("/api/products", new { name = "Salt", unit = "kg", communityId = home })).Id(),
+            ["planned"] = (await l.PostJsonAsync("/api/planned", new { name = "Insurance", nextDue = "2027-01-10", communityId = home })).Id(),
+            ["shopping"] = (await l.PostJsonAsync("/api/shopping", new { text = "Bulbs", communityId = home })).Id(),
+        };
+        foreach (var (kind, id) in records)
+        {
+            // Not even the community's owner can take someone's record, and nobody can give it to a community they are not in.
+            Assert.Equal(HttpStatusCode.NotFound, (await Give(a, kind, id)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await Give(l, kind, id)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await Give(l, kind, id)).StatusCode); // no longer Luka's to give
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Give(l, "nonsense", account)).StatusCode);
+
+        var evesHome = (await api.As(eve).PostJsonAsync("/api/communities", new { name = "Eve's" })).Id();
+        var private1 = (await l.PostJsonAsync("/api/categories", new { name = "Mine", kind = "expense" })).Id();
+        Assert.Equal(HttpStatusCode.NotFound, (await Give(api.As(eve), "category", private1, evesHome)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Give(l, "category", private1, evesHome)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Give(api.As(eve), "category", private1)).StatusCode);
+
+        // The community's owner runs the account now; Luka is a member like any other.
+        JsonElement Row(JsonElement rows, Guid id) => rows.EnumerateArray().Single(r => r.Id() == id);
+        var seen = Row(await a.GetJsonAsync("/api/accounts"), account);
+        Assert.Equal("owner", seen.GetProperty("role").GetString());
+        Assert.True(seen.GetProperty("communityOwned").GetBoolean());
+        Assert.False(seen.GetProperty("mine").GetBoolean());
+        Assert.Equal("contributor", Row(await l.GetJsonAsync("/api/accounts"), account).GetProperty("role").GetString());
+
+        // Its owner answers for the money, so sees details, but only of entries made since it became the community's.
+        await l.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-02", amountMinor = 2000, visibility = "amount_only", payee = "After" });
+        var entries = (await a.GetJsonAsync($"/api/accounts/{account}/entries?month=2026-12")).EnumerateArray().ToDictionary(e => e.GetProperty("amountMinor").GetInt64());
+        Assert.Equal(JsonValueKind.Null, entries[1000].GetProperty("details").ValueKind);
+        Assert.Equal("After", entries[2000].GetProperty("details").GetProperty("payee").GetString());
+
+        // Editing can't take a record out of the community.
+        await l.PutAsJsonAsync($"/api/categories/{records["category"]}", new { name = "Repairs and tools", communityId = (Guid?)null });
+        Assert.Equal("Repairs and tools", Row(await a.GetJsonAsync("/api/categories"), records["category"]).GetProperty("name").GetString());
+
+        // Luka leaves: his shared list leaves with him, the community's things stay.
+        var shared = (await l.PostJsonAsync("/api/categories", new { name = "Luka's", kind = "expense", communityId = home })).Id();
+        Assert.Contains((await a.GetJsonAsync("/api/categories")).EnumerateArray(), c => c.Id() == shared);
+        Assert.Equal(HttpStatusCode.NoContent, (await l.DeleteAsync($"/api/communities/{home}/members/{luka}")).StatusCode);
+        Assert.DoesNotContain((await a.GetJsonAsync("/api/categories")).EnumerateArray(), c => c.Id() == shared);
+        Assert.Contains((await l.GetJsonAsync("/api/categories")).EnumerateArray(), c => c.Id() == shared);
+        Assert.Empty((await l.GetJsonAsync("/api/accounts")).EnumerateArray());
+        Assert.Contains((await a.GetJsonAsync("/api/items")).EnumerateArray(), i => i.Id() == records["item"]);
+        Assert.Contains((await a.GetJsonAsync("/api/planned")).EnumerateArray(), i => i.Id() == records["planned"]);
+    }
+
+    [Fact]
+    public async Task A_community_is_passed_on_or_deleted_only_by_its_owner()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await JoinAsync(api, ana, home, luka, "luka@example.com", "admin");
+
+        // An admin is not the owner, an outsider is nothing, and an outsider can't be made the owner.
+        Assert.Equal(HttpStatusCode.Forbidden, (await l.PutAsJsonAsync($"/api/communities/{home}/owner", new { userId = luka })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.As(eve).PutAsJsonAsync($"/api/communities/{home}/owner", new { userId = eve })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/communities/{home}/owner", new { userId = eve })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/communities/{home}?withEverything=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(eve).DeleteAsync($"/api/communities/{home}?withEverything=true")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/communities/{home}/owner", new { userId = luka })).StatusCode);
+        Assert.Equal("admin", (await a.GetJsonAsync("/api/communities")).EnumerateArray().Single().GetProperty("myRole").GetString());
+
+        // The community's account, money sent to it from Ana's own, and a list Ana only shares.
+        var own = (await a.PostJsonAsync("/api/accounts", new { name = "Ana", openingMinor = 10000 })).Id();
+        var joint = (await a.PostJsonAsync("/api/accounts", new { name = "Joint", communityId = home })).Id();
+        await a.PostJsonAsync($"/api/communities/{home}/hand-over", new { kind = "account", recordId = joint });
+        await a.PostJsonAsync("/api/entries", new { accountId = own, toAccountId = joint, kind = "transfer", occurredOn = "2026-12-03", amountMinor = 3000 });
+        await a.PostJsonAsync("/api/entries", new { accountId = joint, kind = "expense", occurredOn = "2026-12-04", amountMinor = 500 });
+        var list = (await a.PostJsonAsync("/api/categories", new { name = "Ana's", kind = "expense", communityId = home })).Id();
+
+        // Deleting says what goes along, and needs a confirmation.
+        Assert.Equal(1, (await l.GetJsonAsync($"/api/communities/{home}/owned")).GetProperty("accounts").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, (await l.DeleteAsync($"/api/communities/{home}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await l.DeleteAsync($"/api/communities/{home}?withEverything=true")).StatusCode);
+
+        // Ana keeps her account with the same balance, and her list.
+        var left = (await a.GetJsonAsync("/api/accounts")).EnumerateArray().Single();
+        Assert.Equal(own, left.Id());
+        Assert.Equal(7000, left.GetProperty("balanceMinor").GetInt64());
+        Assert.Contains((await a.GetJsonAsync("/api/categories")).EnumerateArray(), c => c.Id() == list);
+    }
+
     [Fact]
     public async Task Admin_cannot_read_communities_or_agents()
     {

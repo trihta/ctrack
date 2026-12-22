@@ -4,9 +4,10 @@ import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, type Account, type Category, type Payee, type Planned as Plan } from "../api";
 import type { Bill } from "../bill";
 import { addDays, date, minorToInput, money, parseMoney, today } from "../format";
+import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { Icon } from "../icons";
 import { dueUntil, repeats, sumDue } from "../planned";
-import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useCommunities, useDefaults } from "../ui";
+import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const keys = [["planned"]];
 const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"]];
@@ -16,7 +17,7 @@ export function Planned() {
   const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Plan[]>("/api/planned") });
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
-  const { data: communities } = useCommunities();
+  const home = useHomeName();
   const [panel, setPanel] = useState<{ kind: "new" } | { kind: "edit" | "pay"; id: string } | null>(null);
 
   // Scanned payment slips arrive with the navigation, never in the address.
@@ -58,7 +59,7 @@ export function Planned() {
           {plans.isLoading ? <Loading /> : list.length ? (
             <div className="scroll">
               <table>
-                <thead><tr><th>Due</th><th>What</th><th className="hide-sm">Repeats</th><th className="hide-sm">Belongs to</th><th className="hide-sm">Shared with</th><th className="num">Amount</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Due</th><th>What</th><th className="hide-sm">Repeats</th><th className="hide-sm">For</th><th className="hide-sm">Belongs to</th><th className="num">Amount</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {list.map((p) => (
                     <tr key={p.id} className={chosen?.id === p.id ? "selected" : undefined}>
@@ -66,7 +67,7 @@ export function Planned() {
                       <td><b>{p.name}</b>{p.note && <div className="muted small">{p.note}</div>}</td>
                       <td className="hide-sm muted">{repeats(p)}</td>
                       <td className="hide-sm muted">{belongs(p)}</td>
-                      <td className="hide-sm muted">{p.communityId ? communities?.find((c) => c.id === p.communityId)?.name ?? "A community" : "Only me"}</td>
+                      <td className="hide-sm muted">{home(p)}</td>
                       <td className="num">{money(p.expectedMinor, p.currency)}</td>
                       <td className="right actions">
                         {p.canEdit && <>
@@ -148,10 +149,10 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [accountId, setAccountId] = useState(plan ? plan.accountId ?? "" : defaults.defaultAccountId ?? "");
   const [loanId, setLoanId] = useState(plan?.toAccountId ?? "");
   const [note, setNote] = useState(plan?.note ?? "");
-  const [community, setCommunity] = useState(plan ? plan.communityId ?? "" : defaults.defaultCommunityId ?? "");
+  const [community, setCommunity] = useState(startHome(plan, defaults.defaultCommunityId));
   const [formError, setFormError] = useState("");
   const loans = accounts.filter((a) => a.type === "loan");
-  const save = useAction((b: object) => (plan ? api.put(`/api/planned/${plan.id}`, b) : api.post("/api/planned", b)), keys);
+  const save = useAction((b: object) => (plan ? saveIn("planned", `/api/planned/${plan.id}`, plan.id, b, community, plan) : createIn("planned", "/api/planned", b, community)), keys);
   const remove = useAction(() => api.del(`/api/planned/${plan?.id}`), keys);
   return (
     <form className="card panel" aria-label={plan ? "Edit planned cost" : "New planned cost"} onSubmit={(e) => {
@@ -161,7 +162,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
-        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, communityId: community || null,
+        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null,
       }, { onSuccess: onClose });
     }}>
       <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
@@ -179,7 +180,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         {!loanId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
         <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId)} empty="Decide when paying" />
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <ShareSelect value={community} onChange={setCommunity} />
+        <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
       <div className="row">
         <button className="primary" disabled={save.isPending}>Save</button>
@@ -265,11 +266,12 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
     if (!id) {
       id = (await api.post<{ id: string }>("/api/planned", {
         name, nextDue: due, expectedMinor: minor, intervalUnit: null, categoryId: category || null, accountId: account || null, toAccountId: null,
-        note: note || null, iban: bill.iban, reference: bill.reference || null, communityId: community || null, allowDuplicate,
+        note: note || null, iban: bill.iban, reference: bill.reference || null, communityId: communityOf(community), allowDuplicate,
       })).id;
       setSavedId(id);
     }
     if (paid) await api.post(`/api/planned/${id}/pay`, { dueOn: due, accountId: account, paidOn: on, amountMinor: minor, visibility: visibility || null, categoryId: category || null });
+    else await settle("planned", id, community);
   }, paidKeys);
   const duplicate = !savedId && save.error instanceof ApiError && save.error.status === 409;
 
