@@ -52,6 +52,11 @@ RECEIPTS = [
     dict(name="no-code", store="TRŽNICA SONČEK", when="2026-12-08 10:20:00", code=False, items=[
         ("POMARANČE", 1.655, "KG", 209, "qp"), ("SOLATA ENDIVIJA", 2, "KOS", 150, "qp"), ("ČEBULA RDEČA", .745, "KG", 159, "qp")],
         photo=dict(share=.6, tilt=6, table="wood", shadow="hard")),
+    # Thin, worn print, a little out of focus: the kind the years and quantities were misread on.
+    dict(name="worn", store="DROGERIJA MODRAS", when="2026-12-06 18:36:29", dot=.27, items=[
+        ("ZOBNA PASTA 75ML", 2, "KOS", 238, "pq"), ("MILO TEKOČE 500ML", 3, "KOS", 186, "pq"), ("ROBČKI PAPIRNATI", 6, "KOS", 65, "pq"),
+        ("KREMA ZA ROKE", 1, "KOS", 520, "pq")],
+        photo=dict(share=.7, tilt=-5, table="wood", ink=135, blur=2.6, shadow="soft")),
 ]
 
 
@@ -123,7 +128,7 @@ def draw(r, seed, ink):
         for i, ch in enumerate(text):
             for gy, gx in zip(*np.nonzero(glyph(ch))):
                 c = (int(MARGIN + (i * CELL_W + gx + .5) * pitch), int(y + (gy + .5) * pitch))
-                cv2.circle(paper, c, max(1, int(pitch * .42)), float(ink + rng.normal(0, 14)), -1, cv2.LINE_AA)
+                cv2.circle(paper, c, max(1, int(pitch * r.get("dot", .42))), float(ink + rng.normal(0, 14)), -1, cv2.LINE_AA)
         y += (CELL_H + 3) * pitch
     if code:
         qr = cv2.QRCodeEncoder.create().encode(digits)
@@ -142,7 +147,7 @@ def table(kind, w, h, rng):
     return img + grain[..., None]
 
 
-def photograph(paper, seed, share, tilt, table_kind, perspective=.025, shadow=None, w=3024, h=4032):
+def photograph(paper, seed, share, tilt, table_kind, perspective=.025, shadow=None, blur=1.3, w=3024, h=4032):
     rng = np.random.default_rng(seed + 1000)
     ph, pw = paper.shape
     width = share * w
@@ -172,7 +177,7 @@ def photograph(paper, seed, share, tilt, table_kind, perspective=.025, shadow=No
     elif shadow == "hard":  # somebody's hand and phone
         edge = (xx - .55 * w) * .8 + (yy - .45 * h) * .6
         light *= 1 - .5 / (1 + np.exp(np.clip(-edge / 25, -60, 60)))
-    img = cv2.GaussianBlur(img * light[..., None], (0, 0), 1.3) + rng.normal(0, 4, img.shape)
+    img = cv2.GaussianBlur(img * light[..., None], (0, 0), blur) + rng.normal(0, 4, img.shape)
     return np.clip(img, 0, 255).astype(np.uint8)
 
 

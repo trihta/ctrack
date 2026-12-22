@@ -4,8 +4,8 @@ using System.Text;
 using System.Text.Json;
 using Ctrack.ReceiptAgent;
 
-// Reads the receipts of make_receipts.py with the real model, once per variant, and writes a Markdown table.
-//   Ctrack.ReceiptBench <folder with the photos> <agent.json of a bundle> <table.md>
+// Reads the receipts of make_receipts.py with the real model in one variant and writes the rows of two Markdown tables.
+//   Ctrack.ReceiptBench <folder with the photos> <agent.json of a bundle> <variant, 0 to 5> <summary.md> <details.md>
 
 const string PromptBefore = """
     Read this shop receipt. Return JSON only, with:
@@ -19,7 +19,7 @@ const string PromptBefore = """
     """;
 var today = new DateOnly(2026, 12, 22); // the day the made-up receipts are read
 
-var (folder, agentJson, table) = (args[0], args[1], args[2]);
+var (folder, agentJson) = (args[0], args[1]);
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.Combine(folder, "expected.json")), json)!;
 (string Name, int Side, PrepSteps Steps, string? Prompt)[] variants =
@@ -28,48 +28,37 @@ var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.
     ("1280, new prompt", 1280, PrepSteps.None, null),
     ("2048 only", 2048, PrepSteps.None, null),
     ("2048 + finding", 2048, PrepSteps.FindReceipt, null),
-    ("2048 + finding + lighting", 2048, PrepSteps.All, null),
+    ("2048 + finding + lighting (default)", 2048, PrepSteps.All, null),
+    ("1280 + finding + lighting", 1280, PrepSteps.All, null),
 ];
+var v = variants[int.Parse(args[2], CultureInfo.InvariantCulture)];
 
 await using var llama = await LlamaServer.StartAsync(AgentConfig.Load(agentJson), Console.Out, CancellationToken.None);
 using var http = new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(20) };
-var summary = new StringBuilder("""
-    ## Made-up receipts read by the real model
-
-    Right answers. *Date, model*: the model's own first answer; *date, final*: after the fiscal code and the second question.
-
-    | Variant | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds per receipt |
-    |---|---|---|---|---|---|---|---|---|
-
-    """);
-var details = new StringBuilder("\n| Variant | Receipt | Fiscal code | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
-foreach (var v in variants)
+var details = new StringBuilder();
+var model = new LlamaReceiptModel(http, v.Prompt);
+var scores = new List<Score>();
+foreach (var receipt in receipts)
 {
-    var model = new LlamaReceiptModel(http, v.Prompt);
-    var scores = new List<Score>();
-    foreach (var receipt in receipts)
+    var watch = Stopwatch.StartNew();
+    var photo = ImagePrep.Prepare(await File.ReadAllBytesAsync(Path.Combine(folder, receipt.File)), "image/jpeg", v.Side, v.Steps);
+    var prepared = watch.Elapsed;
+    ReceiptResult result;
+    try { result = await model.ReadAsync(photo.Jpeg, CancellationToken.None); }
+    catch (Exception ex) when (ex is JsonException or FormatException) // an answer cut off in the middle
     {
-        var watch = Stopwatch.StartNew();
-        var photo = ImagePrep.Prepare(await File.ReadAllBytesAsync(Path.Combine(folder, receipt.File)), "image/jpeg", v.Side, v.Steps);
-        var prepared = watch.Elapsed;
-        ReceiptResult result;
-        try { result = await model.ReadAsync(photo.Jpeg, CancellationToken.None); }
-        catch (Exception ex) when (ex is JsonException or FormatException) // an answer cut off in the middle
-        {
-            Console.WriteLine($"{v.Name} {receipt.File}: {ex.GetType().Name}");
-            result = new ReceiptResult(null, null, null, null, []);
-        }
-        var date = await ReceiptReader.DateAsync(model, photo, result.PurchasedOn, today, CancellationToken.None);
-        var score = Judge(receipt, result, date, watch.Elapsed.TotalSeconds);
-        scores.Add(score);
-        Console.WriteLine($"{v.Name} {receipt.File} (prepared in {prepared.TotalSeconds:0.0} s, {score.Seconds:0} s): {JsonSerializer.Serialize(result, json)}");
-        details.AppendLine(CultureInfo.InvariantCulture, $"| {v.Name} | {receipt.File} | {(photo.Code is null ? "–" : "read")} | {Yes(score.Store)} | {Yes(score.ModelDate)} | {Yes(score.FinalDate)} | {Yes(score.Total)} | {score.Lines}/{receipt.Lines.Count} | {score.Quantities}/{receipt.Lines.Count} | {score.Extra} | {score.Seconds:0} |");
+        Console.WriteLine($"{v.Name} {receipt.File}: {ex.GetType().Name}");
+        result = new ReceiptResult(null, null, null, null, []);
     }
-    var (n, lines) = (receipts.Count, receipts.Sum(r => r.Lines.Count));
-    summary.AppendLine(CultureInfo.InvariantCulture, $"| {v.Name} | {scores.Count(s => s.Store)}/{n} | {scores.Count(s => s.ModelDate)}/{n} | {scores.Count(s => s.FinalDate)}/{n} | {scores.Count(s => s.Total)}/{n} | {scores.Sum(s => s.Lines)}/{lines} | {scores.Sum(s => s.Quantities)}/{lines} | {scores.Sum(s => s.Extra)} | {scores.Average(s => s.Seconds):0} |");
+    var date = await ReceiptReader.DateAsync(model, photo, result.PurchasedOn, today, CancellationToken.None);
+    var score = Judge(receipt, result, date, watch.Elapsed.TotalSeconds);
+    scores.Add(score);
+    Console.WriteLine($"{v.Name} {receipt.File} (prepared in {prepared.TotalSeconds:0.0} s, {score.Seconds:0} s): {JsonSerializer.Serialize(result, json)}");
+    details.AppendLine(CultureInfo.InvariantCulture, $"| {v.Name} | {receipt.File} | {(photo.Code is null ? "–" : "read")} | {Yes(score.Store)} | {Yes(score.ModelDate)} | {Yes(score.FinalDate)} | {Yes(score.Total)} | {score.Lines}/{receipt.Lines.Count} | {score.Quantities}/{receipt.Lines.Count} | {score.Extra} | {score.Seconds:0} |");
 }
-await File.WriteAllTextAsync(table, summary.ToString() + details);
-Console.WriteLine(summary.ToString() + details);
+var (n, lines) = (receipts.Count, receipts.Sum(r => r.Lines.Count));
+await File.WriteAllTextAsync(args[3], string.Create(CultureInfo.InvariantCulture, $"| {v.Name} | {scores.Count(s => s.Store)}/{n} | {scores.Count(s => s.ModelDate)}/{n} | {scores.Count(s => s.FinalDate)}/{n} | {scores.Count(s => s.Total)}/{n} | {scores.Sum(s => s.Lines)}/{lines} | {scores.Sum(s => s.Quantities)}/{lines} | {scores.Sum(s => s.Extra)} | {scores.Average(s => s.Seconds):0} |\n"));
+await File.WriteAllTextAsync(args[4], details.ToString());
 
 static string Yes(bool right) => right ? "yes" : "**no**";
 

@@ -26,13 +26,16 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
         - date: purchase date as YYYY-MM-DD, or null
         - currency: ISO code such as EUR, or null
         - total: the amount paid (often after "ZA PLAČILO", "SKUPAJ", "TOTAL"), as a number with a dot for decimals
-        - lines: one entry per purchased item, in order, with text (the item's name as printed), qty (default 1) and total (the line amount)
-        Many receipts print a row with the calculation above or below the item's name. It belongs to that item and is not an item itself:
-          5.00 * 2.00 KOS = 10.00     price x quantity: qty 2, total 10.00
-          1.530 * 20.09 L = 30.74     price x quantity: qty 20.09, total 30.74
-          0.750 KG * 4.00 = 3.00      quantity x price: qty 0.75, total 3.00
-        The number next to the unit (KOS = pieces, KG, L) is the quantity, the other one is the price. The number after = or at the end of the row is the total.
-        qty may have decimals.
+        - lines: one entry per purchased item, in order, with:
+          - text: the item's name as printed
+          - row: the calculation printed above or below the name, copied exactly with its unit, or null if there is none
+          - qty: the quantity (default 1), may have decimals
+          - total: the line amount
+        The calculation belongs to the item and is not an item itself. It is price x quantity or quantity x price:
+          5.00 * 2.00 KOS = 10.00     qty 2, total 10.00
+          1.530 * 20.09 L = 30.74     qty 20.09, total 30.74
+          0.750 KG * 4.00 = 3.00      qty 0.75, total 3.00
+        The number next to the unit (KOS = pieces, KG, L) is the quantity, the other one is the price.
         Do not include subtotals, VAT/DDV summary rows, payment, change or loyalty lines as items.
         Use numbers with a dot as decimal separator, e.g. 2.59, never 2,59.
         """;
@@ -61,10 +64,11 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
                 "type": "object",
                 "properties": {
                   "text": { "type": "string" },
+                  "row": { "type": ["string", "null"] },
                   "qty": { "type": "number" },
                   "total": { "type": "number" }
                 },
-                "required": ["text", "qty", "total"]
+                "required": ["text", "row", "qty", "total"]
               }
             }
           },
@@ -158,7 +162,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
                 var text = Str(l, "text");
                 var total = Minor(l, "total");
                 if (string.IsNullOrWhiteSpace(text) || total is null) continue;
-                var qty = Num(l, "qty") is { } q and > 0 ? q : 1m;
+                var qty = CalculationRow.Quantity(Str(l, "row")) ?? (Num(l, "qty") is { } q and > 0 ? q : 1m);
                 lines.Add(new ResultLine(text.Trim(), qty, total.Value));
             }
         }

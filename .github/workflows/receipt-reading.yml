@@ -1,7 +1,7 @@
 name: receipt-reading
 
 # Measures how well the real model reads made-up receipts, with each preparation step switched on in turn. The table
-# is in the job summary. Slow (the model runs on the CPU), so only by hand or when what it measures changes.
+# is in the summary of the last job. Slow (the model runs on the CPU), so only by hand or when what it measures changes.
 on:
   workflow_dispatch:
   push:
@@ -23,8 +23,12 @@ concurrency:
 
 jobs:
   measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [0, 1, 2, 3, 4, 5]   # the list is in tests/Ctrack.ReceiptBench/Program.cs
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       DOTNET_NOLOGO: "true"
@@ -49,12 +53,40 @@ jobs:
           cp agent/agent.json /tmp/agent/
       - name: Read them
         run: |
-          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json /tmp/table.md
-          cat /tmp/table.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir /tmp/rows
+          N=${{ matrix.variant }}
+          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json "$N" "/tmp/rows/summary-$N.md" "/tmp/rows/details-$N.md"
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: receipts-and-table
-          path: |
-            /tmp/receipts
-            /tmp/table.md
+          name: rows-${{ matrix.variant }}
+          path: /tmp/rows
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 0
+        with:
+          name: receipts
+          path: /tmp/receipts
+
+  table:
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-*
+          merge-multiple: true
+          path: rows
+      - run: |
+          {
+            echo "## Made-up receipts read by the real model"
+            echo
+            echo "Right answers. *Date, model*: the model's own first answer, without the fiscal code; *date, final*: with the code and the second question. Each variant runs on a machine of its own, so compare the seconds roughly."
+            echo
+            echo "| Variant | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds per receipt |"
+            echo "|---|---|---|---|---|---|---|---|---|"
+            cat rows/summary-*.md
+            echo
+            echo "| Variant | Receipt | Fiscal code | Store | Date, model | Date, final | Total | Lines | Quantities | Extra lines | Seconds |"
+            echo "|---|---|---|---|---|---|---|---|---|---|---|"
+            cat rows/details-*.md
+          } | tee -a "$GITHUB_STEP_SUMMARY"

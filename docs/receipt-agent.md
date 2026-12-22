@@ -20,7 +20,7 @@ All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReade
 3. **Find the receipt** (`ReceiptFinder`, `ReceiptStraightener`): a pale sheet, brighter than what is around it, with four sides. It is cut out with a small margin and straightened. A folded corner is worked out from the sides, and the tilt is checked against the rows of print; if the corners can't be trusted the receipt is only turned. When nothing looks convincingly like a receipt (white table, receipt filling the photo) the whole photo is used.
 4. **Lighting** (`Lighting`): shadows are evened out. Greys are kept.
 5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged.
-6. **Read** by the model: store, date, total and lines, with quantities from rows like `4.65 * 2.00 KOS = 9.30`.
+6. **Read** by the model: store, date, total and lines. The model also copies calculation rows like `4.65 * 2.00 KOS = 9.30`, and the agent takes the number at the unit (KOS, KG, L) as the quantity (`CalculationRow`), because the model mixes up price and quantity.
 7. **Doubt check**: without a fiscal code, and when the date is missing, in the future or more than 31 days old, the model is asked once more for the date alone. The second answer counts only if it is within the last 31 days; otherwise the first stays and the app warns about it.
 
 How much each step helps is measured with made-up receipts and the real model by `.github/workflows/receipt-reading.yml` (`tests/Ctrack.ReceiptBench`), which runs when the agent's code changes or by hand; the table is in the job summary.

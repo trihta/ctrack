@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Puts the licences of the native libraries inside the agent program (OpenCV with what it contains, zxing-cpp) into a folder.
+# Usage: agent/fetch-licenses.sh <folder>     Needs gh (with GH_TOKEN) and curl. Fails if an expected licence isn't found.
+set -euo pipefail
+mkdir -p "$1"
+DEST=$(cd "$1" && pwd)
+PACKAGES=$(cd "$(dirname "$0")/.." && pwd)/Directory.Packages.props
+OPENCVSHARP=$(sed -n 's/.*Include="OpenCvSharp4" Version="\([^"]*\)".*/\1/p' "$PACKAGES")
+OPENCV=$(echo "$OPENCVSHARP" | cut -d. -f1-3)
+
+# licences <name> <owner/repo> <ref> <path pattern>: every licence file below the pattern
+licences() {
+  local paths p
+  paths=$(gh api "repos/$2/git/trees/$3?recursive=1" --jq '.tree[] | select(.type == "blob") | .path' | grep -E "^$4(LICENSE|LICENCE|COPYING|COPYRIGHT)[^/]*$" || true)
+  if [ -z "$paths" ]; then echo "No licence of $1 in $2 $3"; exit 1; fi
+  for p in $paths; do
+    gh api "repos/$2/contents/$p?ref=$3" -H "Accept: application/vnd.github.raw" > "$DEST/$1-$(echo "$p" | tr / -)"
+  done
+}
+licences opencvsharp shimat/opencvsharp HEAD ""
+licences opencv opencv/opencv "$OPENCV" ""
+# The libraries its slim build contains (Cv2.GetBuildInformation, "3rdparty dependencies").
+for lib in ittnotify libjpeg-turbo libpng libtiff libwebp openexr openjpeg zlib; do
+  licences opencv opencv/opencv "$OPENCV" "3rdparty/$lib/"
+done
+licences zxing-cpp zxing-cpp/zxing-cpp HEAD "(core/(.*/)?)?"
+
+# Intel IPP comes to OpenCV as an archive that holds its licence.
+CMAKE=$(gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=$OPENCV" -H "Accept: application/vnd.github.raw")
+COMMIT=$(echo "$CMAKE" | sed -n 's/.*IPPICV_COMMIT "\([0-9a-f]*\)".*/\1/p' | head -1)
+ARCHIVE=$(echo "$CMAKE" | grep -oE 'ippicv_[A-Za-z0-9_.]*lnx_intel64[A-Za-z0-9_.]*\.tgz' | head -1)
+WORK=$(mktemp -d)
+curl -fsSL --retry 3 -o "$WORK/ippicv.tgz" "https://raw.githubusercontent.com/opencv/opencv_3rdparty/$COMMIT/ippicv/$ARCHIVE"
+FOUND=$(tar tzf "$WORK/ippicv.tgz" | grep -iE '/[^/]*(license|licence|eula|third-party)[^/]*\.(txt|rtf|md)$' || true)
+if [ -z "$FOUND" ]; then echo "No licence in $ARCHIVE:"; tar tzf "$WORK/ippicv.tgz" | head -40; exit 1; fi
+for p in $FOUND; do tar xzOf "$WORK/ippicv.tgz" "$p" > "$DEST/intel-ipp-$(basename "$p")"; done
+ls -l "$DEST"
