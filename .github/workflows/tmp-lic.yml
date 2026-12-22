@@ -9,9 +9,4 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - run: agent/fetch-licenses.sh /tmp/l || true
-      - run: |
-          gh api "repos/opencv/opencv/git/trees/4.14.0?recursive=1" --jq '[.sha,.truncated,(.tree|length)]'
-          gh api "repos/opencv/opencv/git/trees/4.14.0" --jq '.tree[].path' | head -40
-          gh api "repos/opencv/opencv/git/trees/4.14.0?recursive=1" --jq '.tree[].path' | grep -iE "licen|copying|copyright" | head -60
-          gh api "repos/opencv/opencv/contents/3rdparty/ippicv/ippicv.cmake?ref=4.14.0" -H "Accept: application/vnd.github.raw" | head -80
+      - run: agent/fetch-licenses.sh /tmp/l; head -c 600 /tmp/l/*ittnotify*; head -c 300 /tmp/l/intel*

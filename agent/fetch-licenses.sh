@@ -12,17 +12,21 @@ OPENCV=$(echo "$OPENCVSHARP" | cut -d. -f1-3)
 licences() {
   local paths p
   paths=$(gh api "repos/$2/git/trees/$3?recursive=1" --jq '.tree[] | select(.type == "blob") | .path' | grep -E "^$4(LICENSE|LICENCE|COPYING|COPYRIGHT)[^/]*$" || true)
-  if [ -z "$paths" ]; then echo "No licence of $1 in $2 $3"; exit 1; fi
+  if [ -z "$paths" ]; then echo "No licence of $1 in $2 $3 at $4"; exit 1; fi
   for p in $paths; do
     gh api "repos/$2/contents/$p?ref=$3" -H "Accept: application/vnd.github.raw" > "$DEST/$1-$(echo "$p" | tr / -)"
   done
 }
 licences opencvsharp shimat/opencvsharp HEAD ""
-licences opencv opencv/opencv "$OPENCV" ""
+licences opencv opencv/opencv "$OPENCV" "(modules/(core|features2d)/(.*/)?)?"
 # The libraries its slim build contains (Cv2.GetBuildInformation, "3rdparty dependencies").
-for lib in ittnotify libjpeg-turbo libpng libtiff libwebp openexr openjpeg zlib; do
+for lib in include/opencl libjpeg-turbo libpng libtiff libwebp openexr openjpeg zlib; do
   licences opencv opencv/opencv "$OPENCV" "3rdparty/$lib/"
 done
+# ittnotify has its licence only at the top of its files.
+gh api "repos/opencv/opencv/contents/3rdparty/ittnotify/include/ittnotify.h?ref=$OPENCV" -H "Accept: application/vnd.github.raw" \
+  | awk '{ print } /\*\// { exit }' > "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt"
+grep -qi license "$DEST/opencv-3rdparty-ittnotify-LICENSE.txt" || { echo "No licence of ittnotify"; exit 1; }
 licences zxing-cpp zxing-cpp/zxing-cpp HEAD "(core/(.*/)?)?"
 
 # Intel IPP comes to OpenCV as an archive that holds its licence.
