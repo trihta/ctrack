@@ -128,7 +128,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
               })}
               {other.map((x) => line(`o${x.categoryId}`, kind, (
                 <>{x.name ?? (x.categoryId ? "A category you can't see" : "No category")} <span className="muted small">not planned</span>
-                  {f.canEdit && x.categoryId && x.name && <> <button type="button" className="linklike small" onClick={() => onOpen({ add: kind, category: x.categoryId! })}>Plan it</button></>}</>
+                  {f.canEdit && x.categoryId && x.name && <div><button type="button" className="linklike small-text" onClick={() => onOpen({ add: kind, category: x.categoryId! })}>Plan it</button></div>}</>
               ), null, byPart(x.actual, f.parts)))}
               {hidden.map((x) => line("hidden", kind, <>Private entries <span className="muted small">amount only</span></>, null, byPart(x.actual, f.parts)))}
               <tr className="sum"><th scope="row">{kindNames[kind]} in all</th>{cells(all.planned, byPart(all.actual, f.parts))}{ends(kind, all.planned, byPart(all.actual, f.parts))}</tr>

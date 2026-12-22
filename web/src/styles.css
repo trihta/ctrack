@@ -312,3 +312,6 @@ fieldset.plain { border: 0; margin: 0; padding: 0; }
 .row.part { flex-wrap: nowrap; align-items: flex-end; }
 .row.part button { flex: none; min-height: 44px; }
 .offers label.check { min-height: 36px; }
+.linklike.small-text { font-size: 13px; color: var(--muted); }
+.stats span.pos { color: var(--green); }
+.stats span.neg { color: var(--red); }
