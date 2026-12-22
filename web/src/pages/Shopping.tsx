@@ -80,7 +80,14 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
   const order = useAction((ids: string[]) => api.put("/api/shopping/order", { ids }), keys);
   const drop = useAction((id: string) => api.del(`/api/shopping-lists/${id}`), keys);
   const sort = useSortable(items, (ids) => order.mutate(ids));
-  const ticked = items.filter((i) => i.done && i.canEdit);
+  // A tick shows at once; the server's answer replaces it, and an error takes it back.
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const isDone = (i: ShoppingItem) => ticks[i.id] ?? i.done;
+  const tick = (i: ShoppingItem, done: boolean) => {
+    setTicks((t) => ({ ...t, [i.id]: done }));
+    save.mutate({ item: i, done }, { onSettled: () => setTicks(({ [i.id]: _, ...rest }) => rest) });
+  };
+  const ticked = items.filter((i) => isDone(i) && i.canEdit);
 
   return (
     <>
@@ -111,11 +118,11 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
       {items.length === 0 ? <Empty>Nothing on this list.</Empty> : (
         <ul className="lines">
           {sort.rows.map((i) => (
-            <li key={i.id} data-sort={i.id} className={`${i.done ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
+            <li key={i.id} data-sort={i.id} className={`${isDone(i) ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
               {i.canEdit && items.length > 1
                 ? <button type="button" className="icon grip" aria-label={`Move ${i.text}`} title="Drag, or press the arrow keys" {...sort.handle(i.id)}><Icon name="grip" size={18} /></button>
                 : <span className="grip" />}
-              <input type="checkbox" checked={i.done} disabled={!i.canEdit} aria-label={`Bought ${i.text}`} onChange={(e) => save.mutate({ item: i, done: e.target.checked })} />
+              <input type="checkbox" checked={isDone(i)} disabled={!i.canEdit} aria-label={`Bought ${i.text}`} onChange={(e) => tick(i, e.target.checked)} />
               <span className="what">
                 <b>{i.text}</b>{" "}
                 {i.source === "low_stock" && <span className="chip red">Low stock</span>}{i.source === "recurring" && <span className="chip green">Due</span>}
@@ -125,12 +132,12 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
                     : !i.mine && i.addedBy ? `Added by ${i.addedBy}` : ""}
                 </span>
               </span>
-              {lists.some((l) => l.canEdit) && i.canEdit && !i.done && (
+              {lists.some((l) => l.canEdit) && i.canEdit && !isDone(i) && (
                 <select className="hide-sm" aria-label={`List of ${i.text}`} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
                   <option value="">General</option>{lists.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               )}
-              <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={`Quantity of ${i.text}`} disabled={!i.canEdit || i.done}
+              <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={`Quantity of ${i.text}`} disabled={!i.canEdit || isDone(i)}
                 onBlur={(e) => { const q = number(e.target.value); if (q !== i.qty) save.mutate({ item: i, qty: q }); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
               {i.canEdit && <button type="button" className="icon" aria-label={`Delete ${i.text}`} onClick={() => remove.mutate([i.id])}><Icon name="close" size={18} /></button>}
