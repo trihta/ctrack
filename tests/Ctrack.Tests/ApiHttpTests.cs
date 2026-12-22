@@ -532,7 +532,7 @@ public class ApiHttpTests
     [Fact]
     public async Task Pdf_scan_says_what_it_is_and_opens_in_the_browser()
     {
-        if (!Enabled) return;
+        if (TestDatabase.SuperConnectionString is null) return;
         await using var api = new ApiFactory(await TestDatabase.CreateAsync());
         var a = api.As(await api.UserAsync("ana"));
         var file = new ByteArrayContent("%PDF-1.4 <script>made up</script>"u8.ToArray());
