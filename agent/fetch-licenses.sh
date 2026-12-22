@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Puts the licences of the native libraries inside the agent program (OpenCV and PDFium with what they contain, zxing-cpp) into a folder.
+# Puts the licences of the libraries inside the two agent programs into a folder: OpenCV, PDFium, Avalonia, SkiaSharp and
+# HarfBuzz with what they contain, and zxing-cpp.
 # Usage: agent/fetch-licenses.sh <folder>     Needs gh (with GH_TOKEN), curl and the restored NuGet
-# packages (after dotnet publish). Each licence is the one of the version used. Fails if one isn't found.
+# packages (after dotnet publish of both programs). Each licence is the one of the version used. Fails if one isn't found.
 set -euo pipefail
 mkdir -p "$1"
 DEST=$(cd "$1" && pwd)
@@ -54,6 +55,31 @@ BSD
 # The fonts of the desktop app.
 FONTS=$(cd "$(dirname "$0")/.." && pwd)/src/Ctrack.ReceiptAgent.Desktop/Assets/Fonts
 for font in Inter SpaceGrotesk; do cp "$FONTS/$font-LICENSE.txt" "$DEST/font-$font-LICENSE.txt"; done
+# The desktop app's window: Avalonia draws with Skia and HarfBuzz, on Windows through ANGLE.
+ASSETS=$(cd "$(dirname "$0")/.." && pwd)/src/Ctrack.ReceiptAgent.Desktop/obj/project.assets.json
+version() {
+  local v; v=$(jq -r --arg n "$1/" '.libraries | keys[] | select(startswith($n)) | ltrimstr($n)' "$ASSETS")
+  if [ -z "$v" ]; then echo "The desktop app doesn't use $1 (or wasn't published yet)" >&2; exit 1; fi
+  echo "$v"
+}
+# packaged <package> <file>...: licence files that are in the NuGet package itself
+packaged() {
+  local v f; v=$(version "$1")
+  for f in "${@:2}"; do cp ${NUGET_PACKAGES:-~/.nuget/packages}/"${1,,}/$v/$f" "$DEST/${1,,}-$f"; done
+}
+AVALONIA=$(version Avalonia)
+for f in licence.md NOTICE.md; do
+  gh api "repos/AvaloniaUI/Avalonia/contents/$f?ref=$AVALONIA" -H "Accept: application/vnd.github.raw" > "$DEST/avalonia-$f"
+done
+packaged SkiaSharp LICENSE.txt THIRD-PARTY-NOTICES.txt
+for os in Linux Win32; do
+  packaged "SkiaSharp.NativeAssets.$os" LICENSE.txt THIRD-PARTY-NOTICES.txt
+  packaged "HarfBuzzSharp.NativeAssets.$os" LICENSE.txt THIRD-PARTY-NOTICES.txt
+done
+packaged Avalonia.Angle.Windows.Natives LICENSE
+licences tmds-dbus tmds/Tmds.DBus "$(commit tmds.dbus.protocol "$(version Tmds.DBus.Protocol)")" ""
+gh api repos/kekekeks/MicroCom/license -H "Accept: application/vnd.github.raw" > "$DEST/microcom-LICENSE.txt"
+
 ZXING=$(commit zxingcpp "$(sed -n 's/.*Include="ZXingCpp" Version="\([^"]*\)".*/\1/p' "$PACKAGES")")
 licences zxing-cpp zxing-cpp/zxing-cpp "$ZXING" "(core/(.*/)?)?"
 # Its barcode writer, a submodule.
