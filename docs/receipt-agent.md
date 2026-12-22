@@ -56,7 +56,7 @@ Each holds `ctrack-agent`, `agent.json`, `llama/` (llama.cpp `llama-server`, MIT
 
 ## Desktop app (`ctrack-agent-gui`)
 
-A window for what the command line does, in the same folder and with the same `agent.json`. It is written with Avalonia and shows the *cTrack receipt agent*:
+A window for what the command line does, in the same folder and with the same `agent.json`. It is built with Avalonia; its window is called *cTrack receipt agent*:
 
 - **Pairing** while `agent.json` holds none: server address, code, name of the computer. The address must be `https://…` (or `http://localhost…` for development), checked before anything is sent, as is that `agent.json` can be changed: a code works only once.
 - **Status**, whoever runs the agent (this app, the service or a terminal), from `status.json`:
@@ -74,7 +74,7 @@ A window for what the command line does, in the same folder and with the same `a
 - **Today's log:** the last 500 lines, following new ones.
 - **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in cTrack too.
 
-It opens no port: it reads `status.json`, `agent.lock` and the log every 2 seconds and asks the operating system about the service every 10.
+It opens no port: it reads `agent.json`, `status.json` and the log every 2 seconds and asks the operating system about the service every 10.
 
 ## Background service (Windows, Linux)
 
