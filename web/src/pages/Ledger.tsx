@@ -364,7 +364,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">
-            {rate.data ? `Suggested from the central bank's rate of ${date(rate.data.on)}. ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
+            {rate.data ? `Suggested from the central bank's rate (${date(rate.data.on)}). ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
           </p>
         )}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
