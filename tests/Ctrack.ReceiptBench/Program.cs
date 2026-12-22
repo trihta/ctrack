@@ -31,7 +31,6 @@ var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.
     ("2048 + finding + lighting", 2048, PrepSteps.All, null),
 ];
 
-Console.WriteLine(OpenCvSharp.Cv2.GetBuildInformation()); // TEMPORARY
 await using var llama = await LlamaServer.StartAsync(AgentConfig.Load(agentJson), Console.Out, CancellationToken.None);
 using var http = new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(20) };
 var summary = new StringBuilder("""

@@ -16,7 +16,7 @@ Last updated: 2026-12-22
 All on the computer the agent runs on, in this order (`ImagePrep`, `ReceiptReader`):
 
 1. **Decode**, turned upright, at full size. Photos over 100 megapixels are refused from their header alone.
-2. **Fiscal code** (`FiscalCodeReader`, `FiscalCode`): the QR code of a Slovenian fiscal receipt is looked for in the photo and in the cut-out receipt, in several sizes. It counts only with exactly 60 digits, a right control digit and a possible date (FURS technical documentation 2.9, chapter 11). Its date replaces the model's. Other codes (payment, web addresses) are ignored. The content is not sent anywhere and not logged.
+2. **Fiscal code** (`FiscalCodeReader`, `FiscalCode`): the QR code of a Slovenian fiscal receipt is looked for in the photo at full size, then in an enlarged copy of the cut-out receipt. It counts only with exactly 60 digits, a right control digit and a possible date (FURS technical documentation 2.9, chapter 11). Its date replaces the model's. Other codes (payment, web addresses) are ignored. The content is not sent anywhere and not logged.
 3. **Find the receipt** (`ReceiptFinder`, `ReceiptStraightener`): a pale sheet, brighter than what is around it, with four sides. It is cut out with a small margin and straightened. A folded corner is worked out from the sides, and the tilt is checked against the rows of print; if the corners can't be trusted the receipt is only turned. When nothing looks convincingly like a receipt (white table, receipt filling the photo) the whole photo is used.
 4. **Lighting** (`Lighting`): shadows are evened out. Greys are kept.
 5. **Shrink** to `maxImageSide` on the long side, one scale for both sides, never enlarged.
@@ -130,7 +130,7 @@ The macOS bundle uses the Apple GPU (Metal). The Windows and Linux bundles use t
 
 - Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
 - The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
-- Photos are untrusted (they can come from other community members): the agent reads the image header first (JPEG, PNG or TIFF, nothing else) and refuses photos over 100 megapixels, which also bounds the memory for decoding. Pictures are decoded by OpenCV (OpenCvSharp4, slim runtime), native code that is part of the agent program: share an agent only with people you trust, and prefer the background service, whose account can change little.
+- Photos are untrusted (they can come from other community members): the agent reads the image header first (JPEG, PNG or TIFF, nothing else) and refuses photos over 100 megapixels, which also bounds the memory for decoding. Pictures are decoded by OpenCV (OpenCvSharp4, slim runtime) and QR codes read by zxing-cpp, native code that is part of the agent program: share an agent only with people you trust, and prefer the background service, whose account can change little.
 - Results are validated and trimmed by the server; they still go through the user's review before anything is created.
 
 ## Building the bundle

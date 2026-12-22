@@ -18,7 +18,7 @@ permissions:
 
 # Only the newest state of a branch is worth hours of reading.
 concurrency:
-  group: receipt-reading-${{ github.ref }}
+  group: measure-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,7 +49,6 @@ jobs:
           cp agent/agent.json /tmp/agent/
       - name: Read them
         run: |
-          dotnet restore tests/Ctrack.ReceiptBench; find ~/.nuget/packages/opencvsharp4* -type f | xargs ls -la   # TEMPORARY
           dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json /tmp/table.md
           cat /tmp/table.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

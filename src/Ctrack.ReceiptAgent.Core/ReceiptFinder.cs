@@ -5,10 +5,14 @@ namespace Ctrack.ReceiptAgent;
 /// <summary>
 /// Where the receipt is in a photo, in the photo's pixels. <paramref name="Corners"/> run clockwise from the top left;
 /// <paramref name="Outline"/> is what must not be cut off (with a folded corner less than the corners);
-/// <paramref name="Proportion"/> is width / height of the paper itself. <paramref name="Flat"/>: all four sides are visible
-/// and fit a rectangle seen by a camera, so the perspective can be undone.
+/// <paramref name="Proportion"/> is width / height of the paper itself, and <paramref name="Skew"/> how far the corners
+/// are from a rectangle seen by a camera (0: not at all). <paramref name="BeyondPhoto"/>: a side is the photo's border.
 /// </summary>
-public sealed record FoundReceipt(Point2d[] Corners, Point2d[] Outline, double Proportion, bool Flat);
+public sealed record FoundReceipt(Point2d[] Corners, Point2d[] Outline, double Proportion, double Skew, bool BeyondPhoto)
+{
+    /// <summary>All four sides are there and fit a rectangle: the perspective can be undone.</summary>
+    public bool Flat => !BeyondPhoto && Skew < .1;
+}
 
 /// <summary>Finds the paper: pale, brighter than what surrounds it, with four sides. Null when that isn't convincing.</summary>
 public static class ReceiptFinder
@@ -27,19 +31,23 @@ public static class ReceiptFinder
         using var view = new View(small);
         if (view.Brightest is not { } brightest) return null;
 
-        // Edges first: they aren't fooled by a gradual shadow. Then by brightness, from everything that could be paper
-        // to only the brightest, so that a shaded part is left out only if nothing larger looks like a receipt.
+        // Edges aren't fooled by a gradual shadow, brightness isn't by the sharp edge of one. The largest that convinces
+        // wins, so that a shaded part isn't left out; one that runs along the photo's border may hold some table.
+        FoundReceipt? best = null;
+        var bestArea = 0.0;
         foreach (var limit in new[] { 0, .35, .45, .55, .65, .75 })
         {
             using var mask = limit == 0 ? view.BetweenEdges(.35 * brightest) : view.PalerThan(limit * brightest);
-            if (LargestConvincing(mask, view, grow: limit == 0) is { } found)
-                return found with
-                {
-                    Corners = [.. found.Corners.Select(ToPhoto)],
-                    Outline = [.. found.Outline.Select(ToPhoto)],
-                };
+            if (LargestConvincing(mask, view, grow: limit == 0) is not { } found) continue;
+            var area = Cv2.ContourArea(found.Outline.Select(p => new Point2f((float)p.X, (float)p.Y)));
+            if (best is null || (best.BeyondPhoto && !found.BeyondPhoto) || (best.BeyondPhoto == found.BeyondPhoto && area > 1.03 * bestArea))
+                (best, bestArea) = (found, area);
         }
-        return null;
+        return best is null ? null : best with
+        {
+            Corners = [.. best.Corners.Select(ToPhoto)],
+            Outline = [.. best.Outline.Select(ToPhoto)],
+        };
 
         Point2d ToPhoto(Point2d p) => new((p.X + .5) / scale - .5, (p.Y + .5) / scale - .5);
     }
@@ -81,7 +89,7 @@ public static class ReceiptFinder
         if (!view.BrighterThanAround(corners) || view.PrintGoesOnOutside(corners)) return null;
 
         var beyondPhoto = Enumerable.Range(0, 4).Any(i => AlongBorder(corners[i], corners[(i + 1) % 4], width, height));
-        return new FoundReceipt(corners, [.. outline.Select(p => new Point2d(p.X, p.Y))], proportion, !beyondPhoto && skew < .1);
+        return new FoundReceipt(corners, [.. outline.Select(p => new Point2d(p.X, p.Y))], proportion, skew, beyondPhoto);
     }
 
     private static bool AlongBorder(Point2d a, Point2d b, double width, double height) =>
@@ -232,17 +240,17 @@ public static class ReceiptFinder
         public bool PrintGoesOnOutside(Point2d[] corners)
         {
             using var print = new Mat();
+            using var notPaper = new Mat(); // too colourful or too dark, even for paper in the shade
             using (var kernel = Kernel(9, MorphShapes.Rect))
             using (var ground = new Mat())
-            using (var no = new Mat())
+            using (var dark = new Mat())
             {
                 Cv2.MorphologyEx(_grey, print, MorphTypes.BlackHat, kernel);
                 Cv2.MorphologyEx(_grey, ground, MorphTypes.Close, kernel);
                 Cv2.Compare(print, ground * .12, print, CmpTypes.GT);
-                Cv2.Compare(ground, new Scalar(.25 * Brightest!.Value), no, CmpTypes.LE);
-                print.SetTo(Scalar.Black, no);
-                Cv2.Compare(_saturation, new Scalar(90), no, CmpTypes.GT);
-                print.SetTo(Scalar.Black, no);
+                Cv2.Compare(ground, new Scalar(.25 * Brightest!.Value), dark, CmpTypes.LE);
+                Cv2.Compare(_saturation, new Scalar(90), notPaper, CmpTypes.GT);
+                Cv2.BitwiseOr(notPaper, dark, notPaper);
             }
             using var inside = new Mat(_grey.Size(), MatType.CV_8UC1, Scalar.Black);
             Cv2.FillConvexPoly(inside, corners.Select(p => new Point((int)Math.Round(p.X), (int)Math.Round(p.Y))), Scalar.White);
@@ -252,7 +260,9 @@ public static class ReceiptFinder
             using (var kernel = Kernel(15, MorphShapes.Rect)) Cv2.Dilate(inside, near, kernel);      // not the paper's edge
             using (var kernel = Kernel(2 * reach + 1, MorphShapes.Rect)) Cv2.Dilate(near, around, kernel);
             around.SetTo(Scalar.Black, near);
+            around.SetTo(Scalar.Black, notPaper);
             using (var kernel = Kernel(9, MorphShapes.Rect)) Cv2.Erode(inside, inside, kernel);
+            print.SetTo(Scalar.Black, notPaper);
             return Cv2.CountNonZero(around) > 200 && Cv2.Mean(print, around).Val0 > .25 * Cv2.Mean(print, inside).Val0;
         }
 
