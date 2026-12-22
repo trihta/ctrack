@@ -3,6 +3,10 @@
 ## Unreleased
 - Admin console › Backups: a program on a computer of yours fetches an encrypted copy of the whole server on a schedule. Only the recovery key opens it.
 - Settings › Backups: a program on your computer saves a full copy of your data there on the schedule you set, with your own folder and number of copies to keep.
+- Fixed: a bill due on the 29th, 30th or 31st moved to the 28th for good after February. It now falls on the last day of short months and returns to its own day. Bills that have moved already need their date set once.
+- Fixed: a transfer between accounts in different currencies added the same number to both. It is refused now; record an expense in one and an income in the other.
+- Fixed: saving an entry again after a lost connection could add it twice.
+- A receipt in another currency than the account says so before it is added.
 - The figures at the top of a page fill their box; there is no grey gap any more.
 - The server runs on Ubuntu 26.04 LTS only; the first-boot script stops on any other version before changing anything.
 - Projects: estimate a renovation, wedding or holiday before spending the money. Sections and lines with quantity and price, several offers per line with one chosen, cheapest and most expensive totals, a reserve and what is left of the budget. Lines become planned costs or go on a purchase list, entries and receipts are assigned to a project, and the page shows planned against spent with a forecast. Private, shared or a community's own.

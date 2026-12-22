@@ -213,6 +213,13 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add item</button>
                 <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
               </div>
+              {(() => {
+                const account = accounts.data?.find((a) => a.id === accountId);
+                const read = scan.data?.result?.currency;
+                return account && read && read !== account.currency && (
+                  <p className="error">The receipt seems to be in {read}, but {account.name} is in {account.currency}. Enter the amount that left the account.</p>
+                );
+              })()}
               <div className="fields">
                 <Field label="Pay from account">
                   <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
