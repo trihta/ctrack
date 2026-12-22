@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Every page runs under the production Content-Security-Policy (vite preview sends it); any violation fails the test.
+let cspViolations: string[] = [];
+test.beforeEach(({ page }) => {
+  cspViolations = [];
+  page.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text()); });
+});
+test.afterEach(() => {
+  expect(cspViolations, cspViolations.join("\n")).toEqual([]);
+});
+
 // Each test signs in as a fresh user through the development-only sign-in, so runs never collide.
 async function signIn(page: Page, who: string) {
   const email = `${who}-${test.info().project.name}-${Date.now()}@example.test`;
