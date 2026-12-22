@@ -206,10 +206,11 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         }
         catch (Exception ex) when (ex is not AgentUnauthorizedException && !ct.IsCancellationRequested)
         {
-            Update(() => { _failed++; _lastError = Describe(ex); });
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {_lastError}");
+            var reason = Describe(ex);
+            Update(() => { _failed++; _lastError = reason; });
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {job.ScanId} failed: {reason}");
             // Only what the agent itself says about the format or size of the photo helps the person who sent it.
-            await server.SubmitErrorAsync(job.ScanId, ex is NotSupportedException ? ex.Message : _lastError, ct);
+            await server.SubmitErrorAsync(job.ScanId, ex is NotSupportedException ? ex.Message : reason, ct);
         }
         finally
         {

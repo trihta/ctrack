@@ -33,7 +33,11 @@ public sealed partial class App : Application
         desktop.Exit += (_, _) => StopAgent();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAgent(); // SIGTERM
 
-        async void Refresh(object? sender, EventArgs e) => await shell.RefreshAsync();
+        var refresh = Task.CompletedTask;
+        void Refresh(object? sender, EventArgs e)
+        {
+            if (refresh.IsCompleted) refresh = shell.RefreshAsync(); // not another one while the system is slow to answer
+        }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += Refresh;
         timer.Start();

@@ -26,6 +26,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots"; import -window root "$RUNNER_TEMP/shots/linux-real.png"
           xdotool search --name "cTrack receipt agent" | head -1
           kill -TERM $P; C=0; wait $P || C=$?; echo "exit code after SIGTERM: $C"
+          # Again with an agent in it: a made-up pairing, no server, no model.
+          cd "$RUNNER_TEMP/pub"
+          echo '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up", "llama": { "externalUrl": "http://127.0.0.1:9" } }' > agent.json
+          ./ctrack-agent-gui & P=$!; sleep 8
+          W=$(xdotool search --name "cTrack receipt agent" | tail -1); xdotool getwindowgeometry $W
+          xdotool mousemove --window $W 630 102 click 1; sleep 5
+          import -window root "$RUNNER_TEMP/shots/linux-real-running.png"
+          echo "STATUS running:"; cat status.json
+          kill -TERM $P; C=0; wait $P || C=$?; echo "exit code after SIGTERM with an agent: $C"
+          echo "STATUS after:"; cat status.json
       - name: Pictures as text
         if: always()
         run: for f in "$RUNNER_TEMP"/shots/*.png; do echo "PNG $(basename "$f")"; base64 -w 400 "$f" | sed 's/^/B64 /'; done
@@ -51,10 +61,23 @@ jobs:
           "close: $($p.CloseMainWindow())"; "ended: $($p.WaitForExit(15000))  exit code: $($p.ExitCode)"
           if (-not $p.HasExited) { $p.Kill(); exit 1 }
           if ($p.ExitCode -ne 0) { exit 1 }
+          # Again with an agent in it: a made-up pairing, no server, no model.
+          Set-Content pub\agent.json '{ "serverUrl": "http://localhost:9", "token": "ctra_made-up", "llama": { "externalUrl": "http://127.0.0.1:9" } }'
+          $p = Start-Process pub\ctrack-agent-gui.exe -PassThru; Start-Sleep 12; $p.Refresh()
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $w = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+          function Button($n) { $w.FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $n)).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern) }
+          (Button 'Start').Invoke(); Start-Sleep 8
+          "STATUS running:"; Get-Content pub\status.json
+          "close: $($p.CloseMainWindow())"; Start-Sleep 5
+          "alive after closing: $(-not $p.HasExited)"; $p.Refresh(); "window handle: $($p.MainWindowHandle)"
+          $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$pwd\windows-real-tray.png")
+          "second agent: "; & pub\ctrack-agent.exe run; "exit code of a second agent: $LASTEXITCODE"
+          $p.Kill(); $global:LASTEXITCODE = 0
       - name: Tests (also the lock on Windows)
         if: always()
         run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~Desktop" --logger "console;verbosity=normal"
       - name: Picture as text
         if: always()
         shell: bash
-        run: test -f windows-real.png && { echo "PNG windows-real.png"; base64 -w 400 windows-real.png | sed 's/^/B64 /'; }
+        run: for f in windows-real*.png; do echo "PNG $f"; base64 -w 400 "$f" | sed 's/^/B64 /'; done
