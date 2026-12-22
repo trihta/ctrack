@@ -1,3 +1,4 @@
+import { Attached } from "../documents";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -248,6 +249,7 @@ function EditEntry({ entry, categories, onClose }: { entry: Entry; categories: C
           if (window.confirm("Delete this entry? The balance changes, and a receipt attached to it is deleted too.")) remove.mutate(undefined, { onSuccess: onClose });
         }}>Delete</button>
       </div>
+      <Attached kind="entry" id={entry.id} />
       {formError && <p className="error">{formError}</p>}
       <ErrorText error={save.error ?? remove.error} />
     </form>

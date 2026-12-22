@@ -6,11 +6,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
+  const headers: Record<string, string> = { ...extra };
   let payload: BodyInit | undefined;
   if (method !== "GET") headers["X-Ctrack-Csrf"] = "1";
-  if (body instanceof FormData) payload = body;
+  if (body instanceof FormData || body instanceof Blob) payload = body;
   else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
@@ -36,6 +36,8 @@ export const api = {
   get: <T>(url: string) => request<T>("GET", url),
   post: <T = unknown>(url: string, body: unknown = {}) => request<T>("POST", url, body),
   put: <T = unknown>(url: string, body: unknown) => request<T>("PUT", url, body),
+  /** One file as the whole body. Its name goes in a header, because addresses end up in logs. */
+  upload: <T = unknown>(url: string, file: File) => request<T>("POST", url, file, { "X-File-Name": encodeURIComponent(file.name) }),
   del: <T = unknown>(url: string) => request<T>("DELETE", url),
 };
 
@@ -152,6 +154,18 @@ export interface Backup {
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }
 export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";
+export type RecordLink = "account" | "entry" | "planned" | "item" | "project";
+export interface DocumentLink { id: string; kind: RecordLink; recordId: string; name: string; on: string | null }
+/** A file with what is known about it; the version shown is its newest. */
+export interface Doc extends Home {
+  id: string; title: string; type: string | null; party: string | null; note: string | null; tags: string[];
+  validFrom: string | null; validUntil: string | null; noticeDays: number | null; actBy: string | null;
+  createdAt: string; changedAt: string; deletedAt: string | null; canEdit: boolean; canDelete: boolean;
+  versionId: string; versionNo: number; fileName: string; contentType: string; bytes: number; links: DocumentLink[];
+}
+export interface DocVersion { id: string; no: number; fileName: string; contentType: string; bytes: number; createdAt: string; addedBy: string | null }
+/** closed: why nothing can be stored now. "key": the server has no key for files; "backup": no backup holds them yet. */
+export interface DocStatus { maxFileBytes: number; quotaBytes: number; usedBytes: number; closed: "key" | "backup" | null }
 /** Default settings on one level; null in a user's own means "as the system is set". */
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
 /** What applies to the user, and the two levels it comes from. */

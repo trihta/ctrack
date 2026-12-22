@@ -1,3 +1,4 @@
+import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
@@ -116,6 +117,7 @@ function ItemPanel({ id }: { id: string }) {
       <p className="muted">Belongs to: {home(item)}</p>
       <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
+      <Attached kind="item" id={id} community={item.communityId} />
       <h3>Attached costs</h3>
       {attachedCosts.length ? (
         <div className="list">

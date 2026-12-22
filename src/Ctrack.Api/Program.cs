@@ -14,6 +14,13 @@ builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("App")
     ?? throw new InvalidOperationException("ConnectionStrings:App is not set")));
 builder.Services.AddSingleton<Db>();
+builder.Services.AddSingleton(sp =>
+{
+    var files = sp.GetRequiredService<IConfiguration>().GetSection("Files");
+    return new FileVault(new DiskFileStore(files["Path"] ?? "/data/files"), files["Key"]);
+});
+builder.Services.AddSingleton<FileTidying>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<FileTidying>());
 
 var auth = builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -46,6 +53,11 @@ builder.Services.AddRateLimiter(o =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerHour, Window = TimeSpan.FromHours(1) }));
+    var documentsPerHour = builder.Configuration.GetValue("Files:UploadsPerHour", 300);
+    o.AddPolicy(DocumentEndpoints.UploadPolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = documentsPerHour, Window = TimeSpan.FromHours(1) }));
     // An export reads everything a user has, photos included.
     // A backup program is known by its token: several computers behind one router must not share the ten.
     o.AddPolicy(ExportEndpoints.RatePolicy, ctx =>

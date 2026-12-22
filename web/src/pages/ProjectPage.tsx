@@ -1,3 +1,4 @@
+import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -85,6 +86,7 @@ export function ProjectPage() {
         </div>
         {edited && canEdit && <LineForm key={edited.id} line={edited} project={p} sections={sections} onClose={() => setOpen(null)} />}
       </div>
+      <Attached kind="project" id={p.id} community={p.communityId} />
       <Spending project={p} lines={lines} spending={spending} canEdit={canEdit} />
     </main>
   );

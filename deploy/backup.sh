@@ -14,7 +14,10 @@ for db in ctrack ctrack_admin; do
     | age -r "$BACKUP_AGE_RECIPIENT" > "$out/$db-$stamp.dump.age"
 done
 
-rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.dump.age"
-find "$out" -name '*.dump.age' -mtime +30 -delete
+# The documents, each encrypted already; their keys are in the dump above, CTRACK_FILES_KEY in your password manager.
+docker compose exec -T api tar -C /data/files -cf - . | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.tar.age"
+
+rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.*.age"
+find "$out" -name '*.age' -mtime +30 -delete
 rclone delete "$BACKUP_RCLONE_REMOTE" --min-age 30d
 echo "backup $stamp done"

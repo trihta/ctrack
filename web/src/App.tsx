@@ -9,6 +9,7 @@ import { Communities } from "./pages/Communities";
 import { CommunityPage } from "./pages/CommunityPage";
 import { Dashboard } from "./pages/Dashboard";
 import { Defaults } from "./pages/Defaults";
+import { Documents } from "./pages/Documents";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -50,6 +51,9 @@ export function App() {
         <Route path="/receipts" element={<Receipts />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/documents" element={<Documents view="all" />} />
+        <Route path="/documents/expiring" element={<Documents view="expiring" />} />
+        <Route path="/documents/bin" element={<Documents view="bin" />} />
         <Route path="/communities" element={<Communities />} />
         <Route path="/communities/:id" element={<CommunityPage />} />
         <Route path="/settings/defaults" element={<Defaults />} />

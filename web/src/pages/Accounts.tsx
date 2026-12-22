@@ -1,3 +1,4 @@
+import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -28,6 +29,7 @@ export function Accounts() {
                     <span className="num" style={{ fontSize: 20 }}><Money minor={a.balanceMinor} currency={a.currency} /></span>
                   </div>
                   {a.communityId && <span className="muted">Belongs to: {home(a)}</span>}
+                  <Attached kind="account" id={a.id} community={a.communityId} />
                   {(a.role === "owner" || a.role === "manager") && <Sharing account={a} />}
                 </div>
               ))}

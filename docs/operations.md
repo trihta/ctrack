@@ -98,6 +98,12 @@ docker compose exec -T postgres pg_restore -U postgres -d ctrack < ctrack.dump
 docker compose up -d && rm ctrack.dump
 ```
 
+Documents: put the folder `files` from the copy back into the volume, with the same `CTRACK_FILES_KEY` in `.env` as before. From `deploy/backup.sh` it is `files-<stamp>.tar.age`, without a folder inside.
+
+```
+docker compose cp files/. api:/data/files/ && docker compose exec -u root api chown -R 1654:1654 /data/files
+```
+
 On a new server (server lost): install.md steps 1–6 with the **same `.env`**, run the release once (creates the roles and an empty schema), then restore as above. Users' sessions and agents keep working if the domain is the same; receipt agents reconnect by themselves.
 
 ## Rotate secrets

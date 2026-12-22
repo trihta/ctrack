@@ -1,3 +1,4 @@
+import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -182,6 +183,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
+      {plan && <Attached kind="planned" id={plan.id} community={plan.communityId} />}
       <div className="row">
         <button className="primary" disabled={save.isPending}>Save</button>
         {plan && <button type="button" className="danger" onClick={() => {

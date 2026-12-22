@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Documents: a module of its own for contracts, invoices, warranties and other files. Drop in several at once, search and filter, attach them to accounts, entries, planned costs, assets and projects, share them like everything else. New versions keep the old ones, deleted documents wait 30 days in a bin, and what ends or needs notice soon is on the Overview. Files are stored encrypted. Needs CTRACK_FILES_KEY and a backup of the server first (docs/documents.md).
 - Fixed before release: on Linux the background service of the receipt agent could write to the whole home folder of the person who installed it, not only to its own folder. If you installed the service from 0.3.0-rc1, remove it and install it again with the next version.
 - Admin console › Backups: a program on a computer of yours fetches an encrypted copy of the whole server on a schedule. Only the recovery key opens it.
 - Settings › Backups: a program on your computer saves a full copy of your data there on the schedule you set, with your own folder and number of copies to keep.

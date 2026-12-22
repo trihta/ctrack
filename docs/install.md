@@ -170,7 +170,7 @@ curl -fsSL -H "Authorization: token <github token>" \
   https://raw.githubusercontent.com/trihta/ctrack/main/deploy/.env.example -o .env
 chmod 600 .env
 for v in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD \
-         CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY; do
+         CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY CTRACK_FILES_KEY; do
   sed -i "s|^$v=.*|$v=$(openssl rand -base64 32 | tr -d '\n')|" .env
 done
 nano .env

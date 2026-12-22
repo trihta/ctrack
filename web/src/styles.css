@@ -296,3 +296,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 .totals { display: flex; flex-wrap: wrap; gap: 6px 24px; font-variant-numeric: tabular-nums; }
 .totals span { color: var(--muted); } .totals b { color: var(--ink); font-weight: 600; margin-left: 4px; }
 td select { min-width: 130px; }
+
+/* documents */
+fieldset.plain { border: 0; margin: 0; padding: 0; }
+.main.drop { outline: 2px dashed var(--green); outline-offset: 6px; border-radius: var(--radius); }

@@ -161,7 +161,7 @@ public static class BackupEndpoints
         });
 
         // The owner's full copy, built as the owner, so row-level security decides what is in it. The checksum lets the program verify the file.
-        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db, IConfiguration config) =>
+        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db, FileVault vault, IConfiguration config) =>
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
             ctx.Response.Headers.CacheControl = "private, no-store";
@@ -175,7 +175,7 @@ public static class BackupEndpoints
                 ctx.Response.Headers["X-Content-SHA256"] = copy.Sha256;
                 return Results.File(path, "application/x-tar", "ctrack-system-backup.tar", enableRangeProcessing: true);
             }
-            var file = await ExportEndpoints.CreateAsync(db, owner, decimalComma: false, raw: true,
+            var file = await ExportEndpoints.CreateAsync(db, vault, owner, decimalComma: false, raw: true,
                 (c, t) => Audit.WriteAsync(c, t, "user", owner.ToString(), "backup.download", who.Agent.ToString()), ctx.RequestAborted);
             ctx.Response.RegisterForDisposeAsync(file);
             ctx.Response.Headers["X-Content-SHA256"] = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ctx.RequestAborted));

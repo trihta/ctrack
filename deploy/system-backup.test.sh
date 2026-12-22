@@ -11,6 +11,7 @@ docker compose up -d --quiet-pull --pull missing backup
 db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
 db -d ctrack -c "insert into app.users (email, display_name) values ('ana@example.com', 'Ana Marked')" > /dev/null
 db -d ctrack_admin -c "create table marked (name text); insert into marked values ('admin')" > /dev/null
+docker run --rm -v ctrack_files:/f busybox sh -c 'mkdir -p /f/ab && echo sealed-document > /f/ab/ab01 && echo x > /f/ab/ab02.part'
 db -d ctrack -c "insert into app.system_backups default values" > /dev/null
 for i in $(seq 1 60); do
   state=$(db -d ctrack -c "select case when error is not null then 'failed: ' || error when created_at is not null then 'ready' else 'waiting' end from app.system_backups")
@@ -26,6 +27,8 @@ docker compose cp "backup:/data/backups/$id.tar" "$work/copy.tar"
 if grep -aq "Marked\|ana@example.com" "$work/copy.tar"; then echo "The copy is readable without the key"; exit 1; fi
 
 mkdir "$work/open"; tar -xf "$work/copy.tar" -C "$work/open"
+[ "$(cat "$work/open/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/open/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
+[ "$(db -d ctrack -c "select app.files_open()")" = t ] || { echo "Files stay closed after a good backup"; exit 1; }
 docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17 > /dev/null
 for i in $(seq 1 30); do docker exec restore-test pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
 # The roles come from init-roles.sh on a real server.

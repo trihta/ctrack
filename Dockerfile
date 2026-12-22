@@ -18,7 +18,7 @@ COPY --from=build /out .
 RUN if [ "$PROJECT" = "Ctrack.Migrator" ]; then apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common age \
       && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y --no-install-recommends postgresql-client-17 \
       && rm -rf /var/lib/apt/lists/*; fi
-# Writable folders (Docker volumes are mounted here): keys that protect cookies, and encrypted backups.
-RUN mkdir -p /data/keys /data/backups && chown "$APP_UID" /data/keys /data/backups
+# Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups and encrypted documents.
+RUN mkdir -p /data/keys /data/backups /data/files && chown "$APP_UID" /data/keys /data/backups /data/files
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$CTRACK_ENTRY\" \"$@\"", "--"]

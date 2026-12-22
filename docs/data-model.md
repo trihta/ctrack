@@ -16,6 +16,7 @@ Last updated: 2026-12-22
   - The app chooses the id of a new entry, so sending it again after a lost connection finds the first one (`POST /api/entries`).
 - `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates later. Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
 - Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
+- Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
 - `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
 - `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
 - `entry_viewers`: for `visibility = 'custom'`, who else sees details.

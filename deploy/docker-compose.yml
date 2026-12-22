@@ -49,9 +49,12 @@ services:
       DataProtection__KeysPath: /data/keys
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
+      Files__Path: /data/files
+      Files__Key: ${CTRACK_FILES_KEY:-}
     volumes:
       - apikeys:/data/keys
       - backups:/data/backups:ro
+      - files:/data/files
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge]
@@ -79,8 +82,10 @@ services:
     environment:
       CTRACK_BACKUP_CS: Host=postgres;Database=ctrack;Username=postgres;Password=${POSTGRES_PASSWORD}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      CTRACK_FILES_PATH: /data/files
     volumes:
       - backups:/data/backups
+      - files:/data/files:ro
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend]
@@ -95,6 +100,7 @@ services:
       DataProtection__KeysPath: /data/keys
       Admin__TrustProxyHeaders: ${CTRACK_ADMIN_ALLOW:+true}
       Backups__KeySet: ${BACKUP_AGE_RECIPIENT:+true}
+      Files__KeySet: ${CTRACK_FILES_KEY:+true}
     volumes:
       - adminkeys:/data/keys
     ports:
@@ -134,5 +140,6 @@ volumes:
   apikeys: {}
   adminkeys: {}
   backups: {}
+  files: {}
   caddy_data: {}
   caddy_config: {}

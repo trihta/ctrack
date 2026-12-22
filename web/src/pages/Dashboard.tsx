@@ -1,3 +1,4 @@
+import { standing, useDocuments } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
@@ -34,6 +35,7 @@ export function Dashboard() {
     <main className="page">
       <h1>Overview</h1>
       <BackupNotice />
+      <DocumentNotice />
       <div className="stats">
         <Stat label="Total assets, net of debts" value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
         <Stat label="Of that in property and goods" value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
@@ -147,4 +149,18 @@ function MyCommunities() {
 
 function Stat({ label, value, good }: { label: string; value: string; good?: boolean }) {
   return <div><span>{label}</span><b className={good ? "pos" : undefined}>{value}</b></div>;
+}
+
+/** Contracts, insurance and warranties that end soon, or whose notice is due. */
+function DocumentNotice() {
+  const { data } = useDocuments();
+  const soon = addDays(today(), 30);
+  const due = (data ?? []).filter((d) => d.validUntil && d.validUntil >= today() && (d.actBy ?? d.validUntil) <= soon);
+  if (due.length === 0) return null;
+  return (
+    <p className="card" role="status"><span>
+      {due.length === 1 ? <>{due[0].title} {standing(due[0]) ? "needs notice now" : due[0].noticeDays ? "needs notice soon" : "ends soon"}: it is valid until {date(due[0].validUntil)}. </> : `${due.length} documents end or need notice within 30 days. `}
+      <Link to="/documents/expiring">Look at {due.length === 1 ? "it" : "them"}</Link>
+    </span></p>
+  );
 }

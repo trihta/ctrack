@@ -11,8 +11,9 @@ namespace Ctrack.Migrator;
 /// database's superuser password and no way in or out but the database, so the API and the admin console never hold that right.
 /// Each database is dumped and encrypted in one pipe: nothing readable touches the disk. The key is the public half of the
 /// recovery key from the server's .env; nothing in the database can change it.
+/// The stored documents go along as they are: each is encrypted already, and its key is in the encrypted dump.
 /// </summary>
-public sealed partial class SystemBackup(string connectionString, string recipient, string directory, TextWriter log)
+public sealed partial class SystemBackup(string connectionString, string recipient, string directory, TextWriter log, string? files = null)
 {
     private static readonly string[] Databases = ["ctrack", "ctrack_admin"];
 
@@ -47,11 +48,12 @@ public sealed partial class SystemBackup(string connectionString, string recipie
             error = "other";
         }
         await using var save = data.CreateCommand("""
-            update app.system_backups set error = @e, bytes = @b, sha256 = @s, created_at = case when @e is null then now() end, finished_at = now() where id = @id
+            update app.system_backups set error = @e, bytes = @b, sha256 = @s, with_files = @f and @e is null, created_at = case when @e is null then now() end, finished_at = now() where id = @id
             """);
         save.Parameters.Add(new NpgsqlParameter("e", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("b", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = error is null ? bytes : DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)sha256 ?? DBNull.Value });
+        save.Parameters.AddWithValue("f", files is not null);
         save.Parameters.AddWithValue("id", id);
         await save.ExecuteNonQueryAsync(ct);
         log.WriteLine(error is null ? $"Backup ready, {bytes} bytes." : $"No backup: {error}.");
@@ -68,7 +70,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
         await using (var data = NpgsqlDataSource.Create(connectionString))
         await using (var size = data.CreateCommand("select sum(pg_database_size(datname))::bigint from pg_database where datname in ('ctrack', 'ctrack_admin')"))
             // A dump is compressed, so twice (parts and the finished file) the databases' size is on the safe side.
-            if (new DriveInfo(directory).AvailableFreeSpace < 2 * (long)(await size.ExecuteScalarAsync(ct))!) return ("space", 0, null);
+            if (new DriveInfo(directory).AvailableFreeSpace < 2 * (long)(await size.ExecuteScalarAsync(ct))! + StoredFiles().Sum(f => f.Length)) return ("space", 0, null);
 
         var finished = Path.Combine(directory, $"{id}.tar");
         var parts = new List<string>();
@@ -81,7 +83,11 @@ public sealed partial class SystemBackup(string connectionString, string recipie
                 if (!await DumpAsync(database, part, ct)) return ("other", 0, null);
             }
             await using (var tar = new TarWriter(new FileStream(finished + ".new", FileMode.Create, FileAccess.Write)))
+            {
                 foreach (var part in parts) await tar.WriteEntryAsync(part, Path.GetFileName(part), ct);
+                // After the dump: every document it knows is on the disk, because nothing is deleted while a backup is asked for.
+                foreach (var file in StoredFiles()) await tar.WriteEntryAsync(file.FullName, "files/" + Path.GetRelativePath(files!, file.FullName).Replace('\\', '/'), ct);
+            }
             string sha256;
             await using (var file = File.OpenRead(finished + ".new")) sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
             File.Move(finished + ".new", finished, overwrite: true);
@@ -94,6 +100,9 @@ public sealed partial class SystemBackup(string connectionString, string recipie
             foreach (var part in parts) File.Delete(part);
         }
     }
+
+    private IEnumerable<FileInfo> StoredFiles() => files is null || !Directory.Exists(files) ? []
+        : new DirectoryInfo(files).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.Extension != ".part"); // still arriving
 
     private async Task<bool> DumpAsync(string database, string target, CancellationToken ct)
     {
