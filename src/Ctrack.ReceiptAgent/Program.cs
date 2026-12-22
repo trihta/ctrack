@@ -48,10 +48,9 @@ try
         {
             if (argList.Count < 3) { Console.Error.WriteLine("Usage: ctrack-agent pair <server-url> <code> [--name \"Home PC\"]"); return 2; }
             var serverUrl = argList[1];
-            if (!serverUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !serverUrl.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
-            { Console.Error.WriteLine("Use the https:// address of your ctrack server."); return 2; }
+            if (ServerAddress.Problem(serverUrl) is { } problem) { Console.Error.WriteLine(problem); return 2; }
             var (agentId, token) = await CtrackClient.For(serverUrl, null).PairAsync(argList[2], name ?? Environment.MachineName, cts.Token);
-            config.ServerUrl = serverUrl.TrimEnd('/');
+            config.ServerUrl = ServerAddress.Clean(serverUrl);
             config.Token = token;
             config.Save();
             Console.WriteLine($"Paired as agent {agentId}. Settings saved to {config.Path}.");

@@ -13,11 +13,19 @@ public static class ServiceManager
         : OperatingSystem.IsLinux() ? new SystemdServiceManager(user)
         : throw new PlatformNotSupportedException("The background service is supported on Windows and Linux only.");
 
-    /// <summary>On Linux the installing user: with sudo or doas that is not the user this process runs as (root).</summary>
-    public static string InstallingUser(Func<string, string?> environment, string current) =>
+    /// <summary>
+    /// On Linux the installing user: with sudo, doas or pkexec (the desktop app) that is not the user this process runs as
+    /// (root). pkexec gives a number only.
+    /// </summary>
+    public static string InstallingUser(Func<string, string?> environment, string current, Func<string, string?>? userName = null) =>
         environment("SUDO_USER") is { Length: > 0 } sudo ? sudo
         : environment("DOAS_USER") is { Length: > 0 } doas ? doas
+        : environment("PKEXEC_UID") is { Length: > 0 } uid ? (userName ?? UserName)(uid) ?? uid
         : current;
+
+    /// <summary>The name of a user number on Linux, or null.</summary>
+    public static string? UserName(string uid) =>
+        uid.All(char.IsAsciiDigit) && Run(new ServiceCommand("/usr/bin/id", ["-nu", uid])) is { ExitCode: 0 } found ? found.Output.Trim() : null;
 
     /// <summary>How to run a service command that needs administrator (root) rights, for messages.</summary>
     public static string Hint(string action, bool? windows = null) => windows ?? OperatingSystem.IsWindows()

@@ -12,7 +12,7 @@ public sealed record ReceiptResult(string? Store, DateOnly? PurchasedOn, long? T
 public sealed class AgentUnauthorizedException() : Exception("The server rejected this agent's token. Pair it again (ctrack-agent pair ...).");
 
 /// <summary>Talks to the ctrack server's /agent API. Only outgoing HTTPS; nothing listens on this computer.</summary>
-public sealed class CtrackClient
+public sealed class CtrackClient : IDisposable
 {
     public static readonly string Version = typeof(CtrackClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -28,6 +28,8 @@ public sealed class CtrackClient
 
     public static CtrackClient For(string serverUrl, string? token) =>
         new(new HttpClient { BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(60) }, token);
+
+    public void Dispose() => _http.Dispose();
 
     public async Task<(Guid AgentId, string Token)> PairAsync(string code, string? name, CancellationToken ct = default)
     {

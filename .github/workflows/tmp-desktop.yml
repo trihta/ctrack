@@ -6,10 +6,55 @@ on:
 permissions:
   contents: read
 jobs:
-  versions:
+  linux:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          for p in avalonia avalonia.desktop avalonia.themes.fluent avalonia.skia avalonia.headless.xunit tmds.dbus.protocol; do
-            echo "$p $(curl -fsS https://api.nuget.org/v3-flatcontainer/$p/index.json | jq -r '.versions[]' | grep -v -- - | grep -E '^(11|0)\.' | tail -10 | tr '\n' ' ')"
-          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~Desktop" --logger "console;verbosity=normal"
+        env:
+          CTRACK_SCREENSHOTS: ${{ runner.temp }}/shots
+      - name: The published program on a virtual screen
+        if: always()
+        run: |
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/pub"
+          ls -la "$RUNNER_TEMP/pub"
+          sudo apt-get install -y -qq xvfb x11-apps imagemagick xdotool > /dev/null
+          export DISPLAY=:7; Xvfb :7 -screen 0 1100x900x24 & sleep 2
+          "$RUNNER_TEMP/pub/ctrack-agent-gui" & P=$!; sleep 12
+          mkdir -p "$RUNNER_TEMP/shots"; import -window root "$RUNNER_TEMP/shots/linux-real.png"
+          xdotool search --name "cTrack receipt agent" | head -1
+          kill -TERM $P; wait $P; echo "exit code after SIGTERM: $?"
+      - name: Pictures as text
+        if: always()
+        run: for f in "$RUNNER_TEMP"/shots/*.png; do echo "PNG $(basename "$f")"; base64 -w 400 "$f" | sed 's/^/B64 /'; done
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - name: The published program
+        shell: pwsh
+        run: |
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r win-x64 --self-contained -o pub
+          dotnet publish src/Ctrack.ReceiptAgent -c Release -r win-x64 --self-contained -o pub
+          Get-ChildItem pub | Format-Table Name, Length
+          $p = Start-Process pub\ctrack-agent-gui.exe -PassThru
+          Start-Sleep 15
+          $p.Refresh(); "alive: $(-not $p.HasExited)  title: '$($p.MainWindowTitle)'"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$pwd\windows-real.png")
+          "close: $($p.CloseMainWindow())"; "ended: $($p.WaitForExit(15000))  exit code: $($p.ExitCode)"
+          if (-not $p.HasExited) { $p.Kill(); exit 1 }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Tests (also the lock on Windows)
+        if: always()
+        run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~Desktop" --logger "console;verbosity=normal"
+      - name: Picture as text
+        if: always()
+        shell: bash
+        run: test -f windows-real.png && { echo "PNG windows-real.png"; base64 -w 400 windows-real.png | sed 's/^/B64 /'; }

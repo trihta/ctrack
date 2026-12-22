@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Ctrack.ReceiptAgent.Desktop"
+        x:Class="Ctrack.ReceiptAgent.Desktop.MainWindow"
+        x:DataType="app:ShellViewModel"
+        Title="cTrack receipt agent"
+        Icon="avares://ctrack-agent-gui/Assets/app.ico"
+        Width="780" Height="780" MinWidth="600" MinHeight="640"
+        WindowStartupLocation="CenterScreen">
+  <Window.DataTemplates>
+    <DataTemplate DataType="app:PairingViewModel"><app:PairingView /></DataTemplate>
+    <DataTemplate DataType="app:MainViewModel"><app:MainView /></DataTemplate>
+    <DataTemplate DataType="app:ProblemViewModel">
+      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="16" Margin="0,24" MaxWidth="520" HorizontalAlignment="Left" />
+    </DataTemplate>
+  </Window.DataTemplates>
+  <DockPanel Margin="24,18,24,20">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,16">
+      <Image Source="avares://ctrack-agent-gui/Assets/logo.png" Width="32" Height="32" />
+      <TextBlock Classes="h1" Text="cTrack" FontSize="22" VerticalAlignment="Center" />
+      <TextBlock Text="receipt agent" FontSize="16" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+    </StackPanel>
+    <ContentControl Content="{Binding Page}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+  </DockPanel>
+</Window>

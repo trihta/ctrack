@@ -51,6 +51,9 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON A
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 BSD
+# The fonts of the desktop app.
+FONTS=$(cd "$(dirname "$0")/.." && pwd)/src/Ctrack.ReceiptAgent.Desktop/Assets/Fonts
+for font in Inter SpaceGrotesk; do cp "$FONTS/$font-LICENSE.txt" "$DEST/font-$font-LICENSE.txt"; done
 ZXING=$(commit zxingcpp "$(sed -n 's/.*Include="ZXingCpp" Version="\([^"]*\)".*/\1/p' "$PACKAGES")")
 licences zxing-cpp zxing-cpp/zxing-cpp "$ZXING" "(core/(.*/)?)?"
 # Its barcode writer, a submodule.
