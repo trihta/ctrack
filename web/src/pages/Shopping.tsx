@@ -18,7 +18,7 @@ export function Shopping() {
 
   return (
     <main className="page narrow">
-      <h1>Shopping list</h1>
+      <h1>Purchase list</h1>
       <form className="fields" onSubmit={(e) => { e.preventDefault(); add.mutate({ text }, { onSuccess: () => setText("") }); }}>
         <Field label="Add" wide><input value={text} onChange={(e) => setText(e.target.value)} required placeholder="Lemons" /></Field>
         <ShareSelect value={community} onChange={setCommunity} />

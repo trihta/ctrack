@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Ctrack.Core;
+using Npgsql;
+using NpgsqlTypes;
+using static Ctrack.Api.Sql;
+
+namespace Ctrack.Api;
+
+/// <summary>
+/// A user's own data as one ZIP: a CSV per list, everything again as JSON, and the receipt photos.
+/// Runs as the user, so row-level security applies: nothing in it is more than the app shows them.
+/// </summary>
+public static class ExportEndpoints
+{
+    public const string RatePolicy = "export";
+
+    // "Own" means owned or recorded by the user. What others share with them is left out, apart from entries they made there.
+    private static readonly (string File, string Sql)[] Lists =
+    [
+        ("profile", """select email, display_name as name, created_at as "createdAt" from app.users where id = @me"""),
+        ("communities", """
+            select c.name, m.role, m.joined_at as "joinedAt" from app.community_members m join app.communities c on c.id = m.community_id
+            where m.user_id = @me order by c.name
+            """),
+        ("accounts", """
+            select a.id, a.name, a.kind, a.type, a.currency::text as currency, a.opening_minor * 0.01 as "openingBalance", p.name as "envelopeOf", a.archived, a.created_at as "createdAt"
+            from app.accounts a left join app.accounts p on p.id = a.parent_id where a.owner_id = @me order by a.name
+            """),
+        ("entries", """
+            select e.id, e.occurred_on as date, e.kind, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
+                   d.payee_text as contact, c.name as category, d.note, array_to_string(d.tags, ', ') as tags,
+                   e.visibility, d.entry_id is null as "detailsHidden", e.created_by = @me as "recordedByMe", e.source, e.created_at as "createdAt"
+            from app.entries e left join app.accounts a on a.id = e.account_id left join app.accounts t on t.id = e.to_account_id
+            left join app.entry_details d on d.entry_id = e.id left join app.categories c on c.id = d.category_id
+            where e.created_by = @me or a.owner_id = @me or t.owner_id = @me order by e.occurred_on, e.created_at
+            """),
+        ("planned", """
+            select r.name, r.next_due as "nextDue", r.expected_minor * 0.01 as amount, r.currency::text as currency, r.interval_unit as "repeatUnit", r.interval_count as "repeatEvery",
+                   a.name as account, c.name as category, r.payee_text as contact, r.note, r.iban, r.reference, r.active
+            from app.recurring_costs r left join app.accounts a on a.id = r.account_id left join app.categories c on c.id = r.category_id
+            where r.owner_id = @me order by r.next_due
+            """),
+        ("categories", """
+            select name, kind, grp as "group", monthly_budget_minor * 0.01 as "monthlyBudget", archived from app.categories where owner_id = @me order by kind, name
+            """),
+        ("contacts", """
+            select p.name, c.name as "usualCategory" from app.payees p left join app.categories c on c.id = p.default_category_id where p.owner_id = @me order by p.name
+            """),
+        ("assets", """
+            select i.name, i.category, i.status, p.name as "partOf", l.name as location, i.purchased_on as "purchasedOn", i.purchase_minor * 0.01 as "purchasePrice", i.currency::text as currency,
+                   app.asset_value(i.id) * 0.01 as value, i.warranty_until as "warrantyUntil", i.serial, i.sold_on as "soldOn", i.sold_minor * 0.01 as "soldFor", i.notes
+            from app.items i left join app.items p on p.id = i.parent_id left join app.locations l on l.id = i.location_id where i.owner_id = @me order by i.name
+            """),
+        ("items", """
+            select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.min_qty as "minimum", p.barcode, l.name as location, p.archived
+            from app.products p left join app.locations l on l.id = p.default_location_id where p.owner_id = @me order by p.name
+            """),
+        ("stock", """
+            select p.name as item, b.qty_initial as bought, b.qty_left as "left", p.unit, b.total_minor * 0.01 as price, b.currency::text as currency, b.purchased_on as "purchasedOn",
+                   b.store as merchant, b.best_before as "bestBefore", b.opened_on as "openedOn", b.status, l.name as location
+            from app.stock_batches b join app.products p on p.id = b.product_id left join app.locations l on l.id = b.location_id
+            where p.owner_id = @me or b.added_by = @me order by b.purchased_on
+            """),
+        ("purchase-list", """
+            select s.text, p.name as item, s.qty, s.source, s.created_at as "createdAt", s.done_at as "doneAt"
+            from app.shopping_items s left join app.products p on p.id = s.product_id where s.owner_id = @me or s.added_by = @me order by s.created_at
+            """),
+        ("locations", """
+            select l.name, t.name as type from app.locations l left join app.location_types t on t.id = l.type_id where l.owner_id = @me order by l.name
+            """),
+        ("receipts", """
+            select r.id, r.entry_id as "entryId", r.store as merchant, r.purchased_on as date, r.total_minor * 0.01 as total,
+                   l.line_no as "lineNo", l.line_text as item, l.qty as quantity, l.total_minor * 0.01 as amount, p.name as "matchedItem"
+            from app.receipts r left join app.receipt_lines l on l.receipt_id = r.id left join app.products p on p.id = l.product_id
+            where r.created_by = @me order by r.purchased_on, r.id, l.line_no
+            """),
+    ];
+
+    public static void MapExportEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api").RequireAuthorization();
+
+        // decimalComma: spreadsheets in many countries expect "12,50" and semicolons between the columns.
+        api.MapGet("/export", async (bool? decimalComma, HttpContext ctx, Db db) =>
+        {
+            // On disk, not in memory: photos can add up. The file disappears when the response has been sent.
+            var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
+                UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            });
+            try
+            {
+                await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
+                {
+                    using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true)) await WriteAsync(zip, c, t, ctx.User.UserId(), decimalComma ?? false);
+                    await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export");
+                    return true;
+                }, ctx.RequestAborted);
+                file.Position = 0;
+            }
+            catch
+            {
+                await file.DisposeAsync();
+                throw;
+            }
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(file, "application/zip", $"ctrack-export-{DateTime.UtcNow:yyyy-MM-dd}.zip");
+        }).RequireRateLimiting(RatePolicy);
+    }
+
+    private static async Task WriteAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me, bool decimalComma)
+    {
+        var all = new Dictionary<string, object?> { ["format"] = 1, ["exportedAt"] = DateTime.UtcNow };
+        foreach (var (name, sql) in Lists)
+        {
+            var rows = await Cmd(c, t, sql).P("me", me, NpgsqlDbType.Uuid).RowsAsync();
+            all[name] = rows;
+            if (rows.Count > 0) await TextAsync(zip, $"{name}.csv", Csv(rows, decimalComma));
+        }
+        await TextAsync(zip, "data.json", JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+
+        // One photo at a time.
+        var photos = await Cmd(c, t, "select id, content_type as type from app.receipt_scans where created_by = @me and image is not null order by created_at")
+            .P("me", me, NpgsqlDbType.Uuid).RowsAsync();
+        foreach (var p in photos)
+        {
+            var ext = p["type"] switch { "image/jpeg" => "jpg", "image/png" => "png", "image/heif" => "heif", "image/tiff" => "tiff", "application/pdf" => "pdf", _ => "bin" };
+            if (await Cmd(c, t, "select image from app.receipt_scans where id = @id").P("id", p["id"], NpgsqlDbType.Uuid).ExecuteScalarAsync() is not byte[] bytes) continue;
+            await using var entry = zip.CreateEntry($"receipt-photos/{p["id"]}.{ext}", CompressionLevel.NoCompression).Open();
+            await entry.WriteAsync(bytes);
+        }
+    }
+
+    private static async Task TextAsync(ZipArchive zip, string name, string text)
+    {
+        // The byte order mark makes Excel read č, š and ž correctly.
+        await using var w = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(name.EndsWith(".csv", StringComparison.Ordinal)));
+        await w.WriteAsync(text);
+    }
+
+    internal static string Csv(List<Dictionary<string, object?>> rows, bool decimalComma)
+    {
+        var separator = decimalComma ? ';' : ',';
+        var numbers = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        if (decimalComma) numbers.NumberFormat.NumberDecimalSeparator = ",";
+        var csv = new StringBuilder();
+        csv.AppendJoin(separator, rows[0].Keys).Append("\r\n");
+        foreach (var row in rows) csv.AppendJoin(separator, row.Values.Select(Cell)).Append("\r\n");
+        return csv.ToString();
+
+        string Cell(object? value)
+        {
+            var text = value switch
+            {
+                null => "",
+                bool b => b ? "yes" : "no",
+                decimal d => d.ToString("0.00##", numbers),
+                DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DateTime d => d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                // A text that starts like a formula would be run by a spreadsheet; the apostrophe makes it text.
+                string s => s.Length > 0 && "=+-@\t\r".Contains(s[0]) ? "'" + s : s,
+                IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+                _ => value.ToString() ?? "",
+            };
+            return text.AsSpan().IndexOfAny(['"', ',', ';', '\n', '\r']) >= 0 ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
+        }
+    }
+}

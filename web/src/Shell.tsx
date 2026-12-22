@@ -15,7 +15,7 @@ const modules: Module[] = [
   { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
   { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
-  { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Shopping"]] },
+  { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase list"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
   { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"]] },
 ];

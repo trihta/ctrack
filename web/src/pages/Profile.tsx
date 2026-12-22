@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Me } from "../api";
-import { Section } from "../ui";
+import { Section, useDefaults } from "../ui";
 
 export function Profile() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
+  const prefs = useDefaults();
   return (
     <main className="page narrow">
       <h1>Profile</h1>
@@ -15,7 +16,12 @@ export function Profile() {
         </div>
         <p className="muted">Your name and email come from the account you sign in with. Change them there.</p>
       </Section>
-      <p className="muted">Defaults, formats, lists and receipt reading are under <Link to="/settings/defaults">Settings</Link>.</p>
+      <Section title="Export your data">
+        <p className="muted">Downloads a ZIP file with everything you own or recorded: accounts and entries, planned costs, assets, stock, contacts, lists, receipts and receipt photos. Each list is a table (CSV) for Excel or similar, and all of it is also in one JSON file. What other people only share with you is not included.</p>
+        <div className="row"><a className="btn" href={`/api/export?decimalComma=${(1.5).toLocaleString(prefs.locale ?? undefined).includes(",")}`} download>Export data</a></div>
+        <p className="muted small">The file is not encrypted. Keep it in a safe place.</p>
+      </Section>
+      <p className="muted">Default settings, lists and receipt reading are under <Link to="/settings/defaults">Settings</Link>.</p>
     </main>
   );
 }

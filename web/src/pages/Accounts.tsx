@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "../api";
 import { parseMoney } from "../format";
+import { CurrencySelect } from "../CurrencySelect";
 import { communityOf, createIn, settle, startHome } from "../home";
 import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
@@ -65,7 +66,7 @@ function NewAccount() {
             {["checking", "savings", "cash", "credit", "investment", "loan"].map((t) => <option key={t}>{t}</option>)}
           </select>
         </Field>
-        <Field label="Currency"><input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} /></Field>
+        <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
         <Field label="Opening balance"><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" /></Field>
         <ShareSelect value={community} onChange={setCommunity} />
         <button className="primary" disabled={create.isPending}>Create</button>

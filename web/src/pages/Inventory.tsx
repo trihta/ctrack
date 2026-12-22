@@ -123,7 +123,7 @@ function ItemPanel({ id }: { id: string }) {
             <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor)}</span></div>
           ))}
         </div>
-      ) : <p className="muted">No costs attached yet. Give a payee this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
+      ) : <p className="muted">No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
       <h3>Recurring</h3>
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>

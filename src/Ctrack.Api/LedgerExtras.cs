@@ -185,18 +185,32 @@ public static class LedgerExtras
             });
         });
 
-        // Income and spending per month over the accounts the user can see (transfers excluded).
+        // Income and spending per month over the accounts the user can see (transfers excluded), in the default currency.
         api.MapGet("/reports/cashflow", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
+        {
+            var currency = (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!;
+            return Results.Ok(await Cmd(c, t, """
                 with m as (
                   select generate_series(date_trunc('month', current_date) - make_interval(months => @n - 1),
                                          date_trunc('month', current_date), interval '1 month')::date as month)
                 select to_char(m.month, 'YYYY-MM') as month,
                        coalesce(sum(e.amount_minor) filter (where e.kind = 'income'), 0)::bigint as "incomeMinor",
                        coalesce(sum(e.amount_minor) filter (where e.kind = 'expense'), 0)::bigint as "expenseMinor"
-                from m left join app.entries e on date_trunc('month', e.occurred_on) = m.month
+                from m left join app.entries e on date_trunc('month', e.occurred_on) = m.month and e.currency = @currency
                 group by m.month order by m.month
-                """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).RowsAsync())));
+                """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("currency", currency, NpgsqlDbType.Char).RowsAsync());
+        }));
+
+        // Names to choose from when recording an entry: the contact list, then whoever appears in entries the user can read.
+        api.MapGet("/contacts/names", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select distinct on (lower(name)) name, "defaultCategoryId", listed from (
+                  select trim(name) as name, default_category_id as "defaultCategoryId", true as listed, 1 as n from app.payees
+                  union all
+                  select trim(payee_text), null, false, 2 from app.entry_details where trim(payee_text) <> '') x
+                order by lower(name), n, "defaultCategoryId" nulls last
+                limit 2000
+                """).RowsAsync())));
     }
 
     private static bool DevSignInEnabled(IConfiguration config, IHostEnvironment env) =>

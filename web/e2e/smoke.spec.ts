@@ -49,7 +49,7 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   const entry = page.getByRole("form", { name: "New entry" });
   await entry.getByRole("button", { name: "Expense" }).click();
   await entry.getByLabel("Amount").fill("12,34");
-  await entry.getByLabel("Payee").fill("Corner shop");
+  await entry.getByLabel("Paid to").fill("Corner shop");
   await entry.getByLabel("Category").selectOption({ label: "Groceries" });
   await entry.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Corner shop/ })).toBeVisible();
@@ -230,13 +230,23 @@ test("the plus button on a phone opens a new entry from any page", async ({ page
   await expect(form.getByLabel("Amount")).toBeFocused();
   await form.getByLabel("Amount").fill("3,20");
   await form.getByLabel("From account").selectOption(cash);
-  await form.getByLabel("Payee").fill("Kiosk");
+  await form.getByLabel("Paid to").fill("Kiosk");
   await shot(page, "new-entry");
   await form.getByRole("button", { name: "Save" }).click();
   // The form closes and the ledger shows the account it went to.
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("row", { name: /Kiosk/ })).toBeVisible();
+
+  // The name is offered the next time, found by a part of it and chosen with the keyboard.
+  await page.locator(".addbox button").click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await form.getByLabel("Paid to").fill("osk");
+  await expect(page.getByRole("option", { name: "Kiosk" })).toBeVisible();
+  await form.getByLabel("Paid to").press("ArrowDown");
+  await form.getByLabel("Paid to").press("Enter");
+  await expect(form.getByLabel("Paid to")).toHaveValue("Kiosk");
+  await expect(page.getByRole("option")).toHaveCount(0);
 });
 
 test("the plus button on a phone scans one receipt from any page", async ({ page }) => {
@@ -373,13 +383,14 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await ok(page, "POST", "/api/accounts", { name: "Card", openingMinor: 123456 });
   await ok(page, "POST", "/api/accounts", { name: "Wallet" });
   await page.goto("/settings/defaults");
-  await page.getByLabel("Account", { exact: true }).selectOption({ label: "Wallet" });
-  await page.getByLabel("Ledger opens with").selectOption("all");
-  await page.getByLabel("Who sees the details").selectOption("amount_only");
-  await page.getByLabel("Currency").fill("USD");
-  await page.getByLabel("Numbers and dates").selectOption("de-DE");
+  await page.getByLabel("Default account").selectOption({ label: "Wallet" });
+  await page.getByLabel("Ledger view").selectOption("all");
+  await page.getByLabel("Visibility of entry details").selectOption("amount_only");
+  await expect(page.getByLabel("Default currency").locator("option:checked")).toHaveText("System default (EUR)");
+  await page.getByLabel("Default currency").selectOption("USD");
+  await page.getByLabel("Regional format").selectOption("de-DE");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByText("The settings have been saved.")).toBeVisible();
   await shot(page, "defaults");
 
   await page.goto("/ledger");

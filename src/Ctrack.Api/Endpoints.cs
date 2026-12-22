@@ -30,6 +30,7 @@ public static class Endpoints
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
         app.MapLedgerExtras();
+        app.MapExportEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
@@ -85,6 +86,12 @@ public static class Endpoints
             var me = ctx.User.UserId();
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
+                var currency = (body.Currency ?? "EUR").Trim().ToUpperInvariant();
+                await using (var known = new NpgsqlCommand("select 1 from app.currencies where code = @c and active", conn, tx))
+                {
+                    known.Parameters.AddWithValue("c", currency);
+                    if (await known.ExecuteScalarAsync() is null) return Results.BadRequest("Choose a currency from the list");
+                }
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.accounts (owner_id, name, kind, type, currency, parent_id, opening_minor, default_visibility,
                                               community_id, community_role)
@@ -95,7 +102,7 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("name", body.Name.Trim());
                 cmd.Parameters.AddWithValue("kind", body.Kind ?? "real");
                 cmd.Parameters.AddWithValue("type", body.Type ?? "checking");
-                cmd.Parameters.AddWithValue("cur", (body.Currency ?? "EUR").ToUpperInvariant());
+                cmd.Parameters.AddWithValue("cur", currency);
                 cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)body.ParentId ?? DBNull.Value });
                 cmd.Parameters.AddWithValue("opening", body.OpeningMinor);
                 cmd.Parameters.AddWithValue("vis", body.DefaultVisibility ?? Visibility.Account);

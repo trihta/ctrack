@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Account } from "../api";
+import { CurrencySelect } from "../CurrencySelect";
 import { ErrorText, Loading, useAction, useCommunities, useDefaults } from "../ui";
 
 const formats: [string, string][] = [["sl-SI", "Slovenian"], ["de-DE", "German"], ["hr-HR", "Croatian"], ["it-IT", "Italian"], ["en-GB", "English (UK)"], ["en-US", "English (US)"]];
@@ -18,64 +19,74 @@ export function Defaults() {
   return <DefaultsForm accounts={accounts.data ?? []} communities={communities.data ?? []} />;
 }
 
+const visibilities: Record<string, string> = { by_account: "Set per account", account: "All members of the account", amount_only: "Amount only" };
+const ledgers: Record<string, string> = { one: "Default account", all: "All accounts" };
+const formatName = (id: string) => (id === "browser" ? "Browser setting" : formats.find(([f]) => f === id)?.[1] ?? id);
+
 function DefaultsForm({ accounts, communities }: { accounts: Account[]; communities: { id: string; name: string }[] }) {
-  const now = useDefaults();
-  const [currency, setCurrency] = useState(now.defaultCurrency);
-  const [visibility, setVisibility] = useState<string>(now.defaultVisibility ?? "");
-  const [account, setAccount] = useState(now.defaultAccountId ?? "");
-  const [community, setCommunity] = useState(now.defaultCommunityId ?? "");
-  const [all, setAll] = useState(now.ledgerShowsAll ? "all" : "one");
-  const [locale, setLocale] = useState(now.locale ?? "");
-  const save = useAction((b: object) => api.put("/api/preferences/defaults", b), [["preferences"]]);
+  const { own, system, defaultAccountId, defaultCommunityId } = useDefaults();
+  const [currency, setCurrency] = useState(own.defaultCurrency ?? "");
+  const [visibility, setVisibility] = useState<string>(own.defaultVisibility ?? "");
+  const [account, setAccount] = useState(defaultAccountId ?? "");
+  const [community, setCommunity] = useState(defaultCommunityId ?? "");
+  const [ledger, setLedger] = useState(own.ledgerShowsAll === null ? "" : own.ledgerShowsAll ? "all" : "one");
+  const [locale, setLocale] = useState(own.locale ?? "");
+  const save = useAction((b: object) => api.put("/api/preferences/defaults", b), [["preferences"], ["networth"], ["cashflow"]]);
   // "Saved" disappears with the next change.
   const change = (set: (v: string) => void) => (v: string) => { save.reset(); set(v); };
+  const follow = (what: string | null | undefined) => `System default (${what})`;
+  const effective = locale || system.locale;
 
   return (
     <main className="page">
       <div>
-        <h1>Defaults</h1>
-        <p className="muted">What new entries, accounts and plans start with. You can change it each time.</p>
+        <h1>Default settings</h1>
+        <p className="muted">These settings apply to your user account only and take precedence over the system defaults defined by the administrator.</p>
       </div>
-      <form className="settings" aria-label="Defaults" onSubmit={(e) => {
+      <form className="settings" aria-label="Default settings" onSubmit={(e) => {
         e.preventDefault();
         save.mutate({
-          defaultCurrency: currency, defaultVisibility: visibility || null, defaultAccountId: account || null, defaultCommunityId: community || null,
-          ledgerShowsAll: all === "all", locale: locale || null,
+          defaultCurrency: currency || null, defaultVisibility: visibility || null, defaultAccountId: account || null, defaultCommunityId: community || null,
+          ledgerShowsAll: ledger ? ledger === "all" : null, locale: locale || null,
         });
       }}>
-        <Row id="d-account" title="Account" text="Chosen first for new entries, receipts and bills">
+        <Row id="d-account" title="Default account" text="Preselected when recording entries, receipts and bills.">
           <select id="d-account" value={account} onChange={(e) => change(setAccount)(e.target.value)}>
-            <option value="">The first one</option>
+            <option value="">First available account</option>
             {accounts.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </Row>
-        <Row id="d-ledger" title="Ledger opens with" text="You can pick other accounts there at any time">
-          <select id="d-ledger" value={all} onChange={(e) => change(setAll)(e.target.value)}><option value="one">The account above</option><option value="all">All accounts</option></select>
+        <Row id="d-ledger" title="Ledger view" text="Accounts displayed when the ledger is opened.">
+          <select id="d-ledger" value={ledger} onChange={(e) => change(setLedger)(e.target.value)}>
+            <option value="">{follow(ledgers[system.ledgerShowsAll ? "all" : "one"])}</option>
+            {Object.entries(ledgers).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
         </Row>
-        <Row id="d-visibility" title="Who sees the details" text="Payee, category and note of new entries in shared accounts">
+        <Row id="d-visibility" title="Visibility of entry details" text="Who can view the contact, category and note of new entries in shared accounts.">
           <select id="d-visibility" value={visibility} onChange={(e) => change(setVisibility)(e.target.value)}>
-            <option value="">As each account is set</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>
+            <option value="">{follow(visibilities[system.defaultVisibility ?? "by_account"])}</option>
+            {Object.entries(visibilities).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Row>
-        <Row id="d-community" title="Share new things with" text="Accounts, plans, lists, shopping and assets you add">
+        <Row id="d-community" title="Default ownership" text="Applied to new accounts, planned costs, lists and assets.">
           <select id="d-community" value={community} onChange={(e) => change(setCommunity)(e.target.value)}>
-            <option value="">Only me</option>
-            {communities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value="">Private</option>
+            {communities.map((c) => <option key={c.id} value={c.id}>Shared with {c.name}</option>)}
           </select>
         </Row>
-        <Row id="d-currency" title="Currency" text="For new accounts. Existing accounts keep theirs">
-          <input id="d-currency" value={currency} onChange={(e) => change(setCurrency)(e.target.value.toUpperCase())} maxLength={3} pattern="[A-Z]{3}" required list="currencies" />
-          <datalist id="currencies">{["EUR", "USD", "GBP", "CHF", "HUF", "CZK", "PLN", "BAM", "RSD"].map((c) => <option key={c} value={c} />)}</datalist>
+        <Row id="d-currency" title="Default currency" text="Applied to new accounts and to totals in the overview. Existing accounts are not affected.">
+          <CurrencySelect id="d-currency" value={currency} onChange={change(setCurrency)} follow={follow(system.defaultCurrency)} />
         </Row>
-        <Row id="d-format" title="Numbers and dates" text={`Looks like ${sample(locale || undefined)}`}>
+        <Row id="d-format" title="Regional format" text={`Format of numbers, amounts and dates. Example: ${sample(!effective || effective === "browser" ? undefined : effective)}`}>
           <select id="d-format" value={locale} onChange={(e) => change(setLocale)(e.target.value)}>
-            <option value="">As the browser is set</option>
+            <option value="">{follow(formatName(system.locale ?? "browser"))}</option>
+            <option value="browser">Browser setting</option>
             {formats.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </Row>
         <div className="row">
           <button className="primary" disabled={save.isPending}>Save</button>
-          {save.isSuccess && <span className="pos" role="status">Saved.</span>}
+          {save.isSuccess && <span className="pos" role="status">The settings have been saved.</span>}
         </div>
         <ErrorText error={save.error} />
       </form>
