@@ -41,9 +41,9 @@ internal static class ServiceCli
         if (customConfig) { Console.Error.WriteLine("The service uses agent.json next to ctrack-agent; leave out --config."); return 2; }
         var exe = Environment.ProcessPath!;
         if (Failed(ServiceManager.RunInstall(manager.InstallCommands(exe, Path.GetDirectoryName(exe)!)))) return 1;
-        if (OperatingSystem.IsWindows()) Console.WriteLine("Service installed. Start it with: ctrack-agent service start");
+        if (OperatingSystem.IsWindows()) Console.WriteLine($"Service installed. Start it with {ServiceManager.Hint("start")}.");
         else Console.WriteLine($"Service installed and started; it runs as {user}.");
-        if (config.Token.Length == 0) Console.WriteLine("This agent is not paired yet: run ctrack-agent pair, then ctrack-agent service start.");
+        if (config.Token.Length == 0) Console.WriteLine($"This agent is not paired yet: run `ctrack-agent pair`, then {ServiceManager.Hint("start")}.");
         return 0;
     }
 

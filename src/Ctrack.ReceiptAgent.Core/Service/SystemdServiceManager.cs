@@ -2,7 +2,8 @@ namespace Ctrack.ReceiptAgent;
 
 /// <summary>
 /// The systemd unit <c>ctrack-agent.service</c>, running as the user who installs it. The file system is read-only
-/// for it except the agent folder.
+/// for it except the agent folder, and there the programs, the model and agent.json (which names the program to run)
+/// are read-only too: it decodes untrusted photos and must not be able to change what is later run with sudo.
 /// </summary>
 public sealed class SystemdServiceManager(string user, Func<ServiceCommand, ServiceResult>? run = null,
     string unitPath = SystemdServiceManager.UnitPath) : IServiceManager
@@ -65,6 +66,10 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         "NoNewPrivileges=true",
         "ProtectSystem=strict",
         $"ReadWritePaths={Quote(agentDir)}",
+        // "-": a missing one is no reason not to start.
+        "ReadOnlyPaths=" + string.Join(' ', new[] { agentExe }
+            .Concat(new[] { "agent.json", "llama", "model" }.Select(name => $"{agentDir.TrimEnd('/')}/{name}"))
+            .Select(path => Quote("-" + path))),
         "",
         "[Install]",
         "WantedBy=multi-user.target",

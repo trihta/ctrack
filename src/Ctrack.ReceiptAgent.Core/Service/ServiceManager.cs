@@ -19,6 +19,11 @@ public static class ServiceManager
         : environment("DOAS_USER") is { Length: > 0 } doas ? doas
         : current;
 
+    /// <summary>How to run a service command that needs administrator (root) rights, for messages.</summary>
+    public static string Hint(string action, bool? windows = null) => windows ?? OperatingSystem.IsWindows()
+        ? $@"`.\ctrack-agent service {action}` in an administrator terminal"
+        : $"`sudo ./ctrack-agent service {action}`";
+
     /// <summary>Runs the steps in order and stops at the first that fails: null, or what to tell the person.</summary>
     public static string? RunAll(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null)
     {
@@ -37,7 +42,7 @@ public static class ServiceManager
     /// <summary><see cref="RunAll"/> for an installation, which can fail with part of it already done.</summary>
     public static string? RunInstall(IReadOnlyList<ServiceCommand> commands, Func<ServiceCommand, ServiceResult>? run = null) =>
         RunAll(commands, run) is { } error
-            ? $"{error}{Environment.NewLine}Run `ctrack-agent service uninstall` before trying again."
+            ? $"{error}{Environment.NewLine}Run {Hint("uninstall")} before trying again."
             : null;
 
     /// <summary>
