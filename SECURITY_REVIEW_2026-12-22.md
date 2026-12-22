@@ -98,6 +98,25 @@ A third-party site can potentially submit a cross-site HTML form to the same-ori
 
 Accept only same-origin share-target requests (validate `Origin` when present and reject cross-site Fetch Metadata), require the expected multipart content type, and impose reasonable per-file and aggregate size limits before writing to Cache API storage.
 
+## Product assurance priority: financial correctness
+
+This is not a security finding, but it is a major product-readiness concern and deserves at least as much attention as the security findings. A finance application must be boringly reliable: users need to be able to trust the balances and totals it displays. A dashboard showing an incorrect balance is materially worse than a missing convenience feature.
+
+Before expanding feature count further, the project should build extensive automated coverage around financial integrity, including:
+
+- Transfers and reversals, including ensuring both sides remain consistent.
+- Editing and deleting historical transactions, with correct downstream balance and aggregate recalculation.
+- Concurrent writes, including simultaneous updates that affect the same account or budget.
+- Currency handling, conversion rules, decimal precision, and rounding.
+- Recurring transaction generation, duplicate prevention, and schedule boundaries.
+- Budget calculations across periods, categories, transfers, refunds, and edited transactions.
+- Import idempotency, so retries or duplicate imports cannot silently create duplicate financial records.
+- Database recovery and consistency after interrupted transactions, worker crashes, restarts, or partial failures.
+
+These tests should verify persisted ledger state and derived balances/totals—not only HTTP status codes or UI output. Include property/invariant tests where practical (for example, transfer symmetry and balance reconciliation), plus integration tests against PostgreSQL for transaction and concurrency behavior. Test interrupted operations and recovery paths deliberately.
+
+**Recommendation:** prioritize financial integrity and reconciliation tests ahead of adding more user-facing features. Treat every balance, total, and budget figure as a correctness claim that must be supported by tested database behavior.
+
 ## Previously reviewed items and corrections
 
 - The earlier authentication/email-trust, account/community role, disabled-user session, receipt-retention, and receipt-quota fixes were found in the current code paths inspected.
@@ -112,5 +131,7 @@ No obvious live API key, password, database credential, OAuth client secret, acc
 ## Overall assessment
 
 The most urgent action is to verify the `CTRACK_RUNNER` repository variable immediately because the repository is public. F-10 should be fixed before distributing the receipt agent broadly. F-11 and F-12 are supply-chain/dependency risks that should be resolved through pinned, verifiable dependencies. F-13 is a lower-severity browser-side abuse case.
+
+Separately, financial correctness is the central product-quality risk. The project should demonstrate that transaction mutations, transfers, imports, recurring entries, budgets, concurrency, and recovery all preserve ledger invariants and produce reconciled balances before it is treated as dependable for real-world financial data.
 
 This review is static and scoped to the commit above; it is not a certification that the application is secure.
