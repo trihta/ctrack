@@ -1,18 +1,26 @@
 name: tmp-windows
 on:
   push:
-    paths: [".github/workflows/tmp-windows.yml"]
+    paths: [".github/workflows/tmp-windows.yml", "tests/Tmp.Qr/**"]
 jobs:
-  windows:
-    runs-on: windows-latest
+  qr:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~ReceiptReadingTests" --logger "console;verbosity=normal"
-      - run: dotnet publish src/Ctrack.ReceiptAgent -c Release -r win-x64 --self-contained -o bundle
+      - run: pip install opencv-python-headless==4.13.0.92 numpy pillow || pip install --break-system-packages opencv-python-headless==4.13.0.92 numpy pillow
+      - uses: actions/download-artifact@v4
+        if: false
       - shell: bash
+        if: matrix.os == 'ubuntu-latest'
         run: |
-          ls -la bundle
-          find ~/.nuget/packages/opencvsharp4* -type f | head -40
+          PYTHONPATH=tests/Ctrack.ReceiptBench python3 tests/Tmp.Qr/make.py photos
+          dotnet run --project tests/Tmp.Qr -c Release -- photos
+      - shell: bash
+        if: matrix.os == 'windows-latest'
+        run: dotnet build tests/Tmp.Qr -c Release
