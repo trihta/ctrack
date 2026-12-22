@@ -74,7 +74,7 @@ test("a payment slip in front of the camera opens as a bill, and no photo is sen
     await p.goto("/scan");
     await p.getByLabel("Automatic").uncheck();
     await expect(p).toHaveURL(/\/planned$/, { timeout: 20_000 });
-    await expect(p.getByText("Payment slip")).toBeVisible();
+    await expect(p.getByRole("heading", { name: "Payment slip" })).toBeVisible();
     expect(sent).toEqual([]);
   });
 });
