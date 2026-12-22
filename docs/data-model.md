@@ -1,8 +1,8 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql
 Related: security-privacy.md, integrations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Tables (schema `app`)
 

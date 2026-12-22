@@ -21,8 +21,8 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/format.ts`: money from minor units, dates, relative times. `src/ui.tsx`: shared pieces (`Section`, `Field`, `Money`, `useAction` = mutation plus cache invalidation, `ShareSelect`).
 - `src/Shell.tsx`: the frame. The `modules` table there defines the left menu (bottom bar on phones) and each module's sections in the top menu; phones have four modules plus the + (new entry) button, with Communities and Settings in the account menu, and the + opens a small menu (Scan receipt, New entry); add a page to it and to the routes in `App.tsx`. The account menu (initials, top right) holds only what concerns the person; how the app behaves goes under Settings.
 - `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).
-- `src/scans.ts`: sending receipt photos, one after another.
-- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities, Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
+- `src/scans.ts`: sending receipt photos, one after another. `src/bill.ts`: finds and reads a payment slip's QR code on the device (zxing-cpp as WebAssembly, loaded on first use, served from this server). `src/planned.ts`: due dates and totals.
+- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities, Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 
 ## Deploying
@@ -34,7 +34,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - Same-origin calls only, `credentials: 'same-origin'`; send `X-Ctrack-Csrf: 1` on POST/PUT/PATCH/DELETE (`api.ts` does both).
 - Money is integer minor units from the API; format with `money()` and the account currency; parse input with `parseMoney()` (accepts `12,34` and `12.34`).
 - An entry with `details: null` is "amount only": show "Private entry" and the amount.
-- Content Security Policy (in `deploy/Caddyfile`, also applied by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
+- Content Security Policy (in `deploy/Caddyfile`, also applied by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; WebAssembly is allowed for the QR reader (`wasm-unsafe-eval`, which does not allow `eval`); fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
 - Must work at phone width; touch targets ≥ 44 px; every input has a visible label (tests find fields by label).
 - Never put notes, payees or amounts in URLs or in anything logged.
 

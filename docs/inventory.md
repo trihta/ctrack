@@ -2,7 +2,7 @@
 Summary: Assets (apartment, car, appliances) with attached costs, recurring costs and value over time; consumables and food as products with stock batches, expiry and waste; receipts with learned line matching; a shared shopping list; price and inflation reports.
 Code: db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Api/ReceiptScanEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, src/Ctrack.Worker/ReceiptRetention.cs
 Related: data-model.md, security-privacy.md, integrations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Scope (who sees it)
 
@@ -21,7 +21,7 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 - `entry_item_links (entry_id, item_id, share_minor)`: an expense attached to one or more items; `share_minor` null = the whole amount. Set with `PUT /api/entries/{id}/items`.
 - Automatic: a payee's `default_item_id` attaches new entries from that payee (`app.auto_link_entry`, called by the API on entry creation and by the worker on import).
 - `app.item_costs(item)`: purchase, attached costs (all time and last 12 months), monthly average, sale, total cost of ownership, current value.
-- `recurring_costs`: per item or product, every N days/weeks/months/years, with expected amount. `kind = 'replace'` is for things replaced on a schedule (water filter). `POST /api/recurring/{id}/done` attaches the paying entry to the item and moves `next_due`.
+- `recurring_costs`: per item, product or on its own, every N days/weeks/months/years or once (`interval_unit` null), with expected amount. Also holds bills and loan instalments: see [planned.md](planned.md). `kind = 'replace'` is for things replaced on a schedule (water filter). `POST /api/recurring/{id}/done` attaches the paying entry to the item and moves `next_due`.
 
 ## Products, stock and food
 

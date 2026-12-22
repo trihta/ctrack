@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
+import { findBill } from "./bill";
 import { Icon, Logo, type IconName } from "./icons";
 import { sendReceipt } from "./scans";
 import { ErrorText, FileButton } from "./ui";
@@ -11,7 +12,7 @@ interface Module { name: string; icon: IconName; sections: [path: string, label:
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 const modules: Module[] = [
   { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
-  { name: "Money", icon: "money", sections: [["/ledger", "Ledger"], ["/accounts", "Accounts"]] },
+  { name: "Money", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/accounts", "Accounts"]] },
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
   { name: "Home", icon: "home", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Shopping"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
@@ -74,6 +75,13 @@ function AddButton() {
     setSending(true);
     setError(null);
     try {
+      // A payment slip is read here, on the phone; everything else goes to the receipt reader.
+      const bill = await findBill(file);
+      if (bill) {
+        setOpen(false);
+        go("/planned", { state: { bills: [bill] } });
+        return;
+      }
       const { id } = await sendReceipt(file);
       await qc.invalidateQueries({ queryKey: ["scans"] });
       setOpen(false);
@@ -90,7 +98,7 @@ function AddButton() {
       <button type="button" className="add" aria-label="Quick add" aria-expanded={open} onClick={() => { setError(null); setOpen(!open); }}><Icon name={open ? "close" : "plus"} size={26} /></button>
       {open && (
         <div className="menu up">
-          <FileButton label={sending ? "Sending…" : "Scan receipt"} camera disabled={sending} onFiles={scan} />
+          <FileButton label={sending ? "Reading…" : "Scan receipt or bill"} camera disabled={sending} onFiles={scan} />
           <Link to="/ledger?new=1" onClick={() => setOpen(false)}><Icon name="money" size={18} />New entry</Link>
           <ErrorText error={error} />
         </div>

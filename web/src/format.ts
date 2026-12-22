@@ -49,6 +49,19 @@ export function thisMonth(): string {
   return today().slice(0, 7);
 }
 
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+export function addDays(day: string, by: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return iso(new Date(y, m - 1, d + by));
+}
+
+/** The same day some months later, or the month's last day when it is shorter. */
+export function addMonths(day: string, by: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return iso(new Date(y, m - 1 + by, Math.min(d, new Date(y, m + by, 0).getDate())));
+}
+
 /** "2026-12" moved by a number of months. */
 export function shiftMonth(ym: string, by: number): string {
   const [y, m] = ym.split("-").map(Number);

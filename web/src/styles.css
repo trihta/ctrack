@@ -121,6 +121,8 @@ tfoot { font-weight: 600; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td.right { padding-top: 4px; padding-bottom: 4px; }
 td .chip { margin-left: 6px; }
+td.actions { white-space: nowrap; }
+td.actions button + button { margin-left: 6px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover, tr.selected { background: var(--green-soft); }
 
@@ -181,6 +183,8 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
   .stats { grid-template-columns: 1fr 1fr; }
   .stats > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   th, td { padding: 10px 8px; }
+  td.actions button { display: flex; width: 100%; }
+  td.actions button + button { margin: 4px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
@@ -188,6 +192,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 /* the real file input lies invisibly over its label, so it keeps focus, keyboard and screen reader support */
 .filebtn { position: relative; width: auto; cursor: pointer; overflow: hidden; }
 .menu .filebtn { width: 100%; }
+.btn.small { width: auto; min-height: 36px; padding: 0 10px; font-size: 14px; color: var(--ink); }
 .filebtn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .filebtn:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
 .filebtn.disabled { opacity: 0.55; }

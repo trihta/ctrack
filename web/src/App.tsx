@@ -10,6 +10,7 @@ import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
 import { Login } from "./pages/Login";
 import { Consumables } from "./pages/Consumables";
+import { Planned } from "./pages/Planned";
 import { Profile } from "./pages/Profile";
 import { Receipts } from "./pages/Receipts";
 import { Shopping } from "./pages/Shopping";
@@ -28,6 +29,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/ledger" element={<Ledger />} />
+        <Route path="/planned" element={<Planned />} />
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/consumables" element={<Consumables />} />

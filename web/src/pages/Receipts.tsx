@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
+import type { Bill } from "../bill";
 import { sendReceipts, type Upload } from "../scans";
 import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction } from "../ui";
 
@@ -18,6 +19,7 @@ export function Receipts() {
   const [params, setParams] = useSearchParams();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const uploading = uploads.some((u) => u.state === "waiting" || u.state === "sending");
+  const [bills, setBills] = useState<Bill[]>([]);
   const [lastReader, setLastReader] = useState<string | null>(null);
 
   // The + menu sends a photo and then opens it here as ?scan=<id>.
@@ -30,7 +32,8 @@ export function Receipts() {
 
   const upload = async (files: File[]) => {
     if (!files.length) return;
-    const sent = await sendReceipts(files, setUploads);
+    const { sent, bills } = await sendReceipts(files, setUploads);
+    setBills((b) => [...b, ...bills]);
     if (sent.length) {
       setLastReader(sent[0].reader);
       setSelected(sent[0].id);
@@ -46,11 +49,15 @@ export function Receipts() {
           <FileButton label="Take a photo" primary camera className="only-sm" disabled={uploading} onFiles={upload} />
           <FileButton label="Add files" disabled={uploading} onFiles={upload} />
         </div>
-        <p className="muted">Choose as many files as you like, one receipt each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
+        <p className="muted">Choose as many files as you like, one receipt or payment slip each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
         {uploads.length > 0 && (
           <div role="status">
-            <p>{uploading ? `Sending ${uploads.filter((u) => u.state === "sent" || u.state === "failed").length + 1} of ${uploads.length}…` : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.length} sent.`}
+            <p>{uploading ? `Working on ${uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1} of ${uploads.length}…` : uploads.every((u) => u.state === "bill") ? "" : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.filter((u) => u.state !== "bill").length} sent.`}
               {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted"> {lastReader === "agent" ? "Your receipt agent reads" : "The server reads"} them one by one; they appear below.</span>}</p>
+            {bills.length > 0 && !uploading && (
+              <p className="row"><span>{bills.length === 1 ? "1 payment slip found." : `${bills.length} payment slips found.`}</span>
+                <Link className="btn small" to="/planned" state={{ bills }}>Review {bills.length === 1 ? "it" : "them"}</Link></p>
+            )}
             {uploads.filter((u) => u.state === "failed").map((u, i) => <p key={i} className="error">{u.name}: {u.error}</p>)}
           </div>
         )}
