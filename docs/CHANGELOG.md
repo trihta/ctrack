@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The figures at the top of a page fill their box; there is no grey gap any more.
+- The server runs on Ubuntu 26.04 LTS only; the first-boot script stops on any other version before changing anything.
 - Projects: estimate a renovation, wedding or holiday before spending the money. Sections and lines with quantity and price, several offers per line with one chosen, cheapest and most expensive totals, a reserve and what is left of the budget. Lines become planned costs or go on a purchase list, entries and receipts are assigned to a project, and the page shows planned against spent with a forecast. Private, shared or a community's own.
 - Security review of 2026-12-22 (SECURITY_REVIEW_2026-12-22.md): files shared with cTrack are uploaded only after you confirm; workflows can no longer be sent to a self-hosted runner.
 - cTrack can be installed on a phone like an app, and on Android other apps can share photos and PDFs with it.
