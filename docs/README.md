@@ -1,6 +1,6 @@
-# ctrack documentation (overview)
+# cTrack documentation (overview)
 
-ctrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts.
+cTrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts. The name is written cTrack wherever people read it; technical names stay `ctrack`.
 
 It runs as four .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, and a **migrator**. Caddy serves the frontend and terminates TLS. Optionally, users run a **local receipt agent** on their own computer.
 
@@ -22,8 +22,10 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [data-model.md](data-model.md) | Tables, entry model, money handling | Any schema, query or ledger change | `db/migrations/`, `src/Ctrack.Api/Endpoints.cs` |
 | [security-privacy.md](security-privacy.md) | Roles, RLS, visibility, encryption plan, threat model | Anything touching permissions, sharing, admin, user data or encryption | `db/migrations/0002_security.sql` |
 | [auth.md](auth.md) | Google/Entra sign-in, sessions, CSRF, registration | Sign-in, cookies, identity linking | `src/Ctrack.Api/SignIn.cs` |
-| [sharing.md](sharing.md) | Communities, roles, what can be shared with whom | Anything about sharing, invitations, households | `0006_communities.sql`, `CommunityEndpoints.cs` |
+| [projects.md](projects.md) | Estimates for bigger purchases: sections, offers, reserve, budget | Projects and their totals | `db/migrations/0016_projects.sql`, `src/Ctrack.Api/ProjectEndpoints.cs` |
+| [sharing.md](sharing.md) | Communities, roles, what can be shared with whom | Anything about sharing, invitations, households | `0006_communities.sql`, `0013_community_ownership.sql`, `CommunityEndpoints.cs` |
 | [inventory.md](inventory.md) | Assets and attached costs, products, food stock, receipts and receipt scanning, shopping list, price reports | Anything about items, stock, receipts, scanning, shopping or price/waste reports | `db/migrations/0004_inventory.sql`, `0005_receipt_scanning.sql`, `src/Ctrack.Api/InventoryEndpoints.cs`, `ReceiptScanEndpoints.cs` |
+| [planned.md](planned.md) | Planned and repeating costs, bills from payment slips (UPN QR), loan instalments, paying them | Anything about due dates, bills, payment slips or loans | `db/migrations/0010_planned_costs.sql`, `src/Ctrack.Api/PlannedEndpoints.cs`, `web/src/pages/Planned.tsx`, `web/src/bill.ts` |
 | [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, desktop app, pairing, sharing, status and metrics, settings pulled from the server, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent.Core/`, `src/Ctrack.ReceiptAgent/`, `src/Ctrack.ReceiptAgent.Desktop/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |

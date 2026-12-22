@@ -2,7 +2,7 @@
 Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
 Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
 Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## The stack on the server
 
@@ -28,9 +28,9 @@ All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | Workflow | Runs on | Does |
 |---|---|---|
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 24.04 and 26.04 runners (Tailscale and WireGuard), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
-| `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. |
+| `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
-| `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles per platform and publishes a GitHub release (receipt-agent.md). |
+| `agent.yml` | pull requests touching the agent (Linux bundle and real-model test only), tags `agent-v*` and by hand (Linux and Windows bundles) | Builds the receipt agent bundles and publishes a GitHub release (receipt-agent.md). No macOS bundle for now. |
 
 Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Take patch and minor updates; hold major versions (.NET 11, Npgsql 11, OpenCvSharp 5) for a deliberate upgrade. The three OpenCvSharp packages must have the same version.
 
@@ -43,10 +43,19 @@ Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub A
 - **SBOM and provenance**: release images are pushed with SBOM and provenance attestations (`docker buildx imagetools inspect ghcr.io/<owner>/ctrack-api:<sha> --format '{{ json .SBOM }}'`).
 - The SDK is pinned in `global.json` (10.0.405, rolling forward to newer feature bands).
 
+## Keeping Actions cheap
+
+The repository is private, so GitHub Actions minutes count against the account's allowance (on 2026-12-22 a day of heavy work used it up and every job stopped). Therefore:
+
+- `ci` runs once per pull request and on `main`, not again for every push to the branch; a newer push cancels the running one.
+- The fresh-machine bootstrap tests (three VMs doing a full system upgrade) run only when `deploy/bootstrap/` or `ci.yml` change; Docker image builds only on pull requests.
+- The agent workflow builds only the Linux bundle on pull requests; no macOS bundle at all.
+- **No self-hosted runner.** The repository is public, so anyone's pull request runs its code in `ci`. All workflows name GitHub's machines directly; there is no setting that could send them elsewhere.
+
 ## Release details
 
 - The deploy job runs in the GitHub environment `production`: it waits for a required reviewer, and only it can read `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The SSH host key is pinned through `DEPLOY_KNOWN_HOSTS`.
-- The web app is copied as a tarball and unpacked over the old files; stale files are removed afterwards, so open browser tabs keep loading their assets during a deploy.
+- The web app is copied as a tarball and unpacked over the old files (`deploy/unpack-web.sh`); files not in the build are removed afterwards. The release fails if a file of the build is missing or the live page's scripts don't load.
 - `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older SHA (operations.md).
 - Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.
 - Images in GHCR are private; the server pulls them with a read-only token (install.md step 7).

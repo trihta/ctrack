@@ -186,7 +186,7 @@ Set in `.env`:
 | `CTRACK_ALLOWED_EMAILS` | the emails allowed to sign up, comma-separated (or `CTRACK_OPEN_REGISTRATION=true`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
 | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6; the tenant must be trusted (a tenant ID, not just `common`) or Microsoft users can't sign up |
-| `RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS`, `RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS`, `RECEIPTS_MAX_STORED_MB`, `RECEIPTS_UPLOADS_PER_HOUR` | optional; receipt photo retention and limits (inventory.md), defaults 30, 90, 200, 30 |
+| `RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS`, `RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS`, `RECEIPTS_MAX_STORED_MB`, `RECEIPTS_UPLOADS_PER_HOUR` | optional; receipt photo retention and limits (inventory.md), defaults 30, 90, 200, 100 |
 | `ADMIN_BIND` | the Tailscale address from step 5 |
 | `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` | optional server-side receipt OCR (photos then go to Azure); otherwise users run a local receipt agent (receipt-agent.md) |
 

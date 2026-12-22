@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, type Account, type Category } from "../api";
+import { api, type Account } from "../api";
 import { parseMoney } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useCommunities } from "../ui";
+import { CurrencySelect } from "../CurrencySelect";
+import { communityOf, createIn, settle, startHome } from "../home";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
-  const communities = useCommunities();
-  const communityName = (id: string | null) => communities.data?.find((c) => c.id === id)?.name;
+  const home = useHomeName();
 
   return (
     <main className="page">
@@ -26,17 +27,14 @@ export function Accounts() {
                     </span>
                     <span className="num" style={{ fontSize: 20 }}><Money minor={a.balanceMinor} currency={a.currency} /></span>
                   </div>
-                  {a.communityId && <span className="muted">Shared with <b>{communityName(a.communityId) ?? "a community"}</b></span>}
+                  {a.communityId && <span className="muted">Belongs to: {home(a)}</span>}
                   {(a.role === "owner" || a.role === "manager") && <Sharing account={a} />}
                 </div>
               ))}
             </div>
           ) : <Empty>No accounts yet. Create one on the right.</Empty>}
         </Section>
-        <div className="stack" style={{ gap: 28 }}>
-          <NewAccount />
-          <Categories />
-        </div>
+        <NewAccount />
       </div>
     </main>
   );
@@ -45,10 +43,11 @@ export function Accounts() {
 function NewAccount() {
   const [name, setName] = useState("");
   const [type, setType] = useState("checking");
-  const [currency, setCurrency] = useState("EUR");
+  const defaults = useDefaults();
+  const [currency, setCurrency] = useState(defaults.defaultCurrency);
   const [opening, setOpening] = useState("");
-  const [community, setCommunity] = useState("");
-  const create = useAction((b: object) => api.post("/api/accounts", b), [["accounts"], ["networth"]]);
+  const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
+  const create = useAction((b: object) => createIn("account", "/api/accounts", b, community), [["accounts"], ["networth"]]);
   return (
     <Section title="New account">
       <form
@@ -56,7 +55,7 @@ function NewAccount() {
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate(
-            { name, type, currency, openingMinor: parseMoney(opening) ?? 0, communityId: community || null },
+            { name, type, currency, openingMinor: parseMoney(opening) ?? 0 },
             { onSuccess: () => { setName(""); setOpening(""); } },
           );
         }}
@@ -67,7 +66,7 @@ function NewAccount() {
             {["checking", "savings", "cash", "credit", "investment", "loan"].map((t) => <option key={t}>{t}</option>)}
           </select>
         </Field>
-        <Field label="Currency"><input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} /></Field>
+        <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
         <Field label="Opening balance"><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" /></Field>
         <ShareSelect value={community} onChange={setCommunity} />
         <button className="primary" disabled={create.isPending}>Create</button>
@@ -78,24 +77,27 @@ function NewAccount() {
 }
 
 function Sharing({ account }: { account: Account }) {
-  const [community, setCommunity] = useState(account.communityId ?? "");
-  const [role, setRole] = useState("contributor");
+  const [community, setCommunity] = useState(startHome(account, null));
+  const [role, setRole] = useState(account.communityRole);
   const [email, setEmail] = useState("");
   const [memberRole, setMemberRole] = useState("contributor");
-  const share = useAction((b: object) => api.put(`/api/accounts/${account.id}/community`, b), [["accounts"]]);
+  const share = useAction(async () => {
+    await api.put(`/api/accounts/${account.id}/community`, { communityId: communityOf(community), role });
+    await settle("account", account.id, community, account);
+  }, [["accounts"], ["communities"]]);
   const addMember = useAction((b: object) => api.post(`/api/accounts/${account.id}/members`, b), [["accounts"]]);
   return (
     <details>
       <summary className="muted">Sharing</summary>
       <div className="stack" style={{ marginTop: 10 }}>
         <div className="fields">
-          <ShareSelect value={community} onChange={setCommunity} label="Community" />
-          <Field label="Their role">
+          <ShareSelect value={community} onChange={setCommunity} record={account} />
+          <Field label="Role of its members">
             <select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option>
             </select>
           </Field>
-          <button className="small" onClick={() => share.mutate({ communityId: community || null, role })}>Save</button>
+          <button className="small" disabled={share.isPending} onClick={() => share.mutate(undefined)}>Save</button>
         </div>
         <ErrorText error={share.error} />
         <form className="fields" onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
@@ -111,41 +113,5 @@ function Sharing({ account }: { account: Account }) {
         {addMember.isSuccess && <p className="muted">Added.</p>}
       </div>
     </details>
-  );
-}
-
-function Categories() {
-  const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("expense");
-  const [group, setGroup] = useState("");
-  const [budget, setBudget] = useState("");
-  const [community, setCommunity] = useState("");
-  const create = useAction((b: object) => api.post("/api/categories", b), [["categories"]]);
-  return (
-    <Section title="Categories">
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate({ name, kind, group, monthlyBudgetMinor: parseMoney(budget), communityId: community || null }, { onSuccess: () => { setName(""); setBudget(""); } });
-        }}
-      >
-        <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Groceries" /></Field>
-        <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value)}><option>expense</option><option>income</option></select></Field>
-        <Field label="Group"><input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Everyday" /></Field>
-        <Field label="Monthly budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></Field>
-        <ShareSelect value={community} onChange={setCommunity} />
-        <button className="primary" disabled={create.isPending}>Add</button>
-      </form>
-      <ErrorText error={create.error} />
-      {categories.data?.length ? (
-        <div className="list">
-          {categories.data.map((c) => (
-            <div key={c.id}><span>{c.name} <span className="muted">{c.group}</span></span><span className="muted">{c.kind}{c.monthlyBudgetMinor ? ` · ${(c.monthlyBudgetMinor / 100).toFixed(0)}/month` : ""}</span></div>
-          ))}
-        </div>
-      ) : <p className="muted">No categories yet.</p>}
-    </Section>
   );
 }

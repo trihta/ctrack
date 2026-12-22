@@ -1,53 +1,151 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
-import { api, type ShoppingItem } from "../api";
-import { money } from "../format";
-import { Empty, ErrorText, Field, Loading, ShareSelect, useAction } from "../ui";
+import { Link, useSearchParams } from "react-router";
+import { api, type Product, type ShoppingItem, type ShoppingList } from "../api";
+import { decimal, money } from "../format";
+import { createIn, saveIn, startHome } from "../home";
+import { Icon } from "../icons";
+import { useSortable } from "../sortable";
+import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
+const keys = [["shopping"], ["projects"]];
 
+/** Purchase lists: "General", which fills by itself with what runs low, and as many named ones as wanted. */
 export function Shopping() {
-  const list = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
+  const items = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
+  const lists = useQuery({ queryKey: ["shopping", "lists"], queryFn: () => api.get<ShoppingList[]>("/api/shopping-lists") });
+  const [params, setParams] = useSearchParams();
+  const [form, setForm] = useState<"new" | "edit" | null>(null);
+  const open = lists.data?.find((l) => l.id === params.get("list")) ?? null;
+  const show = (id: string | null) => { setForm(null); setParams(id ? { list: id } : {}, { replace: true }); };
+  const left = (id: string | null) => items.data?.filter((i) => i.listId === id && !i.done).length ?? 0;
+
+  if (items.isLoading || lists.isLoading) return <main className="page"><Loading /></main>;
+  return (
+    <main className="page">
+      <div className="head"><h1>Purchase lists</h1><button className="primary" onClick={() => setForm("new")}><Icon name="plus" size={18} />New list</button></div>
+      <ErrorText error={items.error ?? lists.error} />
+      {form === "new" && <ListForm list={null} onClose={() => setForm(null)} onSaved={show} />}
+      <div className="split">
+        <nav className="listnav" aria-label="Purchase lists">
+          {[{ id: null, name: "General" }, ...(lists.data ?? [])].map((l) => (
+            <button key={l.id ?? "general"} type="button" aria-current={(open?.id ?? null) === l.id ? "true" : undefined} onClick={() => show(l.id)}>
+              <span>{l.name}</span><span className="chip">{left(l.id)}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="main">
+          {form === "edit" && open
+            ? <ListForm key={open.id} list={open} onClose={() => setForm(null)} onSaved={() => setForm(null)} />
+            : <Lines key={open?.id ?? "general"} list={open} lists={lists.data ?? []} items={(items.data ?? []).filter((i) => i.listId === (open?.id ?? null))} onEdit={() => setForm("edit")} onDeleted={() => show(null)} />}
+        </div>
+      </div>
+      <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks off known items and adds them to your consumables.</p>
+    </main>
+  );
+}
+
+function ListForm({ list, onClose, onSaved }: { list: ShoppingList | null; onClose: () => void; onSaved: (id: string) => void }) {
+  const [name, setName] = useState(list?.name ?? "");
+  const [community, setCommunity] = useState(startHome(list, useDefaults().defaultCommunityId));
+  const save = useAction((b: object) => (list ? saveIn("shopping-list", `/api/shopping-lists/${list.id}`, list.id, b, community, list) : createIn("shopping-list", "/api/shopping-lists", b, community)), keys);
+  return (
+    <form className="card" aria-label={list ? "Edit list" : "New list"} onSubmit={(e) => { e.preventDefault(); save.mutate({ name }, { onSuccess: (id) => onSaved(id) }); }}>
+      <div className="fields">
+        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Weekend, Hardware store…" /></Field>
+        <ShareSelect value={community} onChange={setCommunity} record={list} />
+      </div>
+      <div className="row"><button className="primary" disabled={save.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
+      <ErrorText error={save.error} />
+    </form>
+  );
+}
+
+const number = (text: string): number | null => {
+  const n = parseFloat(text.replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList | null; lists: ShoppingList[]; items: ShoppingItem[]; onEdit: () => void; onDeleted: () => void }) {
+  const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
+  const home = useHomeName();
   const [text, setText] = useState("");
-  const [community, setCommunity] = useState("");
-  const add = useAction((b: object) => api.post("/api/shopping", b), [["shopping"]]);
-  const done = useAction((id: string) => api.post(`/api/shopping/${id}/done`, {}), [["shopping"]]);
-  const remove = useAction((id: string) => api.del(`/api/shopping/${id}`), [["shopping"]]);
+  const [qty, setQty] = useState("");
+  const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
+  const add = useAction((b: object) => createIn("shopping", "/api/shopping", { ...b, listId: list?.id ?? null }, list ? "" : community), keys);
+  const save = useAction(({ item, ...b }: { item: ShoppingItem } & Partial<ShoppingItem>) =>
+    api.put(`/api/shopping/${item.id}`, { text: item.text, qty: item.qty, done: item.done, listId: item.listId, ...b }), keys);
+  const remove = useAction((ids: string[]) => Promise.all(ids.map((id) => api.del(`/api/shopping/${id}`))), keys);
+  const order = useAction((ids: string[]) => api.put("/api/shopping/order", { ids }), keys);
+  const drop = useAction((id: string) => api.del(`/api/shopping-lists/${id}`), keys);
+  const sort = useSortable(items, (ids) => order.mutate(ids));
+  // A tick shows at once; the server's answer replaces it, and an error takes it back.
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const isDone = (i: ShoppingItem) => ticks[i.id] ?? i.done;
+  const tick = (i: ShoppingItem, done: boolean) => {
+    setTicks((t) => ({ ...t, [i.id]: done }));
+    // The error is shown through save.error.
+    save.mutateAsync({ item: i, done }).catch(() => undefined).finally(() => setTicks(({ [i.id]: _, ...rest }) => rest));
+  };
+  const ticked = items.filter((i) => isDone(i) && i.canEdit);
 
   return (
-    <main className="page" style={{ maxWidth: 720 }}>
-      <h1>Shopping list</h1>
-      <form className="fields" onSubmit={(e) => { e.preventDefault(); add.mutate({ text, communityId: community || null }, { onSuccess: () => setText("") }); }}>
-        <Field label="Add" wide><input value={text} onChange={(e) => setText(e.target.value)} required placeholder="Lemons" /></Field>
-        <ShareSelect value={community} onChange={setCommunity} label="List" />
-        <button className="primary" disabled={add.isPending}>Add</button>
-      </form>
-      <ErrorText error={add.error} />
-      {list.isLoading ? <Loading /> : list.data?.length ? (
-        <div className="list">
-          {list.data.map((s) => (
-            <div key={s.id}>
-              <label className="check" style={{ alignItems: "flex-start" }}>
-                <input type="checkbox" onChange={() => done.mutate(s.id)} aria-label={`Bought ${s.text}`} />
-                <span>
-                  <b>{s.text}</b>{s.qty ? ` × ${s.qty}` : ""}{" "}
-                  {s.source === "low_stock" && <span className="chip red">Low stock</span>}
-                  {s.source === "recurring" && <span className="chip green">Due</span>}
-                  <br />
-                  <span className="muted small">
-                    {s.cheapestStore && s.cheapestPricePerBaseMinor !== null
-                      ? `Cheapest recently: ${s.cheapestStore} ${money(s.cheapestPricePerBaseMinor)}/${perBase[s.unit ?? "pcs"] ?? "unit"}`
-                      : s.addedBy ? `Added by ${s.addedBy}` : ""}
-                  </span>
+    <>
+      <div className="head">
+        <div><h2>{list?.name ?? "General"}</h2><p className="muted small">{list ? `Belongs to: ${home(list)}` : "Consumables below their minimum are added here automatically. Ticked lines disappear after a week."}</p></div>
+        <span className="row">
+          {ticked.length > 0 && <button className="small" disabled={remove.isPending} onClick={() => remove.mutate(ticked.map((i) => i.id))}>Delete ticked</button>}
+          {list?.canEdit && <button className="small" onClick={onEdit}>Edit list</button>}
+          {list?.canDelete && <button className="small danger" disabled={drop.isPending} onClick={() => {
+            if (window.confirm(items.length ? `Delete ${list.name} and its ${items.length} ${items.length === 1 ? "line" : "lines"}?` : `Delete ${list.name}?`)) drop.mutate(list.id, { onSuccess: onDeleted });
+          }}>Delete list</button>}
+        </span>
+      </div>
+      {(!list || list.canEdit) && (
+        <form className="fields" aria-label="Add a line" onSubmit={(e) => {
+          e.preventDefault();
+          const productId = products.data?.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())?.id ?? null;
+          add.mutate({ text, qty: number(qty), productId }, { onSuccess: () => { setText(""); setQty(""); } });
+        }}>
+          <Field label="What to buy" wide><input value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" placeholder="Lemons" /></Field>
+          <datalist id="known-items">{products.data?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
+          <Field label="Quantity"><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="1" /></Field>
+          {!list && <ShareSelect value={community} onChange={setCommunity} />}
+          <button className="primary" disabled={add.isPending}>Add</button>
+        </form>
+      )}
+      <ErrorText error={add.error ?? save.error ?? remove.error ?? order.error ?? drop.error} />
+      {items.length === 0 ? <Empty>Nothing on this list.</Empty> : (
+        <ul className="lines">
+          {sort.rows.map((i) => (
+            <li key={i.id} data-sort={i.id} className={`${isDone(i) ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
+              {i.canEdit && items.length > 1
+                ? <button type="button" className="icon grip" aria-label={`Move ${i.text}`} title="Drag, or press the arrow keys" {...sort.handle(i.id)}><Icon name="grip" size={18} /></button>
+                : <span className="grip" />}
+              <input type="checkbox" checked={isDone(i)} disabled={!i.canEdit} aria-label={`Bought ${i.text}`} onChange={(e) => tick(i, e.target.checked)} />
+              <span className="what">
+                <b>{i.text}</b>{" "}
+                {i.source === "low_stock" && <span className="chip red">Low stock</span>}{i.source === "recurring" && <span className="chip green">Due</span>}
+                <span className="muted small">
+                  {i.cheapestStore && i.cheapestPricePerBaseMinor !== null
+                    ? `Cheapest recently: ${i.cheapestStore} ${money(i.cheapestPricePerBaseMinor)}/${perBase[i.unit ?? "pcs"] ?? "unit"}`
+                    : !i.mine && i.addedBy ? `Added by ${i.addedBy}` : ""}
                 </span>
-              </label>
-              <button className="small" onClick={() => remove.mutate(s.id)} aria-label={`Remove ${s.text}`}>Remove</button>
-            </div>
+              </span>
+              {lists.some((l) => l.canEdit) && i.canEdit && !isDone(i) && (
+                <select className="hide-sm" aria-label={`List of ${i.text}`} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
+                  <option value="">General</option>{lists.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              )}
+              <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={`Quantity of ${i.text}`} disabled={!i.canEdit || isDone(i)}
+                onBlur={(e) => { const q = number(e.target.value); if (q !== i.qty) save.mutate({ item: i, qty: q }); }}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+              {i.canEdit && <button type="button" className="icon" aria-label={`Delete ${i.text}`} onClick={() => remove.mutate([i.id])}><Icon name="close" size={18} /></button>}
+            </li>
           ))}
-        </div>
-      ) : <Empty>The list is empty. Products below their minimum are added automatically.</Empty>}
-      <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks items off and adds them to the pantry.</p>
-    </main>
+        </ul>
+      )}
+    </>
   );
 }

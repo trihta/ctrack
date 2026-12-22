@@ -8,7 +8,7 @@ namespace Ctrack.Api;
 
 public sealed record MeDto(Guid Id, string Name, string Email);
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
-    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId);
+    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
 public sealed record NewMember(string Email, string Role);
@@ -25,10 +25,14 @@ public static class Endpoints
     public static void MapCtrackEndpoints(this WebApplication app)
     {
         app.MapInventoryEndpoints();
+        app.MapPlannedEndpoints();
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
         app.MapLedgerExtras();
+        app.MapExportEndpoints();
+        app.MapShoppingEndpoints();
+        app.MapProjectEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
@@ -64,7 +68,7 @@ public static class Endpoints
                        + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                    from app.entries e where e.account_id = a.id), 0)
                        + coalesce((select sum(e.amount_minor) from app.entries e where e.to_account_id = a.id), 0),
-                       a.community_id
+                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role
                 from app.accounts a
                 where not a.archived
                 order by a.kind, a.name
@@ -74,7 +78,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12)));
             return Results.Ok(list);
         })));
 
@@ -84,6 +88,12 @@ public static class Endpoints
             var me = ctx.User.UserId();
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
+                var currency = (body.Currency ?? "EUR").Trim().ToUpperInvariant();
+                await using (var known = new NpgsqlCommand("select 1 from app.currencies where code = @c and active", conn, tx))
+                {
+                    known.Parameters.AddWithValue("c", currency);
+                    if (await known.ExecuteScalarAsync() is null) return Results.BadRequest("Choose a currency from the list");
+                }
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.accounts (owner_id, name, kind, type, currency, parent_id, opening_minor, default_visibility,
                                               community_id, community_role)
@@ -94,7 +104,7 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("name", body.Name.Trim());
                 cmd.Parameters.AddWithValue("kind", body.Kind ?? "real");
                 cmd.Parameters.AddWithValue("type", body.Type ?? "checking");
-                cmd.Parameters.AddWithValue("cur", (body.Currency ?? "EUR").ToUpperInvariant());
+                cmd.Parameters.AddWithValue("cur", currency);
                 cmd.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)body.ParentId ?? DBNull.Value });
                 cmd.Parameters.AddWithValue("opening", body.OpeningMinor);
                 cmd.Parameters.AddWithValue("vis", body.DefaultVisibility ?? Visibility.Account);
@@ -115,7 +125,7 @@ public static class Endpoints
                 await using var find = new NpgsqlCommand("select app.find_user_by_email(@e)", conn, tx);
                 find.Parameters.AddWithValue("e", body.Email.Trim());
                 if (await find.ExecuteScalarAsync() is not Guid userId)
-                    return Results.NotFound("No ctrack user with that email. Ask them to sign in once first.");
+                    return Results.NotFound("No cTrack user with that email. Ask them to sign in once first.");
 
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.account_members (account_id, user_id, role) values (@a, @u, @r)

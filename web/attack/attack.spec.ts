@@ -11,8 +11,8 @@ type Victim = {
   user: Actor;
   secrets: string[];
   ids: {
-    account: string; category: string; entry: string; item: string; recurring: string; location: string;
-    product: string; batch: string; shopping: string; community: string; agent: string; scan: string;
+    account: string; category: string; entry: string; item: string; recurring: string; location: string; locationType: string;
+    product: string; batch: string; shopping: string; list: string; project: string; section: string; line: string; community: string; agent: string; scan: string;
   };
   agentToken: string;
 };
@@ -22,7 +22,7 @@ let victim: Victim;
 async function setupVictim(user: Actor): Promise<Victim> {
   const s = {
     account: marker("account"), category: marker("category"), payee: marker("payee"), note: marker("note"),
-    item: marker("item"), recurring: marker("recurring"), location: marker("location"), product: marker("product"),
+    item: marker("item"), recurring: marker("recurring"), location: marker("location"), locationType: marker("locationtype"), product: marker("product"),
     shopping: marker("shopping"), community: marker("community"), agent: marker("agent"),
   };
   const p = user.page;
@@ -34,10 +34,15 @@ async function setupVictim(user: Actor): Promise<Victim> {
   })).id;
   const item = (await ok(p, "POST", "/api/items", { name: s.item, purchasedOn: today(), purchaseMinor: 50000, valuation: "manual" })).id;
   const recurring = (await ok(p, "POST", "/api/recurring", { name: s.recurring, intervalUnit: "month", intervalCount: 1, nextDue: today(), expectedMinor: 999, itemId: item })).id;
-  const location = (await ok(p, "POST", "/api/locations", { name: s.location, kind: "fridge" })).id;
+  const locationType = (await ok(p, "POST", "/api/location-types", { name: s.locationType })).id;
+  const location = (await ok(p, "POST", "/api/locations", { name: s.location, typeId: locationType })).id;
   const product = (await ok(p, "POST", "/api/products", { name: s.product, unit: "pcs", trackMode: "stock", isFood: true, minQty: 1 })).id;
   const batch = (await ok(p, "POST", "/api/stock", { productId: product, qty: 3, totalMinor: 300, locationId: location })).id;
-  const shopping = (await ok(p, "POST", "/api/shopping", { text: s.shopping })).id;
+  const project = (await ok(p, "POST", "/api/projects", { name: s.shopping, currency: "EUR", budgetMinor: 100000 })).id;
+  const section = (await call(p, "GET", `/api/projects/${project}`)).json.sections[0].id;
+  const line = (await ok(p, "POST", `/api/projects/${project}/lines`, { sectionId: section, text: s.shopping, unitPriceMinor: 100 })).id;
+  const list = (await ok(p, "POST", "/api/shopping-lists", { name: s.shopping })).id;
+  const shopping = (await ok(p, "POST", "/api/shopping", { text: s.shopping, listId: list })).id;
   const community = (await ok(p, "POST", "/api/communities", { name: s.community })).id;
 
   const pairing = await ok(p, "POST", "/api/agents/pairing", { name: s.agent });
@@ -48,7 +53,7 @@ async function setupVictim(user: Actor): Promise<Victim> {
 
   return {
     user, secrets: Object.values(s),
-    ids: { account, category, entry, item, recurring, location, product, batch, shopping, community, agent: paired.agentId, scan: scan.json.id },
+    ids: { account, category, entry, item, recurring, location, locationType, product, batch, shopping, list, project, section, line, community, agent: paired.agentId, scan: scan.json.id },
     agentToken: paired.token,
   };
 }
@@ -62,6 +67,10 @@ async function snapshot(v: Victim) {
     balance: accounts.find((a: any) => a.id === v.ids.account)?.balanceMinor,
     entries: (await get(`/api/accounts/${v.ids.account}/entries?month=${today().slice(0, 7)}`)).length,
     item: JSON.stringify((await get(`/api/items/${v.ids.item}`)).item),
+    categories: (await get("/api/categories?archived=true")).map((c: any) => `${c.id}:${c.name}:${c.archived}`).sort().join(),
+    locations: (await get("/api/locations")).map((l: any) => `${l.id}:${l.name}:${l.type}`).sort().join(),
+    products: (await get("/api/products?archived=true")).map((x: any) => `${x.id}:${x.name}:${x.archived}`).sort().join(),
+    planned: JSON.stringify(await get("/api/planned")),
     stock: (await get("/api/stock")).map((b: any) => `${b.id}:${b.qtyLeft}`).sort().join(),
     shopping: (await get("/api/shopping")).map((x: any) => x.id).sort().join(),
     members: (await get("/api/communities")).find((c: any) => c.id === v.ids.community)?.members.length,
@@ -80,7 +89,7 @@ test("a stranger sees nothing of the victim on any read endpoint", async ({ brow
   const i = victim.ids;
   for (const url of [
     `/api/accounts/${i.account}/entries`, `/api/items/${i.item}`, `/api/receipts/scans/${i.scan}`,
-    `/api/receipts/scans/${i.scan}/image`, `/api/products/${i.product}/prices`, `/api/communities/${i.community}/invites`,
+    `/api/receipts/scans/${i.scan}/image`, `/api/products/${i.product}/prices`, `/api/accounts/${i.account}/balance?month=${today().slice(0, 7)}`, `/api/communities/${i.community}/invites`,
   ]) leaksNothing(await call(stranger.page, "GET", url), `stranger GET ${url}`, victim.secrets);
   const image = await call(stranger.page, "GET", `/api/receipts/scans/${i.scan}/image`);
   expect(image.status, "stranger got the victim's receipt photo").toBeGreaterThanOrEqual(400);
@@ -96,9 +105,23 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["POST", `/api/accounts/${i.account}/members`, { email: stranger.email, role: "manager" }],
     ["PUT", `/api/accounts/${i.account}/community`, { communityId: null, role: "viewer" }],
     ["PUT", `/api/entries/${i.entry}/items`, { links: [] }],
+    ["PUT", `/api/entries/${i.entry}`, { occurredOn: today(), amountMinor: 1, payee: "pwned" }],
+    ["DELETE", `/api/entries/${i.entry}`],
     ["PUT", `/api/items/${i.item}`, { name: "pwned" }],
+    ["PUT", `/api/categories/${i.category}`, { name: "pwned", archived: true }],
+    ["PUT", `/api/locations/${i.location}`, { name: "pwned" }],
+    ["DELETE", `/api/locations/${i.location}`],
+    ["PUT", `/api/location-types/${i.locationType}`, { name: "pwned" }],
+    ["DELETE", `/api/location-types/${i.locationType}`],
+    ["POST", `/api/products/${i.product}/archive`, { archived: true }],
     ["POST", `/api/items/${i.item}/sell`, { soldOn: today(), soldMinor: 1 }],
     ["POST", `/api/recurring/${i.recurring}/done`, {}],
+    ["PUT", `/api/planned/${i.recurring}`, { name: "pwned", nextDue: today() }],
+    ["POST", `/api/planned/${i.recurring}/pay`, { dueOn: today(), accountId: i.account, paidOn: today(), amountMinor: 1 }],
+    ["DELETE", `/api/planned/${i.recurring}`],
+    ["POST", "/api/categories", { name: "pwned", communityId: i.community }],
+    ["POST", "/api/categories", { name: "pwned", sharedAccountId: i.account }],
+    ["POST", "/api/shopping", { text: "pwned", communityId: i.community }],
     ["PUT", `/api/products/${i.product}`, { name: "pwned" }],
     ["POST", "/api/stock", { productId: i.product, qty: 1 }],
     ["POST", `/api/stock/${i.batch}/use`, { qty: 1 }],
@@ -106,6 +129,25 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["POST", `/api/stock/${i.batch}/open`, {}],
     ["POST", `/api/shopping/${i.shopping}/done`, {}],
     ["DELETE", `/api/shopping/${i.shopping}`],
+    ["PUT", `/api/shopping/${i.shopping}`, { text: "pwned", done: true, listId: null }],
+    ["POST", "/api/shopping", { text: "pwned", listId: i.list }],
+    ["PUT", `/api/shopping-lists/${i.list}`, { name: "pwned" }],
+    ["DELETE", `/api/shopping-lists/${i.list}`],
+    ["GET", `/api/projects/${i.project}`],
+    ["PUT", `/api/projects/${i.project}`, { name: "pwned", currency: "EUR" }],
+    ["DELETE", `/api/projects/${i.project}`],
+    ["POST", `/api/projects/${i.project}/sections`, { name: "pwned" }],
+    ["PUT", `/api/project-sections/${i.section}`, { name: "pwned" }],
+    ["DELETE", `/api/project-sections/${i.section}`],
+    ["POST", `/api/projects/${i.project}/lines`, { sectionId: i.section, text: "pwned" }],
+    ["PUT", `/api/projects/${i.project}/lines/order`, { ids: [i.line] }],
+    ["PUT", `/api/project-lines/${i.line}`, { sectionId: i.section, text: "pwned" }],
+    ["PUT", `/api/project-lines/${i.line}/offers`, { offers: [{ name: "pwned", unitPriceMinor: 1, chosen: true }] }],
+    ["DELETE", `/api/project-lines/${i.line}`],
+    ["POST", `/api/project-lines/${i.line}/plan`, { dueOn: today(), amountMinor: 1 }],
+    ["POST", `/api/project-lines/${i.line}/purchase`, {}],
+    ["PUT", `/api/entries/${i.entry}/project`, { projectId: i.project }],
+    ["PUT", `/api/entries/${i.entry}/project`, { projectId: null }],
     ["PUT", `/api/receipts/scans/${i.scan}`, { store: "pwned", purchasedOn: today(), totalMinor: 1, lines: [] }],
     ["POST", `/api/receipts/scans/${i.scan}/apply`, { accountId: i.account }],
     ["DELETE", `/api/receipts/scans/${i.scan}`],
@@ -114,10 +156,14 @@ test("a stranger cannot change or delete anything of the victim's", async ({ bro
     ["PUT", `/api/communities/${i.community}/members/${victim.user.id}`, { role: "viewer" }],
     ["DELETE", `/api/communities/${i.community}/members/${victim.user.id}`],
     ["DELETE", `/api/communities/${i.community}`],
+    ["DELETE", `/api/communities/${i.community}?withEverything=true`],
+    ["PUT", `/api/communities/${i.community}/owner`, { userId: stranger.id }],
+    ["POST", `/api/communities/${i.community}/hand-over`, { kind: "account", recordId: i.account }],
     ["PUT", `/api/agents/${i.agent}`, { name: "pwned", communityId: null }],
     ["PUT", `/api/agents/${i.agent}/settings`, { paused: true }],
     ["POST", `/api/agents/${i.agent}/revoke`, {}],
     ["PUT", "/api/preferences", { receiptReader: "agent", receiptAgentId: i.agent }],
+    ["PUT", "/api/preferences/defaults", { defaultCurrency: "EUR", defaultAccountId: i.account, defaultCommunityId: i.community }],
   ];
   for (const [method, url, body] of attempts) {
     const r = await call(p, method, url, body);
@@ -166,6 +212,15 @@ test("a community member cannot act as its admin", async ({ browser }) => {
   refused(await call(member.page, "POST", `/api/communities/${victim.ids.community}/invites`, { email: "y@attack.test", role: "admin" }), "member invites");
   refused(await call(member.page, "PUT", `/api/communities/${victim.ids.community}/members/${member.id}`, { role: "admin" }), "member promotes self");
   refused(await call(member.page, "DELETE", `/api/communities/${victim.ids.community}/members/${victim.user.id}`), "member removes the owner");
+  refused(await call(member.page, "PUT", `/api/communities/${victim.ids.community}/owner`, { userId: member.id }), "member takes the community over");
+  refused(await call(member.page, "DELETE", `/api/communities/${victim.ids.community}?withEverything=true`), "member deletes the community");
+  // Someone else's record can't be given away, to this community or to one's own.
+  const mine = (await ok(member.page, "POST", "/api/communities", { name: "Attacker's" })).id;
+  const before = await snapshot(victim);
+  for (const to of [victim.ids.community, mine])
+    for (const [kind, id] of [["account", victim.ids.account], ["category", victim.ids.category], ["item", victim.ids.item], ["product", victim.ids.product], ["planned", victim.ids.recurring]])
+      refused(await call(member.page, "POST", `/api/communities/${to}/hand-over`, { kind, recordId: id }), `member gives away the victim's ${kind}`);
+  expect(await snapshot(victim)).toEqual(before);
   // Leaving is allowed and must work.
   expect((await call(member.page, "DELETE", `/api/communities/${victim.ids.community}/members/${member.id}`)).status).toBeLessThan(300);
 });

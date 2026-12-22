@@ -1,8 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
-import { date, dateTime, minorToInput, money, parseMoney, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
+import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
+import type { Bill } from "../bill";
+import { ContactInput } from "../ContactInput";
+import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
+import { Icon } from "../icons";
+import { takeShared } from "../shared";
+import { sendReceipts, type Upload } from "../scans";
+import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
 
@@ -13,47 +20,79 @@ export function Receipts() {
     refetchInterval: (q) => (q.state.data?.some((s) => s.status === "pending" || s.status === "reading") ? 4000 : false),
   });
   const [selected, setSelected] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<unknown>(null);
-  const [uploading, setUploading] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [shareError, setShareError] = useState("");
+  const [offered, setOffered] = useState<File[]>([]); // shared from another app, not uploaded before the user says so
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const uploading = uploads.some((u) => u.state === "waiting" || u.state === "sending");
+  const [bills, setBills] = useState<Bill[]>([]);
   const [lastReader, setLastReader] = useState<string | null>(null);
 
-  const upload = async (file: File) => {
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const r = await api.post<{ id: string; reader: string }>("/api/receipts/scans", form);
-      setLastReader(r.reader);
-      setSelected(r.id);
-      await scans.refetch();
-    } catch (e) {
-      setUploadError(e);
-    } finally {
-      setUploading(false);
+  // Another app shared files with cTrack (public/sw.js put them aside).
+  const shared = params.get("shared");
+  useEffect(() => {
+    if (!shared) return;
+    setParams({}, { replace: true });
+    if (shared === "failed") setShareError("The shared files could not be taken over: photos and PDFs up to 10 MB each. Add them here instead.");
+    else void takeShared().then((files) => setOffered((o) => [...o, ...files]));
+  }, [shared, setParams]);
+
+  // The camera sends a photo and then opens it here as ?scan=<id>.
+  useEffect(() => {
+    const scan = params.get("scan");
+    if (!scan) return;
+    setSelected(scan);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
+
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
+    const { sent, bills } = await sendReceipts(files, setUploads);
+    setBills((b) => [...b, ...bills]);
+    if (sent.length) {
+      setLastReader(sent[0].reader);
+      setSelected(sent[0].id);
     }
+    await scans.refetch();
   };
 
   return (
     <main className="page">
       <h1>Receipts</h1>
       <div className="card">
-        <label className="f wide" style={{ fontSize: 15 }}>
-          <b>Scan a receipt</b>
-          <span className="muted">Take a photo or choose one (JPEG, PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</span>
-          <input type="file" accept="image/*,application/pdf" capture="environment" disabled={uploading}
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
-        </label>
-        {uploading && <p className="muted">Uploading…</p>}
-        {lastReader && <p className="muted">Sent to {lastReader === "agent" ? "your receipt agent" : "the server's reader"}. It appears below when it has been read.</p>}
-        <ErrorText error={uploadError} />
+        <div className="row">
+          <Link to="/scan" className="btn primary only-sm"><Icon name="camera" size={18} />Scan</Link>
+          <FileButton label="Add files" disabled={uploading} onFiles={upload} />
+        </div>
+        <p className="muted">Choose as many files as you like, one receipt or payment slip each (JPEG or PNG; PDF with the server reader). Flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
+        <ErrorText error={shareError} />
+        {offered.length > 0 && (
+          <div role="group" aria-label="Shared with cTrack" className="stack">
+            <p><b>Shared with cTrack:</b> {offered.map((f) => f.name).join(", ")}</p>
+            <div className="row">
+              <button type="button" className="primary" disabled={uploading} onClick={() => { const files = offered; setOffered([]); void upload(files); }}>Add {offered.length === 1 ? "it" : `all ${offered.length}`}</button>
+              <button type="button" onClick={() => setOffered([])}>Discard</button>
+            </div>
+          </div>
+        )}
+        {uploads.length > 0 && (
+          <div role="status">
+            <p>{uploading ? `Working on ${uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1} of ${uploads.length}…` : uploads.every((u) => u.state === "bill") ? "" : `${uploads.filter((u) => u.state === "sent").length} of ${uploads.filter((u) => u.state !== "bill").length} sent.`}
+              {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted"> {lastReader === "agent" ? "Your receipt agent reads" : "The server reads"} them one by one; they appear below.</span>}</p>
+            {bills.length > 0 && !uploading && (
+              <p className="row"><span>{bills.length === 1 ? "1 payment slip found." : `${bills.length} payment slips found.`}</span>
+                <Link className="btn small" to="/planned" state={{ bills }}>Review {bills.length === 1 ? "it" : "them"}</Link></p>
+            )}
+            {uploads.filter((u) => u.state === "failed").map((u, i) => <p key={i} className="error">{u.name}: {u.error}</p>)}
+          </div>
+        )}
       </div>
       <div className="grid">
         <Section title="Scans">
           {scans.isLoading ? <Loading /> : scans.data?.length ? (
             <div className="scroll">
               <table>
-                <thead><tr><th>Uploaded</th><th>Store</th><th className="num">Total</th><th>Status</th></tr></thead>
+                <thead><tr><th>Uploaded</th><th>Merchant</th><th className="num">Total</th><th>Status</th></tr></thead>
                 <tbody>
                   {scans.data.map((s) => (
                     <tr key={s.id} className={`clickable${selected === s.id ? " selected" : ""}`} onClick={() => setSelected(s.id)}>
@@ -87,9 +126,11 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [on, setOn] = useState(today());
   const [total, setTotal] = useState("");
   const [lines, setLines] = useState<{ text: string; qty: string; total: string }[]>([]);
-  const [accountId, setAccountId] = useState("");
-  const [visibility, setVisibility] = useState("");
+  const defaults = useDefaults();
+  const [accountId, setAccountId] = useState(defaults.defaultAccountId ?? "");
+  const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [categoryId, setCategoryId] = useState("");
+  const [project, setProject] = useState<ProjectChoice>(noProject);
   const [applied, setApplied] = useState<AppliedLine[] | null>(null);
 
   useEffect(() => {
@@ -104,8 +145,12 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
   const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
   const apply = useAction(
-    (b: object) => api.post<{ lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b),
-    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"]],
+    async (b: object) => {
+      const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
+      await assign(done.entryId, project);
+      return done;
+    },
+    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"], ["projects"]],
   );
 
   if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
@@ -135,39 +180,37 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </span>
       }
     >
-      {s.imagePurgedAt
-        ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
-        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
       {(s.status === "read" || s.status === "applied") && !applied && (
         <>
           <div className="fields">
-            <Field label="Store" wide><input value={store} onChange={(e) => setStore(e.target.value)} disabled={s.status === "applied"} /></Field>
+            <Field label="Merchant" wide><ContactInput value={store} onChange={setStore} disabled={s.status === "applied"} /></Field>
             <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
             <Field label="Total"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
           </div>
+          {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
             <table>
-              <thead><tr><th>Line</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
+              <thead><tr><th>Item</th><th style={{ width: 80 }}>Qty</th><th style={{ width: 110 }} className="num">Amount</th><th /></tr></thead>
               <tbody>
                 {lines.map((l, i) => (
                   <tr key={i}>
-                    <td><input value={l.text} aria-label={`Line ${i + 1} text`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td><input value={l.qty} inputMode="decimal" aria-label={`Line ${i + 1} quantity`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td><input value={l.total} inputMode="decimal" aria-label={`Line ${i + 1} amount`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
-                    <td>{s.status === "read" && <button className="small" type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button>}</td>
+                    <td><input value={l.text} aria-label={`Item ${i + 1} name`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.qty} inputMode="decimal" aria-label={`Item ${i + 1} quantity`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td><input value={l.total} inputMode="decimal" aria-label={`Item ${i + 1} amount`} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, total: e.target.value } : x)))} disabled={s.status === "applied"} /></td>
+                    <td>{s.status === "read" && <button className="small" type="button" aria-label={`Remove item ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Lines add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the lines" : ""}</p>
+          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Items add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the items" : ""}</p>
           {s.status === "read" && (
             <>
               <div className="row">
-                <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add line</button>
+                <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add item</button>
                 <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
               </div>
               <div className="fields">
@@ -179,10 +222,11 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 </Field>
                 <Field label="Category">
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                    <option value="">From the store, if known</option>
+                    <option value="">From the merchant, if known</option>
                     {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
+                {accounts.data?.some((a) => a.id === accountId) && <ProjectSelect value={project} onChange={setProject} currency={accounts.data.find((a) => a.id === accountId)!.currency} />}
                 <Field label="Who sees the details">
                   <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
                     <option value="">Account default</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>
@@ -205,19 +249,28 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           <ErrorText error={save.error ?? apply.error} />
         </>
       )}
+      {(applied || s.status === "applied") && (
+        <p>
+          Booked on {date(on)}.
+          {accountId && <> <Link to={`/ledger?account=${accountId}&month=${on.slice(0, 7)}`}>Show in ledger ({monthYear(on.slice(0, 7))})</Link></>}
+        </p>
+      )}
       {applied && <Matched lines={applied} />}
+      {s.imagePurgedAt
+        ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
+        : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
     </Section>
   );
 }
 
-/** After applying: lines the app did not recognise can be matched to a product once; it learns them for this store. */
+/** After applying: lines the app did not recognise can be matched to a product once; it learns them for this merchant. */
 function Matched({ lines }: { lines: AppliedLine[] }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const [state, setState] = useState(lines);
   const match = useAction((b: { lineId: number; productId: string }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true }), [["stock"], ["products"], ["shopping"]]);
   return (
     <div className="stack">
-      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} lines recognised.</p>
+      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} items recognised.</p>
       <div className="list">
         {state.map((l) => (
           <div key={l.id}>
@@ -231,7 +284,7 @@ function Matched({ lines }: { lines: AppliedLine[] }) {
                     onSuccess: () => setState(state.map((x) => (x.id === l.id ? { ...x, matched: true, productName: products.data?.find((p) => p.id === productId)?.name ?? "" } : x))),
                   });
                 }}>
-                <option value="">Match to product…</option>
+                <option value="">Match to item…</option>
                 {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             )}

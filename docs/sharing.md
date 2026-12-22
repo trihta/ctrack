@@ -1,16 +1,32 @@
 # Sharing and communities
-Summary: People share through communities (households, families, flat-shares) or directly on one account. A community can hold shared accounts, categories, payees, inventory, pantry, shopping list and a receipt agent. Per-entry privacy always applies on top.
-Code: db/migrations/0006_communities.sql, src/Ctrack.Api/CommunityEndpoints.cs
+Summary: People share through communities (a household, a family, a building, a club) or directly on one account. A community can also own accounts, assets and lists itself. Per-entry privacy applies on top.
+Code: db/migrations/0006_communities.sql, 0013_community_ownership.sql, src/Ctrack.Api/CommunityEndpoints.cs, web/src/home.ts, web/src/pages/CommunityPage.tsx
 Related: security-privacy.md (how it is enforced), inventory.md, receipt-agent.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Communities
 
 - Anyone can create a community and becomes its **owner**.
 - Owners and **admins** invite people by email (`POST /api/communities/{id}/invites`). The invitee sees the invitation after signing in with that email (`GET /api/invitations`) and accepts or declines. Invitations expire after 14 days.
-- Roles: **owner** (one, cannot be removed), **admin** (manages members and invitations), **member** (uses and edits shared things), **viewer** (read-only).
-- Members can leave at any time; admins can remove members. Leaving removes access to everything shared with the community immediately.
+- Roles: **owner** (one, cannot be removed; can pass the community on to another member and becomes an admin), **admin** (manages members and invitations), **member** (uses and edits shared things), **viewer** (read-only).
+- Members can leave at any time; admins can remove members. Leaving removes access to everything of the community immediately, and what they shared with it (their own accounts, lists, receipt agent) leaves with them.
+- Only the owner deletes a community. What it owns is deleted with it, entries included, so the app lists it first and asks (`DELETE /api/communities/{id}` answers 409 until `?withEverything=true`). What members shared stays theirs. A transfer between a personal account and a deleted one becomes an expense or income on the personal account, so its balance does not change.
 - A person can be in several communities (e.g. "Home" and "Holiday house").
+
+## Whose a record is
+
+Accounts, categories, payees, locations and their types, assets, items (products), planned costs and shopping list entries have one of three homes. The forms ask for it as "Belongs to":
+
+| Home | `owner_id` | `community_id` | When its owner leaves |
+|---|---|---|---|
+| Only me | me | empty | |
+| Me, shared with Home | me | Home | leaves with me |
+| Home | empty | Home | stays |
+
+- Giving something to a community (`POST /api/communities/{id}/hand-over`) is for good, and only the record's owner can do it, to a community where they are at least a member. An account takes its envelopes along, an asset its parts. An envelope can't go without its account.
+- New records are created as personal and shared, then handed over. If the second step fails, the record stays shared.
+- Who can edit a community's own records: its owner, admins and members. Viewers look.
+- On an account the community owns, its owner and admins have the account role *owner*, and members get the account's `community_role`.
 
 ## What can be shared, and how
 
@@ -20,14 +36,16 @@ Last updated: 2026-12-21
 | Categories, payees, locations, items (assets), products, recurring costs, shopping list | the members of one account (`shared_account_id`) or one community (`community_id`), or nobody (personal) | `communityId` in the create/update body |
 | Receipt agent | its owner, plus one community | `PUT /api/agents/{id}` |
 
-On an account shared with a community, members get the account's `community_role` (default *contributor*); community viewers are never more than viewer. A direct membership on the account overrides the community role.
+On an account shared with a community, members get the account's `community_role` (default *contributor*); community viewers are never more than viewer. On a personal account, a direct membership overrides the community role; on one the community owns, the community role decides and direct membership is for people outside it (e.g. an accountant).
 
-## Per-entry privacy (unchanged)
+## Per-entry privacy
 
 Whoever adds an entry chooses who sees its details: everyone on the account, *amount only* (others see "Private entry" and the amount), or specific people. This applies to community members exactly as to direct members, and also hides what the entry is attached to (items, receipt, stock).
+
+One exception: on an account the community owns, its owner and admins see the details of every entry made since it became the community's, because they answer for that money. Entries hidden before the hand-over stay hidden. The community page says so.
 
 ## Examples
 
 - **Couple:** community "Home" with both partners as members; joint account, pantry, shopping list and apartment shared with it; each salary account stays personal.
 - **Parent who should only look:** invite as *viewer*: sees shared balances and non-private entries, cannot change anything.
-- **Flat-share:** community with all flatmates; a "Flat costs" account shared with it, splits on each bill; personal accounts never shared.
+- **Flat-share:** community with all flatmates; a "Flat costs" account that belongs to it, splits on each bill; personal accounts never shared.

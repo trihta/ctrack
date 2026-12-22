@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
+import { Logo } from "../icons";
 
 export function Login() {
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api.get<string[]>("/auth/providers") });
@@ -11,7 +12,7 @@ export function Login() {
   return (
     <main className="login">
       <div className="card">
-        <h1>ctrack</h1>
+        <h1 className="brand"><Logo size={36} />cTrack</h1>
         <p className="muted">Your money, your household, your server.</p>
         {providers.data?.includes("google") && (
           <a className="btn primary" href={`/auth/login/google?returnUrl=${returnUrl}`}>Sign in with Google</a>

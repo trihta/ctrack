@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
 import { date, money, parseMoney, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction } from "../ui";
+import { createIn, startHome } from "../home";
+import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
@@ -16,9 +17,9 @@ export function Inventory() {
 
   return (
     <main className="page">
-      <h1>Inventory</h1>
+      <h1>Assets</h1>
       <div className="grid">
-        <Section title="Assets">
+        <Section title="Your assets">
           {items.isLoading ? <Loading /> : ordered.length ? (
             <div className="scroll">
               <table>
@@ -53,8 +54,8 @@ function NewItem({ items }: { items: Item[] }) {
   const [purchasedOn, setPurchasedOn] = useState(today());
   const [price, setPrice] = useState("");
   const [life, setLife] = useState("");
-  const [community, setCommunity] = useState("");
-  const create = useAction((b: object) => api.post("/api/items", b), [["items"], ["networth"]]);
+  const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
+  const create = useAction((b: object) => createIn("item", "/api/items", b, community), [["items"], ["networth"]]);
   return (
     <details className="card">
       <summary><b>Add an item</b></summary>
@@ -66,7 +67,7 @@ function NewItem({ items }: { items: Item[] }) {
           create.mutate(
             {
               name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price),
-              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null, communityId: community || null,
+              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null,
             },
             { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
           );
@@ -98,8 +99,9 @@ function ItemPanel({ id }: { id: string }) {
   const [count, setCount] = useState("1");
   const [due, setDue] = useState(today());
   const [expected, setExpected] = useState("");
-  const addRecurring = useAction((b: object) => api.post("/api/recurring", b), [["item", id]]);
+  const addRecurring = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(detail.data?.item, null)), [["item", id], ["planned"]]);
   const done = useAction((rid: string) => api.post(`/api/recurring/${rid}/done`, {}), [["item", id]]);
+  const home = useHomeName();
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
   const { item, costs, attachedCosts, recurring, children } = detail.data;
@@ -111,6 +113,8 @@ function ItemPanel({ id }: { id: string }) {
         <div><span className="muted small">Total cost of owning</span><div className="num">{money(costs.totalCostMinor)}</div></div>
         <div><span className="muted small">Bought</span><div className="num">{date(item.purchasedOn)}</div></div>
       </div>
+      <p className="muted">Belongs to: {home(item)}</p>
+      <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
       <h3>Attached costs</h3>
       {attachedCosts.length ? (
@@ -119,7 +123,7 @@ function ItemPanel({ id }: { id: string }) {
             <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor)}</span></div>
           ))}
         </div>
-      ) : <p className="muted">No costs attached yet. Give a payee this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
+      ) : <p className="muted">No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
       <h3>Recurring</h3>
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>

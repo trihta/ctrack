@@ -40,11 +40,16 @@ builder.Services.AddRateLimiter(o =>
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
     // Receipt uploads are large; a stricter limit per user on top of the global one.
-    var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 30);
+    var uploadsPerHour = builder.Configuration.GetValue("Receipts:UploadsPerHour", 100);
     o.AddPolicy(ReceiptScanEndpoints.UploadPolicy, ctx =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = uploadsPerHour, Window = TimeSpan.FromHours(1) }));
+    // An export reads everything a user has, photos included.
+    o.AddPolicy(ExportEndpoints.RatePolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromHours(1) }));
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>

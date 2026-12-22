@@ -1,0 +1,29 @@
+@page
+@model SettingsModel
+@{ ViewData["Title"] = "System defaults"; }
+<h1>System defaults</h1>
+<p class="muted" style="margin:0 0 24px">These settings apply to all users. Each user can override them under Settings › Defaults.</p>
+@if (Model.Saved) { <p class="ok" role="status">The settings have been saved.</p> }
+@if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
+<form method="post" class="settings">
+    <label for="Currency"><b>Default currency</b><span>Applied to new accounts and to totals. Existing accounts are not affected.</span></label>
+    <select id="Currency" name="Currency">
+        @foreach (var c in Model.Currencies) { <option value="@c.Code" selected="@(c.Code == Model.Currency)">@c.Code · @c.Name</option> }
+    </select>
+    <label for="Visibility"><b>Visibility of entry details</b><span>Who can view the contact, category and note of new entries in shared accounts.</span></label>
+    <select id="Visibility" name="Visibility">
+        <option value="by_account" selected="@(Model.Visibility == "by_account")">Set per account</option>
+        <option value="account" selected="@(Model.Visibility == "account")">All members of the account</option>
+        <option value="amount_only" selected="@(Model.Visibility == "amount_only")">Amount only</option>
+    </select>
+    <label for="LedgerShowsAll"><b>Ledger view</b><span>Accounts displayed when the ledger is opened.</span></label>
+    <select id="LedgerShowsAll" name="LedgerShowsAll">
+        <option value="false" selected="@(!Model.LedgerShowsAll)">Default account</option>
+        <option value="true" selected="@Model.LedgerShowsAll">All accounts</option>
+    </select>
+    <label for="Locale"><b>Regional format</b><span>Format of numbers, amounts and dates.</span></label>
+    <select id="Locale" name="Locale">
+        @foreach (var f in SettingsModel.Formats) { <option value="@f.Id" selected="@(f.Id == Model.Locale)">@f.Name</option> }
+    </select>
+    <div><button type="submit" class="primary">Save</button></div>
+</form>

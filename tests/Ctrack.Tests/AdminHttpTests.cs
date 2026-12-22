@@ -119,5 +119,12 @@ public partial class AdminHttpTests
         Assert.Contains("cannot open anyone", html);
         Assert.Contains("User database: reachable", html);
         Assert.Contains("ana@example.com", html);
+
+        // System defaults: a value outside the lists is refused, a valid one is saved and audited.
+        var bad = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "QQQ", ["Visibility"] = "account", ["LedgerShowsAll"] = "false", ["Locale"] = "sl-SI" });
+        Assert.Contains("Choose a value from each list", await bad.Content.ReadAsStringAsync());
+        var saved = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "CHF", ["Visibility"] = "account", ["LedgerShowsAll"] = "true", ["Locale"] = "sl-SI" });
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Contains("value=\"CHF\" selected", await (await client.GetAsync("/Settings")).Content.ReadAsStringAsync());
     }
 }

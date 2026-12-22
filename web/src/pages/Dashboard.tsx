@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Account, type Batch, type CashflowMonth, type Networth, type RecentEntry, type ShoppingItem } from "../api";
-import { date, money, monthName } from "../format";
-import { Empty, Loading, Money, Section, VisibilityChip } from "../ui";
+import { api, type Account, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
+import { CommunityCards } from "../CommunityCards";
+import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
+import { dueUntil, sumDue } from "../planned";
+import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
 
 export function Dashboard() {
   const worth = useQuery({ queryKey: ["networth"], queryFn: () => api.get<Networth>("/api/networth") });
@@ -11,28 +13,29 @@ export function Dashboard() {
   const recent = useQuery({ queryKey: ["recent"], queryFn: () => api.get<RecentEntry[]>("/api/entries/recent?limit=8") });
   const expiring = useQuery({ queryKey: ["expiring"], queryFn: () => api.get<Batch[]>("/api/stock/expiring?days=3") });
   const shopping = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
+  const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
 
   const month = flow.data?.at(-1);
   const rate = month && month.incomeMinor > 0 ? Math.round(((month.incomeMinor - month.expenseMinor) / month.incomeMinor) * 100) : null;
   const max = Math.max(1, ...(flow.data ?? []).flatMap((m) => [m.incomeMinor, m.expenseMinor]));
 
   return (
-    <>
-      <div className="band">
-        <div className="in">
-          <div>
-            <small>Net worth · what you can see</small>
-            <div className="big">{worth.data ? money(worth.data.netWorthMinor) : "…"}</div>
-            {worth.data && worth.data.assetsMinor > 0 && <small>including {money(worth.data.assetsMinor)} in assets</small>}
-          </div>
-          <div className="kpis">
-            <div><small>In this month</small><div className="num">{money(month?.incomeMinor ?? 0)}</div></div>
-            <div><small>Out this month</small><div className="num">{money(month?.expenseMinor ?? 0)}</div></div>
-            <div><small>Savings rate</small><div className="num">{rate === null ? "—" : `${rate}%`}</div></div>
-          </div>
-        </div>
+    <main className="page">
+      <h1>Overview</h1>
+      <div className="stats">
+        <Stat label="Total assets, net of debts" value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
+        <Stat label="Of that in property and goods" value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
+        <Stat label="Available liquid assets" value={worth.data ? money(worth.data.liquidMinor, worth.data.currency) : "…"} />
+        <Stat label="Income (this month)" value={money(month?.incomeMinor ?? 0)} good />
+        <Stat label="Actual expenses (this month)" value={money(month?.expenseMinor ?? 0)} />
+        <Stat label="Planned expenses (rest of month)" value={plans.data ? sumDue(dueUntil(plans.data, addDays(`${shiftMonth(thisMonth(), 1)}-01`, -1))) : "…"} />
+        <Stat label="Savings rate" value={rate === null ? "—" : `${rate} %`} />
       </div>
-      <main className="page">
+      {worth.data && worth.data.others.length > 0 && (
+        <p className="muted small">Not included, because there are no exchange rates yet: {worth.data.others.map((o) => money(o.netWorthMinor, o.currency)).join(", ")}.</p>
+      )}
+      <ComingUp />
+      <MyCommunities />
         <div className="grid">
           <Section title="Cash flow">
             {flow.isLoading ? <Loading /> : (
@@ -82,15 +85,15 @@ export function Dashboard() {
               </div>
             ) : <Empty>Nothing recorded yet.</Empty>}
           </Section>
-          <Section title="Home">
+          <Section title="Inventory">
             <div className="list">
-              <Link to="/pantry" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link to="/consumables" style={{ color: "inherit", textDecoration: "none" }}>
                 <span><b>Use soon</b><br /><span className="muted">expires within 3 days</span></span>
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
               <Link to="/shopping" style={{ color: "inherit", textDecoration: "none" }}>
-                <span><b>Shopping list</b><br /><span className="muted">{shopping.data?.filter((s) => s.source === "low_stock").length ?? 0} running low</span></span>
-                <span className="chip green">{shopping.data?.length ?? 0}</span>
+                <span><b>Purchase lists</b><br /><span className="muted">{shopping.data?.filter((s) => !s.done && s.source === "low_stock").length ?? 0} running low</span></span>
+                <span className="chip green">{shopping.data?.filter((s) => !s.done).length ?? 0}</span>
               </Link>
               <Link to="/receipts" style={{ color: "inherit", textDecoration: "none" }}>
                 <span><b>Scan a receipt</b><br /><span className="muted">adds the expense, items and stock</span></span>
@@ -99,7 +102,37 @@ export function Dashboard() {
             </div>
           </Section>
         </div>
-      </main>
-    </>
+    </main>
   );
+}
+
+/** The next payments, overdue ones first. */
+function ComingUp() {
+  const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
+  const due = dueUntil(plans.data ?? [], addDays(today(), 30));
+  if (!due.length) return null;
+  return (
+    <Section title="Coming up" actions={<Link to="/planned">All planned</Link>}>
+      <div className="scroll">
+        <table>
+          <tbody>
+            {due.slice(0, 5).map(({ plan, on }) => (
+              <tr key={plan.id + on}><td className="nowrap">{date(on)}{on < today() && <span className="neg small"> late</span>}</td><td><b>{plan.name}</b></td><td className="num">{money(plan.expectedMinor, plan.currency)}</td></tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th scope="row" colSpan={2}>Due in 30 days{due.length > 5 ? `, ${due.length} payments` : ""}</th><td className="num">{sumDue(due)}</td></tr></tfoot>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+function MyCommunities() {
+  const { data } = useCommunities();
+  if (!data?.length) return null;
+  return <Section title="My communities" actions={<Link to="/communities">Manage</Link>}><CommunityCards communities={data} /></Section>;
+}
+
+function Stat({ label, value, good }: { label: string; value: string; good?: boolean }) {
+  return <div><span>{label}</span><b className={good ? "pos" : undefined}>{value}</b></div>;
 }

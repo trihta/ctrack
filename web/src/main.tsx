@@ -10,6 +10,9 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { ApiError } from "./api";
 import { App } from "./App";
+import { registerWorker } from "./shared";
+
+registerWorker();
 
 const queryClient = new QueryClient({
   defaultOptions: {

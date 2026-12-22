@@ -1,4 +1,4 @@
-# ctrack
+# cTrack
 
 Self-hosted budget tracking for one person or a household: general ledger, real and virtual accounts, debit and credit cards, categories, budgets, cost splitting, and per-entry privacy when accounts are shared.
 
@@ -16,3 +16,7 @@ dotnet build ctrack.slnx
 export CTRACK_TEST_PG="Host=localhost;Username=postgres;Password=postgres;Database=postgres"
 dotnet test ctrack.slnx
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The receipt agent bundles also contain llama.cpp (MIT) and the Qwen3-VL model under its own licence (see `licenses/` in each bundle).

@@ -78,6 +78,341 @@ public class ApiHttpTests
     }
 
     [Fact]
+    public async Task Lists_are_edited_by_their_owner_and_shared_only_with_ones_own_community()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var lukasHome = (await l.PostJsonAsync("/api/communities", new { name = "Luka's home" })).Id();
+        var category = (await a.PostJsonAsync("/api/categories", new { name = "Fod" })).Id();
+        var place = (await a.PostJsonAsync("/api/locations", new { name = "Fridge" })).Id();
+        var item = (await a.PostJsonAsync("/api/products", new { name = "Milk", defaultLocationId = place })).Id();
+
+        // Someone else can't touch them.
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/categories/{category}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/locations/{place}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/locations/{place}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/products/{item}/archive", new { archived = true })).StatusCode);
+
+        // Nor can the owner push them into a community they are not in.
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/categories/{category}", new { name = "Food", communityId = lukasHome })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await a.PutAsJsonAsync($"/api/locations/{place}", new { name = "Fridge", communityId = lukasHome })).StatusCode);
+
+        // Rename and archive: gone from the choices, still there when asked for.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/categories/{category}", new { name = "Food", group = "Household", archived = true })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/categories")).EnumerateArray());
+        Assert.Equal("Food", (await a.GetJsonAsync("/api/categories?archived=true"))[0].GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/products/{item}/archive", new { archived = true })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/products")).EnumerateArray());
+
+        // Deleting a place keeps what was kept there.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/locations/{place}")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/products?archived=true"))[0].GetProperty("defaultLocationId").ValueKind);
+    }
+
+    [Fact]
+    public async Task Balance_at_month_end_counts_income_expenses_and_transfers_up_to_then()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var a = api.As(ana);
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 10000 })).Id();
+        var savings = (await a.PostJsonAsync("/api/accounts", new { name = "Savings" })).Id();
+        await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "income", occurredOn = "2026-11-30", amountMinor = 5000 });
+        await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1234 });
+        await a.PostJsonAsync("/api/entries", new { accountId = card, toAccountId = savings, kind = "transfer", occurredOn = "2026-12-31", amountMinor = 3000 });
+
+        async Task<long> At(Guid account, string month) => (await a.GetJsonAsync($"/api/accounts/{account}/balance?month={month}")).GetProperty("closingMinor").GetInt64();
+        Assert.Equal(10000, await At(card, "2026-10"));
+        Assert.Equal(15000, await At(card, "2026-11"));
+        Assert.Equal(10766, await At(card, "2026-12"));
+        Assert.Equal(3000, await At(savings, "2026-12"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.GetAsync($"/api/accounts/{card}/balance?month=December")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(luka).GetAsync($"/api/accounts/{card}/balance?month=2026-12")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Paying_a_planned_cost_writes_the_entry_once_and_moves_on()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 100000 })).Id();
+        var loan = (await a.PostJsonAsync("/api/accounts", new { name = "Home loan", type = "loan", openingMinor = -5000000 })).Id();
+        async Task<JsonElement> Only() => (await a.GetJsonAsync("/api/planned")).EnumerateArray().Single();
+
+        // A monthly instalment is a transfer to the loan and moves to the next month.
+        var instalment = (await a.PostJsonAsync("/api/planned", new { name = "Instalment", nextDue = "2027-01-31", expectedMinor = 51200, intervalUnit = "month", toAccountId = loan, accountId = card })).Id();
+        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2027-01-30", amountMinor = 51200 };
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
+        Assert.Equal("2027-02-28", (await Only()).GetProperty("nextDue").GetString());
+        // The same click again, or a partner's: refused, nothing booked twice.
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
+        var balances = (await a.GetJsonAsync("/api/accounts")).EnumerateArray().ToDictionary(x => x.Id(), x => x.GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(100000 - 51200, balances[card]);
+        Assert.Equal(-5000000 + 51200, balances[loan]);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/planned/{instalment}")).StatusCode);
+
+        // A one-off bill leaves the list; the same bill again is recognised, also after it was paid.
+        var bill = new { name = "Elektro", nextDue = "2027-01-15", expectedMinor = 8642, iban = "SI56 0203 6025 3863 406", reference = "SI12 1234567890", note = "November" };
+        var id = (await a.PostJsonAsync("/api/planned", bill)).Id();
+        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync("/api/planned", bill)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{id}/pay", new { dueOn = "2027-01-15", accountId = card, paidOn = "2027-01-10", amountMinor = 8642 })).StatusCode);
+        Assert.Empty((await a.GetJsonAsync("/api/planned")).EnumerateArray());
+        var again = await a.PostAsJsonAsync("/api/planned", bill);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Contains("already paid", await again.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/planned/{Guid.NewGuid()}/pay", pay)).StatusCode);
+        var entry = (await a.GetJsonAsync($"/api/accounts/{card}/entries?month=2027-01")).EnumerateArray().Single(e => e.GetProperty("kind").GetString() == "expense");
+        Assert.Equal("Elektro", entry.GetProperty("details").GetProperty("payee").GetString());
+        Assert.Equal("November", entry.GetProperty("details").GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task Planned_costs_are_seen_and_paid_only_by_those_they_are_shared_with()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await a.PostJsonAsync($"/api/communities/{home}/invites", new { email = "luka@example.com", role = "viewer" });
+        var invite = (await l.GetJsonAsync("/api/invitations")).EnumerateArray().Single();
+        await l.PostJsonAsync($"/api/invitations/{invite.Id()}/accept", new { });
+        var shared = (await a.PostJsonAsync("/api/planned", new { name = "Rent", nextDue = "2027-01-05", expectedMinor = 70000, intervalUnit = "month", communityId = home })).Id();
+        await a.PostJsonAsync("/api/planned", new { name = "Surprise party", nextDue = "2027-01-05", expectedMinor = 9000 });
+
+        var seen = (await l.GetJsonAsync("/api/planned")).EnumerateArray().Single();
+        Assert.Equal("Rent", seen.GetProperty("name").GetString());
+        Assert.False(seen.GetProperty("canEdit").GetBoolean());
+        Assert.Empty((await api.As(eve).GetJsonAsync("/api/planned")).EnumerateArray());
+
+        // A viewer may look, not pay: no entry is left behind in their own account either.
+        var own = (await l.PostJsonAsync("/api/accounts", new { name = "Luka's" })).Id();
+        var pay = new { dueOn = "2027-01-05", accountId = own, paidOn = "2027-01-05", amountMinor = 70000 };
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As(eve).PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).StatusCode);
+        Assert.Empty((await l.GetJsonAsync($"/api/accounts/{own}/entries?month=2027-01")).EnumerateArray());
+        // Nor can it be paid from an account that isn't one's own.
+        Assert.False((await a.PostAsJsonAsync($"/api/planned/{shared}/pay", pay)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Records_can_be_shared_only_with_ones_own_accounts_and_communities()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var home = (await api.As(ana).PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        var account = (await api.As(ana).PostJsonAsync("/api/accounts", new { name = "Ana's" })).Id();
+        var app = api.Db.ConnectionString("ctrack_app");
+        // Table, and its columns besides the owner.
+        foreach (var (table, columns, values) in new[]
+                 {
+                     ("categories", "name", "'x'"), ("payees", "name", "'x'"), ("locations", "name", "'x'"), ("location_types", "name", "'x'"), ("items", "name", "'x'"), ("products", "name", "'x'"),
+                     ("recurring_costs", "name, next_due", "'x', '2027-01-01'"), ("shopping_items", "text", "'x'"),
+                 })
+        {
+            foreach (var (share, id) in new[] { ("community_id", home), ("shared_account_id", account) })
+            {
+                var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                    Q.Exec(app, luka, $"insert into app.{table} (owner_id, {columns}, {share}) values ('{luka}', {values}, '{id}')"));
+                Assert.Equal("42501", ex.SqlState);
+                ex = await Assert.ThrowsAsync<PostgresException>(async () =>
+                {
+                    await Q.Exec(app, luka, $"insert into app.{table} (owner_id, {columns}) values ('{luka}', {values})");
+                    await Q.Exec(app, luka, $"update app.{table} set {share} = '{id}' where owner_id = '{luka}'");
+                });
+                Assert.Equal("42501", ex.SqlState);
+                await Q.Exec(app, ana, $"insert into app.{table} (owner_id, {columns}, {share}) values ('{ana}', {values}, '{id}')");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Defaults_are_personal_and_accept_only_ones_own_accounts_and_communities()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Card" })).Id();
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        Assert.Equal("EUR", (await a.GetJsonAsync("/api/preferences")).GetProperty("defaultCurrency").GetString());
+
+        var mine = new { defaultCurrency = "usd", defaultVisibility = "amount_only", defaultAccountId = account, defaultCommunityId = home, ledgerShowsAll = true, locale = "sl-SI" };
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults", mine)).StatusCode);
+        // Choosing a reader doesn't touch them.
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences", new { receiptReader = "server" })).StatusCode);
+        var saved = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("USD", saved.GetProperty("defaultCurrency").GetString());
+        Assert.Equal("amount_only", saved.GetProperty("defaultVisibility").GetString());
+        Assert.Equal(account, saved.GetProperty("defaultAccountId").GetGuid());
+        Assert.True(saved.GetProperty("ledgerShowsAll").GetBoolean());
+
+        // Nobody else gets them, and nobody can point at someone else's account or community.
+        Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("locale").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultAccountId = account })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await l.PutAsJsonAsync("/api/preferences/defaults", new { defaultCurrency = "EUR", defaultCommunityId = home })).StatusCode);
+        foreach (var bad in new object[] { new { defaultCurrency = "EURO" }, new { defaultCurrency = "QQQ" }, new { defaultCurrency = "BTC" }, new { defaultCurrency = "EUR", locale = "../x" }, new { defaultCurrency = "EUR", defaultVisibility = "custom" } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync("/api/preferences/defaults", bad)).StatusCode);
+    }
+
+    /// <summary>The admin sets what everyone starts with; a user's own choice wins; only the admin role can change the system's.</summary>
+    [Fact]
+    public async Task System_defaults_apply_until_a_user_chooses_otherwise()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var ana = await api.UserAsync("ana");
+        var a = api.As(ana);
+        await Q.Exec(api.Db.ConnectionString("ctrack_admin"), null,
+            "update app.system_settings set default_currency = 'CHF', default_visibility = 'amount_only', ledger_shows_all = true, locale = 'de-DE'");
+        var p = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("CHF", p.GetProperty("defaultCurrency").GetString());
+        Assert.Equal("amount_only", p.GetProperty("defaultVisibility").GetString());
+        Assert.True(p.GetProperty("ledgerShowsAll").GetBoolean());
+        Assert.Equal("de-DE", p.GetProperty("locale").GetString());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("own").GetProperty("defaultCurrency").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults",
+            new { defaultCurrency = "EUR", defaultVisibility = "by_account", ledgerShowsAll = false, locale = "browser" })).StatusCode);
+        p = await a.GetJsonAsync("/api/preferences");
+        Assert.Equal("EUR", p.GetProperty("defaultCurrency").GetString());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("defaultVisibility").ValueKind); // as each account is set
+        Assert.False(p.GetProperty("ledgerShowsAll").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, p.GetProperty("locale").ValueKind);
+        Assert.Equal("CHF", p.GetProperty("system").GetProperty("defaultCurrency").GetString());
+
+        foreach (var sql in new[] { "update app.system_settings set default_currency = 'USD'", "update app.currencies set active = false", "delete from app.system_settings" })
+            await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(api.Db.ConnectionString("ctrack_app"), ana, sql));
+    }
+
+    [Fact]
+    public async Task Totals_are_in_the_default_currency_and_other_currencies_are_listed_apart()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        var card = (await a.PostJsonAsync("/api/accounts", new { name = "Card", openingMinor = 10000 })).Id();
+        await a.PostJsonAsync("/api/accounts", new { name = "Loan", type = "loan", openingMinor = -50000 });
+        await a.PostJsonAsync("/api/accounts", new { name = "Dollars", currency = "USD", openingMinor = 700 });
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/accounts", new { name = "X", currency = "QQQ" })).StatusCode);
+        Assert.Contains((await a.GetJsonAsync("/api/currencies")).EnumerateArray(), c => c.GetProperty("code").GetString() == "CHF");
+
+        var worth = await a.GetJsonAsync("/api/networth");
+        Assert.Equal("EUR", worth.GetProperty("currency").GetString());
+        Assert.Equal(-40000, worth.GetProperty("netWorthMinor").GetInt64());
+        Assert.Equal(10000, worth.GetProperty("liquidMinor").GetInt64()); // the loan isn't money at hand
+        var other = Assert.Single(worth.GetProperty("others").EnumerateArray());
+        Assert.Equal(700, other.GetProperty("netWorthMinor").GetInt64());
+
+        // Names to choose from: from the contact list and from entries, each once.
+        await a.PostJsonAsync("/api/payees", new { name = "Lipa" });
+        foreach (var payee in new[] { "lipa ", "Kiosk", "Kiosk" })
+            await a.PostJsonAsync("/api/entries", new { accountId = card, kind = "expense", occurredOn = "2026-12-01", amountMinor = 100, payee });
+        Assert.Equal(["Kiosk", "Lipa"], (await a.GetJsonAsync("/api/contacts/names")).EnumerateArray().Select(n => n.GetProperty("name").GetString()!).ToArray());
+        Assert.Empty((await api.As(await api.UserAsync("eve")).GetJsonAsync("/api/contacts/names")).EnumerateArray());
+    }
+
+    /// <summary>The export holds what is the user's own, never what others only share, and is safe to open in a spreadsheet.</summary>
+    [Fact]
+    public async Task Export_holds_the_users_own_data_and_nobody_elses()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var joint = (await a.PostJsonAsync("/api/accounts", new { name = "Joint", openingMinor = 123456 })).Id();
+        await a.PostJsonAsync($"/api/accounts/{joint}/members", new { email = "luka@example.com", role = "contributor" });
+        await a.PostJsonAsync("/api/entries", new { accountId = joint, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1250, payee = "Čevljar", note = "=HYPERLINK(1)" });
+        await l.PostJsonAsync("/api/accounts", new { name = "Luka secret" });
+        await l.PostJsonAsync("/api/entries", new { accountId = joint, kind = "expense", occurredOn = "2026-12-02", amountMinor = 700, visibility = "amount_only", payee = "Luka's gift" });
+
+        async Task<Dictionary<string, string>> Export(HttpClient who, bool comma)
+        {
+            var r = await who.GetAsync($"/api/export?decimalComma={comma}");
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal("application/zip", r.Content.Headers.ContentType!.MediaType);
+            using var zip = new System.IO.Compression.ZipArchive(await r.Content.ReadAsStreamAsync());
+            return zip.Entries.ToDictionary(e => e.FullName, e => { using var s = new StreamReader(e.Open()); return s.ReadToEnd(); });
+        }
+
+        var mine = await Export(a, comma: true);
+        Assert.Contains(";1234,56;", mine["accounts.csv"]);
+        Assert.Contains("Čevljar", mine["entries.csv"]);
+        Assert.Contains("'=HYPERLINK(1)", mine["entries.csv"]);
+        Assert.Contains(";7,00;", mine["entries.csv"]); // Luka's entry on Ana's account: the amount, not the details
+        using var json = JsonDocument.Parse(mine["data.json"]);
+        Assert.Equal(2, json.RootElement.GetProperty("entries").GetArrayLength());
+        Assert.DoesNotContain("Luka's gift", string.Concat(mine.Values));
+        Assert.DoesNotContain("Luka secret", string.Concat(mine.Values));
+
+        var his = await Export(l, comma: false);
+        Assert.Contains(",7.00,", his["entries.csv"]);
+        Assert.Contains("Luka's gift", his["entries.csv"]);
+        Assert.DoesNotContain("Čevljar", string.Concat(his.Values)); // shared with him, but Ana's
+        Assert.DoesNotContain("1234.56", string.Concat(his.Values));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/export")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Location_types_are_private_or_shared_and_deleting_one_keeps_the_locations()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var type = (await a.PostJsonAsync("/api/location-types", new { name = "Fridge" })).Id();
+        await a.PostJsonAsync("/api/locations", new { name = "Kitchen", typeId = type });
+        Assert.Empty((await l.GetJsonAsync("/api/location-types")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/location-types/{type}", new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/location-types/{type}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/location-types", new { name = " " })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/location-types/{type}", new { name = "Freezer" })).StatusCode);
+        Assert.Equal("Freezer", (await a.GetJsonAsync("/api/locations"))[0].GetProperty("type").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/location-types/{type}")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/locations"))[0].GetProperty("type").ValueKind);
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<long>(api.Db.ConnectionString("ctrack_admin"), null, "select count(*) from app.location_types"));
+        Assert.Equal("42501", ex.SqlState);
+    }
+
+    [Fact]
+    public async Task Only_the_author_edits_an_entry_and_managers_can_delete_it()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Joint" })).Id();
+        await a.PostAsJsonAsync($"/api/accounts/{account}/members", new { email = "luka@example.com", role = "contributor" });
+        object New(string payee) => new { accountId = account, kind = "expense", occurredOn = "2022-12-22", amountMinor = 4074, payee };
+        var anas = (await a.PostJsonAsync("/api/entries", New("Petrol"))).Id();
+        var lukas = (await l.PostJsonAsync("/api/entries", New("Kiosk"))).Id();
+
+        var change = new { occurredOn = "2026-12-22", amountMinor = 4100, payee = "Petrol d.d.", note = "fuel" };
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/entries/{anas}", change)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await l.DeleteAsync($"/api/entries/{anas}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/entries/{anas}", new { occurredOn = "2026-12-22", amountMinor = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/entries/{anas}", change)).StatusCode);
+
+        var moved = (await a.GetJsonAsync($"/api/accounts/{account}/entries?month=2026-12")).EnumerateArray().Single();
+        Assert.Equal(4100, moved.GetProperty("amountMinor").GetInt64());
+        Assert.Equal("Petrol d.d.", moved.GetProperty("details").GetProperty("payee").GetString());
+        var months = (await a.GetJsonAsync($"/api/accounts/{account}/months")).EnumerateArray().Select(m => m.GetProperty("month").GetString());
+        Assert.Equal(["2026-12", "2022-12"], months);
+
+        // Ana owns the account: she may delete Luka's entry, but not rewrite it.
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/entries/{lukas}", change)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/entries/{lukas}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Inventory_flow_over_http()
     {
         if (TestDatabase.SuperConnectionString is null) return;

@@ -1,8 +1,8 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0016_projects.sql, 0017_project_links.sql, 0011_user_defaults.sql, 0012_location_types.sql
 Related: security-privacy.md, integrations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Tables (schema `app`)
 
@@ -12,13 +12,17 @@ Last updated: 2026-12-21
 - `cards`: debit or credit, linked to an account. A credit card posts to its own credit account; paying it off is a transfer.
 - `categories`, `payees`: personal (`shared_account_id` null) or shared with one account's members. Payees carry a default category (first step of auto-classification).
 - `entries`: kind expense/income/transfer, `occurred_on`, `amount_minor`, `currency`, `visibility`, `source` (manual/bank/receipt/import) and `source_ref` (unique per account and source, used to de-duplicate imports).
+- `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates later. Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
+- Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
+- `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
 - `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
 - `entry_viewers`: for `visibility = 'custom'`, who else sees details.
 - `entry_splits`: each person's share of an entry, and when it was settled.
 - `jobs`, `integration_connections`, `import_staging`, `audit_log`: see integrations.md and security-privacy.md.
+- `owner_id` may be empty on accounts and shared records: then the community in `community_id` owns them (check `*_has_home`, 0013).
 - Communities (`communities`, `community_members`, `community_invites`; `community_id` on accounts and shared records): see sharing.md.
-- Receipt agents (`ocr_agents`, `ocr_agent_pairings`, `user_preferences`; `agent_id`, `lease_until`, `claimed_at` on `receipt_scans`; `settings`, `settings_version`, `status`, `last_heartbeat_at` on `ocr_agents`): see receipt-agent.md.
-- Inventory (`items`, `entry_item_links`, `products`, `stock_batches`, `stock_movements`, `receipts`, `receipt_lines`, `product_aliases`, `recurring_costs`, `shopping_items`, `locations`, `barcode_cache`, `receipt_scans`): see inventory.md. `payees.default_item_id` attaches a payee's entries to an item.
+- Receipt agents (`ocr_agents`, `ocr_agent_pairings`, `user_preferences`, which also holds the user's defaults and formats; `agent_id`, `lease_until`, `claimed_at` on `receipt_scans`; `settings`, `settings_version`, `status`, `last_heartbeat_at` on `ocr_agents`): see receipt-agent.md.
+- Inventory (`items`, `entry_item_links`, `products`, `stock_batches`, `stock_movements`, `receipts`, `receipt_lines`, `product_aliases`, `recurring_costs`, `shopping_lists`, `shopping_items`, `locations`, `location_types`, `barcode_cache`, `receipt_scans`): see inventory.md. `payees.default_item_id` attaches a payee's entries to an item.
 
 ## Money
 

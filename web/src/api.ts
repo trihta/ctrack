@@ -43,9 +43,9 @@ export const api = {
 export type Visibility = "account" | "amount_only" | "custom";
 
 export interface Me { id: string; name: string; email: string }
-export interface Account {
+export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
-  role: string; defaultVisibility: Visibility; balanceMinor: number; communityId: string | null;
+  role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {
@@ -58,16 +58,19 @@ export interface RecentEntry {
   accountName: string; visibility: Visibility; source: string; createdByName: string; hasDetails: boolean;
   payee: string | null; category: string | null;
 }
-export interface Category { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null }
+/** Whose a record is: mine, someone's who shares it, or the community's own. */
+export interface Home { communityId: string | null; communityOwned: boolean; mine: boolean }
+export interface Category extends Home { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; archived: boolean }
+export interface Payee extends Home { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; }
 export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number }
-export interface Networth { accountsMinor: number; assetsMinor: number; netWorthMinor: number }
+export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number }[] }
 
 export interface Member { userId: string; name: string; email: string; role: string }
 export interface Community { id: string; name: string; myRole: string; members: Member[] }
 export interface Invitation { id: string; communityId: string; communityName: string; role: string; invitedBy: string; expiresAt: string }
 
-export interface Item {
-  id: string; name: string; category: string; status: string; parentId: string | null; communityId: string | null;
+export interface Item extends Home {
+  id: string; name: string; category: string; status: string; parentId: string | null;
   purchasedOn: string | null; purchaseMinor: number | null; currency: string; warrantyUntil: string | null;
   valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number;
 }
@@ -82,17 +85,42 @@ export interface Recurring {
   id: string; name: string; kind: string; intervalUnit: string; intervalCount: number; nextDue: string;
   daysLeft?: number; expectedMinor: number | null; itemName?: string | null; productName?: string | null;
 }
-export interface Location { id: string; name: string; kind: string; communityId: string | null }
-export interface Product {
+export interface Planned extends Home {
+  id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string;
+  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null; accountId: string | null; toAccountId: string | null;
+  note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
+}
+export interface Location extends Home { id: string; name: string; typeId: string | null; type: string | null; }
+export interface LocationType extends Home { id: string; name: string; }
+export interface Product extends Home {
   id: string; name: string; brand: string | null; category: string; isFood: boolean; unit: string; trackMode: "stock" | "spending";
-  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; communityId: string | null; onHand: number; low: boolean;
+  minQty: number | null; keepsOpenedDays: number | null; barcode: string | null; sharedAccountId: string | null;
+  defaultLocationId: string | null; archived: boolean; onHand: number; low: boolean;
 }
 export interface Batch {
   id: string; productId: string; productName: string; unit: string; isFood: boolean; qtyLeft: number; bestBefore: string | null;
   daysLeft: number | null; openedOn: string | null; location: string | null; purchasedOn: string; store: string | null;
 }
-export interface ShoppingItem {
-  id: string; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
+export interface Project extends Home {
+  id: string; name: string; note: string | null; currency: string; budgetMinor: number | null; reservePercent: number; startsOn: string | null; endsOn: string | null;
+  status: "planning" | "active" | "done"; canEdit: boolean; canDelete: boolean;
+  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; spentMinor: number; forecastMinor: number; lines: number; unpriced: number;
+}
+export interface Offer { name: string; unitPriceMinor: number; link: string | null; chosen: boolean }
+export interface ProjectLine {
+  id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; contact: string | null; link: string | null; note: string | null;
+  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; offers: Offer[];
+  planned: { id: string; nextDue: string; minor: number | null }[]; toBuy: { list: string; done: boolean }[];
+}
+export interface ProjectDetail { project: Project; sections: { id: string; name: string }[]; lines: ProjectLine[]; spending: ProjectSpending[] }
+/** Money spent on a project; what came back is negative. Others' details may be hidden. */
+export interface ProjectSpending {
+  entryId: string; lineId: string | null; occurredOn: string; minor: number; recordedBy: string; mine: boolean;
+  contact: string | null; category: string | null; account: string | null; detailsHidden: boolean;
+}
+export interface ShoppingList extends Home { id: string; name: string; canEdit: boolean; canDelete: boolean }
+export interface ShoppingItem extends Home {
+  id: string; listId: string | null; done: boolean; canEdit: boolean; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
   unit: string | null; cheapestStore: string | null; cheapestPricePerBaseMinor: number | null;
 }
 export interface ScanLine { text: string; qty: number; totalMinor: number }
@@ -116,4 +144,11 @@ export interface Agent {
   lastHeartbeatAt: string | null; online: boolean | null;
   stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
 }
-export interface Preferences { receiptReader: "server" | "agent"; receiptAgentId: string | null }
+/** Default settings on one level; null in a user's own means "as the system is set". */
+export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
+/** What applies to the user, and the two levels it comes from. */
+export interface Preferences {
+  receiptReader: "server" | "agent"; receiptAgentId: string | null; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
+  defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
+  own: DefaultSettings; system: DefaultSettings;
+}
