@@ -34,7 +34,7 @@ var receipts = JsonSerializer.Deserialize<List<Expected>>(File.ReadAllText(Path.
 var v = variants[int.Parse(args[2], CultureInfo.InvariantCulture)];
 
 await using var llama = await LlamaServer.StartAsync(AgentConfig.Load(agentJson), Console.Out, CancellationToken.None);
-using var http = new HttpClient { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(20) };
+using var http = new HttpClient(new RawAnswers()) { BaseAddress = llama.BaseAddress, Timeout = TimeSpan.FromMinutes(20) };
 var details = new StringBuilder();
 var model = new LlamaReceiptModel(http, v.Prompt);
 var scores = new List<Score>();
@@ -94,6 +94,19 @@ static int Distance(string a, string b)
             (diagonal, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)));
     }
     return row[^1];
+}
+
+// The start of each answer as the model gave it: store, date, currency, total.
+internal sealed class RawAnswers() : DelegatingHandler(new HttpClientHandler())
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var response = await base.SendAsync(request, ct);
+        await response.Content.LoadIntoBufferAsync(ct);
+        var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)).RootElement;
+        if (answer.TryGetProperty("choices", out var c)) Console.WriteLine("answer: " + new string([.. c[0].GetProperty("message").GetProperty("content").GetString()!.ReplaceLineEndings(" ").Take(200)]));
+        return response;
+    }
 }
 
 internal sealed record ExpectedLine(string Text, decimal Qty, long TotalMinor);

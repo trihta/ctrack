@@ -76,8 +76,7 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
         }
         """)!.AsObject();
 
-    // About 60 per item, so 60 items. With the question (400) and a picture (llama.cpp shrinks it to at most 2116
-    // tokens of 32x32 pixels) it fits the default context of 8192.
+    // About 60 per item, so 60 items. Fits the default context with the question and the picture (ImagePrep).
     private const int MaxAnswerTokens = 4096;
 
     public async Task<ReceiptResult> ReadAsync(byte[] jpeg, CancellationToken ct) =>
@@ -206,6 +205,6 @@ public sealed class LlamaReceiptModel(HttpClient http, string? prompt = null) : 
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
         string[] formats = ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd.MM.yy", "dd/MM/yyyy"];
-        return DateOnly.TryParseExact(s.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        return DateOnly.TryParseExact(s.Trim().Split(' ', 'T')[0], formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 }

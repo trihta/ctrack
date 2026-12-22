@@ -18,6 +18,12 @@ public static class ImagePrep
     /// <summary>Largest accepted photo: 100 megapixels (a phone photo is 12-50). It bounds the decoder's memory too.</summary>
     public const long MaxPixels = 100_000_000;
 
+    /// <summary>
+    /// What llama.cpp lets the model see: 2116 tokens of 32x32 pixels. It would shrink a larger picture once more, and
+    /// coarsely. With the question (400 tokens) and the answer (4096) it fits the default context of 8192.
+    /// </summary>
+    private const double ModelPixels = 2116 * 32 * 32;
+
     public static PreparedPhoto Prepare(byte[] input, string contentType, int maxSide, PrepSteps steps = PrepSteps.All)
     {
         if (contentType == "application/pdf")
@@ -48,13 +54,17 @@ public static class ImagePrep
         throw new FormatException("The photo is damaged and could not be opened.");
     }
 
-    /// <summary>One scale for both sides, and never larger.</summary>
+    /// <summary>At most the side and the pixels allowed: one scale for both sides, and never larger.</summary>
     private static Mat Shrink(Mat image, int maxSide)
     {
-        var scale = Math.Min(1, (double)maxSide / Math.Max(image.Width, image.Height));
+        var bySide = (double)maxSide / Math.Max(image.Width, image.Height);
+        var byPixels = Math.Sqrt(ModelPixels / ((double)image.Width * image.Height));
         var result = new Mat();
-        Cv2.Resize(image, result, new Size(Math.Max(1, (int)Math.Round(image.Width * scale)), Math.Max(1, (int)Math.Round(image.Height * scale))),
-            0, 0, InterpolationFlags.Area);
+        if (byPixels < Math.Min(1, bySide)) To(Math.Floor(image.Width * byPixels), Math.Floor(image.Height * byPixels));
+        else To(Math.Round(image.Width * Math.Min(1, bySide)), Math.Round(image.Height * Math.Min(1, bySide)));
         return result;
+
+        void To(double width, double height) =>
+            Cv2.Resize(image, result, new Size(Math.Max(1, (int)width), Math.Max(1, (int)height)), 0, 0, InterpolationFlags.Area);
     }
 }
