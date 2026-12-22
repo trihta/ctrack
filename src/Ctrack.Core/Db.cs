@@ -11,10 +11,11 @@ public sealed class Db(NpgsqlDataSource dataSource)
     public async Task<T> AsUserAsync<T>(
         Guid userId,
         Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> work,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         await using var conn = await dataSource.OpenConnectionAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(isolation, ct);
         await using (var set = new NpgsqlCommand("select set_config('app.user_id', @u, true)", conn, tx))
         {
             set.Parameters.AddWithValue("u", userId.ToString());

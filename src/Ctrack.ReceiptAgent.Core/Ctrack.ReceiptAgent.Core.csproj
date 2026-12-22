@@ -16,4 +16,7 @@
     <PackageReference Include="bblanchon.PDFium.Win32" />
     <PackageReference Include="bblanchon.PDFium.Linux" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ctrack.AgentBase/Ctrack.AgentBase.csproj" />
+  </ItemGroup>
 </Project>

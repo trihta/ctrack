@@ -6,6 +6,8 @@
 
 <p>User database: @(Model.DatabaseOk ? "reachable" : "NOT reachable")</p>
 
+@foreach (var a in Model.BackupProblems) { <p class="warn" role="alert">Backup to @a.Name: @a.Problem. <a asp-page="/Backups">Backups</a></p> }
+
 <h2>Jobs</h2>
 <div class="scroll"><table>
     <thead><tr><th scope="col">Status</th><th scope="col">Count</th></tr></thead>

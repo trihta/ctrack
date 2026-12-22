@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ctrack.Api;
 using Ctrack.Worker;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -357,6 +358,191 @@ public class ApiHttpTests
         Assert.DoesNotContain("1234.56", string.Concat(his.Values));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.CreateClient().GetAsync("/api/export")).StatusCode);
+    }
+
+    /// <summary>A backup is the owner's own data with its ids, fetched with a token that can do nothing else.</summary>
+    [Fact]
+    public async Task Backup_program_gets_its_owners_data_and_settings_only()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Everyday" })).Id();
+        await a.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1250, payee = "Lipa" });
+        await a.PostJsonAsync($"/api/accounts/{account}/members", new { email = "luka@example.com", role = "contributor" });
+        await l.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-02", amountMinor = 700, visibility = "amount_only", payee = "Luka's gift" });
+        await l.PostJsonAsync("/api/accounts", new { name = "Luka secret" });
+
+        var code = (await a.PostJsonAsync("/api/backups/pairing", new { name = "Ana's PC" })).GetProperty("code").GetString()!;
+        var program = api.CreateClient();
+        var paired = await program.PostJsonAsync("/agent/backup/pair", new { code });
+        var id = paired.GetProperty("agentId").GetGuid();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.PostAsJsonAsync("/agent/backup/pair", new { code })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.GetAsync("/agent/backup/download")).StatusCode);
+        program.DefaultRequestHeaders.Add("Authorization", "Bearer " + paired.GetProperty("token").GetString());
+
+        // Settings: the owner's only, checked, and handed to the program.
+        object Settings(string? folder, int keep = 5, string every = "week") =>
+            new { name = "Ana's PC", folder, every, weekday = 6, monthDay = 1, at = "21:30", keepLast = keep, keepMonths = 6, paused = false };
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/backups/{id}", Settings("/tmp"))).StatusCode);
+        foreach (var bad in new[] { "backups", "..\\x", "/home/../etc", "C:backups", "//x" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/backups/{id}", Settings(bad))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/backups/{id}", Settings("/b", keep: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/backups/{id}", Settings("/b", every: "year"))).StatusCode);
+        foreach (var good in new[] { @"\\nas\backup", "/home/ana/backups", @"D:\Backups" })
+            Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/backups/{id}", Settings(good))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/backups/{id}/now", new { })).StatusCode);
+        var settings = await program.PostJsonAsync("/agent/backup/heartbeat", new { state = "idle" });
+        Assert.Equal(@"D:\Backups", settings.GetProperty("folder").GetString());
+        Assert.Equal("21:30", settings.GetProperty("at").GetString());
+        Assert.Equal(5, settings.GetProperty("keepLast").GetInt32());
+        Assert.NotEqual(JsonValueKind.Null, settings.GetProperty("requestedAt").ValueKind);
+
+        // The copy: readable lists and the rows with their ids, matching the checksum, nothing hidden or foreign.
+        var response = await program.GetAsync("/agent/backup/download");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), response.Headers.GetValues("X-Content-SHA256").Single());
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+        var files = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = new StreamReader(e.Open()); return s.ReadToEnd(); });
+        Assert.Contains("Lipa", files["entries.csv"]);
+        Assert.Contains(account.ToString(), files["restore/accounts.jsonl"]);
+        Assert.Equal(2, files["restore/entries.jsonl"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains("Lipa", files["restore/entry_details.jsonl"]);
+        Assert.DoesNotContain("Luka", string.Concat(files.Values));
+
+        // The token opens nothing else.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.GetAsync("/api/accounts")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.GetAsync("/agent/jobs/next")).StatusCode);
+
+        // Reports: only known errors, shown to the owner alone.
+        Assert.Equal(HttpStatusCode.NoContent, (await program.PostAsJsonAsync("/agent/backup/runs", new { bytes = bytes.Length, copies = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await program.PostAsJsonAsync("/agent/backup/runs", new { error = "space" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await program.PostAsJsonAsync("/agent/backup/runs", new { error = "Lipa 12.50" })).StatusCode);
+        var shown = (await a.GetJsonAsync("/api/backups")).EnumerateArray().Single();
+        Assert.True(shown.GetProperty("online").GetBoolean());
+        Assert.False(shown.GetProperty("late").GetBoolean());
+        Assert.Equal(bytes.Length, shown.GetProperty("lastGoodBytes").GetInt64());
+        Assert.Equal("space", shown.GetProperty("runs")[0].GetProperty("error").GetString());
+        Assert.Empty((await l.GetJsonAsync("/api/backups")).EnumerateArray());
+
+        // Revoked: at once.
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PostAsJsonAsync($"/api/backups/{id}/revoke", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/backups/{id}/revoke", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.GetAsync("/agent/backup/download")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await program.PostAsJsonAsync("/agent/backup/heartbeat", new { })).StatusCode);
+    }
+
+    /// <summary>What a community owns has no other owner: it must be in its members' copies, without what one of them keeps private.</summary>
+    [Fact]
+    public async Task Backup_and_export_hold_what_ones_communities_own()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka, eve) = (await api.UserAsync("ana"), await api.UserAsync("luka"), await api.UserAsync("eve"));
+        var (a, l, e) = (api.As(ana), api.As(luka), api.As(eve));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Household", openingMinor = 777700 })).Id();
+        await a.PostJsonAsync("/api/categories", new { name = "Eve's own", kind = "expense" });
+        await e.PostJsonAsync("/api/accounts", new { name = "Eve secret" });
+        var super = api.Db.ConnectionString("super");
+        await Q.Exec(super, null, $"insert into app.community_members (community_id, user_id, role) values ('{home}', '{luka}', 'member')");
+        await Q.Exec(super, null, $"update app.accounts set owner_id = null, community_id = '{home}' where id = '{account}'");
+        await a.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-01", amountMinor = 1250, payee = "Lipa" });
+        await l.PostJsonAsync("/api/entries", new { accountId = account, kind = "expense", occurredOn = "2026-12-02", amountMinor = 700, visibility = "amount_only", payee = "Luka's gift" });
+        await Q.Exec(super, null, $"update app.entries set source = 'bank', source_ref = 'BANKREF-' || amount_minor where account_id = '{account}'");
+
+        async Task<Dictionary<string, string>> CopyAsync(HttpClient who)
+        {
+            var paired = await api.CreateClient().PostJsonAsync("/agent/backup/pair", new { code = (await who.PostJsonAsync("/api/backups/pairing", new { name = "PC" })).GetProperty("code").GetString() });
+            var program = api.CreateClient();
+            program.DefaultRequestHeaders.Add("Authorization", "Bearer " + paired.GetProperty("token").GetString());
+            using var zip = new System.IO.Compression.ZipArchive(await (await program.GetAsync("/agent/backup/download")).Content.ReadAsStreamAsync());
+            return zip.Entries.ToDictionary(x => x.FullName, x => { using var s = new StreamReader(x.Open()); return s.ReadToEnd(); });
+        }
+        var his = await CopyAsync(l);
+        Assert.Contains("Household", his["restore/accounts.jsonl"]);
+        Assert.Contains("7777.00", his["accounts.csv"]);
+        Assert.Equal(2, his["restore/entries.jsonl"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Contains("Lipa", his["restore/entry_details.jsonl"]);
+        Assert.Contains("BANKREF-700", his["restore/entries.jsonl"]);
+        Assert.DoesNotContain("BANKREF-1250", string.Concat(his.Values)); // Ana's entry: not the bank's reference
+        Assert.DoesNotContain("Eve", string.Concat(his.Values));
+        Assert.DoesNotContain("Household", string.Concat((await CopyAsync(e)).Values)); // not in the community
+    }
+
+    /// <summary>The server's own backup: an encrypted file from the backup service, for the program paired in the admin console only.</summary>
+    [Fact]
+    public async Task Server_backup_goes_to_its_own_program_only_and_the_console_sees_no_users_backups()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var folder = Directory.CreateTempSubdirectory("ctrack-test-").FullName;
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?> { ["Backups:SystemPath"] = folder });
+        var ana = await api.UserAsync("ana");
+        var (super, admin) = (api.Db.ConnectionString("super"), api.Db.ConnectionString("ctrack_admin"));
+
+        async Task<HttpClient> PairAsync(string code)
+        {
+            var program = api.CreateClient();
+            var paired = await program.PostJsonAsync("/agent/backup/pair", new { code });
+            program.DefaultRequestHeaders.Add("Authorization", "Bearer " + paired.GetProperty("token").GetString());
+            return program;
+        }
+        var users = await PairAsync((await api.As(ana).PostJsonAsync("/api/backups/pairing", new { name = "Ana's PC" })).GetProperty("code").GetString()!);
+        await Q.Exec(admin, null, "insert into app.backup_agent_pairings (code_hash, user_id, system, name) values (sha256('ABCD2345'), null, true, 'NAS')");
+        var servers = await PairAsync("ABCD-2345");
+
+        // The console: the server's program only. It can't make a pairing for a user, read tokens, or ask for the file itself.
+        Assert.Equal("NAS", await Q.Scalar<string>(admin, null, "select string_agg(name, ',') from app.backup_agents"));
+        foreach (var sql in new[]
+        {
+            $"insert into app.backup_agent_pairings (code_hash, user_id, system) values (sha256('x'), '{ana}', false)",
+            "select token_hash from app.backup_agents", "select status from app.backup_agents", "select code_hash from app.backup_agent_pairings",
+            "select app.system_backup_prepare(gen_random_uuid())", "insert into app.system_backups default values",
+        })
+            Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(admin, null, sql))).SqlState);
+        Assert.Single((await api.As(ana).GetJsonAsync("/api/backups")).EnumerateArray()); // and users don't see the server's
+
+        // Waiting, then ready once the backup service has put the file there.
+        Assert.Equal("ready", (await users.PostJsonAsync("/agent/backup/prepare", new { })).GetProperty("state").GetString());
+        Assert.True((await servers.PostJsonAsync("/agent/backup/heartbeat", new { })).GetProperty("system").GetBoolean());
+        Assert.Equal("waiting", (await servers.PostJsonAsync("/agent/backup/prepare", new { })).GetProperty("state").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await servers.GetAsync("/agent/backup/download")).StatusCode);
+        var id = await Q.Scalar<Guid>(super, null, "select id from app.system_backups");
+        await File.WriteAllTextAsync(Path.Combine(folder, $"{id}.tar"), "encrypted");
+        await Q.Exec(super, null, "update app.system_backups set created_at = now(), finished_at = now(), bytes = 9, sha256 = 'abc'");
+        Assert.Equal("ready", (await servers.PostJsonAsync("/agent/backup/prepare", new { })).GetProperty("state").GetString());
+        var file = await servers.GetAsync("/agent/backup/download");
+        Assert.Equal("encrypted", await file.Content.ReadAsStringAsync());
+        Assert.Equal("abc", file.Headers.GetValues("X-Content-SHA256").Single());
+
+        // A user's program still gets that user's own data, never the server's file.
+        Assert.Equal("application/zip", (await users.GetAsync("/agent/backup/download")).Content.Headers.ContentType!.MediaType);
+        // A failed copy is told, and not asked for again at once.
+        await Q.Exec(super, null, "update app.system_backups set created_at = null, bytes = null, sha256 = null, error = 'space'");
+        Assert.Equal("space", (await servers.PostJsonAsync("/agent/backup/prepare", new { })).GetProperty("error").GetString());
+        Assert.Equal(1, await Q.Scalar<long>(super, null, "select count(*) from app.system_backups"));
+        Directory.Delete(folder, recursive: true);
+    }
+
+    /// <summary>A new table must be put into the backup, or on this list with a reason.</summary>
+    [Fact]
+    public async Task Every_table_with_users_data_is_in_the_backup()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        string[] left =
+        [
+            "users", "user_identities", "integration_connections", "import_staging", // sign-in and bank access: never leave the server
+            "audit_log", "jobs", "barcode_cache", "currencies", "system_settings", // the server's own
+            "account_members", "community_invites", // other people
+            "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", "system_backups", // paired programs: paired again
+        ];
+        var tables = (await Q.Scalar<string>(db.ConnectionString("super"), null, """
+            select string_agg(table_name, ',') from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'
+            """))!.Split(',');
+        Assert.Empty(tables.Except(ExportEndpoints.Raw.Select(r => r.Table)).Except(left));
     }
 
     [Fact]

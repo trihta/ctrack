@@ -4,6 +4,7 @@ import { api, ApiError, type Me, type Preferences } from "./api";
 import { setFormats } from "./format";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
+import { Backups } from "./pages/Backups";
 import { Communities } from "./pages/Communities";
 import { CommunityPage } from "./pages/CommunityPage";
 import { Dashboard } from "./pages/Dashboard";
@@ -54,6 +55,7 @@ export function App() {
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />
+        <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />
         {/* Addresses from before the new layout. */}
         <Route path="/pantry" element={<Navigate to="/consumables" replace />} />

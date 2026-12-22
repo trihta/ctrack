@@ -14,7 +14,11 @@ ENV CTRACK_ENTRY="${PROJECT}.dll" \
     DOTNET_gcServer=0
 WORKDIR /app
 COPY --from=build /out .
-# Writable folder for persisted keys (a Docker volume is mounted here).
-RUN mkdir -p /data/keys && chown "$APP_UID" /data/keys
+# The migrator's image also runs the backup service: it needs PostgreSQL's own client in the server's version, and age.
+RUN if [ "$PROJECT" = "Ctrack.Migrator" ]; then apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common age \
+      && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y --no-install-recommends postgresql-client-17 \
+      && rm -rf /var/lib/apt/lists/*; fi
+# Writable folders (Docker volumes are mounted here): keys that protect cookies, and encrypted backups.
+RUN mkdir -p /data/keys /data/backups && chown "$APP_UID" /data/keys /data/backups
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$CTRACK_ENTRY\" \"$@\"", "--"]

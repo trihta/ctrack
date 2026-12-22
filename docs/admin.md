@@ -44,6 +44,8 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **Disable a user.** Overview › Users › *Disable*. Sign-in is refused from then on; an open session is refused within 30 seconds, and their receipt agents stop at once. Their data is kept and nobody else gains access to it. *Enable* restores access. Every change is in the audit log.
 
+**Back up the whole server** to a computer of yours: Backups (backups.md).
+
 **Delete a user's data** (on request, GDPR): there is no button yet. Coordinate with the people they share accounts with, then remove the user in the database; shared accounts stay with their other members. Ask before doing this and keep a backup.
 
 **Integrations and jobs.** Overview shows job counts by status and integration connections by provider and status. A `failed` job has used all retries; `expired` bank connections need the user to renew consent in the app.

@@ -122,6 +122,25 @@ jobs:
           bash deploy/unpack-web.test.sh
           docker run --rm -v "$PWD/deploy:/d:ro" ubuntu:26.04 bash /d/unpack-web.test.sh
 
+  # The server's backup with the real stack file and image: made, opened with the key, restored into an empty database.
+  system-backup:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: PROJECT=Ctrack.Migrator
+          load: true
+          tags: ghcr.io/trihta/ctrack-migrator:ci
+          cache-from: type=gha,scope=Ctrack.Migrator
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      - run: bash deploy/system-backup.test.sh
+
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
     needs: changes

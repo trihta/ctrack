@@ -12,6 +12,7 @@ Last updated: 2026-12-22
 |---|---|---|---|
 | postgres | `postgres:17` | backend (internal, no internet) | nothing |
 | migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits |
+| backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | `ctrack-api` | backend, edge | through Caddy only |
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
 | admin | `ctrack-admin` | backend, adminnet | `ADMIN_BIND:8081` (VPN address) |
@@ -28,6 +29,7 @@ All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | Workflow | Runs on | Does |
 |---|---|---|
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
+| `backup-agent.yml` | pull requests that change it; by hand; tag `backup-v*` | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
 | `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
 | `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model; before a release also the Windows one. Pull requests keep both as artifacts for 7 days; tags (or *publish*) make a GitHub release (receipt-agent.md). |

@@ -2,6 +2,8 @@
 
 ## Unreleased
 - Fixed before release: on Linux the background service of the receipt agent could write to the whole home folder of the person who installed it, not only to its own folder. If you installed the service from 0.3.0-rc1, remove it and install it again with the next version.
+- Admin console › Backups: a program on a computer of yours fetches an encrypted copy of the whole server on a schedule. Only the recovery key opens it.
+- Settings › Backups: a program on your computer saves a full copy of your data there on the schedule you set, with your own folder and number of copies to keep.
 - Fixed: a bill due on the 29th, 30th or 31st moved to the 28th for good after February. It now falls on the last day of short months and returns to its own day. Bills that have moved already need their date set once.
 - Fixed: a transfer between accounts in different currencies added the same number to both. It is refused now; record an expense in one and an income in the other.
 - Fixed: saving an entry again after a lost connection could add it twice.

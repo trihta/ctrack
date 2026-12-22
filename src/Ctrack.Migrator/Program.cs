@@ -1,4 +1,17 @@
+using System.Runtime.InteropServices;
 using Ctrack.Migrator;
+
+if (args is ["backup"])
+{
+    var super = Environment.GetEnvironmentVariable("CTRACK_BACKUP_CS") ?? throw new InvalidOperationException("Set CTRACK_BACKUP_CS to the superuser's connection string");
+    using var stop = new CancellationTokenSource();
+    using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
+    var backup = new SystemBackup(super, Environment.GetEnvironmentVariable("BACKUP_AGE_RECIPIENT") ?? "",
+        Environment.GetEnvironmentVariable("CTRACK_BACKUP_PATH") ?? "/data/backups", Console.Out);
+    try { await backup.RunAsync(stop.Token); }
+    catch (OperationCanceledException) { }
+    return;
+}
 
 var connectionString = Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS")
     ?? throw new InvalidOperationException("Set CTRACK_MIGRATOR_CS to the schema owner's connection string");

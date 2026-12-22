@@ -1144,7 +1144,7 @@ public sealed class AgentDesktopTests : IDisposable
         var source = new DirectoryInfo(AppContext.BaseDirectory);
         while (source is not null && !File.Exists(Path.Combine(source.FullName, "ctrack.slnx"))) source = source.Parent;
         var others = Directory.GetFiles(Path.Combine(source!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => f.Contains("ReceiptAgent") && File.ReadAllText(f).Contains("new ProcessStartInfo("))
+            .Where(f => f.Contains("Agent") && File.ReadAllText(f).Contains("new ProcessStartInfo("))
             .Select(Path.GetFileName);
         Assert.Equal(["Links.cs", "ServiceControl.cs"], others.Order()); // what the person sees: a page, a folder, the question for rights
     }

@@ -17,7 +17,13 @@ public static class ExportEndpoints
 {
     public const string RatePolicy = "export";
 
-    // "Own" means owned or recorded by the user. What others share with them is left out, apart from entries they made there.
+    /// <summary>
+    /// own(x) in the queries below: owned by the user, or by a community they are in (such a record has no other owner, so it would be
+    /// in nobody's copy otherwise). What other people share with them is left out, apart from entries they made there.
+    /// </summary>
+    internal static string Expand(string sql) => System.Text.RegularExpressions.Regex.Replace(sql, @"\bown\((\w+)\)",
+        "($1.owner_id = @me or $1.owner_id is null and $1.community_id in (select cm.community_id from app.community_members cm where cm.user_id = @me))");
+
     private static readonly (string File, string Sql)[] Lists =
     [
         ("profile", """select email, display_name as name, created_at as "createdAt" from app.users where id = @me"""),
@@ -27,7 +33,7 @@ public static class ExportEndpoints
             """),
         ("accounts", """
             select a.id, a.name, a.kind, a.type, a.currency::text as currency, a.opening_minor * 0.01 as "openingBalance", p.name as "envelopeOf", a.archived, a.created_at as "createdAt"
-            from app.accounts a left join app.accounts p on p.id = a.parent_id where a.owner_id = @me order by a.name
+            from app.accounts a left join app.accounts p on p.id = a.parent_id where own(a) order by a.name
             """),
         ("entries", """
             select e.id, e.occurred_on as date, e.kind, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
@@ -35,13 +41,13 @@ public static class ExportEndpoints
                    e.visibility, d.entry_id is null as "detailsHidden", e.created_by = @me as "recordedByMe", e.source, e.created_at as "createdAt"
             from app.entries e left join app.accounts a on a.id = e.account_id left join app.accounts t on t.id = e.to_account_id
             left join app.entry_details d on d.entry_id = e.id left join app.categories c on c.id = d.category_id
-            where e.created_by = @me or a.owner_id = @me or t.owner_id = @me order by e.occurred_on, e.created_at
+            where e.created_by = @me or own(a) or own(t) order by e.occurred_on, e.created_at
             """),
         ("planned", """
             select r.name, r.next_due as "nextDue", r.expected_minor * 0.01 as amount, r.currency::text as currency, r.interval_unit as "repeatUnit", r.interval_count as "repeatEvery",
                    a.name as account, c.name as category, r.payee_text as contact, r.note, r.iban, r.reference, r.active
             from app.recurring_costs r left join app.accounts a on a.id = r.account_id left join app.categories c on c.id = r.category_id
-            where r.owner_id = @me order by r.next_due
+            where own(r) order by r.next_due
             """),
         ("projects", """
             select p.name as project, p.status, p.currency::text as currency, p.budget_minor * 0.01 as budget, p.reserve_percent as "reservePercent", p.ends_on as "endsOn",
@@ -49,36 +55,36 @@ public static class ExportEndpoints
                    (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || case when o.chosen then ' (chosen)' else '' end, '; ' order by o.position)
                     from app.project_offers o where o.line_id = l.id) as offers
             from app.projects p left join app.project_sections s on s.project_id = p.id left join app.project_lines l on l.section_id = s.id
-            left join app.project_line_totals t on t.id = l.id where p.owner_id = @me order by p.created_at, s.position, l.position
+            left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
             """),
         ("categories", """
-            select name, kind, grp as "group", monthly_budget_minor * 0.01 as "monthlyBudget", archived from app.categories where owner_id = @me order by kind, name
+            select name, kind, grp as "group", monthly_budget_minor * 0.01 as "monthlyBudget", archived from app.categories where own(categories) order by kind, name
             """),
         ("contacts", """
-            select p.name, c.name as "usualCategory" from app.payees p left join app.categories c on c.id = p.default_category_id where p.owner_id = @me order by p.name
+            select p.name, c.name as "usualCategory" from app.payees p left join app.categories c on c.id = p.default_category_id where own(p) order by p.name
             """),
         ("assets", """
             select i.name, i.category, i.status, p.name as "partOf", l.name as location, i.purchased_on as "purchasedOn", i.purchase_minor * 0.01 as "purchasePrice", i.currency::text as currency,
                    app.asset_value(i.id) * 0.01 as value, i.warranty_until as "warrantyUntil", i.serial, i.sold_on as "soldOn", i.sold_minor * 0.01 as "soldFor", i.notes
-            from app.items i left join app.items p on p.id = i.parent_id left join app.locations l on l.id = i.location_id where i.owner_id = @me order by i.name
+            from app.items i left join app.items p on p.id = i.parent_id left join app.locations l on l.id = i.location_id where own(i) order by i.name
             """),
         ("items", """
             select p.id, p.name, p.brand, p.category, p.is_food as "isFood", p.unit, p.min_qty as "minimum", p.barcode, l.name as location, p.archived
-            from app.products p left join app.locations l on l.id = p.default_location_id where p.owner_id = @me order by p.name
+            from app.products p left join app.locations l on l.id = p.default_location_id where own(p) order by p.name
             """),
         ("stock", """
             select p.name as item, b.qty_initial as bought, b.qty_left as "left", p.unit, b.total_minor * 0.01 as price, b.currency::text as currency, b.purchased_on as "purchasedOn",
                    b.store as merchant, b.best_before as "bestBefore", b.opened_on as "openedOn", b.status, l.name as location
             from app.stock_batches b join app.products p on p.id = b.product_id left join app.locations l on l.id = b.location_id
-            where p.owner_id = @me or b.added_by = @me order by b.purchased_on
+            where own(p) or b.added_by = @me order by b.purchased_on
             """),
         ("purchase-list", """
             select coalesce(sl.name, 'General') as list, s.text, p.name as item, s.qty, s.source, s.created_at as "createdAt", s.done_at as "doneAt"
             from app.shopping_items s left join app.products p on p.id = s.product_id left join app.shopping_lists sl on sl.id = s.list_id
-            where s.owner_id = @me or s.added_by = @me order by sl.created_at nulls first, s.position
+            where own(s) or s.added_by = @me order by sl.created_at nulls first, s.position
             """),
         ("locations", """
-            select l.name, t.name as type from app.locations l left join app.location_types t on t.id = l.type_id where l.owner_id = @me order by l.name
+            select l.name, t.name as type from app.locations l left join app.location_types t on t.id = l.type_id where own(l) order by l.name
             """),
         ("receipts", """
             select r.id, r.entry_id as "entryId", r.store as merchant, r.purchased_on as date, r.total_minor * 0.01 as total,
@@ -88,6 +94,44 @@ public static class ExportEndpoints
             """),
     ];
 
+    /// <summary>
+    /// The same data once more as stored, with its ids, so that a backup can be put back later. New tables that hold users' data belong here;
+    /// a test compares this list with the database.
+    /// </summary>
+    public static readonly (string Table, string Where)[] Raw =
+    [
+        ("accounts", "own(x)"),
+        ("cards", "x.owner_id = @me"),
+        ("categories", "own(x)"),
+        ("payees", "own(x)"),
+        ("entries", "(x.created_by = @me or exists (select 1 from app.accounts a where a.id in (x.account_id, x.to_account_id) and own(a)))"),
+        ("entry_details", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and own(a))))"),
+        ("entry_splits", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and own(a))))"),
+        ("entry_viewers", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and own(a))))"),
+        ("entry_item_links", "exists (select 1 from app.entries e where e.id = x.entry_id and (e.created_by = @me or exists (select 1 from app.accounts a where a.id in (e.account_id, e.to_account_id) and own(a))))"),
+        ("location_types", "own(x)"),
+        ("locations", "own(x)"),
+        ("items", "own(x)"),
+        ("products", "own(x)"),
+        ("product_aliases", "exists (select 1 from app.products p where p.id = x.product_id and own(p))"),
+        ("stock_batches", "x.added_by = @me or exists (select 1 from app.products p where p.id = x.product_id and own(p))"),
+        ("stock_movements", "x.by_user = @me or exists (select 1 from app.stock_batches b join app.products p on p.id = b.product_id where b.id = x.batch_id and (b.added_by = @me or own(p)))"),
+        ("recurring_costs", "own(x)"),
+        ("shopping_lists", "own(x)"),
+        ("shopping_items", "own(x) or x.added_by = @me"),
+        ("projects", "own(x)"),
+        ("project_sections", "exists (select 1 from app.projects p where p.id = x.project_id and own(p))"),
+        ("project_lines", "exists (select 1 from app.projects p where p.id = x.project_id and own(p))"),
+        ("project_offers", "exists (select 1 from app.project_lines l join app.projects p on p.id = l.project_id where l.id = x.line_id and own(p))"),
+        ("project_entries", "exists (select 1 from app.projects p where p.id = x.project_id and own(p))"),
+        ("receipts", "x.created_by = @me"),
+        ("receipt_lines", "exists (select 1 from app.receipts r where r.id = x.receipt_id and r.created_by = @me)"),
+        ("receipt_scans", "x.created_by = @me"),
+        ("user_preferences", "x.user_id = @me"),
+        ("communities", "exists (select 1 from app.community_members m where m.community_id = x.id and m.user_id = @me)"),
+        ("community_members", "x.user_id = @me"),
+    ];
+
     public static void MapExportEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
@@ -95,30 +139,56 @@ public static class ExportEndpoints
         // decimalComma: spreadsheets in many countries expect "12,50" and semicolons between the columns.
         api.MapGet("/export", async (bool? decimalComma, HttpContext ctx, Db db) =>
         {
-            // On disk, not in memory: photos can add up. The file disappears when the response has been sent.
-            var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
-                UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            });
-            try
-            {
-                await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
-                {
-                    using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true)) await WriteAsync(zip, c, t, ctx.User.UserId(), decimalComma ?? false);
-                    await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export");
-                    return true;
-                }, ctx.RequestAborted);
-                file.Position = 0;
-            }
-            catch
-            {
-                await file.DisposeAsync();
-                throw;
-            }
+            var file = await CreateAsync(db, ctx.User.UserId(), decimalComma ?? false, raw: false,
+                (c, t) => Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "data.export"), ctx.RequestAborted);
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file, "application/zip", $"ctrack-export-{DateTime.UtcNow:yyyy-MM-dd}.zip");
         }).RequireRateLimiting(RatePolicy);
+    }
+
+    /// <summary>The ZIP as an open temporary file at its start; it disappears when it is closed.</summary>
+    internal static async Task<FileStream> CreateAsync(Db db, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
+    {
+        // On disk, not in memory: photos can add up.
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous,
+            UnixCreateMode = OperatingSystem.IsWindows() ? null : UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        });
+        try
+        {
+            await db.AsUserAsync(user, async (c, t) =>
+            {
+                using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    await WriteAsync(zip, c, t, user, decimalComma);
+                    if (raw) await WriteRawAsync(zip, c, t, user);
+                }
+                await audit(c, t);
+                return true;
+            }, ct, System.Data.IsolationLevel.RepeatableRead); // everything as of one moment, also when someone writes meanwhile
+            file.Position = 0;
+            return file;
+        }
+        catch
+        {
+            await file.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task WriteRawAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me)
+    {
+        foreach (var (table, where) in Raw)
+        {
+            // One row per line. The names come from the list above, never from a request.
+            await using var w = new StreamWriter(zip.CreateEntry($"restore/{table}.jsonl").Open(), new UTF8Encoding(false));
+            await using var r = await Cmd(c, t, Expand(table == "entries"
+                // The bank's reference is not among what others may see of an entry.
+                ? $"select (to_jsonb(x) - case when x.created_by = @me then '' else 'source_ref' end)::text from app.entries x where {where}"
+                : $"select (to_jsonb(x) - 'image')::text from app.{table} x where {where}")).P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
+            while (await r.ReadAsync()) await w.WriteLineAsync(r.GetString(0));
+        }
     }
 
     private static async Task WriteAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me, bool decimalComma)
@@ -126,7 +196,7 @@ public static class ExportEndpoints
         var all = new Dictionary<string, object?> { ["format"] = 1, ["exportedAt"] = DateTime.UtcNow };
         foreach (var (name, sql) in Lists)
         {
-            var rows = await Cmd(c, t, sql).P("me", me, NpgsqlDbType.Uuid).RowsAsync();
+            var rows = await Cmd(c, t, Expand(sql)).P("me", me, NpgsqlDbType.Uuid).RowsAsync();
             all[name] = rows;
             if (rows.Count > 0) await TextAsync(zip, $"{name}.csv", Csv(rows, decimalComma));
         }

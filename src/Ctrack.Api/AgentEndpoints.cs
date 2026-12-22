@@ -29,22 +29,13 @@ public sealed record AgentSettings(int? PollSeconds, int? MaxImageSide, int? Thr
 public static class AgentEndpoints
 {
     public const string TokenPrefix = "ctra_";
-    private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
     private static readonly JsonSerializerOptions Camel = new(JsonSerializerDefaults.Web);
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
 
-    public static byte[] Hash(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
-
-    public static string NormalizeCode(string code) =>
-        new(code.ToUpperInvariant().Where(ch => CodeAlphabet.Contains(ch)).ToArray());
-
-    private static string NewCode()
-    {
-        var chars = Enumerable.Range(0, 8).Select(_ => CodeAlphabet[RandomNumberGenerator.GetInt32(CodeAlphabet.Length)]).ToArray();
-        return new string(chars, 0, 4) + "-" + new string(chars, 4, 4);
-    }
+    public static byte[] Hash(string value) => PairingCode.Hash(value);
+    public static string NormalizeCode(string code) => PairingCode.Normalize(code);
 
     /// <summary>The agent id for a valid bearer token, or null.</summary>
     private static async Task<Guid?> AuthenticateAgentAsync(HttpContext ctx, NpgsqlDataSource data)
@@ -102,7 +93,7 @@ public static class AgentEndpoints
         // Shows a code to type into the agent (valid 15 minutes).
         api.MapPost("/agents/pairing", (PairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var code = NewCode();
+            var code = PairingCode.New();
             var expires = await Cmd(c, t, "insert into app.ocr_agent_pairings (code_hash, name) values (@h, @n) returning expires_at")
                 .P("h", Hash(NormalizeCode(code)), NpgsqlDbType.Bytea).P("n", b.Name?.Trim(), NpgsqlDbType.Text).ExecuteScalarAsync();
             return Results.Ok(new { code, expiresAt = expires });
@@ -296,6 +287,6 @@ public static class AgentEndpoints
     private static string? Trim(string? s, int max) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim() is var t && t.Length > max ? t[..max] : s.Trim();
 
-    private static string Base64Url(byte[] bytes) =>
+    internal static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

@@ -1,0 +1,79 @@
+name: backup-agent
+
+# ctrack-backup, the program that saves copies on people's computers: built as one file per system, installed as a real service
+# on Windows and Linux, and published when asked to (by hand with "publish", or a tag backup-v1.2.3).
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, e.g. 0.1.0; with a dash (0.1.0-rc1) it is a pre-release", default: 0.1.0 }
+      publish: { description: Publish a GitHub release, type: boolean, default: false }
+  push:
+    tags: ["backup-v*"]
+  pull_request:
+    paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.BackupAgent/**", "src/Ctrack.ReceiptAgent/WindowsServiceHost.cs", "tests/backup-service/**",
+            "tests/Ctrack.Tests/BackupAgentTests.cs", "backup-agent/**", "Directory.*.props", "global.json", ".github/workflows/backup-agent.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+    runs-on: ${{ matrix.os }}   # never self-hosted: the repository is public
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    env: { DOTNET_NOLOGO: "true", RID: "${{ matrix.rid }}" }
+    outputs: { version: "${{ steps.version.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - id: version
+        env: { INPUT: "${{ inputs.version }}" }
+        run: |
+          V="${INPUT:-0.1.0}"; [[ "$GITHUB_REF" != refs/tags/backup-v* ]] || V="${GITHUB_REF#refs/tags/backup-v}"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$ ]] || { echo "::error::Not a version: $V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          dotnet publish src/Ctrack.BackupAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -p:DebugType=none -o out
+          cp backup-agent/README.txt LICENSE out/
+          ls -l out
+      - name: Tests on Windows
+        if: runner.os == 'Windows'   # Linux: in ci, with the database
+        run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~BackupAgentTests"
+      - name: Install, run and remove the real service
+        run: bash tests/backup-service/service-test.sh out
+      - name: Package
+        run: |
+          NAME="ctrack-backup-$VERSION-$RID"; mv out "$NAME"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$NAME.zip" "$NAME"; else chmod +x "$NAME/ctrack-backup"; tar -czf "$NAME.tar.gz" "$NAME"; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "ctrack-backup-${{ matrix.rid }}", path: "ctrack-backup-*.*", retention-days: 7, if-no-files-found: error }
+
+  # The only job that may write to the repository; it runs nothing it gets.
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/backup-v') || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", VERSION: "${{ needs.build.outputs.version }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - run: |
+          PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
+          if gh release view "backup-v$VERSION" > /dev/null 2>&1; then echo "::error::backup-v$VERSION exists already; a published version is never replaced"; exit 1; fi
+          (cd files && sha256sum ctrack-backup-* > SHA256SUMS)
+          gh release create "backup-v$VERSION" "${PRE[@]}" --latest=false --target "$GITHUB_SHA" \
+            --title "cTrack backup $VERSION" --notes "Saves copies of your cTrack data on your own computer. Setup: README.txt in the download, or docs/backups.md." files/ctrack-backup-* files/SHA256SUMS

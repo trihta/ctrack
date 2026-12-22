@@ -8,6 +8,9 @@ public sealed record CountRow(string Key, long Count);
 public sealed record CurrencyRow(string Code, string Name);
 /// <summary>What users start with; each user can choose otherwise. Visibility: by_account, account or amount_only. Locale: "browser" or like sl-SI.</summary>
 public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibility, bool LedgerShowsAll, string Locale);
+/// <summary>A computer that fetches the server's encrypted backup. Problem: null when all is well.</summary>
+public sealed record BackupAgentRow(Guid Id, string Name, string? Folder, string Every, string At, int KeepLast, int KeepMonths, bool Paused,
+    DateTime? LastHeartbeatAt, DateTime? LastGoodAt, long? LastGoodBytes, string? Problem);
 public sealed record IntegrationRow(string Provider, string Status, long Connections, DateTime? LastSync, string? LastError);
 
 /// <summary>
@@ -102,6 +105,83 @@ public sealed class AdminData(NpgsqlDataSource data)
         }
         await Audit.WriteAsync(conn, tx, "admin", adminName, "system.settings", null, s);
         await tx.CommitAsync();
+    }
+
+    public async Task<List<BackupAgentRow>> BackupAgentsAsync()
+    {
+        await using var cmd = data.CreateCommand("""
+            select a.id, a.name, a.folder, a.every, to_char(a.at_time, 'HH24:MI'), a.keep_last, a.keep_months, a.paused, a.last_heartbeat_at, ok.at, ok.bytes,
+              case when a.paused then 'paused' when a.folder is null then 'choose a folder'
+                   when last.error is not null then 'the last backup failed: ' || case last.error when 'folder' then 'the folder can''t be written to'
+                     when 'space' then 'not enough space' when 'server' then 'the server could not make the copy' when 'network' then 'the download was interrupted'
+                     when 'checksum' then 'the file arrived damaged' else 'see the program''s log' end
+                   when coalesce(ok.at, a.created_at) < now() - ('1 ' || a.every)::interval - interval '2 days' then 'the newest copy is too old'
+                   when ok.at is null then 'no copy yet' end
+            from app.backup_agents a
+            left join lateral (select at, bytes from app.backup_runs where agent_id = a.id and error is null order by id desc limit 1) ok on true
+            left join lateral (select error from app.backup_runs where agent_id = a.id order by id desc limit 1) last on true
+            where a.revoked_at is null order by a.created_at
+            """);
+        await using var r = await cmd.ExecuteReaderAsync();
+        var list = new List<BackupAgentRow>();
+        while (await r.ReadAsync())
+            list.Add(new BackupAgentRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetInt32(6),
+                r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDateTime(8), r.IsDBNull(9) ? null : r.GetDateTime(9), r.IsDBNull(10) ? null : r.GetInt64(10),
+                r.IsDBNull(11) ? null : r.GetString(11)));
+        return list;
+    }
+
+    /// <summary>Why the server's newest copy could not be made, or null.</summary>
+    public async Task<string?> SystemBackupProblemAsync()
+    {
+        await using var cmd = data.CreateCommand("select error from app.system_backups where finished_at is not null order by finished_at desc limit 1");
+        return await cmd.ExecuteScalarAsync() switch
+        {
+            "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
+            "space" => "The server has too little free disk space to make a copy.",
+            string => "The server could not make the copy; see `docker compose logs backup`.",
+            _ => null,
+        };
+    }
+
+    public Task AddBackupPairingAsync(byte[] codeHash, string? name, string adminName) => ChangeAsync(
+        "insert into app.backup_agent_pairings (code_hash, user_id, system, name) values (@h, null, true, @n)", cmd =>
+        {
+            cmd.Parameters.AddWithValue("h", codeHash);
+            cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)name ?? DBNull.Value });
+        }, adminName, "backup.pairing", null);
+
+    public Task<bool> SaveBackupAgentAsync(Guid id, string name, string? folder, string every, TimeOnly at, int keepLast, int keepMonths, bool paused, string adminName) => ChangeAsync("""
+        update app.backup_agents set name = @n, folder = @f, every = @e, at_time = @t, keep_last = @l, keep_months = @m, paused = @p where id = @id and revoked_at is null
+        """, cmd =>
+        {
+            cmd.Parameters.AddWithValue("n", name);
+            cmd.Parameters.Add(new NpgsqlParameter("f", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)folder ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("e", every);
+            cmd.Parameters.AddWithValue("t", at);
+            cmd.Parameters.AddWithValue("l", keepLast);
+            cmd.Parameters.AddWithValue("m", keepMonths);
+            cmd.Parameters.AddWithValue("p", paused);
+            cmd.Parameters.AddWithValue("id", id);
+        }, adminName, "backup.settings", id.ToString());
+
+    /// <param name="column">requested_at or revoked_at; never from a request.</param>
+    public Task<bool> TouchBackupAgentAsync(Guid id, string column, string action, string adminName) => ChangeAsync(
+        $"update app.backup_agents set {column} = now() where id = @id and revoked_at is null", cmd => cmd.Parameters.AddWithValue("id", id), adminName, action, id.ToString());
+
+    /// <summary>One change and its line in the audit log, together. False when nothing was changed.</summary>
+    private async Task<bool> ChangeAsync(string sql, Action<NpgsqlCommand> fill, string adminName, string action, string? target)
+    {
+        await using var conn = await data.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand(sql, conn, tx))
+        {
+            fill(cmd);
+            if (await cmd.ExecuteNonQueryAsync() == 0) return false;
+        }
+        await Audit.WriteAsync(conn, tx, "admin", adminName, action, target);
+        await tx.CommitAsync();
+        return true;
     }
 
     public async Task SetUserStatusAsync(Guid userId, string status, string adminName)

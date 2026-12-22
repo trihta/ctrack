@@ -13,19 +13,19 @@ public static class ServiceFolder
     }
 
     /// <summary>Windows: what to tell when other accounts of the computer may be able to change the programs here, or null.</summary>
-    public static string? Risk(string agentDir) => OperatingSystem.IsWindows()
+    public static string? Risk(string agentDir, string program = ServiceManager.Name) => OperatingSystem.IsWindows()
         ? Risk(agentDir, Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) ?? "",
-            [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)])
+            [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)], program)
         : null;
 
     /// <param name="users">The folder that holds the user profiles, usually C:\Users.</param>
-    internal static string? Risk(string agentDir, string users, IReadOnlyList<string> programFiles)
+    internal static string? Risk(string agentDir, string users, IReadOnlyList<string> programFiles, string program = ServiceManager.Name)
     {
         static bool Below(string dir, string parent) => parent.Length > 0 && dir.StartsWith(parent.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase);
         // Any profile, not only this one: the service can be installed with another administrator's account.
         var safe = Below(agentDir, users) && !Below(agentDir + '\\', users.TrimEnd('\\') + @"\Public")
             || programFiles.Any(dir => Below(agentDir, dir));
         return safe ? null
-            : @"Other accounts of this computer may be able to change the programs in this folder. A safer place is %LOCALAPPDATA%\ctrack-agent.";
+            : $@"Other accounts of this computer may be able to change the programs in this folder. A safer place is %LOCALAPPDATA%\{program}.";
     }
 }

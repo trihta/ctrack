@@ -8,9 +8,10 @@ namespace Ctrack.ReceiptAgent;
 /// are read-only too: it decodes untrusted photos and must not be able to change what is later run with sudo.
 /// </summary>
 public sealed class SystemdServiceManager(string user, Func<ServiceCommand, ServiceResult>? run = null,
-    string unitPath = SystemdServiceManager.UnitPath) : IServiceManager
+    string? unitPath = null, ServiceSpec? spec = null, string? alsoWritable = null) : IServiceManager
 {
-    public const string UnitPath = "/etc/systemd/system/ctrack-agent.service";
+    private readonly ServiceSpec _spec = spec ?? ServiceSpec.Receipts;
+    private readonly string unitPath = unitPath ?? $"/etc/systemd/system/{(spec ?? ServiceSpec.Receipts).Name}.service";
     private readonly Func<ServiceCommand, ServiceResult> _run = run ?? ServiceManager.Run;
 
     public bool NeedsElevation => true;
@@ -18,7 +19,7 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
     public ServiceState Query()
     {
         if (!File.Exists(unitPath)) return ServiceState.NotInstalled;
-        return _run(Systemctl("is-active", ServiceManager.Name)).Output.Trim() switch
+        return _run(Systemctl("is-active", _spec.Name)).Output.Trim() switch
         {
             "active" or "reloading" => ServiceState.Running,
             "inactive" or "failed" => ServiceState.Stopped,
@@ -39,19 +40,34 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
 
     public IReadOnlyList<ServiceCommand> InstallCommands(string agentExe, string agentDir) =>
     [
+        .. OwnFolder(),
         Systemctl("daemon-reload") with { WriteFile = unitPath, FileContents = Unit(agentExe, agentDir) },
-        Systemctl("enable", "--now", ServiceManager.Name),
+        Systemctl("enable", "--now", _spec.Name),
     ];
+
+    public IReadOnlyList<ServiceCommand> AllowCommands(string agentExe, string agentDir) => alsoWritable is null ? [] :
+    [
+        .. OwnFolder(),
+        Systemctl("daemon-reload") with { WriteFile = unitPath, FileContents = Unit(agentExe, agentDir) },
+        Systemctl("restart", _spec.Name),
+    ];
+
+    /// <summary>
+    /// Made as the person, although this runs with sudo: root would follow a link that somebody put there, and hand over what it
+    /// points to. Closed to others; one that exists is left as it is.
+    /// </summary>
+    private ServiceCommand[] OwnFolder() => alsoWritable is null ? []
+        : [new(File.Exists("/usr/sbin/runuser") ? "/usr/sbin/runuser" : "/sbin/runuser", ["-u", user, "--", Program("mkdir"), "-p", "-m", "700", "--", alsoWritable])];
 
     public IReadOnlyList<ServiceCommand> UninstallCommands() =>
     [
-        Systemctl("disable", "--now", ServiceManager.Name),
+        Systemctl("disable", "--now", _spec.Name),
         new(Program("rm"), ["-f", unitPath]),
         Systemctl("daemon-reload"),
     ];
 
-    public ServiceCommand Start() => Systemctl("start", ServiceManager.Name);
-    public ServiceCommand Stop() => Systemctl("stop", ServiceManager.Name);
+    public ServiceCommand Start() => Systemctl("start", _spec.Name);
+    public ServiceCommand Stop() => Systemctl("stop", _spec.Name);
 
     private static ServiceCommand Systemctl(params string[] arguments) => new(Program("systemctl"), arguments);
 
@@ -62,10 +78,10 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
     // the home folder, which the service can't write to.
     private string Unit(string agentExe, string agentDir) => user is "" or "root" or "0"
         // As root the program that decodes untrusted photos could do anything.
-        ? throw new InvalidOperationException("The service doesn't run as root. Install it with sudo from the account that should own it: sudo ./ctrack-agent service install")
-        : string.Join('\n',
+        ? throw new InvalidOperationException("The service doesn't run as root. Install it with sudo from the account that should own it: sudo ./" + _spec.Name + " service install")
+        : string.Join('\n', (string[])[
         "[Unit]",
-        "Description=ctrack receipt agent",
+        $"Description={_spec.Title}",
         "Wants=network-online.target",
         "After=network-online.target",
         "",
@@ -81,14 +97,15 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
         // "strict" leaves the home folders writable; found by installing the service for real (tests/backup-service).
         "ProtectHome=read-only",
         $"ReadWritePaths={Quote(agentDir)}",
+        .. alsoWritable is null ? (string[])[] : [$"ReadWritePaths={Quote("-" + alsoWritable)}"],
         // "-": a missing one is no reason not to start.
         "ReadOnlyPaths=" + string.Join(' ', new[] { agentExe }
-            .Concat(new[] { "agent.json", "ctrack-agent-gui", "llama", "model" }.Select(name => $"{agentDir.TrimEnd('/')}/{name}"))
+            .Concat(_spec.Protected.Select(name => $"{agentDir.TrimEnd('/')}/{name}"))
             .Select(path => Quote("-" + path))),
         "",
         "[Install]",
         "WantedBy=multi-user.target",
-        "");
+        ""]);
 
     /// <summary>One word for systemd: quoted (it splits at spaces), with its escapes and the % specifiers.</summary>
     private static string Quote(string value) =>

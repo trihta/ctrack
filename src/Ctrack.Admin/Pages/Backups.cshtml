@@ -1,0 +1,53 @@
+@page
+@model BackupsModel
+@{ ViewData["Title"] = "Backups"; }
+<h1>Backups</h1>
+<p class="muted" style="margin:0 0 24px">Copies of the whole server for a computer of yours. They are encrypted on the server for your recovery key; without that key nobody can read them, and this console can't change it.</p>
+@if (!Model.KeySet) { <p class="warn" role="alert">No recovery key is set, so no backup can be made. Set BACKUP_AGE_RECIPIENT on the server (docs/backups.md).</p> }
+@if (Model.ServerProblem is not null) { <p class="warn" role="alert">@Model.ServerProblem</p> }
+@if (Model.Saved) { <p class="ok" role="status">The settings have been saved. The program picks them up within a minute.</p> }
+@if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
+@if (Model.Code is not null)
+{
+    <p role="status">Pairing code, valid for 15 minutes and shown once: <b style="font-size:20px;letter-spacing:.05em">@Model.Code</b><br />
+    On that computer: <code>ctrack-backup pair https://your-ctrack-server @Model.Code</code></p>
+}
+
+@foreach (var a in Model.Agents)
+{
+    <h2>@a.Name <span class="@(a.Problem is null ? "ok" : "warn")" style="font-weight:500">· @(a.Problem ?? "working")</span></h2>
+    <p class="muted">
+        Last copy: @(a.LastGoodAt is { } at ? $"{at:yyyy-MM-dd HH:mm} UTC, {a.LastGoodBytes / 1_000_000.0:0.0} MB" : "none yet")
+        · Last heard: @(a.LastHeartbeatAt is { } heard ? $"{heard:yyyy-MM-dd HH:mm} UTC" : "never")
+    </p>
+    <form method="post" asp-page-handler="Save" asp-route-id="@a.Id" class="settings" aria-label="Settings of @a.Name">
+        <label for="name-@a.Id"><b>Name</b></label>
+        <input id="name-@a.Id" name="Name" value="@a.Name" maxlength="100" required />
+        <label for="folder-@a.Id"><b>Folder on that computer</b><span>The copies go into a folder of their own there, "cTrack backups".</span></label>
+        <input id="folder-@a.Id" name="Folder" value="@a.Folder" maxlength="400" placeholder="/srv/backups or D:\Backups" />
+        <label for="every-@a.Id"><b>How often</b></label>
+        <select id="every-@a.Id" name="Every">
+            @foreach (var (value, text) in new[] { ("day", "Every day"), ("week", "Every week, on Sunday"), ("month", "Every month, on the 1st") })
+            { <option value="@value" selected="@(a.Every == value)">@text</option> }
+        </select>
+        <label for="at-@a.Id"><b>At</b><span>That computer's time.</span></label>
+        <input id="at-@a.Id" name="At" type="time" value="@a.At" required />
+        <label for="last-@a.Id"><b>Newest copies to keep</b></label>
+        <input id="last-@a.Id" name="KeepLast" type="number" min="3" max="365" value="@a.KeepLast" required />
+        <label for="months-@a.Id"><b>Also one per month, for this many months</b></label>
+        <input id="months-@a.Id" name="KeepMonths" type="number" min="0" max="120" value="@a.KeepMonths" required />
+        <label for="paused-@a.Id"><b>Paused</b></label>
+        <select id="paused-@a.Id" name="Paused"><option value="false" selected="@(!a.Paused)">No</option><option value="true" selected="@a.Paused">Yes</option></select>
+        <div><button type="submit" class="primary">Save</button></div>
+    </form>
+    <div style="display:flex;gap:8px;margin:14px 0 28px">
+        <form method="post" asp-page-handler="Now" asp-route-id="@a.Id"><button type="submit" disabled="@(a.Folder is null || !Model.KeySet)">Back up now</button></form>
+        <form method="post" asp-page-handler="Revoke" asp-route-id="@a.Id"><button type="submit">Disconnect</button></form>
+    </div>
+}
+
+<h2>Connect a computer</h2>
+<form method="post" asp-page-handler="Pair" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input name="Name" maxlength="100" placeholder="Name, like Home server" aria-label="Name for this computer" />
+    <button type="submit" class="primary">Get pairing code</button>
+</form>

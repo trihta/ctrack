@@ -6,11 +6,11 @@ namespace Ctrack.ReceiptAgent;
 /// <summary>Runs the agent under the Windows service manager: it starts, and on a service stop cancels the agent.</summary>
 internal static class WindowsServiceHost
 {
-    public static async Task<int> RunAsync(Func<CancellationToken, Task<int>> agent)
+    public static async Task<int> RunAsync(Func<CancellationToken, Task<int>> agent, string name = ServiceManager.Name)
     {
         var worker = new Worker(agent);
         using var host = new HostBuilder()
-            .UseWindowsService(o => o.ServiceName = ServiceManager.Name)
+            .UseWindowsService(o => o.ServiceName = name)
             .ConfigureServices(services => services.AddSingleton<IHostedService>(worker))
             .Build();
         worker.Lifetime = host.Services.GetService<IHostApplicationLifetime>();

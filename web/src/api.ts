@@ -144,6 +144,14 @@ export interface Agent {
   lastHeartbeatAt: string | null; online: boolean | null;
   stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
 }
+/** A program on the user's computer that saves copies of their data there. */
+export interface Backup {
+  id: string; name: string; createdAt: string; folder: string | null; every: "day" | "week" | "month"; weekday: number; monthDay: number; at: string;
+  keepLast: number; keepMonths: number; paused: boolean; requestedAt: string | null; version: string | null; lastHeartbeatAt: string | null; online: boolean;
+  lastGoodAt: string | null; lastGoodBytes: number | null; copies: number | null; late: boolean;
+  runs: { at: string; bytes: number | null; error: BackupError | null }[];
+}
+export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";
 /** Default settings on one level; null in a user's own means "as the system is set". */
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
 /** What applies to the user, and the two levels it comes from. */
