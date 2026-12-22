@@ -1,6 +1,6 @@
-# ctrack documentation (overview)
+# cTrack documentation (overview)
 
-ctrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts.
+cTrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts. The name is written cTrack wherever people read it; technical names stay `ctrack`.
 
 It runs as four .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, and a **migrator**. Caddy serves the frontend and terminates TLS. Optionally, users run a **local receipt agent** on their own computer.
 

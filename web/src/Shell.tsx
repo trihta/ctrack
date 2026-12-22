@@ -34,7 +34,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="shell">
       <div className="side">
-        <Link to="/" className="brand"><Logo />ctrack</Link>
+        <Link to="/" className="brand"><Logo />cTrack</Link>
         <nav aria-label="Main">
           {modules.map((m) => (
             <Fragment key={m.name}>
@@ -49,7 +49,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
       </div>
       <div className="body">
         <header className="topbar">
-          <Link to="/" className="brand only-sm" aria-label="ctrack, overview"><Logo size={28} /></Link>
+          <Link to="/" className="brand only-sm" aria-label="cTrack, overview"><Logo size={28} /></Link>
           {current ? (
             <nav aria-label="Sections">
               {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/"}>{label}</NavLink>)}

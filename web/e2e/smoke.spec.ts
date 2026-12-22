@@ -445,7 +445,7 @@ test("the account menu holds the profile and sign out", async ({ page }) => {
 
 test("signed out users see the sign-in page and cannot reach the API", async ({ page, request }) => {
   await page.goto("/ledger");
-  await expect(page.getByRole("heading", { name: "ctrack" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "cTrack" })).toBeVisible();
   const r = await request.get("/api/accounts");
   expect(r.status()).toBe(401);
 });

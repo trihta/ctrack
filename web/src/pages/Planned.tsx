@@ -212,7 +212,7 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
       pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
       <PanelHead title={`Mark ${plan.name} as paid`} onClose={onClose} />
-      <p className="muted">This writes the {plan.toAccountId ? "transfer to the loan" : "expense"} into the ledger. ctrack doesn't pay anything itself.</p>
+      <p className="muted">This writes the {plan.toAccountId ? "transfer to the loan" : "expense"} into the ledger. cTrack doesn't pay anything itself.</p>
       <div className="fields">
         <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         <Field label="Paid on"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
