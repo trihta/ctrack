@@ -350,7 +350,7 @@ public class LedgerIntegrityTests
         // A corrected rate replaces the old one. A broken file changes nothing.
         ecb.Csv = "Date,USD,\n2026-12-07,1.2600,\n";
         Assert.Equal(1, await loader.RunOnceAsync(default));
-        foreach (var broken in new[] { "<html>Maintenance</html>", "Date,USD\n2026-12-08,abc\n", "Date,USD\n08.12.2026,1.3\n", "Date,USD\n2026-12-08,1.3\n2026-12-09,-1\n", "Date,USD\n" })
+        foreach (var broken in new[] { "<html>Maintenance</html>", "Date,USD\n2026-12-08,abc\n", "Date,USD\n08.12.2026,1.3\n", "Date,USD\n2026-12-08,1.3\n2026-12-09,-1\n", "Date,USD,CHF\n2026-12-07,1.3\n", "Date,USD\n2026-12-07,1.3\n2026-12-04,130\n", "Date,USD\n2099-01-01,1.3\n",  "Date,USD\n" })
         {
             ecb.Csv = broken;
             await Assert.ThrowsAsync<InvalidDataException>(() => loader.RunOnceAsync(default));
@@ -377,6 +377,13 @@ public class LedgerIntegrityTests
         var old = worth.GetProperty("converted").EnumerateArray().ToDictionary(x => x.GetProperty("currency").GetString()!, x => x.GetProperty("rateOn").GetString());
         Assert.Equal("2022-03-01", old["RUB"]);
         Assert.True(worth.GetProperty("converted").EnumerateArray().Single(x => x.GetProperty("currency").GetString() == "RUB").GetProperty("old").GetBoolean());
+
+        // Spending in a currency whose rate stopped years ago is converted, and said so.
+        var rubles = (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.GetProperty("name").GetString() == "RUB").Id();
+        await c.PostJsonAsync("/api/entries", new { accountId = rubles, kind = "expense", occurredOn = DateOnly.FromDateTime(DateTime.UtcNow), amountMinor = 117_201 });
+        var month = (await c.GetJsonAsync("/api/reports/cashflow?months=1"))[0];
+        Assert.Equal(1000, month.GetProperty("expenseMinor").GetInt64());
+        Assert.Equal("RUB", Assert.Single(month.GetProperty("oldRates").EnumerateArray()).GetString());
 
         // Only the worker writes rates.
         foreach (var role in new[] { "ctrack_app", "ctrack_admin" })

@@ -16,6 +16,9 @@ create policy exchange_rates_insert on app.exchange_rates for insert to ctrack_w
 create policy exchange_rates_update on app.exchange_rates for update to ctrack_worker using (true) with check (true);
 grant select on app.exchange_rates to ctrack_app, ctrack_admin;
 grant select, insert, update on app.exchange_rates to ctrack_worker;
+-- The loader keeps only currencies that cTrack knows.
+grant select on app.currencies to ctrack_worker;
+create policy currencies_read_worker on app.currencies for select to ctrack_worker using (true);
 
 -- The day whose rate counts for a date: that day, or the last one before it with a rate. Null: none, or the euro itself.
 create function app.rate_day(p_currency text, p_on date) returns date
@@ -33,8 +36,13 @@ create function app.convert(p_minor numeric, p_from text, p_to text, p_on date) 
 language sql stable as $$
   select case when p_from = p_to then p_minor else p_minor * app.per_euro(p_to, p_on) / app.per_euro(p_from, p_on) end
 $$;
-revoke execute on function app.rate_day(text, date), app.per_euro(text, date), app.convert(numeric, text, text, date) from public;
-grant execute on function app.rate_day(text, date), app.per_euro(text, date), app.convert(numeric, text, text, date) to ctrack_app;
+-- Whether converting would use a rate that was more than ten days old then: the bank publishes on working days, so it had stopped.
+create function app.rate_is_old(p_from text, p_to text, p_on date) returns boolean
+language sql stable as $$
+  select p_from <> p_to and coalesce(least(app.rate_day(p_from, p_on), app.rate_day(p_to, p_on)) < p_on - 10, false)
+$$;
+revoke execute on function app.rate_is_old(text, text, date), app.rate_day(text, date), app.per_euro(text, date), app.convert(numeric, text, text, date) from public;
+grant execute on function app.rate_is_old(text, text, date), app.rate_day(text, date), app.per_euro(text, date), app.convert(numeric, text, text, date) to ctrack_app;
 
 -- ---------- transfers between currencies carry both amounts ----------
 -- amount_minor left the account, to_amount_minor arrived in the other one, as the bank did it. Null when both are in one currency:
