@@ -55,7 +55,7 @@ $$;
 -- spending that belongs to no line. p_bought: the line is bought with it. All of it or nothing.
 -- 'saved', 'again' (the same was sent before: nothing happens), 'other' (sent before with other values), 'bought' (somebody has entered
 -- a purchase of this line already) or 'taken' (the entry counts in a project already).
-create function app.project_buy(p_project uuid, p_line uuid, p_entry uuid, p_account uuid, p_amount bigint, p_on date, p_payee text, p_bought boolean) returns text
+create function app.project_buy(p_project uuid, p_line uuid, p_entry uuid, p_account uuid, p_amount bigint, p_on date, p_payee text, p_visibility text, p_bought boolean) returns text
 language plpgsql as $$
 declare
   v_currency text;
@@ -80,7 +80,7 @@ begin
         raise exception 'Pay from an account in %', v_currency using errcode = '23514';
       end if;
       insert into app.entries (id, account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
-      select p_entry, a.id, app.current_user_id(), 'expense', p_on, p_amount, a.currency, a.default_visibility from app.accounts a where a.id = p_account
+      select p_entry, a.id, app.current_user_id(), 'expense', p_on, p_amount, a.currency, coalesce(p_visibility, a.default_visibility) from app.accounts a where a.id = p_account
       on conflict (id) do nothing returning id into v_new;
       if v_new is null then
         -- The same was sent twice at the same moment, or there is no such account.
@@ -115,8 +115,8 @@ begin
   return 'again';
 end
 $$;
-revoke execute on function app.project_line_bought(uuid), app.project_buy(uuid, uuid, uuid, uuid, bigint, date, text, boolean) from public;
-grant execute on function app.project_line_bought(uuid), app.project_buy(uuid, uuid, uuid, uuid, bigint, date, text, boolean) to ctrack_app;
+revoke execute on function app.project_line_bought(uuid), app.project_buy(uuid, uuid, uuid, uuid, bigint, date, text, text, boolean) from public;
+grant execute on function app.project_line_bought(uuid), app.project_buy(uuid, uuid, uuid, uuid, bigint, date, text, text, boolean) to ctrack_app;
 
 -- ---------- offers: a note and files ----------
 alter table app.project_offers add column note text;

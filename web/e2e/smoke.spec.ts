@@ -564,33 +564,40 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await add.getByRole("button", { name: "Add" }).click();
   await expect(page.getByText("One line has no price yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit Windows" }).click();
+  // Offers are compared in the list itself.
   const edit = page.getByRole("form", { name: "Edit line" });
-  for (const [i, name, price] of [[1, "Local maker", "1500"], [2, "Big store", "900"]] as const) {
-    await edit.getByRole("button", { name: "Add offer" }).click();
-    await edit.getByLabel(`Name of offer ${i}`).fill(name);
-    await edit.getByLabel(`Price of offer ${i}`).fill(price);
+  await page.getByRole("button", { name: "Offers for Windows" }).click();
+  const offers = page.getByRole("group", { name: "Offers for Windows" });
+  for (const [name, price, note] of [["Local maker", "1500", "Fitting included"], ["Big store", "900", ""]] as const) {
+    await offers.getByRole("button", { name: "Add offer" }).click();
+    const offer = page.getByRole("form", { name: "New offer for Windows" });
+    await offer.getByLabel("Who or what").fill(name);
+    await offer.getByLabel(/^Price each/).fill(price);
+    await offer.getByLabel("Note").fill(note);
+    await offer.getByRole("button", { name: "Save" }).click();
+    await expect(offer).toHaveCount(0);
   }
+  await expect(offers.getByText("Fitting included")).toBeVisible();
   await shot(page, "project-offers");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toHaveCount(0);
   const stat = (name: string) => page.locator(".stats > div", { hasText: name });
-  await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?600[.,]00/);
+  await expect(stat("Estimate")).toContainText(/1[.,]?600[.,]00/);
+  await page.getByText("More figures").click();
   await expect(page.locator(".totals span", { hasText: "Cheapest offers" })).toContainText(/1[.,]?000[.,]00/);
-  await expect(stat("With 10 % reserve")).toContainText(/1[.,]?760[.,]00/);
-  await page.getByRole("button", { name: "Edit Windows" }).click();
-  await edit.getByLabel("Choose offer 2").check();
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(stat("Estimate, as chosen")).toContainText(/1[.,]?000[.,]00/);
-  await expect(stat("Left of the budget")).toContainText(/3[.,]?900[.,]00/);
-  await page.getByLabel("State of Windows").selectOption("decided");
-  await expect(page.locator(".totals span", { hasText: "Decided or bought" })).toContainText(/900[.,]00/);
+  await expect(stat("Expected in the end")).toContainText(/1[.,]?760[.,]00/);
+  await offers.getByLabel("Choose Big store").check();
+  await expect(stat("Estimate")).toContainText(/1[.,]?000[.,]00/);
+  await expect(stat("Left")).toContainText(/3[.,]?900[.,]00/);
+  await page.getByRole("button", { name: "Windows: Idea. Change" }).click();
+  await page.getByRole("group", { name: "State of Windows" }).getByRole("button", { name: "Decided" }).click();
+  await expect(stat("Committed")).toContainText(/900[.,]00/);
+  await expect(page.getByText("Within budget")).toBeVisible();
   await shot(page, "project");
 
   // From the estimate to real life: planned, paid, and the payment counts as spending.
   const card = await page.evaluate(async () => (await (await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ name: "Card" }) })).json()).id);
   await page.reload();
   await page.getByRole("button", { name: "Edit Windows" }).click();
+  await edit.getByText("Plan a payment").click();
   await expect(edit.getByLabel("Amount to pay")).toHaveValue(/^900[.,]00$/); // what is still open
   await edit.getByLabel("Amount to pay").fill("400");
   await edit.getByRole("button", { name: "Add to planned costs" }).click();
@@ -604,14 +611,12 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(pay).toHaveCount(0);
   await page.goto("/projects");
   await page.getByRole("link", { name: "Open Kitchen" }).click();
-  await expect(stat("Spent so far")).toContainText(/400[.,]00/);
-  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Spent .*400[.,]00/);
+  await expect(stat("Committed")).toContainText(/400[.,]00 .* paid so far/);
+  await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Paid .*400[.,]00/);
 
   // On a purchase list; ticked there, bought here.
-  await page.getByRole("button", { name: "Edit Tiles" }).click();
-  await edit.getByRole("button", { name: "Add to the list" }).click();
-  await expect(edit.getByText("On the purchase list General")).toBeVisible();
-  await edit.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Put Tiles on a purchase list" }).click();
+  await expect(page.getByText("On list: General")).toBeVisible();
   await page.goto("/shopping");
   await page.getByLabel("Bought Tiles").check();
   await expect(page.locator(".lines li.done")).toHaveCount(1);
@@ -627,12 +632,37 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(entry).toHaveCount(0);
   await page.goto("/projects");
   await page.getByRole("link", { name: "Open Kitchen" }).click();
-  await expect(page.getByLabel("State of Tiles")).toHaveValue("bought");
-  await expect(stat("Spent so far")).toContainText(/495[.,]00/);
+  await expect(page.getByRole("button", { name: "Tiles: Bought. Change" })).toBeVisible();
+  await expect(stat("Committed")).toContainText(/495[.,]00 .* paid so far/);
   await expect(page.getByRole("row", { name: /Tile shop/ })).toBeVisible();
   // Tiles are bought for 95 instead of 100; windows are still expected at 900.
-  await expect(stat("Forecast").first()).toContainText(/995[.,]00/);
+  await page.getByText("More figures").click();
+  await expect(page.locator(".totals span", { hasText: "Expected without reserve" })).toContainText(/995[.,]00/);
   await shot(page, "project-spending");
+
+  // Bought, straight from the line: in the ledger, in the project and marked in one step.
+  await add.getByLabel("What is needed").fill("Paint");
+  await add.getByLabel("Price each").fill("30");
+  await add.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Bought Paint" }).click();
+  const buy = page.getByRole("form", { name: "Bought Paint" });
+  await expect(buy.getByLabel("Amount")).toHaveValue(/^30[.,]00$/);
+  await buy.getByLabel("Account").selectOption(card);
+  await buy.getByLabel("Shop").fill("Paint shop");
+  await shot(page, "project-bought");
+  await buy.getByRole("button", { name: "Save" }).click();
+  await expect(buy).toHaveCount(0);
+  await expect(page.locator(".lines li", { hasText: "Paint" })).toContainText("In ledger:");
+  await expect(page.getByRole("row", { name: /Paint shop/ })).toBeVisible();
+  // One that is in the ledger already is found by its amount.
+  await page.evaluate(async (account) => { await fetch("/api/entries", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ accountId: account, kind: "expense", occurredOn: new Date().toISOString().slice(0, 10), amountMinor: 1200, payee: "Brush shop" }) }); }, card);
+  await page.getByRole("button", { name: "Other spending" }).click();
+  const other = page.getByRole("form", { name: "Other spending" });
+  await other.getByRole("button", { name: "It is already in the ledger" }).click();
+  await other.getByLabel(/Brush shop/).check();
+  await other.getByRole("button", { name: "Use this entry" }).click();
+  await expect(other).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Brush shop/ })).toBeVisible();
 
   // Finished: nothing can be changed until it is opened again.
   await page.getByRole("button", { name: "Start" }).click();

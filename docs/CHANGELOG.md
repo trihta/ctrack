@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Projects: Committed shows what is decided or bought, and below it what is paid so far. A bar shows how much of the budget that is and what is expected in the end: green, yellow when it gets close, red when it is over. Other figures are under More figures.
+- Projects: every line has its buttons. To list puts it on your purchase list with one click. Bought enters it in the ledger, counts it in the project and marks it, in one step; or it takes an entry you have already, or only marks it.
+- Projects: the arrow before a line opens its offers right there, with price, difference to the cheapest, a note and files. Files can be attached to lines, too.
 - Assets: say how the value changes. It stays the same, loses value evenly over the years you use it, or changes by a percentage a year, up or down. If you know better, enter what it is worth. Assets can be changed now, too.
 - An asset's cost per month has the value it loses in it, and is divided by the months you have had it. What it gained since you bought it is shown apart.
 - Loans with interest: enter the rate and how long it runs, or the instalment. cTrack shows the next instalment, the interest still to come and the whole plan. New rates and extra repayments change it.

@@ -16,7 +16,7 @@ public sealed record OfferBody(string Name, long UnitPriceMinor, string? Link, s
 /// <param name="EntryId">For a new entry chosen by the caller, so that sending it twice saves it once.</param>
 /// <param name="LineId">What was bought; null: spending that belongs to no line.</param>
 /// <param name="Bought">The line is bought with it.</param>
-public sealed record ProjectPurchaseBody(Guid EntryId, Guid? LineId, bool Bought, Guid? AccountId = null, long? AmountMinor = null, DateOnly? PaidOn = null, string? Payee = null);
+public sealed record ProjectPurchaseBody(Guid EntryId, Guid? LineId, bool Bought, Guid? AccountId = null, long? AmountMinor = null, DateOnly? PaidOn = null, string? Payee = null, string? Visibility = null);
 public sealed record PlanLineBody(DateOnly DueOn, long AmountMinor, Guid? AccountId);
 public sealed record BuyLineBody(Guid? ListId);
 public sealed record EntryProjectBody(Guid? ProjectId, Guid? LineId);
@@ -220,11 +220,12 @@ public static class ProjectEndpoints
             if (b.Bought && b.LineId is null) return Task.FromResult(Results.BadRequest("Say what was bought"));
             if (b.AccountId is not null && b.AmountMinor is not > 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
             if (b.AccountId is not null && b.PaidOn is not { Year: >= 1970 }) return Task.FromResult(Results.BadRequest("Date is required"));
+            if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             return Run(ctx, db, async (c, t) =>
             {
-                var done = (string?)await Cmd(c, t, "select app.project_buy(@id, @line, @entry, @account, @amount, @on, @payee, @bought)")
+                var done = (string?)await Cmd(c, t, "select app.project_buy(@id, @line, @entry, @account, @amount, @on, @payee, @vis, @bought)")
                     .P("id", id, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).P("entry", b.EntryId, NpgsqlDbType.Uuid).P("account", b.AccountId, NpgsqlDbType.Uuid)
-                    .P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("on", b.PaidOn, NpgsqlDbType.Date).P("payee", b.Payee, NpgsqlDbType.Text).P("bought", b.Bought, NpgsqlDbType.Boolean).ExecuteScalarAsync();
+                    .P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("on", b.PaidOn, NpgsqlDbType.Date).P("payee", b.Payee, NpgsqlDbType.Text).P("vis", b.Visibility, NpgsqlDbType.Text).P("bought", b.Bought, NpgsqlDbType.Boolean).ExecuteScalarAsync();
                 if (done == "saved" && b.AccountId is not null) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.create", b.EntryId.ToString());
                 return done switch
                 {

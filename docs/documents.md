@@ -1,6 +1,6 @@
 # Documents
 Summary: Files kept with what they are about: contracts, invoices, warranties. Row-level security decides who sees one; the files are encrypted outside the database, each with its own key.
-Code: db/migrations/0020_documents.sql, 0024_documents_more.sql, src/Ctrack.Core/FileVault.cs, src/Ctrack.Api/DocumentEndpoints.cs, src/Ctrack.Admin/Pages/Files.cshtml, web/src/documents.tsx, web/src/pages/Documents.tsx, PageEditor.tsx, web/src/Preview.tsx, pdf.ts, Markdown.tsx
+Code: db/migrations/0020_documents.sql, 0024_documents_more.sql, 0031_project_flow.sql, src/Ctrack.Core/FileVault.cs, src/Ctrack.Api/DocumentEndpoints.cs, src/Ctrack.Admin/Pages/Files.cshtml, web/src/documents.tsx, web/src/pages/Documents.tsx, PageEditor.tsx, web/src/Preview.tsx, pdf.ts, Markdown.tsx
 Related: security-privacy.md, sharing.md, backups.md, operations.md
 Last updated: 2026-12-23
 
@@ -17,7 +17,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 
 - `documents`: title, type, other party, note, tags, valid from and until, days of notice. Homes and sharing like every shared record (sharing.md).
 - `document_versions`: one row per stored file, never changed. A new file is a new version; older ones stay readable.
-- `document_links`: attaches a document to accounts, entries, planned costs, assets and projects. A link is visible only to someone who may see both sides; for an entry that means its details.
+- `document_links`: attaches a document to accounts, entries, planned costs, assets, projects, and lines and offers of a project (0031). A link is visible only to someone who may see both sides; for an entry that means its details, for a line or an offer the project. What the document is about can be deleted; the document stays.
 - **Bin**: deleting moves a document to the bin, visible only to its owner (or the community's owner and admins). After 30 days it is deleted.
 - **Dates**: Expiring sorts by the day something has to be done (end minus notice). The Overview tells 30 days ahead.
 - **Limits**: 25 MB per file and 2 GB per person, set in the console. They count for the document's owner, or for the community that owns it (each has the same space), with older versions, the bin and the words found inside files. One upload at a time per person, and none when the disk would have less than 1 GB free (`Files:KeepFreeMegabytes`).

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Project } from "../api";
+import { BudgetBar } from "../budget";
 import { CurrencySelect } from "../CurrencySelect";
 import { amountProblem, date, minorToInput, money, parseMoney } from "../format";
 import { createIn, saveIn, startHome } from "../home";
@@ -39,6 +40,7 @@ export function Projects() {
                 <span><span className="muted">Spent</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
                 <Left project={p} />
               </span>
+              <BudgetBar project={p} />
             </Link>
           ))}
         </div>
