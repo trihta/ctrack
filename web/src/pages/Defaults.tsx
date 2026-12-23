@@ -24,7 +24,8 @@ const ledgers: Record<string, string> = { one: "Default account", all: "All acco
 const formatName = (id: string) => (id === "browser" ? "Browser setting" : formats.find(([f]) => f === id)?.[1] ?? id);
 
 function DefaultsForm({ accounts, communities }: { accounts: Account[]; communities: { id: string; name: string }[] }) {
-  const { own, system, defaultAccountId, defaultCommunityId } = useDefaults();
+  const { own, system, defaultAccountId, defaultCommunityId, keepReceipts } = useDefaults();
+  const [keep, setKeep] = useState(keepReceipts);
   const [currency, setCurrency] = useState(own.defaultCurrency ?? "");
   const [visibility, setVisibility] = useState<string>(own.defaultVisibility ?? "");
   const [account, setAccount] = useState(defaultAccountId ?? "");
@@ -47,7 +48,7 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
         e.preventDefault();
         save.mutate({
           defaultCurrency: currency || null, defaultVisibility: visibility || null, defaultAccountId: account || null, defaultCommunityId: community || null,
-          ledgerShowsAll: ledger ? ledger === "all" : null, locale: locale || null,
+          ledgerShowsAll: ledger ? ledger === "all" : null, locale: locale || null, keepReceipts: keep,
         });
       }}>
         <Row id="d-account" title="Default account" text="Preselected when recording entries, receipts and bills.">
@@ -72,6 +73,12 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
           <select id="d-community" value={community} onChange={(e) => change(setCommunity)(e.target.value)}>
             <option value="">Private</option>
             {communities.map((c) => <option key={c.id} value={c.id}>Shared with {c.name}</option>)}
+          </select>
+        </Row>
+        <Row id="d-keep" title="Receipt photos" text="Photos of receipts are deleted 30 days after they were added to the ledger, unless they are kept as documents.">
+          <select id="d-keep" value={keep ? "keep" : ""} onChange={(e) => { save.reset(); setKeep(e.target.value === "keep"); }}>
+            <option value="">Delete after 30 days</option>
+            <option value="keep">Keep in Documents</option>
           </select>
         </Row>
         <Row id="d-currency" title="Default currency" text="Applied to new accounts and to totals in the overview. Existing accounts are not affected.">

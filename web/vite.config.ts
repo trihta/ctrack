@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { readdirSync, readFileSync } from "node:fs";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The production Content-Security-Policy, read from the Caddyfile (one source of truth), so `vite preview`
@@ -14,8 +14,19 @@ const api = process.env.CTRACK_API ?? "http://localhost:5080";
 // "^/agent/" is a pattern so the app page /agents is not proxied.
 const proxy = { "/api": api, "/auth": api, "^/agent/": api, "/health": api };
 
+// What the PDF viewer loads when a file needs it: decoders for scanned pages, standard fonts, character maps. It asks for them by name,
+// so they keep their names, and they come from this server, not from a CDN.
+const pdfFiles = (): Plugin => ({
+  name: "pdf-files",
+  generateBundle() {
+    for (const folder of ["wasm", "standard_fonts", "cmaps"])
+      for (const name of readdirSync(`node_modules/pdfjs-dist/${folder}`).filter((n) => !n.startsWith("quickjs")))
+        this.emitFile({ type: "asset", fileName: `pdfjs/${folder}/${name}`, source: readFileSync(`node_modules/pdfjs-dist/${folder}/${name}`) });
+  },
+});
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pdfFiles()],
   server: { port: 5173, proxy },
   preview: { port: 4173, proxy, headers: { "Content-Security-Policy": csp } },
   build: { outDir: "dist", sourcemap: false },

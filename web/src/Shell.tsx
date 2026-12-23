@@ -15,7 +15,7 @@ const modules: Module[] = [
   { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
   { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase lists"]] },
   { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
-  { name: "Documents", icon: "documents", sections: [["/documents", "All documents"], ["/documents/expiring", "Expiring"], ["/documents/bin", "Bin"]] },
+  { name: "Documents", icon: "documents", sections: [["/documents", "All documents"], ["/documents/expiring", "Expiring"], ["/documents/receipts", "Receipts"], ["/documents/bin", "Bin"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
   { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"], ["/settings/backups", "Backups"]] },
 ];

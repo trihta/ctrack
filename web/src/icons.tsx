@@ -21,6 +21,7 @@ const paths = {
   settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
   projects: <><path d="M4 5h16v14H4z" /><path d="M8 15l3-4 2.5 2.5L17 9" /></>,
   documents: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
+  page: <><path d="M5 3h14v18H5z" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5" /></>,
   out: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" />,
   left: <path d="M15 5l-7 7 7 7" />,

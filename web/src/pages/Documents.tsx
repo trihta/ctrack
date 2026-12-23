@@ -1,14 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, type Account, type Doc, type DocVersion, type Item, type Planned, type Project, type RecordLink } from "../api";
-import { AddFiles, canShow, closedText, fileUrl, size, standing, UploadErrors, useDocStatus, useDocuments, useUpload } from "../documents";
+import { AddFiles, closedText, indexText, fileUrl, size, standing, UploadErrors, useDocStatus, useDocuments, useUpload } from "../documents";
 import { addDays, date, dateTime } from "../format";
 import { saveIn, startHome } from "../home";
 import { Icon } from "../icons";
+import { canPreview, isPage, OpenFile, Preview } from "../Preview";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
 
-type View = "all" | "expiring" | "bin";
+type View = "all" | "expiring" | "receipts" | "bin";
+const heads: Record<View, string> = { all: "Documents", expiring: "Expiring documents", receipts: "Receipts", bin: "Bin" };
+const none: Doc[] = [];
 const suggestedTypes = ["Contract", "Invoice", "Warranty", "Insurance", "Instructions", "Certificate", "Minutes"];
 const kinds: Record<RecordLink, string> = { account: "Accounts", entry: "Entries", planned: "Planned costs", item: "Assets", project: "Projects" };
 const keys = [["documents"]];
@@ -36,31 +39,41 @@ export function Documents({ view }: { view: View }) {
   // Whoever has gone elsewhere meanwhile is not called back.
   const add = async (files: File[]) => { const ids = await upload.send(files); if (ids.length === 1 && here.current) set("open", ids[0]); };
 
-  const all = documents.data ?? [];
+  const every = documents.data ?? none;
+  // Receipts have their own list. One with an end date, like a warranty, still shows among what expires.
+  const all = useMemo(() => every.filter((d) => view === "bin" || view === "expiring" || (view === "receipts") === (d.source === "receipt")), [every, view]);
+  const inside = useInside(text, view !== "bin");
+  useIndex(every, status.data?.closed === null);
   const types = useMemo(() => [...new Set(all.map((d) => d.type).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b)), [all]);
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (d: Doc) => inside.has(d.id) || words.every((w) => [d.title, d.type, d.party, d.note, d.fileName, ...d.tags, ...d.links.map((l) => l.name)].some((x) => x?.toLowerCase().includes(w)));
+  const alsoReceipts = view === "all" && words.length > 0 ? every.filter((d) => d.source === "receipt" && matches(d)).length : 0;
   const shown = all
     .filter((d) => (view !== "expiring" || d.validUntil !== null)
       && (!type || d.type === type) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
       && (!about || (about === "none" ? d.links.length === 0 : d.links.some((l) => l.kind === about)))
-      && words.every((w) => [d.title, d.type, d.party, d.note, d.fileName, ...d.tags, ...d.links.map((l) => l.name)].some((x) => x?.toLowerCase().includes(w))))
+      && matches(d))
     .sort((a, b) => (view === "expiring" ? (a.actBy ?? "").localeCompare(b.actBy ?? "") : 0));
   const filtered = !!(text || type || whose || about);
-  const selected = all.find((d) => d.id === open);
+  const selected = every.find((d) => d.id === open);
   const canAdd = view === "all" && status.data?.closed === null;
 
   return (
     <main className="page">
       <div className="head">
-        <h1>{view === "expiring" ? "Expiring documents" : view === "bin" ? "Bin" : "Documents"}</h1>
-        {canAdd && <AddFiles label={upload.sending || "Add files"} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />}
+        <h1>{heads[view]}</h1>
+        {canAdd && <span className="row">
+          <Link className="btn" to={`/documents/page/new${goesTo ? `?community=${goesTo.id}` : ""}`}><Icon name="page" size={18} />New page</Link>
+          <AddFiles label={upload.sending || "Add files"} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />
+        </span>}
       </div>
       {view === "all" && status.data?.closed && <p className="empty">{closedText[status.data.closed]}</p>}
+      {view === "receipts" && <p className="muted">Photos of receipts you chose to keep. They stay out of the other list, but a search there tells when one matches.</p>}
       {view === "bin" && <p className="muted">Deleted documents stay here for 30 days. After that they are gone for good.</p>}
       <UploadErrors errors={upload.errors} />
       <ErrorText error={documents.error} />
       <div className="fields" role="search">
-        <Field label="Search" wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Title, other party, note, tag, file name" /></Field>
+        <Field label="Search" wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Title, other party, tag, or words in the file" /></Field>
         {types.length > 0 && <Field label="Type"><select value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option>{types.map((t) => <option key={t}>{t}</option>)}</select></Field>}
         {!!communities.data?.length && (
           <Field label="Belongs to"><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">Everyone</option><option value="me">Only me</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -81,7 +94,7 @@ export function Documents({ view }: { view: View }) {
                     const now = standing(d);
                     return (
                       <tr key={d.id} className={open === d.id ? "selected" : undefined}>
-                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="muted small">{d.tags.join(", ")}</div>}</td>
+                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{inside.get(d.id) && <div className="muted small">{inside.get(d.id)}</div>}{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="muted small">{d.tags.join(", ")}</div>}</td>
                         <td className="hide-sm muted">{d.type ?? "—"}</td>
                         <td className="hide-sm muted">{home(d)}</td>
                         <td className="hide-sm muted">{d.links.map((l) => l.name).join(", ") || "—"}</td>
@@ -95,8 +108,10 @@ export function Documents({ view }: { view: View }) {
             </div>
           ) : <Empty>{filtered ? "No document matches these filters."
             : view === "bin" ? "The bin is empty."
+            : view === "receipts" ? "No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo."
             : view === "expiring" ? "No document has an end date. Give a contract, an insurance or a warranty one, and it appears here."
             : canAdd ? "No documents yet. Drop files here, or choose Add files." : "No documents yet."}</Empty>}
+          {alsoReceipts > 0 && <p><Link to="/documents/receipts">{alsoReceipts === 1 ? "One receipt also matches" : `${alsoReceipts} receipts also match`}</Link></p>}
           {canAdd && <p className="muted small">New files are {goesTo ? <>shared with <b>{goesTo.name}</b></> : <><b>only for you</b></>}. You can change that for each document{(communities.data?.length ?? 0) > 0 && ", or choose under Belongs to before you add them"}.</p>}
           {view === "all" && status.data && <p className="muted small">You use {size(status.data.usedBytes)} of {size(status.data.quotaBytes)}. A file can have up to {size(status.data.maxFileBytes)}.</p>}
         </div>
@@ -104,6 +119,39 @@ export function Documents({ view }: { view: View }) {
       </div>
     </main>
   );
+}
+
+/** Which documents have the words inside, with the words around them. Asked when typing pauses. */
+function useInside(text: string, on: boolean): Map<string, string> {
+  const [asked, setAsked] = useState("");
+  useEffect(() => { const wait = setTimeout(() => setAsked(text.trim()), 350); return () => clearTimeout(wait); }, [text]);
+  const { data } = useQuery({
+    queryKey: ["documents", "inside", asked], enabled: on && asked.length >= 2, gcTime: 60_000,
+    queryFn: () => api.post<{ id: string; around: string }[]>("/api/documents/search", { text: asked }),
+  });
+  return useMemo(() => new Map(asked.length >= 2 && asked === text.trim() ? data?.map((x) => [x.id, x.around]) : []), [data, asked, text]);
+}
+
+/** PDFs stored before, or from elsewhere, get their words read while this page is open: one after the other, each once. */
+function useIndex(documents: Doc[], on: boolean) {
+  const qc = useQueryClient();
+  const tried = useRef(new Set<string>());
+  useEffect(() => {
+    if (!on) return;
+    let gone = false;
+    void (async () => {
+      let done = 0;
+      for (const d of documents) {
+        if (gone) return;
+        if (!d.textMissing || !d.canEdit || d.contentType !== "application/pdf" || tried.current.has(d.versionId)) continue;
+        tried.current.add(d.versionId);
+        const r = await fetch(fileUrl(d.versionId), { credentials: "same-origin" }).catch(() => null);
+        if (r?.ok) { await indexText(d.versionId, await r.arrayBuffer()); done++; }
+      }
+      if (done > 0) void qc.invalidateQueries({ queryKey: ["documents", "inside"] });
+    })();
+    return () => { gone = true; };
+  }, [documents, on, qc]);
 }
 
 function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
@@ -141,7 +189,11 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
   const [wrong, setWrong] = useState("");
   const save = useAction((b: object) => saveIn("document", `/api/documents/${doc.id}`, doc.id, b, community, doc), keys);
   const bin = useAction(() => api.del(`/api/documents/${doc.id}`), keys);
-  const version = useAction((f: File) => api.upload(`/api/documents/${doc.id}/versions`, f), keys);
+  const version = useAction(async (f: File) => {
+    const made = await api.upload<{ versionId: string }>(`/api/documents/${doc.id}/versions`, f);
+    if (/\.pdf$/i.test(f.name)) await indexText(made.versionId, await f.arrayBuffer());
+  }, keys);
+  const file = { versionId: doc.versionId, contentType: doc.contentType, title: doc.title };
   const unlink = useAction((link: string) => api.del(`/api/documents/${doc.id}/links/${link}`), keys);
   const readOnly = !doc.canEdit;
 
@@ -155,11 +207,12 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
       save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: tags.split(","), validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
     }}>
       <PanelHead title={doc.title} onClose={onClose} />
-      {doc.contentType.startsWith("image/") && canShow(doc.contentType) && <img className="receipt-img" src={fileUrl(doc.versionId, true)} alt={`Preview of ${doc.title}`} />}
+      {canPreview(doc.contentType) && <Preview file={file} brief />}
       <div className="row">
-        {canShow(doc.contentType) && <a className="btn small" href={fileUrl(doc.versionId, true)} target="_blank" rel="noopener">Open</a>}
+        {canPreview(doc.contentType) && <OpenFile file={file} />}
+        {isPage(doc.contentType) && doc.canEdit && <Link className="btn small" to={`/documents/page/${doc.id}`}>Edit text</Link>}
         <a className="btn small" href={fileUrl(doc.versionId)}>Download</a>
-        {doc.canEdit && status.data?.closed === null && <AddFiles label={version.isPending ? "Storing…" : "New version"} multiple={false} className="small" disabled={version.isPending} onFiles={([f]) => f && version.mutate(f)} />}
+        {doc.canEdit && !isPage(doc.contentType) && status.data?.closed === null && <AddFiles label={version.isPending ? "Storing…" : "New version"} multiple={false} className="small" disabled={version.isPending} onFiles={([f]) => f && version.mutate(f)} />}
       </div>
       <ErrorText error={version.error} />
       <fieldset className="plain" disabled={readOnly}>
@@ -196,7 +249,7 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
           <h3>Versions</h3>
           <div className="list">
             {detail.data!.versions.map((v) => (
-              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><a href={fileUrl(v.id, canShow(v.contentType))} target="_blank" rel="noopener">{canShow(v.contentType) ? "Open" : "Download"}</a></div>
+              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><OpenFile file={{ versionId: v.id, contentType: v.contentType, title: `${doc.title}, version ${v.no}` }} /></div>
             ))}
           </div>
         </>

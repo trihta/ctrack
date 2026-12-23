@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.
+- Documents: write pages in cTrack, with headings, lists and tables. Every save is a version, and nobody overwrites a newer one without knowing.
+- Keep the photo of a receipt as a document of its entry. Kept receipts have their own list and don't fill the main one.
 - Amounts in several currencies are now right everywhere: what an asset costs adds up in its own currency at the rate of each day, and prices, waste and food spending are compared in yours.
 - A receipt in another currency than the account asks how much left the account, instead of booking the foreign amount.
 - Planned costs have a currency. A loan in another currency can be paid from Planned: enter what left the account and what arrived.
