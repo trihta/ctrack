@@ -1,38 +1,50 @@
 import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Item, type ItemDetail } from "../api";
+import { api, type AttachedCost, type Item, type ItemDetail } from "../api";
 import { amountProblem, date, money, parseMoney, today } from "../format";
 import { createIn, startHome } from "../home";
 import { ItemForm } from "../ItemForm";
-import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, useAction, useHomeName } from "../ui";
+import { Pager, usePages, useServerPages } from "../paging";
+import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
+import { Empty, ErrorText, Field, GiveTo, Loading, Money, useAction, useHomeName } from "../ui";
+
+type Open = { what: "new" } | { what: "show" | "edit" | "recurring"; id: string };
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
-  const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const close = () => setOpen(null);
 
   // Parents first, children indented under them.
   const ordered: { item: Item; depth: number }[] = [];
   const add = (parent: string | null, depth: number) =>
     items.data?.filter((i) => i.parentId === parent).forEach((i) => { ordered.push({ item: i, depth }); add(i.id, depth + 1); });
   add(null, 0);
+  const { shown, pages } = usePages(ordered);
+  const selected = open && "id" in open ? open.id : null;
 
   return (
     <main className="page">
-      <h1>Assets</h1>
-      <div className="grid">
-        <Section title="Your assets">
-          {items.isLoading ? <Loading /> : ordered.length ? (
+      <PageHead title="Assets"><NewButton onClick={() => setOpen({ what: "new" })}>New asset</NewButton></PageHead>
+      <Split id={open ? `${open.what}:${selected}` : ""} onClose={close} panel={
+        !open ? null : open.what === "new" ? <ItemForm items={items.data ?? []} onClose={close} />
+          : <ItemPanel id={open.id} what={open.what} items={items.data ?? []} onOpen={(what) => setOpen({ what, id: open.id })} onClose={close} />
+      }>
+        {items.isLoading ? <Loading /> : shown.length ? (
+          <div className="section">
             <div className="scroll">
               <table>
-                <thead><tr><th>Item</th><th className="num">Value</th><th className="num">Per month</th></tr></thead>
+                <thead><tr><th>Asset</th><th className="hide-sm">Category</th><th className="hide-sm">Bought</th><th className="num">Value</th><th className="num">Per month</th></tr></thead>
                 <tbody>
-                  {ordered.map(({ item, depth }) => (
-                    <tr key={item.id} className={`clickable${selected === item.id ? " selected" : ""}`} onClick={() => setSelected(item.id)}>
-                      <td style={{ paddingLeft: 8 + depth * 18 }}>
-                        {depth > 0 && "↳ "}<b>{item.name}</b> <span className="muted">{item.category}</span>
-                        {item.status !== "active" && <span className="chip" style={{ marginLeft: 6 }}>{item.status}</span>}
+                  {shown.map(({ item, depth }) => (
+                    <tr key={item.id} className={`clickable${selected === item.id ? " selected" : ""}`} onClick={() => setOpen({ what: "show", id: item.id })}>
+                      <td style={{ paddingLeft: 12 + depth * 18 }}>
+                        {depth > 0 && "↳ "}<button type="button" className="linklike"><b>{item.name}</b></button>
+                        {item.status !== "active" && <span className="chip">{item.status}</span>}
                       </td>
+                      <td className="hide-sm muted">{item.category || "—"}</td>
+                      <td className="hide-sm muted nowrap">{date(item.purchasedOn)}</td>
                       <td className="num"><Money minor={item.valueMinor} currency={item.currency} /></td>
                       <td className="num">{item.monthlyCostMinor ? money(item.monthlyCostMinor, item.currency) : "—"}</td>
                     </tr>
@@ -40,39 +52,31 @@ export function Inventory() {
                 </tbody>
               </table>
             </div>
-          ) : <Empty>No assets yet. Add your apartment, car or appliances, then attach costs to them.</Empty>}
-          <NewItem items={items.data ?? []} />
-        </Section>
-        {selected ? <ItemPanel key={selected} id={selected} items={items.data ?? []} /> : <Section title="Details"><p className="muted">Choose an item to see its costs.</p></Section>}
-      </div>
+            <Pager pages={pages} of="assets" />
+          </div>
+        ) : <Empty>No assets yet. Add your apartment, car or appliances, then attach costs to them.</Empty>}
+        <ErrorText error={items.error} />
+      </Split>
     </main>
   );
 }
 
-function NewItem({ items }: { items: Item[] }) {
-  return <details className="card"><summary><b>Add an item</b></summary><ItemForm items={items} /></details>;
-}
-
-function ItemPanel({ id, items }: { id: string; items: Item[] }) {
-  const [editing, setEditing] = useState(false);
+function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "show" | "edit" | "recurring"; items: Item[]; onOpen: (what: "show" | "edit" | "recurring") => void; onClose: () => void }) {
   const detail = useQuery({ queryKey: ["item", id], queryFn: () => api.get<ItemDetail>(`/api/items/${id}`) });
-  const [name, setName] = useState("");
-  const [unit, setUnit] = useState("month");
-  const [count, setCount] = useState("1");
-  const [due, setDue] = useState(today());
-  const [expected, setExpected] = useState("");
-  const [wrong, setWrong] = useState("");
   const purchase = useAction(({ item, entryId }: { item: string; entryId: string | null }) => api.put(`/api/items/${item}/purchase-entry`, { entryId }), [["item"], ["items"]]);
-  const addRecurring = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(detail.data?.item, null)), [["item", id], ["planned"]]);
   const done = useAction((r: { id: string; nextDue: string }) => api.post(`/api/recurring/${r.id}/done`, { dueOn: r.nextDue }), [["item", id], ["planned"]]);
   const home = useHomeName();
 
-  if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
-  const { item, costs, attachedCosts, recurring, children, loans, yoursMinor } = detail.data;
+  const costRows = useServerPages<AttachedCost>(["item", id, "costs"], `/api/items/${id}/costs`);
+
+  if (!detail.data) return <PanelCard title="Asset" label="Asset" onClose={onClose}>{detail.isLoading ? <Loading /> : <ErrorText error={detail.error} />}</PanelCard>;
+  if (what === "edit") return <ItemForm item={detail.data.item} items={items} onClose={() => onOpen("show")} />;
+  if (what === "recurring") return <RecurringForm item={detail.data.item} onClose={() => onOpen("show")} />;
+  const { item, costs, recurring, children, loans, yoursMinor } = detail.data;
   const show = (minor: number) => money(minor, item.currency);
   return (
-    <Section title={item.name} actions={item.canEdit && item.status === "active" && <button type="button" className="small" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit"}</button>}>
-      {editing && <div className="card"><ItemForm item={item} items={items} onClose={() => setEditing(false)} /></div>}
+    <PanelCard title={item.name} label={item.name} onClose={onClose}>
+      {item.canEdit && item.status === "active" && <div className="row"><button type="button" className="small" onClick={() => onOpen("edit")}>Edit</button><button type="button" className="small" onClick={() => onOpen("recurring")}>New recurring cost</button></div>}
       <div className="metrics two">
         <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div>
           {costs.gainedMinor > 0 && <span className="pos small">{show(costs.gainedMinor)} gained since bought</span>}</div>
@@ -95,9 +99,9 @@ function ItemPanel({ id, items }: { id: string; items: Item[] }) {
       {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
       <Attached kind="item" id={id} community={item.communityId} />
       <h3>Attached costs</h3>
-      {attachedCosts.length ? (
+      {costRows.query.isLoading ? <Loading /> : costRows.rows.length ? (<>
         <div className="list">
-          {attachedCosts.map((c) => (
+          {costRows.rows.map((c) => (
             <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? " · the purchase, counted with the price" : c.isSale ? " · the sale, counted once" : c.occurredOn > today() ? " · dated ahead, not counted yet" : ""}</span></span>
               <span className="row">
                 {c.canBePurchase && <button type="button" className="small" disabled={purchase.isPending} onClick={() => purchase.mutate({ item: c.itemId, entryId: c.isPurchase ? null : c.entryId })}>{c.isPurchase ? "Not the purchase" : "This is the purchase"}</button>}
@@ -105,36 +109,44 @@ function ItemPanel({ id, items }: { id: string; items: Item[] }) {
               </span></div>
           ))}
         </div>
+        <Pager pages={costRows.pages} of="costs" /></>
       ) : <p className="muted">No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
       <h3>Recurring</h3>
+      {recurring.length === 0 && <p className="muted">Nothing repeats for this asset yet.</p>}
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
           <span>{r.name} <span className="muted">every {r.intervalCount > 1 ? `${r.intervalCount} ` : ""}{r.intervalUnit}{r.intervalCount > 1 ? "s" : ""} · next {date(r.nextDue)}</span></span>
           <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" disabled={done.isPending} onClick={() => done.mutate(r)}>Done</button></span>
         </div>
       ))}
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const expectedMinor = expected.trim() ? parseMoney(expected) : null;
-          if (expected.trim() && (expectedMinor === null || expectedMinor < 0)) return setWrong(amountProblem(expected));
-          setWrong("");
-          addRecurring.mutate(
-            { name, intervalUnit: unit, intervalCount: parseInt(count, 10) || 1, nextDue: due, expectedMinor, itemId: id },
-            { onSuccess: () => { setName(""); setExpected(""); } },
-          );
-        }}
-      >
-        <Field label="Recurring cost" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Insurance" /></Field>
+      <ErrorText error={costRows.query.error ?? done.error ?? purchase.error} />
+    </PanelCard>
+  );
+}
+
+function RecurringForm({ item, onClose }: { item: ItemDetail["item"]; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [unit, setUnit] = useState("month");
+  const [count, setCount] = useState("1");
+  const [due, setDue] = useState(today());
+  const [expected, setExpected] = useState("");
+  const [wrong, setWrong] = useState("");
+  const add = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(item, null)), [["item", item.id], ["planned"]]);
+  return (
+    <PanelForm title={`New recurring cost, ${item.name}`} label="New recurring cost" onClose={onClose} pending={add.isPending} wrong={wrong} error={add.error} onSubmit={() => {
+      const expectedMinor = expected.trim() ? parseMoney(expected) : null;
+      if (expected.trim() && (expectedMinor === null || expectedMinor < 0)) return setWrong(amountProblem(expected));
+      setWrong("");
+      add.mutate({ name, intervalUnit: unit, intervalCount: parseInt(count, 10) || 1, nextDue: due, expectedMinor, itemId: item.id }, { onSuccess: onClose });
+    }}>
+      <div className="fields">
+        <Field label="What" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Insurance" /></Field>
         <Field label="Every"><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>
         <Field label="Unit"><select value={unit} onChange={(e) => setUnit(e.target.value)}><option>day</option><option>week</option><option>month</option><option>year</option></select></Field>
         <Field label="Next due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        <Field label={`Expected (${item.currency})`}><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
-        <button disabled={addRecurring.isPending}>Add</button>
-      </form>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={addRecurring.error ?? done.error ?? purchase.error} />
-    </Section>
+        <Field label={`Expected (${item.currency})`}><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="0,00" /></Field>
+      </div>
+      <p className="muted small">It appears under Planned, where it can be paid.</p>
+    </PanelForm>
   );
 }

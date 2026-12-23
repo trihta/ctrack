@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Account, type Category, type Item, type LoanDetail, type LoanPreview, type Planned } from "./api";
 import { amountProblem, date, decimal, minorToInput, money, monthYear, parseMoney, parsePercent, parseQuantity, today } from "./format";
+import { Pager, usePages } from "./paging";
+import { PanelCard, PanelForm } from "./panel";
 import { useSuggestion } from "./rates";
 import { ErrorText, Field, Loading, useAction, useDefaults } from "./ui";
 
@@ -73,23 +75,20 @@ export function AssetSelect({ value, onChange, label = "What it paid for" }: { v
   return <Field label={label}><select value={value} onChange={(e) => onChange(e.target.value)}><option value="">No asset</option>{items.data?.filter((i) => i.status === "active").map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>;
 }
 
-type Open = "pay" | "repay" | "rate" | "terms" | "plan" | null;
+export type LoanAction = "pay" | "repay" | "rate" | "terms" | "plan";
+const useLoan = (id: string) => useQuery({ queryKey: ["loan", id], queryFn: () => api.get<LoanDetail>(`/api/loans/${id}`) });
 
-/** A loan on its account: what is next, what it costs, and changing it. */
-export function LoanCard({ account }: { account: Account }) {
-  const detail = useQuery({ queryKey: ["loan", account.id], queryFn: () => api.get<LoanDetail>(`/api/loans/${account.id}`) });
-  const [open, setOpen] = useState<Open>(null);
-  const [replaced, setReplaced] = useState<string[]>([]);
+/** A loan on its account: what is next and what it costs. Everything it offers opens in the page's panel (LoanPanel). */
+export function LoanCard({ account, replaced, onOpen }: { account: Account; /** What the plan took the place of in Planned. */ replaced: string[]; onOpen: (what: LoanAction) => void }) {
+  const detail = useLoan(account.id);
   if (detail.isLoading) return <Loading />;
   if (!detail.data) return <ErrorText error={detail.error} />;
   const { loan, plan, payments } = detail.data;
   const show = (minor: number) => money(minor, loan.currency);
   const next = plan[0];
-  const toggle = (what: Open) => setOpen(open === what ? null : what);
-  const close = () => setOpen(null);
   if (!loan.hasTerms) {
     if (!loan.canEdit || loan.owedMinor <= 0) return null;
-    return open === "terms" ? <TermsForm detail={detail.data} onClose={close} onReplaced={setReplaced} /> : <div className="row"><button type="button" className="small" onClick={() => setOpen("terms")}>Add interest and instalments</button></div>;
+    return <div className="row"><button type="button" className="small" onClick={() => onOpen("terms")}>Add interest and instalments</button></div>;
   }
   return (
     <div className="stack">
@@ -104,20 +103,28 @@ export function LoanCard({ account }: { account: Account }) {
       {replaced.length > 0 && <p className="muted small" role="status">The plan takes the place of {replaced.join(", ")} in Planned.</p>}
       <div className="row">
         {next && loan.canEdit && <>
-          <button type="button" className="small primary" aria-expanded={open === "pay"} onClick={() => toggle("pay")}>Pay</button>
-          <button type="button" className="small" aria-expanded={open === "repay"} onClick={() => toggle("repay")}>Repay more</button>
-          <button type="button" className="small" aria-expanded={open === "rate"} onClick={() => toggle("rate")}>New rate</button>
-          <button type="button" className="small" aria-expanded={open === "terms"} onClick={() => toggle("terms")}>Change</button>
+          <button type="button" className="small primary" onClick={() => onOpen("pay")}>Pay</button>
+          <button type="button" className="small" onClick={() => onOpen("repay")}>Repay more</button>
+          <button type="button" className="small" onClick={() => onOpen("rate")}>New rate</button>
+          <button type="button" className="small" onClick={() => onOpen("terms")}>Change</button>
         </>}
-        <button type="button" className="small" aria-expanded={open === "plan"} onClick={() => toggle("plan")}>{open === "plan" ? "Hide the plan" : "Show the whole plan"}</button>
+        <button type="button" className="small" onClick={() => onOpen("plan")}>Show the whole plan</button>
       </div>
-      {open === "pay" && next && <LoanPay loanId={account.id} name={account.name} currency={loan.currency} dueOn={next.dueOn} instalmentMinor={next.instalmentMinor} interestMinor={next.interestMinor} from={loan.payAccountId} onClose={close} />}
-      {open === "repay" && <RepayForm detail={detail.data} onClose={close} />}
-      {open === "rate" && <RateForm detail={detail.data} onClose={close} />}
-      {open === "terms" && <TermsForm detail={detail.data} onClose={close} onReplaced={setReplaced} />}
-      {open === "plan" && <PlanTable detail={detail.data} />}
     </div>
   );
+}
+
+/** What was chosen on the loan's card. */
+export function LoanPanel({ account, what, onClose, onReplaced }: { account: Account; what: LoanAction; onClose: () => void; onReplaced: (names: string[]) => void }) {
+  const detail = useLoan(account.id);
+  if (!detail.data) return <PanelCard title={account.name} label={account.name} onClose={onClose}>{detail.isLoading ? <Loading /> : <ErrorText error={detail.error} />}</PanelCard>;
+  const { loan, plan } = detail.data;
+  const next = plan[0];
+  if (what === "repay") return <RepayForm detail={detail.data} onClose={onClose} />;
+  if (what === "rate") return <RateForm detail={detail.data} onClose={onClose} />;
+  if (what === "terms") return <TermsForm detail={detail.data} onClose={onClose} onReplaced={onReplaced} />;
+  if (what === "pay" && next) return <LoanPay loanId={account.id} name={account.name} currency={loan.currency} dueOn={next.dueOn} instalmentMinor={next.instalmentMinor} interestMinor={next.interestMinor} from={loan.payAccountId} onClose={onClose} />;
+  return <PanelCard title={`Plan, ${account.name}`} label="Plan" onClose={onClose}><PlanTable detail={detail.data} /></PanelCard>;
 }
 
 const percent = (rate: number) => `${decimal(rate)} %`;
@@ -132,22 +139,15 @@ function TermsForm({ detail: d, onClose, onReplaced }: { detail: LoanDetail; onC
   const save = useAction((terms: object) => api.put<{ replaced: string[] }>(`/api/loans/${loan.id}`, terms), loanKeys);
   const remove = useAction(() => api.del(`/api/loans/${loan.id}`), loanKeys);
   return (
-    <form className="fields" aria-label="Interest and instalments" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={`Interest and instalments, ${loan.name}`} label="Interest and instalments" onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? remove.error}
+      onDelete={loan.hasTerms ? () => window.confirm("Remove interest and instalments? The loan and what was paid stay.") && remove.mutate(undefined, { onSuccess: onClose }) : undefined} deleting={remove.isPending} deleteLabel="Remove" onSubmit={() => {
       const answer = loanTerms(f);
       if ("wrong" in answer) return setWrong(answer.wrong);
       setWrong("");
       save.mutate(answer.terms, { onSuccess: (r) => { onReplaced(r.replaced); onClose(); } });
     }}>
-      <LoanInputs value={f} onChange={setF} owedMinor={loan.owedMinor} currency={loan.currency} loanId={loan.id} />
-      <div className="row wide-line">
-        <button className="primary" disabled={save.isPending}>Save</button>
-        <button type="button" onClick={onClose}>Cancel</button>
-        {loan.hasTerms && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm("Remove interest and instalments? The loan and what was paid stay.") && remove.mutate(undefined, { onSuccess: onClose })}>Remove</button>}
-      </div>
-      {wrong && <p className="error wide-line">{wrong}</p>}
-      <ErrorText error={save.error ?? remove.error} />
-    </form>
+      <div className="fields"><LoanInputs value={f} onChange={setF} owedMinor={loan.owedMinor} currency={loan.currency} loanId={loan.id} /></div>
+    </PanelForm>
   );
 }
 
@@ -172,8 +172,7 @@ export function LoanPay({ loanId, name, currency, dueOn, instalmentMinor, intere
   const minor = parseMoney(amount);
   const its = interest === null ? Math.min(interestMinor, minor ?? interestMinor) : parseMoney(interest);
   return (
-    <form className="card" aria-label={`Pay ${name}`} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={`Pay ${name}`} submit="Mark as paid" onClose={onClose} pending={pay.isPending} wrong={wrong} error={pay.error} after={<p className="muted small">cTrack doesn't pay anything itself.</p>} onSubmit={() => {
       if (!minor || minor <= 0) return setWrong(amountProblem(amount, "Enter an amount above zero, e.g. 554,60"));
       if (its === null || its < 0 || its > minor) return setWrong(amountProblem(interest ?? "", "The interest is part of the instalment"));
       const leftMinor = suggestion.needed ? parseMoney(left ?? suggestion.text) : null;
@@ -181,7 +180,6 @@ export function LoanPay({ loanId, name, currency, dueOn, instalmentMinor, intere
       setWrong("");
       pay.mutate({ dueOn, accountId, paidOn: on, amountMinor: minor, interestMinor: interest === null ? null : its, leftMinor, visibility: visibility || null }, { onSuccess: onClose });
     }}>
-      <h3>Pay {name}</h3>
       <div className="fields">
         <Field label={suggestion.needed ? `Instalment in ${currency}` : "Instalment"}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         <Field label="From account"><select value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">Choose…</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
@@ -197,11 +195,7 @@ export function LoanPay({ loanId, name, currency, dueOn, instalmentMinor, intere
           <Field label="Who sees the details"><select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="">As the account is set</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option></select></Field>
         </div>
       </details>
-      <div className="row"><button className="primary" disabled={pay.isPending}>Mark as paid</button><button type="button" onClick={onClose}>Cancel</button></div>
-      <p className="muted small">cTrack doesn't pay anything itself.</p>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={pay.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -224,8 +218,7 @@ function RepayForm({ detail: { loan }, onClose }: { detail: LoanDetail; onClose:
   const suggestion = useSuggestion(parseMoney(amount), loan.currency, paying?.currency, on);
   const repay = useAction((b: object) => api.post(`/api/loans/${loan.id}/repay`, b), loanKeys);
   return (
-    <form className="card" aria-label="Repay more" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title="Repay more than the instalment" label="Repay more" submit="Repay" onClose={onClose} pending={repay.isPending} wrong={wrong} error={repay.error} onSubmit={() => {
       const amountMinor = parseMoney(amount);
       if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, "Enter an amount above zero, e.g. 5000"));
       const leftMinor = suggestion.needed ? parseMoney(left ?? suggestion.text) : null;
@@ -233,7 +226,6 @@ function RepayForm({ detail: { loan }, onClose }: { detail: LoanDetail; onClose:
       setWrong("");
       repay.mutate({ accountId, paidOn: on, amountMinor, leftMinor, shorter }, { onSuccess: onClose });
     }}>
-      <h3>Repay more than the instalment</h3>
       <div className="fields">
         <Field label={`Amount in ${loan.currency}`}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required /></Field>
         <Field label="From account"><select value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">Choose…</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
@@ -241,10 +233,7 @@ function RepayForm({ detail: { loan }, onClose }: { detail: LoanDetail; onClose:
         <Field label="Paid on"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
         <Field label="What changes?" wide><select value={shorter ? "s" : "l"} onChange={(e) => setShorter(e.target.value === "s")}><option value="s">Shorter loan, the same instalment</option><option value="l">Lower instalment, the same end</option></select></Field>
       </div>
-      <div className="row"><button className="primary" disabled={repay.isPending}>Repay</button><button type="button" onClick={onClose}>Cancel</button></div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={repay.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -255,29 +244,26 @@ function RateForm({ detail: { loan, rates }, onClose }: { detail: LoanDetail; on
   const add = useAction((b: object) => api.put(`/api/loans/${loan.id}/rates`, b), loanKeys);
   const remove = useAction((day: string) => api.del(`/api/loans/${loan.id}/rates/${day}`), loanKeys);
   return (
-    <form className="card" aria-label="New rate" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title="New interest rate" label="New rate" onClose={onClose} pending={add.isPending} wrong={wrong} error={add.error ?? remove.error} onSubmit={() => {
       const value = parsePercent(rate);
       if (value === null || value < 0 || value > 100) return setWrong("Enter the interest rate in % a year, e.g. 3,2");
       setWrong("");
       add.mutate({ from, rate: value }, { onSuccess: onClose });
     }}>
-      <h3>New interest rate</h3>
       <div className="fields">
         <Field label="Interest, % a year"><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required /></Field>
         <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} required /></Field>
       </div>
       <p className="muted small">The loan ends on the same day; the instalment changes from the first one after this date.</p>
       {rates.length > 1 && <div className="list">{rates.map((r) => <div key={r.from}><span>{percent(r.rate)} <span className="muted">from {date(r.from)}</span></span><button type="button" className="small" disabled={remove.isPending} onClick={() => remove.mutate(r.from)} aria-label={`Remove the rate from ${date(r.from)}`}>Remove</button></div>)}</div>}
-      <div className="row"><button className="primary" disabled={add.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={add.error ?? remove.error} />
-    </form>
+    </PanelForm>
   );
 }
 
 function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail }) {
   const show = (minor: number) => money(minor, loan.currency);
+  const paid = usePages(payments);
+  const due = usePages(plan);
   const [fixing, setFixing] = useState<string | null>(null);
   const [interest, setInterest] = useState("");
   const [wrong, setWrong] = useState("");
@@ -288,7 +274,7 @@ function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail })
         <details>
           <summary className="muted">Paid so far ({payments.length})</summary>
           <div className="list">
-            {payments.map((p) => (
+            {paid.shown.map((p) => (
               <div key={p.dueOn}>
                 {fixing === p.dueOn ? (
                   <form className="row" onSubmit={(e) => {
@@ -309,6 +295,7 @@ function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail })
               </div>
             ))}
           </div>
+          <Pager pages={paid.pages} of="payments" />
           <p className="muted small">To take a payment back, delete one of its two entries in the ledger; the other goes with it.</p>
           {wrong && <p className="error">{wrong}</p>}
           <ErrorText error={split.error} />
@@ -317,9 +304,10 @@ function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail })
       <div className="scroll plan">
         <table>
           <thead><tr><th>Due</th><th className="num">Instalment</th><th className="num">Interest</th><th className="num hide-sm">Pays off</th><th className="num">Left</th></tr></thead>
-          <tbody>{plan.map((r) => <tr key={r.dueOn}><td className="nowrap">{date(r.dueOn)}</td><td className="num">{show(r.instalmentMinor)}</td><td className="num">{show(r.interestMinor)}</td><td className="num hide-sm">{show(r.principalMinor)}</td><td className="num">{show(r.leftMinor)}</td></tr>)}</tbody>
+          <tbody>{due.shown.map((r) => <tr key={r.dueOn}><td className="nowrap">{date(r.dueOn)}</td><td className="num">{show(r.instalmentMinor)}</td><td className="num">{show(r.interestMinor)}</td><td className="num hide-sm">{show(r.principalMinor)}</td><td className="num">{show(r.leftMinor)}</td></tr>)}</tbody>
         </table>
       </div>
+      <Pager pages={due.pages} of="instalments" />
     </>
   );
 }

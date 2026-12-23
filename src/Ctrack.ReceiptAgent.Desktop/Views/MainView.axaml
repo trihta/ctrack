@@ -39,7 +39,7 @@
           </Border>
         </Grid>
         <TextBlock Classes="muted" Text="{Binding Settings}" IsVisible="{Binding Settings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                   ToolTip.Tip="Change these in cTrack, under Settings › Receipt reading" />
+                   ToolTip.Tip="Change these in cTrack, under Settings › Agent - OCR" />
       </StackPanel>
     </Border>
 

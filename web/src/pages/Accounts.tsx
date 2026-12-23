@@ -5,25 +5,40 @@ import { Link } from "react-router";
 import { api, type Account } from "../api";
 import { amountProblem, minorToInput, parseMoney, today } from "../format";
 import { useSuggestion } from "../rates";
-import { AssetSelect, emptyLoan, LoanCard, LoanInputs, loanKeys, loanTerms } from "../loans";
+import { AssetSelect, emptyLoan, LoanCard, LoanInputs, loanKeys, LoanPanel, loanTerms, type LoanAction } from "../loans";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { CurrencySelect } from "../CurrencySelect";
 import { communityOf, createIn, settle, startHome } from "../home";
-import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { Empty, ErrorText, Field, Loading, Money, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+
+type Open = { kind: "new" } | { kind: "sharing" | "opening" | LoanAction; id: string };
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const home = useHomeName();
+  const [open, setOpen] = useState<Open | null>(null);
+  const [replaced, setReplaced] = useState<{ id: string; names: string[] } | null>(null);
+  const { shown, pages } = usePages(accounts.data ?? []);
+  const close = () => setOpen(null);
+  const chosen = open && "id" in open ? accounts.data?.find((a) => a.id === open.id) : undefined;
 
   return (
     <main className="page">
-      <h1>Accounts</h1>
-      <div className="grid">
-        <Section title="Your accounts">
-          {accounts.isLoading ? <Loading /> : accounts.data?.length ? (
-            <div className="stack">
-              {accounts.data.map((a) => (
-                <div className="card" key={a.id}>
-                  <div className="row" style={{ justifyContent: "space-between" }}>
+      <PageHead title="Accounts"><NewButton onClick={() => setOpen({ kind: "new" })}>New account</NewButton></PageHead>
+      <Split id={open ? `${open.kind}:${"id" in open ? open.id : ""}` : ""} onClose={close} panel={
+        open?.kind === "new" ? <NewAccount onClose={close} />
+          : !chosen || !open ? null
+          : open.kind === "sharing" ? <Sharing account={chosen} onClose={close} />
+          : open.kind === "opening" ? <Opening account={chosen} onClose={close} />
+          : <LoanPanel account={chosen} what={open.kind} onClose={close} onReplaced={(names) => setReplaced({ id: chosen.id, names })} />
+      }>
+        {accounts.isLoading ? <Loading /> : shown.length ? (
+          <>
+            <div className="cards wide-cards">
+              {shown.map((a) => (
+                <div className={`card${chosen?.id === a.id ? " selected" : ""}`} key={a.id}>
+                  <div className="row between">
                     <span>
                       <Link to={`/ledger?account=${a.id}`}><b>{a.name}</b></Link><br />
                       <span className="muted">{a.kind === "virtual" ? "Envelope · " : ""}{a.type} · {a.currency} · you are {a.role}</span>
@@ -34,23 +49,28 @@ export function Accounts() {
                     </span>
                   </div>
                   {a.communityId && <span className="muted">Belongs to: {home(a)}</span>}
-                  {a.type === "loan" && <LoanCard account={a} />}
+                  {a.type === "loan" && <LoanCard account={a} replaced={replaced?.id === a.id ? replaced.names : []} onOpen={(kind) => setOpen({ kind, id: a.id })} />}
                   <Attached kind="account" id={a.id} community={a.communityId} />
-                  {(a.role === "owner" || a.role === "manager") && <Sharing account={a} />}
-                  {a.role === "owner" && <Opening account={a} />}
                   {a.role === "owner" && a.type === "loan" && a.openingMinor > 0 && <Owed account={a} />}
+                  {(a.role === "owner" || a.role === "manager") && (
+                    <div className="row">
+                      <button type="button" className="small" aria-label={`Sharing of ${a.name}`} onClick={() => setOpen({ kind: "sharing", id: a.id })}>Sharing</button>
+                      {a.role === "owner" && <button type="button" className="small" aria-label={`${openingName(a)} of ${a.name}`} onClick={() => setOpen({ kind: "opening", id: a.id })}>{openingName(a)}</button>}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
-          ) : <Empty>No accounts yet. Create one on the right.</Empty>}
-        </Section>
-        <NewAccount />
-      </div>
+            <Pager pages={pages} of="accounts" />
+          </>
+        ) : <Empty>No accounts yet. Add the first one, such as your everyday account.</Empty>}
+        <ErrorText error={accounts.error} />
+      </Split>
     </main>
   );
 }
 
-function NewAccount() {
+function NewAccount({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [type, setType] = useState("checking");
   const defaults = useDefaults();
@@ -70,13 +90,9 @@ function NewAccount() {
   const createLoan = useAction((b: object) => createIn("account", "/api/loans", b, community), loanKeys);
   const isLoan = type === "loan";
   const withPlan = isLoan && (loan.rate.trim() || loan.nextDue || loan.years.trim() || loan.instalment.trim() || went);
-  const clear = () => { setName(""); setOpening(""); setLoan(emptyLoan(defaults.defaultAccountId ?? "")); setWent(""); setArrived(null); };
   return (
-    <Section title="New account">
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
+    <PanelForm title="New account" onClose={onClose} pending={create.isPending || createLoan.isPending} wrong={wrong} error={create.error ?? createLoan.error}
+      onSubmit={() => {
           const typed = opening.trim() ? parseMoney(opening) : 0;
           if (typed === null) return setWrong(amountProblem(opening));
           const openingMinor = type === "loan" && typed ? -Math.abs(typed) : typed;
@@ -87,12 +103,12 @@ function NewAccount() {
             const arrivedMinor = suggestion.needed ? parseMoney(arrived ?? suggestion.text) : null;
             if (suggestion.needed && !arrivedMinor) return setWrong(amountProblem(arrived ?? "", `Enter how much arrived in ${into?.currency}`));
             setWrong("");
-            return createLoan.mutate({ name, currency, owedMinor: Math.abs(typed), terms: answer.terms, arrivedInId: into?.id ?? null, arrivedOn: into ? arrivedOn : null, arrivedMinor }, { onSuccess: clear });
+            return createLoan.mutate({ name, currency, owedMinor: Math.abs(typed), terms: answer.terms, arrivedInId: into?.id ?? null, arrivedOn: into ? arrivedOn : null, arrivedMinor }, { onSuccess: onClose });
           }
           setWrong("");
-          create.mutate({ name, type, currency, openingMinor }, { onSuccess: clear });
-        }}
-      >
+          create.mutate({ name, type, currency, openingMinor }, { onSuccess: onClose });
+      }}>
+      <div className="fields">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Joint household" /></Field>
         <Field label="Type">
           <select value={type} onChange={(e) => setType(e.target.value)}>
@@ -112,11 +128,8 @@ function NewAccount() {
           {suggestion.needed && <Field label={`Arrived in ${into?.currency}`}><input inputMode="decimal" value={arrived ?? suggestion.text} onChange={(e) => setArrived(e.target.value)} /></Field>}
         </>}
         <ShareSelect value={community} onChange={setCommunity} />
-        <button className="primary" disabled={create.isPending || createLoan.isPending}>Create</button>
-      </form>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={create.error ?? createLoan.error} />
-    </Section>
+      </div>
+    </PanelForm>
   );
 }
 
@@ -134,34 +147,32 @@ function Owed({ account }: { account: Account }) {
 
 const balanceKeys = [["accounts"], ["entries"], ["networth"], ["forecasts"], ["loan"], ["planned"]];
 
+const openingName = (a: Account) => (a.type === "loan" ? "Owed at the start" : "Opening balance");
+
 /** To correct what was entered when the account was made. */
-function Opening({ account }: { account: Account }) {
+function Opening({ account, onClose }: { account: Account; onClose: () => void }) {
   const sign = account.type === "loan" ? -1 : 1; // a loan asks what is owed
   const [opening, setOpening] = useState(minorToInput(sign * account.openingMinor || 0));
   const [wrong, setWrong] = useState("");
   const save = useAction((openingMinor: number) => api.put(`/api/accounts/${account.id}/opening`, { openingMinor }), balanceKeys);
   return (
-    <details>
-      <summary className="muted">{sign < 0 ? "What you owed at the start" : "Opening balance"}</summary>
-      <form className="fields" style={{ marginTop: 10 }} onSubmit={(e) => {
-        e.preventDefault();
-        const minor = parseMoney(opening);
-        if (minor === null) return setWrong(amountProblem(opening));
-        setWrong("");
-        save.mutate(sign * minor || 0);
-      }}>
-        <Field label={sign < 0 ? "How much did you owe before the first entry?" : "Balance before the first entry"}><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
-        <button className="small" disabled={save.isPending}>Save</button>
-      </form>
+    <PanelForm title={`${openingName(account)}, ${account.name}`} label={openingName(account)} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
+      const minor = parseMoney(opening);
+      if (minor === null) return setWrong(amountProblem(opening));
+      setWrong("");
+      save.mutate(sign * minor || 0, { onSuccess: onClose });
+    }}>
+      <div className="fields">
+        <Field label={sign < 0 ? "How much did you owe before the first entry?" : "Balance before the first entry"} wide><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
+      </div>
       <p className="muted small">Every balance of this account changes by the same amount.</p>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error} />
-      {save.isSuccess && !wrong && <p className="muted">Saved.</p>}
-    </details>
+    </PanelForm>
   );
 }
 
-function Sharing({ account }: { account: Account }) {
+const roles = <><option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option></>;
+
+function Sharing({ account, onClose }: { account: Account; onClose: () => void }) {
   const [community, setCommunity] = useState(startHome(account, null));
   const [role, setRole] = useState(account.communityRole);
   const [email, setEmail] = useState("");
@@ -172,31 +183,26 @@ function Sharing({ account }: { account: Account }) {
   }, [["accounts"], ["communities"]]);
   const addMember = useAction((b: object) => api.post(`/api/accounts/${account.id}/members`, b), [["accounts"]]);
   return (
-    <details>
-      <summary className="muted">Sharing</summary>
-      <div className="stack" style={{ marginTop: 10 }}>
-        {account.role === "owner" && <div className="fields">
-          <ShareSelect value={community} onChange={setCommunity} record={account} />
-          <Field label="Role of its members">
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option>
-            </select>
-          </Field>
-          <button className="small" disabled={share.isPending} onClick={() => share.mutate(undefined)}>Save</button>
-        </div>}
-        <ErrorText error={share.error} />
-        <form className="fields" onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
-          <Field label={account.role === "owner" ? "Or add one person by email" : "Add one person by email"} wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-          <Field label="Role">
-            <select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
-              <option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option>
-            </select>
-          </Field>
-          <button className="small">Add</button>
+    <PanelCard title={`Sharing, ${account.name}`} label="Sharing" onClose={onClose}>
+      {account.role === "owner" && (
+        <form className="stack" aria-label="Share with a community" onSubmit={(e) => { e.preventDefault(); share.mutate(undefined, { onSuccess: onClose }); }}>
+          <div className="fields">
+            <ShareSelect value={community} onChange={setCommunity} record={account} />
+            <Field label="Role of its members" wide><select value={role} onChange={(e) => setRole(e.target.value)}>{roles}</select></Field>
+          </div>
+          <ErrorText error={share.error} />
+          <div className="row"><button className="primary" disabled={share.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
         </form>
+      )}
+      <form className="stack" aria-label="Add one person" onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
+        <h3>{account.role === "owner" ? "Or add one person" : "Add one person"}</h3>
+        <div className="fields">
+          <Field label="Email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+          <Field label="Role" wide><select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>{roles}</select></Field>
+        </div>
         <ErrorText error={addMember.error} />
-        {addMember.isSuccess && <p className="muted">Added.</p>}
-      </div>
-    </details>
+        <div className="row"><button disabled={addMember.isPending}>Add</button>{addMember.isSuccess && <span className="muted" role="status">Added.</span>}</div>
+      </form>
+    </PanelCard>
   );
 }

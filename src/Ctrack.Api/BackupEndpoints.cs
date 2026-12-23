@@ -76,7 +76,7 @@ public static class BackupEndpoints
                                  from (select * from app.backup_runs where agent_id = a.id order by id desc limit 10) r), '[]') as runs
                 from app.backup_agents a
                 left join lateral (select at, bytes, copies from app.backup_runs where agent_id = a.id and error is null order by id desc limit 1) ok on true
-                where a.revoked_at is null order by a.created_at
+                order by a.revoked_at nulls first, a.created_at
                 """).RowsAsync()).WithFit(rules, Compatibility.BackupAgent))));
 
         api.MapPost("/pairing", (BackupPairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
@@ -115,6 +115,14 @@ public static class BackupEndpoints
         {
             var n = await Cmd(c, t, "update app.backup_agents set revoked_at = now() where id = @id and revoked_at is null").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "backup.revoke", id.ToString());
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // A revoked one goes from the list, with the history of its backups. The copies are on that computer and stay there.
+        api.MapDelete("/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.backup_agents where id = @id and revoked_at is not null").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "backup.delete", id.ToString());
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 

@@ -13,7 +13,11 @@ public class IndexModel(AdminData data) : PageModel
     public List<IntegrationRow> Integrations { get; private set; } = [];
     public List<UserRow> Users { get; private set; } = [];
 
-    public async Task OnGetAsync()
+    public long UserCount { get; private set; }
+    /// <summary>The page of the user list, from 1.</summary>
+    public int Number { get; private set; } = 1;
+
+    public async Task OnGetAsync(int number)
     {
         DatabaseOk = await data.DatabaseOkAsync();
         if (!DatabaseOk) return;
@@ -21,12 +25,13 @@ public class IndexModel(AdminData data) : PageModel
         RatesUntil = await data.RatesUntilAsync();
         Jobs = await data.JobCountsAsync();
         Integrations = await data.IntegrationsAsync();
-        Users = await data.UsersAsync();
+        Number = Math.Clamp(number, 1, 100_000);
+        (Users, UserCount) = await data.UsersAsync(Number);
     }
 
-    public async Task<IActionResult> OnPostStatusAsync(Guid id, string status)
+    public async Task<IActionResult> OnPostStatusAsync(Guid id, string status, int number)
     {
         await data.SetUserStatusAsync(id, status, User.Identity?.Name ?? "unknown");
-        return RedirectToPage();
+        return RedirectToPage(number > 1 ? new { number } : null);
     }
 }

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Account } from "../api";
 import { CurrencySelect } from "../CurrencySelect";
+import { PageHead } from "../panel";
 import { ErrorText, Loading, useAction, useCommunities, useDefaults } from "../ui";
 
 const formats: [string, string][] = [["sl-SI", "Slovenian"], ["de-DE", "German"], ["hr-HR", "Croatian"], ["it-IT", "Italian"], ["en-GB", "English (UK)"], ["en-US", "English (US)"]];
@@ -40,10 +41,8 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
 
   return (
     <main className="page">
-      <div>
-        <h1>Default settings</h1>
-        <p className="muted">These settings apply to your user account only and take precedence over the system defaults defined by the administrator.</p>
-      </div>
+      <PageHead title="Default settings" />
+      <p className="muted">These settings apply to your user account only and take precedence over the system defaults defined by the administrator.</p>
       <form className="settings" aria-label="Default settings" onSubmit={(e) => {
         e.preventDefault();
         save.mutate({

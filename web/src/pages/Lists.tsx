@@ -4,9 +4,10 @@ import { useSearchParams } from "react-router";
 import { api, type Category, type Location, type LocationType, type Payee, type Product } from "../api";
 import { parseQuantity } from "../format";
 import { createIn, saveIn, startHome } from "../home";
-import { Icon } from "../icons";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Suggestions } from "../Suggestions";
-import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { Empty, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const lists: [string, string][] = [["categories", "Categories"], ["items", "Items"], ["locations", "Locations"], ["location-types", "Location types"], ["payees", "Contacts"]];
 
@@ -14,26 +15,25 @@ const lists: [string, string][] = [["categories", "Categories"], ["items", "Item
 export function Lists() {
   const [params, setParams] = useSearchParams();
   const list = lists.some(([id]) => id === params.get("list")) ? params.get("list")! : "categories";
+  const which = <div className="seg" role="group" aria-label="List">
+    {lists.map(([id, label]) => <button key={id} type="button" aria-pressed={id === list} onClick={() => setParams({ list: id }, { replace: true })}>{label}</button>)}
+  </div>;
   return (
     <main className="page">
-      <div>
-        <h1>Lists</h1>
-        <p className="muted">What you can choose from when you add entries, receipts and stock.</p>
-      </div>
-      <div className="seg" role="group" aria-label="List">
-        {lists.map(([id, label]) => <button key={id} type="button" aria-pressed={id === list} onClick={() => setParams({ list: id }, { replace: true })}>{label}</button>)}
-      </div>
-      {list === "categories" && <Categories />}
-      {list === "items" && <Items />}
-      {list === "locations" && <Locations />}
-      {list === "location-types" && <LocationTypes />}
-      {list === "payees" && <Payees />}
+      {list === "categories" && <Categories which={which} />}
+      {list === "items" && <Items which={which} />}
+      {list === "locations" && <Locations which={which} />}
+      {list === "location-types" && <LocationTypes which={which} />}
+      {list === "payees" && <Payees which={which} />}
     </main>
   );
 }
 
+interface Which { which: ReactNode }
+
 /** The table on the left, the form for a new or chosen row on the right. */
-function ListPage<T extends { id: string; name: string; archived?: boolean }>({ one, rows, loading, empty, columns, cells, form, fill }: {
+function ListPage<T extends { id: string; name: string; archived?: boolean }>({ one, rows, loading, empty, columns, cells, form, fill, which }: {
+  /** The switch between the lists. */ which: ReactNode;
   one: string; rows: T[] | undefined; loading: boolean; empty: string;
   columns: { label: string; num?: boolean; hideSm?: boolean }[]; cells: (row: T) => ReactNode[];
   form: (row: T | null, close: () => void) => ReactNode; fill?: (close: () => void) => ReactNode;
@@ -44,21 +44,25 @@ function ListPage<T extends { id: string; name: string; archived?: boolean }>({ 
   const shown = rows?.filter((r) => showArchived || !r.archived) ?? [];
   const chosen = rows?.find((r) => r.id === panel) ?? null;
   const cls = (c: { num?: boolean; hideSm?: boolean }) => `${c.num ? "num" : ""}${c.hideSm ? " hide-sm" : ""}`;
+  const { shown: page, pages } = usePages(shown, String(showArchived));
+  const close = () => setPanel(null);
   return (
     <>
-      <div className="row">
-        <button type="button" className="primary" onClick={() => setPanel("new")}><Icon name="plus" size={16} />New {one}</button>
+      <PageHead title="Lists">
         {fill && <button type="button" onClick={() => setPanel("fill")}>Add several</button>}
+        <NewButton onClick={() => setPanel("new")}>New {one}</NewButton>
+      </PageHead>
+      <Split id={panel ?? ""} onClose={close} panel={panel === "new" ? form(null, close) : panel === "fill" ? fill?.(close) : chosen && form(chosen, close)}>
+        <p className="muted">What you can choose from when you add entries, receipts and stock.</p>
+        {which}
         {archived > 0 && <label className="check"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived ({archived})</label>}
-      </div>
-      <div className="split">
-        <div className="main">
-          {loading ? <Loading /> : shown.length ? (
+        {loading ? <Loading /> : shown.length ? (
+          <div className="section">
             <div className="scroll">
               <table>
                 <thead><tr><th>Name</th>{columns.map((c) => <th key={c.label} className={cls(c)}>{c.label}</th>)}<th aria-label="Actions" /></tr></thead>
                 <tbody>
-                  {shown.map((r) => (
+                  {page.map((r) => (
                     <tr key={r.id} className={panel === r.id ? "selected" : undefined}>
                       <td><b>{r.name}</b>{r.archived && <span className="chip">Archived</span>}</td>
                       {cells(r).map((cell, i) => <td key={columns[i].label} className={cls(columns[i])}>{cell}</td>)}
@@ -68,34 +72,20 @@ function ListPage<T extends { id: string; name: string; archived?: boolean }>({ 
                 </tbody>
               </table>
             </div>
-          ) : <Empty>{empty}</Empty>}
-        </div>
-        {(panel === "new" || chosen) && <div className="panel" key={panel}>{form(panel === "new" ? null : chosen, () => setPanel(null))}</div>}
-        {panel === "fill" && fill && <div className="panel">{fill(() => setPanel(null))}</div>}
-      </div>
+            <Pager pages={pages} of="the list" />
+          </div>
+        ) : <Empty>{empty}</Empty>}
+      </Split>
     </>
   );
 }
 
-function Form({ title, onSubmit, onClose, pending, error, extra, children }: {
-  title: string; onSubmit: () => void; onClose: () => void; pending: boolean; error: unknown; extra?: ReactNode; children: ReactNode;
-}) {
-  return (
-    <form className="card" aria-label={title} onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-      <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>
-      <div className="fields">{children}</div>
-      <div className="row"><button className="primary" disabled={pending}>Save</button>{extra}</div>
-      <ErrorText error={error} />
-    </form>
-  );
-}
-
-function Categories() {
+function Categories({ which }: Which) {
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
   const home = useHomeName();
   return (
     <ListPage
-      one="category" rows={categories.data} loading={categories.isLoading} empty="No categories yet. Add the first one, such as Groceries."
+      which={which} one="category" rows={categories.data} loading={categories.isLoading} empty="No categories yet. Add the first one, such as Groceries."
       columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Belongs to", hideSm: true }]}
       cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", home(c)]}
       form={(c, close) => <CategoryForm category={c} onClose={close} />}
@@ -119,24 +109,26 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
   }, [["categories"]]);
   const submit = (archived: boolean) => save.mutate(archived, { onSuccess: onClose });
   return (
-    <Form
+    <PanelForm
       title={category ? "Edit category" : "New category"} onSubmit={() => submit(category?.archived ?? false)} onClose={onClose} pending={save.isPending} error={save.error}
-      extra={category && <button type="button" onClick={() => submit(!category.archived)}>{category.archived ? "Bring back" : "Archive"}</button>}
+      more={category && <button type="button" onClick={() => submit(!category.archived)}>{category.archived ? "Bring back" : "Archive"}</button>}
     >
+      <div className="fields">
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Groceries" /></Field>
       {!category && <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="expense">Expense</option><option value="income">Income</option></select></Field>}
       <Field label="Group"><input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Household" /></Field>
       <ShareSelect value={community} onChange={setCommunity} record={category} />
-    </Form>
+      </div>
+    </PanelForm>
   );
 }
 
-function Items() {
+function Items({ which }: Which) {
   const products = useQuery({ queryKey: ["products", "all"], queryFn: () => api.get<Product[]>("/api/products?archived=true") });
   const home = useHomeName();
   return (
     <ListPage
-      one="item" rows={products.data} loading={products.isLoading} empty="No items yet. Items are what you buy again: milk, coffee, detergent."
+      which={which} one="item" rows={products.data} loading={products.isLoading} empty="No items yet. Items are what you buy again: milk, coffee, detergent."
       columns={[{ label: "Unit" }, { label: "Counted at home", hideSm: true }, { label: "At home", num: true }, { label: "Minimum", num: true, hideSm: true }, { label: "Belongs to", hideSm: true }]}
       cells={(p) => [p.unit, p.trackMode === "stock" ? "Yes" : "Prices only", p.trackMode === "stock" ? p.onHand : "", p.minQty ?? "", home(p)]}
       form={(p, close) => <ItemForm product={p} onClose={close} />}
@@ -162,8 +154,8 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
   const save = useAction((b: object) => (product ? saveIn("product", `/api/products/${product.id}`, product.id, b, community, product) : createIn("product", "/api/products", b, community)), keys);
   const archive = useAction((archived: boolean) => api.post(`/api/products/${product?.id}/archive`, { archived }), keys);
   return (
-    <Form
-      title={product ? "Edit item" : "New item"} onClose={onClose} pending={save.isPending} error={save.error ?? archive.error}
+    <PanelForm
+      title={product ? "Edit item" : "New item"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? archive.error}
       onSubmit={() => {
         const least = min.trim() ? (/^0+([.,]0*)?$/.test(min.trim()) ? 0 : parseQuantity(min)) : null;
         if (min.trim() && least === null) return setWrong("The minimum is a quantity, e.g. 1,5");
@@ -175,8 +167,9 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
         brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.mine ? product.sharedAccountId : null,
         }, { onSuccess: onClose });
       }}
-      extra={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? "Bring back" : "Archive"}</button>}
+      more={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? "Bring back" : "Archive"}</button>}
     >
+      <div className="fields">
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Milk 3.5%, 1 l" /></Field>
       <Field label="Unit"><select value={unit} onChange={(e) => setUnit(e.target.value)}>{["pcs", "g", "kg", "ml", "l"].map((u) => <option key={u}>{u}</option>)}</select></Field>
       <Field label="Track"><select value={mode} onChange={(e) => setMode(e.target.value)}><option value="stock">Count at home</option><option value="spending">Prices only</option></select></Field>
@@ -190,17 +183,17 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={product} />
       <label className="check"><input type="checkbox" checked={food} onChange={(e) => setFood(e.target.checked)} /> Food</label>
-      {wrong && <p className="error wide">{wrong}</p>}
-    </Form>
+      </div>
+    </PanelForm>
   );
 }
 
-function Locations() {
+function Locations({ which }: Which) {
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });
   const home = useHomeName();
   return (
     <ListPage
-      one="location" rows={locations.data} loading={locations.isLoading} empty="No locations yet. Add where you keep things, such as the kitchen fridge."
+      which={which} one="location" rows={locations.data} loading={locations.isLoading} empty="No locations yet. Add where you keep things, such as the kitchen fridge."
       columns={[{ label: "Type" }, { label: "Belongs to", hideSm: true }]}
       cells={(l) => [l.type, home(l)]}
       form={(l, close) => <LocationForm location={l} onClose={close} />}
@@ -218,13 +211,12 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
   const save = useAction((b: object) => (location ? saveIn("location", `/api/locations/${location.id}`, location.id, b, community, location) : createIn("location", "/api/locations", b, community)), keys);
   const remove = useAction(() => api.del(`/api/locations/${location?.id}`), keys);
   return (
-    <Form
+    <PanelForm
       title={location ? "Edit location" : "New location"} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
       onSubmit={() => save.mutate({ name, typeId: type || null }, { onSuccess: onClose })}
-      extra={location && <button type="button" className="danger" onClick={() => {
-        if (window.confirm(`Delete ${location.name}? What is kept there stays in stock, without a location.`)) remove.mutate(undefined, { onSuccess: onClose });
-      }}>Delete</button>}
+      deleting={remove.isPending} onDelete={location ? () => { if (window.confirm(`Delete ${location.name}? What is kept there stays in stock, without a location.`)) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
     >
+      <div className="fields">
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Kitchen fridge" /></Field>
       <Field label="Type">
         <select value={type} onChange={(e) => setType(e.target.value)}>
@@ -234,16 +226,17 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={location} />
       {types.data?.length === 0 && <p className="muted small">Add types such as Fridge or Garage under Location types.</p>}
-    </Form>
+      </div>
+    </PanelForm>
   );
 }
 
-function LocationTypes() {
+function LocationTypes({ which }: Which) {
   const types = useQuery({ queryKey: ["location-types"], queryFn: () => api.get<LocationType[]>("/api/location-types") });
   const home = useHomeName();
   return (
     <ListPage
-      one="location type" rows={types.data} loading={types.isLoading} empty="No types yet. Add your own, or start from suggestions."
+      which={which} one="location type" rows={types.data} loading={types.isLoading} empty="No types yet. Add your own, or start from suggestions."
       columns={[{ label: "Belongs to" }]} cells={(t) => [home(t)]}
       form={(t, close) => <LocationTypeForm type={t} onClose={close} />}
       fill={(close) => <Suggestions what="locationTypes" existing={types.data ?? []} onClose={close} keys={[["location-types"]]}
@@ -260,26 +253,26 @@ function LocationTypeForm({ type, onClose }: { type: LocationType | null; onClos
   const save = useAction((b: object) => (type ? saveIn("location-type", `/api/location-types/${type.id}`, type.id, b, community, type) : createIn("location-type", "/api/location-types", b, community)), keys);
   const remove = useAction(() => api.del(`/api/location-types/${type?.id}`), keys);
   return (
-    <Form
+    <PanelForm
       title={type ? "Edit location type" : "New location type"} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
       onSubmit={() => save.mutate({ name }, { onSuccess: onClose })}
-      extra={type && <button type="button" className="danger" onClick={() => {
-        if (window.confirm(`Delete ${type.name}? Locations of this type stay, without a type.`)) remove.mutate(undefined, { onSuccess: onClose });
-      }}>Delete</button>}
+      deleting={remove.isPending} onDelete={type ? () => { if (window.confirm(`Delete ${type.name}? Locations of this type stay, without a type.`)) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
     >
+      <div className="fields">
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Fridge" /></Field>
       <ShareSelect value={community} onChange={setCommunity} record={type} />
-    </Form>
+      </div>
+    </PanelForm>
   );
 }
 
-function Payees() {
+function Payees({ which }: Which) {
   const payees = useQuery({ queryKey: ["payees"], queryFn: () => api.get<Payee[]>("/api/payees") });
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
   const home = useHomeName();
   return (
     <ListPage
-      one="contact" rows={payees.data} loading={payees.isLoading} empty="No contacts yet. A contact is whoever you pay or receive money from: a merchant, landlord or employer. Add a merchant and its usual category, and scanned receipts from it are filed there."
+      which={which} one="contact" rows={payees.data} loading={payees.isLoading} empty="No contacts yet. A contact is whoever you pay or receive money from: a merchant, landlord or employer. Add a merchant and its usual category, and scanned receipts from it are filed there."
       columns={[{ label: "Usual category" }, { label: "Belongs to", hideSm: true }]}
       cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", home(p)]}
       form={(p, close) => <PayeeForm payee={p} categories={categories.data ?? []} onClose={close} />}
@@ -294,13 +287,14 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
   const [community, setCommunity] = useState(startHome(payee, defaults.defaultCommunityId));
   const save = useAction((b: object) => (payee ? saveIn("payee", `/api/payees/${payee.id}`, payee.id, b, community, payee) : createIn("payee", "/api/payees", b, community)), [["payees"]]);
   return (
-    <Form
+    <PanelForm
       title={payee ? "Edit contact" : "New contact"} onClose={onClose} pending={save.isPending} error={save.error}
       onSubmit={() => save.mutate({
         name, defaultCategoryId: category || null,
         defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.mine ? payee.sharedAccountId : null,
       }, { onSuccess: onClose })}
     >
+      <div className="fields">
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Trgovina Lipa" /></Field>
       <Field label="Usual category">
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -309,6 +303,7 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
         </select>
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={payee} />
-    </Form>
+      </div>
+    </PanelForm>
   );
 }

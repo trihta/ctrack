@@ -68,7 +68,7 @@ begin
 end
 $$;
 create function app.no_agent_text() returns text language sql immutable as $$
-  select 'Your receipt agent is not connected any more. Choose who reads your receipts under Settings, Receipt reading, then read it again.'
+  select 'Your receipt agent is not connected any more. Choose who reads your receipts under Settings, Agent - OCR, then read it again.'
 $$;
 create or replace function app.route_scan(p_scan uuid) returns text
 language plpgsql as $$
