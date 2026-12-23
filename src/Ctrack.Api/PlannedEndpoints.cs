@@ -33,7 +33,8 @@ public static class PlannedEndpoints
         api.MapGet("", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select r.id, r.name, r.next_due as "nextDue", (r.next_due - current_date) as "daysLeft", r.expected_minor as "expectedMinor",
-                       r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.category_id as "categoryId",
+                       r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.due_day as "dueDay",
+                       round(app.convert(1, r.currency::text, app.my_currency(), current_date), 12) as rate, r.category_id as "categoryId",
                        r.account_id as "accountId", r.to_account_id as "toAccountId", r.note, r.iban, r.reference,
                        r.item_id as "itemId", i.name as "itemName", r.community_id as "communityId", (r.owner_id is null) as "communityOwned", (r.owner_id = app.current_user_id()) is true as mine,
                        app.can_edit_shared(r.owner_id, r.shared_account_id, r.community_id) as "canEdit"

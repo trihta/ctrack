@@ -74,7 +74,7 @@ public static class ForecastEndpoints
             }
             foreach (var r in rows)
             {
-                r["actual"] = r["kind"] is "saving" ? null : Rounded(byRow[(Guid)r["id"]!]);
+                r["actual"] = r["kind"] is "saving" ? null : Exact(byRow[(Guid)r["id"]!]);
                 if (r["kind"] is "saving" && r["accountId"] is not null && r["name"] is not null) r["balances"] = await BalancesAsync(c, t, (Guid)r["accountId"]!, start, months);
             }
             var accounts = await Cmd(c, t, """
@@ -83,9 +83,9 @@ public static class ForecastEndpoints
             return Results.Ok(new
             {
                 forecast, rows,
-                other = other.Select(o => new { kind = o.Key.Kind, categoryId = o.Key.Category, name = o.Key.Category is { } k && groups.TryGetValue(k, out var of) ? of.Name : null, actual = Rounded(o.Value) })
+                other = other.Select(o => new { kind = o.Key.Kind, categoryId = o.Key.Category, name = o.Key.Category is { } k && groups.TryGetValue(k, out var of) ? of.Name : null, actual = Exact(o.Value) })
                     .OrderByDescending(o => o.actual.Sum()),
-                hidden = hidden.Select(h => new { kind = h.Key, actual = Rounded(h.Value) }),
+                hidden = hidden.Select(h => new { kind = h.Key, actual = Exact(h.Value) }),
                 accounts = accounts.Where(a => a["name"] is not null), hiddenAccounts = accounts.Count(a => a["name"] is null),
                 leftOut = actuals.Where(x => x.Minor is null).Select(x => x.Currency).Distinct(),
                 oldRates = actuals.Where(x => x.Minor is not null && x.Old).Select(x => x.Currency).Distinct(),
@@ -219,11 +219,13 @@ public static class ForecastEndpoints
         {
             var sums = new decimal[parts];
             foreach (var x in k) sums[(x.Month - 1) / (months / parts)] += x.Minor!.Value;
-            // Only categories that are still in use, and only for their own kind: a refund in a spending category is not a plan.
+            // More came back than was spent: there is nothing to plan.
+            var plan = sums.Select(x => Math.Max(x, 0)).ToArray();
+            // Only categories that are still in use, and only for their own kind: income in a spending category that isn't marked as a refund is not a plan.
             var n = await Cmd(c, t, """
                 insert into app.forecast_rows (forecast_id, kind, category_id, amounts)
                 select @id, k.kind, k.id, @amounts from app.categories k where k.id = @category and k.kind = @kind and not k.archived
-                """).P("id", id, NpgsqlDbType.Uuid).P("amounts", Rounded(sums), NpgsqlDbType.Array | NpgsqlDbType.Bigint).P("category", k.Key.Category, NpgsqlDbType.Uuid)
+                """).P("id", id, NpgsqlDbType.Uuid).P("amounts", Rounded(plan), NpgsqlDbType.Array | NpgsqlDbType.Bigint).P("category", k.Key.Category, NpgsqlDbType.Uuid)
                 .P("kind", k.Key.Kind, NpgsqlDbType.Text).ExecuteNonQueryAsync();
             if (n > 0) used[k.Key.Kind] += sums.Sum();
         }
@@ -245,6 +247,9 @@ public static class ForecastEndpoints
             await Cmd(c, t, "insert into app.forecast_accounts (forecast_id, account_id) values (@id, @account) on conflict do nothing")
                 .P("id", id, NpgsqlDbType.Uuid).P("account", a, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
     }
+
+    /// <summary>Converted amounts with their fractions of a cent: the page adds them up and rounds once. The division takes off zeros at the end.</summary>
+    private static decimal[] Exact(decimal[] sums) => [.. sums.Select(x => Math.Round(x, 6) / 1.0000000000000000000000000000m)];
 
     private static long[] Rounded(decimal[] sums) => [.. sums.Select(x => (long)Math.Round(x, MidpointRounding.AwayFromZero))];
 

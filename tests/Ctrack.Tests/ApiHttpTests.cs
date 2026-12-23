@@ -146,7 +146,7 @@ public class ApiHttpTests
 
         // A monthly instalment is a transfer to the loan and moves to the next month.
         var instalment = (await a.PostJsonAsync("/api/planned", new { name = "Instalment", nextDue = "2027-01-31", expectedMinor = 51200, intervalUnit = "month", toAccountId = loan, accountId = card })).Id();
-        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2027-01-30", amountMinor = 51200 };
+        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2026-12-01", amountMinor = 51200 };
         Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
         Assert.Equal("2027-02-28", (await Only()).GetProperty("nextDue").GetString());
         // The same click again, or a partner's: refused, nothing booked twice.

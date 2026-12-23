@@ -36,7 +36,7 @@ public static class ExportEndpoints
             from app.accounts a left join app.accounts p on p.id = a.parent_id where own(a) order by a.name
             """),
         ("entries", """
-            select e.id, e.occurred_on as date, e.kind, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
+            select e.id, e.occurred_on as date, e.kind, e.refund, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
                    e.to_amount_minor * 0.01 as "arrivedAmount", case when e.to_amount_minor is not null then t.currency::text end as "arrivedCurrency",
                    d.payee_text as contact, c.name as category, d.note, array_to_string(d.tags, ', ') as tags,
                    e.visibility, d.entry_id is null as "detailsHidden", e.created_by = @me as "recordedByMe", e.source, e.created_at as "createdAt"
@@ -201,16 +201,21 @@ public static class ExportEndpoints
         }
     }
 
+    /// <summary>Columns that name an entry in records whose rows are not hidden with that entry.</summary>
+    private static readonly (string Table, string Column)[] EntryColumns = [("items", "purchase_entry_id"), ("items", "sold_entry_id"), ("recurring_costs", "paid_entry_id")];
+
     private static async Task WriteRawAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me)
     {
         foreach (var (table, where) in Raw)
         {
             // One row per line. The names come from the list above, never from a request.
             await using var w = new StreamWriter(zip.CreateEntry($"restore/{table}.jsonl").Open(), new UTF8Encoding(false));
+            // Nor which entry something was bought, sold or paid with, when the person may not see that entry.
+            var hide = string.Concat(EntryColumns.Where(x => x.Table == table).Select(x => $" - case when x.{x.Column} is null or app.can_see_details(x.{x.Column}) then '' else '{x.Column}' end"));
             await using var r = await Cmd(c, t, Expand(table == "entries"
                 // The bank's reference is not among what others may see of an entry.
                 ? $"select (to_jsonb(x) - case when x.created_by = @me then '' else 'source_ref' end)::text from app.entries x where {where}"
-                : $"select (to_jsonb(x) - 'image' - 'wrapped_key' - 'storage_key' - 'text_sealed')::text from app.{table} x where {where}")).P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
+                : $"select (to_jsonb(x) - 'image' - 'wrapped_key' - 'storage_key' - 'text_sealed'{hide})::text from app.{table} x where {where}")).P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
             while (await r.ReadAsync()) await w.WriteLineAsync(r.GetString(0));
         }
     }

@@ -30,10 +30,17 @@ Last updated: 2026-12-22
 
 ## Money
 
-- Always `bigint` minor units (cents). Never floats.
+- Always `bigint` minor units (cents). Never floats. At most 1,000,000,000,000.00 (checks `*_minor_limit`, 0026; rows from before are not checked), so that sums always fit.
+- Balances now, net worth, the current month's cash flow, what an asset costs and what a project has spent count entries up to today (`occurred_on <= current_date`). The ledger shows entries dated ahead, marked, and its month-end balance contains them; `/api/accounts` gives `laterMinor`, the balance after them, only when there are some.
+- `entries.refund` (income only, 0026): money that came back. The account's balance treats it as income; cash flow and forecasts take it off the spending of its category. It is on the entry, not in its details, so that everyone on the account gets the same totals; who sees it already sees that it is income, and how much.
+- A loan's opening balance is negative: what is owed. The form asks "How much do you owe?" and stores it so.
 - Balance = `opening_minor` + income − expenses − transfers out + transfers in (`coalesce(to_amount_minor, amount_minor)`). Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
 - Stock quantities are `numeric(12,3)` in the product's unit; price comparison converts g/ml to kg/l (`app.base_factor`).
 - Each account has one currency. Totals across currencies are converted when they are shown, never stored: exchange-rates.md.
+
+## Days
+
+`current_date` is the person's day: the app sends its time zone (`X-Time-Zone`), `TimeZoneMiddleware` accepts it when PostgreSQL knows it, and `Db.AsUserAsync` sets it for the transaction. In C# use `Sql.TodayAsync`, never `UtcNow`, for "today". Without the header (agents, downloads) it is UTC.
 
 ## Encryption-ready columns
 

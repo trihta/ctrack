@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Batch, type Location, type Product } from "../api";
 import { ContactInput } from "../ContactInput";
-import { date, money, parseMoney } from "../format";
+import { amountProblem, date, money, parseMoney, parseQuantity } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 
 const stockKeys = [["stock"], ["expiring"], ["products"], ["shopping"]];
@@ -56,7 +56,7 @@ function BatchList({ batches, urgent }: { batches: Batch[]; urgent?: boolean }) 
           <span>
             <b>{b.productName}</b> <span className="muted">{b.qtyLeft} {b.unit}</span><br />
             <span className={urgent || (b.daysLeft !== null && b.daysLeft <= 1) ? "neg small" : "muted small"}>
-              {b.bestBefore ? (b.daysLeft !== null && b.daysLeft <= 0 ? "Today" : b.daysLeft === 1 ? "Tomorrow" : `Best before ${date(b.bestBefore)}`) : "No date"}
+              {b.bestBefore ? (b.daysLeft !== null && b.daysLeft < 0 ? `Expired ${-b.daysLeft} ${b.daysLeft === -1 ? "day" : "days"} ago` : b.daysLeft === 0 ? "Today" : b.daysLeft === 1 ? "Tomorrow" : `Best before ${date(b.bestBefore)}`) : "No date"}
               {b.location ? ` · ${b.location}` : ""}{b.openedOn ? " · opened" : ""}
             </span>
           </span>
@@ -80,6 +80,7 @@ function AddStock({ locations }: { locations: Location[] }) {
   const [best, setBest] = useState("");
   const [loc, setLoc] = useState("");
   const [store, setStore] = useState("");
+  const [wrong, setWrong] = useState("");
   const add = useAction((b: object) => api.post("/api/stock", b), stockKeys);
   const tracked = products.data?.filter((p) => p.trackMode === "stock") ?? [];
   return (
@@ -89,8 +90,12 @@ function AddStock({ locations }: { locations: Location[] }) {
           className="fields"
           onSubmit={(e) => {
             e.preventDefault();
+            const [amount, totalMinor] = [parseQuantity(qty), price.trim() ? parseMoney(price) : null];
+            if (amount === null) return setWrong("Enter a quantity above zero");
+            if (price.trim() && (totalMinor === null || totalMinor < 0)) return setWrong(amountProblem(price));
+            setWrong("");
             add.mutate(
-              { productId, qty: parseFloat(qty.replace(",", ".")), totalMinor: parseMoney(price), bestBefore: best || null, locationId: loc || null, store: store || null },
+              { productId, qty: amount, totalMinor, bestBefore: best || null, locationId: loc || null, store: store || null },
               { onSuccess: () => { setPrice(""); setBest(""); } },
             );
           }}
@@ -114,6 +119,7 @@ function AddStock({ locations }: { locations: Location[] }) {
           <button className="primary" disabled={add.isPending}>Add</button>
         </form>
       )}
+      {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={add.error} />
     </Section>
   );

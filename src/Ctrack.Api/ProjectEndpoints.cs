@@ -32,7 +32,7 @@ public static class ProjectEndpoints
                app.can_edit_shared(p.owner_id, p.shared_account_id, p.community_id) is true as "canEdit",
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
-               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
+               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
         from app.projects p join app.project_totals t on t.project_id = p.id
         """;
 
@@ -50,7 +50,7 @@ public static class ProjectEndpoints
             var sections = await Cmd(c, t, "select id, name from app.project_sections where project_id = @id order by position").P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var lines = await Cmd(c, t, """
                 select l.id, l.section_id as "sectionId", l.text, l.qty, l.unit, l.unit_price_minor as "unitPriceMinor", l.contact, l.link, l.note, l.state,
-                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor",
+                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor",
                        coalesce((select json_agg(json_build_object('id', r.id, 'nextDue', r.next_due, 'minor', r.expected_minor) order by r.next_due)
                                  from app.recurring_costs r where r.project_line_id = l.id and r.active), '[]') as planned,
                        coalesce((select json_agg(json_build_object('list', coalesce(sl.name, 'General'), 'done', s.done_at is not null) order by s.created_at)
