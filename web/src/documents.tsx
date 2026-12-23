@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Doc, type DocStatus, type RecordLink } from "./api";
 import { date, today } from "./format";
-import { OpenFile } from "./Preview";
+import { canPreview, OpenFile } from "./Preview";
 import { useCommunities } from "./ui";
 
 export const useDocuments = (bin = false) =>
@@ -79,7 +79,7 @@ export function AddFiles({ label, onFiles, disabled, primary, multiple = true, c
 }
 
 /** The documents of one record, with a button to add more. Has no form of its own, so it can stand inside one. */
-export function Attached({ kind, id, community }: { kind: RecordLink; id: string; community?: string | null }) {
+export function Attached({ kind, id, community, brief }: { kind: RecordLink; id: string; community?: string | null; /** In a row of a list: a line of small text. */ brief?: boolean }) {
   const documents = useDocuments();
   const status = useDocStatus();
   const { data: communities } = useCommunities();
@@ -89,6 +89,14 @@ export function Attached({ kind, id, community }: { kind: RecordLink; id: string
   const upload = useUpload({ kind, record: id, community: shared?.id });
   const here = (documents.data ?? []).filter((d) => d.links.some((l) => l.kind === kind && l.recordId === id));
   if (here.length === 0 && status.data?.closed !== null) return null;
+  if (brief) return (
+    <span className="files small" role="group" aria-label="Files">
+      {here.map((d) => canPreview(d.contentType) ? <OpenFile key={d.id} className="btn linklike" label={d.title} file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} />
+        : <a key={d.id} href={fileUrl(d.versionId)}>{d.title}</a>)}
+      {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="linklike" />}
+      <UploadErrors errors={upload.errors} />
+    </span>
+  );
   return (
     <div className="stack" role="group" aria-label="Documents">
       <div className="row">

@@ -15,7 +15,9 @@ type View = "all" | "expiring" | "receipts" | "bin";
 const heads: Record<View, string> = { all: "Documents", expiring: "Expiring documents", receipts: "Receipts", bin: "Bin" };
 const none: Doc[] = [];
 const suggestedTypes = ["Contract", "Invoice", "Warranty", "Insurance", "Instructions", "Certificate", "Minutes"];
-const kinds: Record<RecordLink, string> = { account: "Accounts", entry: "Entries", planned: "Planned costs", item: "Assets", project: "Projects" };
+const kinds: Record<RecordLink, string> = { account: "Accounts", entry: "Entries", planned: "Planned costs", item: "Assets", project: "Projects", "project-line": "Project lines", offer: "Offers" };
+/** What a line or an offer is about is its project. */
+const subject = (kind: RecordLink) => (kind === "project-line" || kind === "offer" ? "project" : kind);
 const keys = [["documents"]];
 
 /** Contracts, invoices, warranties: files with what they are about and how long they hold. */
@@ -53,7 +55,7 @@ export function Documents({ view }: { view: View }) {
   const shown = all
     .filter((d) => (view !== "expiring" || d.validUntil !== null)
       && (!type || d.type === type) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
-      && (!about || (about === "none" ? d.links.length === 0 : d.links.some((l) => l.kind === about)))
+      && (!about || (about === "none" ? d.links.length === 0 : d.links.some((l) => subject(l.kind) === about)))
       && matches(d))
     .sort((a, b) => (view === "expiring" ? (a.actBy ?? "").localeCompare(b.actBy ?? "") : 0));
   const filtered = !!(text || type || whose || about);
@@ -82,7 +84,7 @@ export function Documents({ view }: { view: View }) {
         {!!communities.data?.length && (
           <Field label="Belongs to"><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">Everyone</option><option value="me">Only me</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         )}
-        <Field label="About"><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">Anything</option>{Object.entries(kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">Nothing yet</option></select></Field>
+        <Field label="About"><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">Anything</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">Nothing yet</option></select></Field>
       </div>
         <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}

@@ -54,7 +54,7 @@ public static class ExportEndpoints
         ("projects", """
             select p.name as project, p.status, p.currency::text as currency, p.budget_minor * 0.01 as budget, p.reserve_percent as "reservePercent", p.ends_on as "endsOn",
                    s.name as section, l.text as line, l.state, l.qty as quantity, l.unit, l.unit_price_minor * 0.01 as "unitPrice", t.chosen_minor * 0.01 as total, l.contact, l.link, l.note,
-                   (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || case when o.chosen then ' (chosen)' else '' end, '; ' order by o.position)
+                   (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || case when o.chosen then ' (chosen)' else '' end || coalesce(' - ' || o.note, ''), '; ' order by o.position)
                     from app.project_offers o where o.line_id = l.id) as offers
             from app.projects p left join app.project_sections s on s.project_id = p.id left join app.project_lines l on l.section_id = s.id
             left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
@@ -101,7 +101,11 @@ public static class ExportEndpoints
             """),
         ("documents", """
             select d.id, d.title, d.type, d.party as "otherParty", array_to_string(d.tags, ', ') as tags, d.valid_from as "validFrom", d.valid_until as "validUntil",
-                   d.notice_days as "noticeDays", d.note, v.no as version, v.file_name as "fileName", v.bytes, v.created_at as "addedAt"
+                   d.notice_days as "noticeDays", d.note, v.no as version, v.file_name as "fileName", v.bytes, v.created_at as "addedAt",
+                   (select string_agg(coalesce(p.name, lp.name || ': ' || pl.text, op.name || ': ' || ol.text || ', ' || o.name), '; ' order by l.created_at)
+                    from app.document_links l left join app.projects p on p.id = l.project_id left join app.project_lines pl on pl.id = l.project_line_id left join app.projects lp on lp.id = pl.project_id
+                    left join app.project_offers o on o.id = l.offer_id left join app.project_lines ol on ol.id = o.line_id left join app.projects op on op.id = ol.project_id
+                    where l.document_id = d.id) as projects
             from app.documents d join app.document_versions v on v.document_id = d.id where own(d) and d.deleted_at is null order by d.title, d.id, v.no
             """),
         ("receipts", """
