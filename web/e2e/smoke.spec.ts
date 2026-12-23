@@ -794,5 +794,5 @@ test("export and import: a bank statement once, a list there and back", async ({
   await choose("contacts.csv", "Naziv;Kategorija\nLipa;\nHrast;Nope\n");
   await expect(side.getByText('There is no category "Nope"')).toBeVisible();
   await side.getByRole("button", { name: "Import 2 rows" }).click();
-  await expect(page.getByRole("cell", { name: "Hrast" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Hrast", exact: true })).toBeVisible();
 });
