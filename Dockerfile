@@ -1,5 +1,5 @@
 # One Dockerfile for every service: docker build --build-arg PROJECT=Ctrack.Api .
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG PROJECT
 WORKDIR /src
 COPY global.json compatibility.json Directory.Build.props Directory.Packages.props ./
