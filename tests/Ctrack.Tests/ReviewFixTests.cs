@@ -43,7 +43,7 @@ public class ReviewFixTests
     [Fact]
     public void Closed_registration_needs_a_verified_allowlisted_email()
     {
-        var closed = Config(("Auth:AllowedEmails", "ana@example.com"));
+        var closed = new Registration(false, ["ana@example.com"]);
         // An Entra token from an untrusted tenant claiming an allowlisted email cannot register.
         Assert.NotNull(SignInPolicy.RegistrationRefusal("entra", false, "ana@example.com", closed));
         Assert.NotNull(SignInPolicy.RegistrationRefusal("google", false, "ana@example.com", closed));
@@ -51,19 +51,18 @@ public class ReviewFixTests
         Assert.Null(SignInPolicy.RegistrationRefusal("google", true, "ANA@example.com", closed));
         Assert.Null(SignInPolicy.RegistrationRefusal("entra", true, "ana@example.com", closed));
 
-        var open = Config(("Auth:OpenRegistration", "true"));
+        var open = new Registration(true, []);
         Assert.Null(SignInPolicy.RegistrationRefusal("entra", false, "anyone@example.com", open));
     }
 
     [Fact]
     public void Refused_sign_in_gives_a_short_reason_not_a_server_error()
     {
-        Assert.Equal("Registration is closed", SignInPolicy.FailureReason(new Exception("Registration is closed")));
-        Assert.Equal("Account disabled", SignInPolicy.FailureReason(new Exception("Account disabled")));
-        Assert.Contains("try again", SignInPolicy.FailureReason(new Exception("Correlation failed.")));
-        var generic = SignInPolicy.FailureReason(new Exception("IDX10214: Audience validation failed. Audiences: 'x'..."));
-        Assert.DoesNotContain("IDX", generic);
-        Assert.Contains("try again", SignInPolicy.FailureReason(null));
+        // One word each: the page has the texts, so a link can't put any of its own there.
+        Assert.Equal("late", SignInPolicy.FailureReason(new Exception("Correlation failed.")));
+        Assert.Equal("directory", SignInPolicy.FailureReason(new Exception("IDX", new Exception(SignInPolicy.WrongDirectory))));
+        Assert.Equal("failed", SignInPolicy.FailureReason(new Exception("IDX10214: Audience validation failed. Audiences: 'x'...")));
+        Assert.Equal("failed", SignInPolicy.FailureReason(null));
     }
 
     [Fact]

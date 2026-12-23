@@ -23,7 +23,7 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<FileTidying>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<FileTidying>());
 
-var auth = builder.Services
+builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
@@ -33,11 +33,17 @@ var auth = builder.Services
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.ExpireTimeSpan = TimeSpan.FromHours(8);
         o.SlidingExpiration = true;
+        // The session behind the cookie is asked for too (docs/auth.md): it can be ended on the server.
+        o.Events.OnValidatePrincipal = ctx => ctx.HttpContext.RequestServices.GetRequiredService<Sessions>().ValidateAsync(ctx);
         // An API answers 401/403 instead of redirecting.
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
     });
-SignIn.AddProviders(auth, builder.Configuration);
+OpenIdSignIn.Add(builder.Services);
+builder.Services.AddSingleton<Sessions>();
+builder.Services.AddSingleton<Passwords>();
+builder.Services.AddSingleton<SignInTries>();
+builder.Services.AddSingleton<SignInEndpoints.LocalSignIn>();
 builder.Services.AddAuthorization();
 
 builder.Services.AddRateLimiter(o =>

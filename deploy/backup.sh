@@ -31,6 +31,11 @@ if key=$(setting CTRACK_FILES_KEY 2>/dev/null); then
   printf '%s\n' "$key" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.key.age.new"
   mv "$out/files-$stamp.key.age.new" "$out/files-$stamp.key.age"
 fi
+# The keys for signing in, as they stand in .env: without them nobody's password or second factor works after a restore.
+if key=$(setting CTRACK_SIGNIN_KEY 2>/dev/null) && passwords=$(setting CTRACK_PASSWORD_KEY 2>/dev/null); then
+  printf 'CTRACK_SIGNIN_KEY=%s\nCTRACK_PASSWORD_KEY=%s\n' "$key" "$passwords" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/signin-$stamp.keys.age.new"
+  mv "$out/signin-$stamp.keys.age.new" "$out/signin-$stamp.keys.age"
+fi
 
 rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.*.age"
 find "$out" -name '*.age' -mtime +30 -delete

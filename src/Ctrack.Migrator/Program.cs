@@ -10,11 +10,13 @@ if (args is ["backup"])
         Environment.GetEnvironmentVariable("CTRACK_BACKUP_PATH") ?? "/data/backups", Console.Out, Environment.GetEnvironmentVariable("CTRACK_FILES_PATH"));
     try { await backup.RunAsync(stop.Token); }
     catch (OperationCanceledException) { }
-    return;
+    return 0;
 }
 
 var connectionString = Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS")
     ?? throw new InvalidOperationException("Set CTRACK_MIGRATOR_CS to the schema owner's connection string");
+if (SignInLinks.Knows(args)) return await SignInLinks.RunAsync(connectionString, Environment.GetEnvironmentVariable("CTRACK_DOMAIN"), args, Console.Out, Console.Error);
 var directory = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "migrations");
 
 await Migrations.ApplyAsync(connectionString, directory, Console.Out);
+return 0;

@@ -212,7 +212,26 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 
 /* login */
 .login { min-height: 100vh; display: grid; place-items: center; background: var(--paper); padding: 20px; }
-.login .card { max-width: 380px; width: 100%; padding: 28px; }
+.login .card { max-width: 400px; width: 100%; padding: 28px; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.ask-form { gap: 14px; }
+.ask-form > .f { flex: none; }
+input:read-only { background: var(--paper); }
+.password { display: flex; gap: 8px; }
+.password input { flex: 1; }
+.password button { flex: none; }
+input.one-time { font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+button.plain { border: 0; background: transparent; color: var(--green); font-weight: 500; }
+button.plain:hover { text-decoration: underline; }
+.plain-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.qr { width: 200px; height: 200px; align-self: center; image-rendering: pixelated; }
+.key { font: 600 15px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; padding: 6px 0; }
+.codes { list-style: none; margin: 0; padding: 12px; background: var(--paper); border-radius: var(--radius); display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 16px; font: 600 14px/1.5 ui-monospace, monospace; }
+.under { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.list > * > span:first-child { flex: 1; }
+.list > * > button, .list > * > .row { flex: none; }
+.card.notice { border-color: #e5b5ae; background: var(--red-soft); }
 
 @media (max-width: 800px) {
   .shell { display: block; }

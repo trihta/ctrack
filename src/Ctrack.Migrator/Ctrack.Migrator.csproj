@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Ctrack.Core/Ctrack.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Npgsql" />
   </ItemGroup>
   <ItemGroup>

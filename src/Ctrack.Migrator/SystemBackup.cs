@@ -82,6 +82,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
     }
 
     private const string FilesKey = "CTRACK_FILES_KEY";
+    private static readonly string[] SignInKeys = ["CTRACK_SIGNIN_KEY", "CTRACK_PASSWORD_KEY"];
 
     private async Task<(string? Error, long Bytes, string? Sha256, int Missing)> MakeAsync(Guid id, CancellationToken ct)
     {
@@ -121,6 +122,13 @@ public sealed partial class SystemBackup(string connectionString, string recipie
                     parts.Add(key);
                     if (!await PipeAsync("set -o pipefail; printenv \"$1\" | age -r \"$2\" -o \"$3\"", FilesKey, key, ct)) return ("other", 0, null, 0);
                 }
+            }
+            // The keys for signing in: without them nobody's password or second factor works after a restore. Both lines as they stand in .env.
+            if (SignInKeys.Any(k => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k))))
+            {
+                var keys = Path.Combine(directory, "signin.keys.age");
+                parts.Add(keys);
+                if (!await PipeAsync("set -o pipefail; for k in $1; do printf '%s=%s\\n' \"$k\" \"$(printenv \"$k\")\"; done | age -r \"$2\" -o \"$3\"", string.Join(' ', SignInKeys), keys, ct)) return ("other", 0, null, 0);
             }
             await using (var tar = new TarWriter(new FileStream(finished + ".new", FileMode.Create, FileAccess.Write)))
                 foreach (var part in parts) await tar.WriteEntryAsync(part, Path.GetFileName(part), ct);

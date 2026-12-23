@@ -37,6 +37,7 @@ public static class Endpoints
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
+        app.MapSignInEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
         app.MapBackupEndpoints();
@@ -53,17 +54,11 @@ public static class Endpoints
             return Results.Ok(new { status = "ok" });
         });
 
-        app.MapGet("/auth/login/{provider}", async (string provider, string? returnUrl, IAuthenticationSchemeProvider schemes) =>
-        {
-            if (provider is not ("google" or "entra") || await schemes.GetSchemeAsync(provider) is null)
-                return Results.NotFound();
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = SignIn.LocalAddress(returnUrl) }, [provider]);
-        });
-
         var api = app.MapGroup("/api").RequireAuthorization();
 
-        api.MapPost("/logout", async (HttpContext ctx) =>
+        api.MapPost("/logout", async (HttpContext ctx, Sessions sessions) =>
         {
+            if (Sessions.HashOf(ctx.User) is { } session) await sessions.EndAsync(session, ctx.User); // whoever has a copy of the cookie is out too
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });

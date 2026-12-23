@@ -25,11 +25,14 @@ BACKUP_AGE_RECIPIENT=age1old
 BACKUP_AGE_RECIPIENT=age1test
 BACKUP_RCLONE_REMOTE="offsite:bucket/ctrack"
 CTRACK_FILES_KEY=abc+/=
+CTRACK_SIGNIN_KEY=si+/gn=
+CTRACK_PASSWORD_KEY=1:pw+/=,2:pw2
 X
 backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 [ -z "$(find . -name ran)" ] || fail "something from .env was run"
-[ "$(ls "$BACKUP_DIR" | wc -l)" = 4 ] || fail "expected both databases, the files and their key"
+[ "$(ls "$BACKUP_DIR" | wc -l)" = 5 ] || fail "expected both databases, the files, their key and those for signing in"
 [ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = abc+/= ] || fail "the documents' key"
+[ "$(tail -n 2 "$BACKUP_DIR"/signin-*.keys.age)" = "$(grep -E '^CTRACK_(SIGNIN|PASSWORD)_KEY=' stack/.env)" ] || fail "the keys for signing in"
 [ "$(head -qn 1 "$BACKUP_DIR"/* | sort -u)" = "for age1test" ] || fail "the wrong key"
 grep -F ' offsite:bucket/ctrack --include' "$LOG" > /dev/null || fail "the wrong place"
 if backup DUMP_DIES=1; then fail "a dump that broke off counted"; fi

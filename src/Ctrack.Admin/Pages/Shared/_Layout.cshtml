@@ -38,6 +38,11 @@
         .log { list-style: none; margin: 0; padding: 0; border: 1px solid #dfe5e2; border-radius: 8px; } .log li { padding: 8px 12px; border-bottom: 1px solid #dfe5e2; } .log li:last-child { border-bottom: 0; }
         .log .head { font-size: 13px; color: #56605b; } .log .error { border-left: 4px solid #b3261e; } .log .warning { border-left: 4px solid #b26a00; } .log b { font-weight: 600; } .log .error b { color: #b3261e; } .log .warning b { color: #8a5200; }
         .log pre { margin: 2px 0 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .intro { margin: 0 0 16px; max-width: 760px; } textarea { font: inherit; width: 100%; border-radius: 6px; border: 1px solid #c5cfca; padding: 10px 14px; color: inherit; }
+        .methods { display: grid; gap: 14px; max-width: 860px; } .method { border: 1px solid #dfe5e2; border-radius: 8px; padding: 16px; display: grid; gap: 14px; } .method h3 { font-size: 16px; margin: 0; } .method p, .method ol, .method ul { margin: 0; }
+        .method .top { display: flex; gap: 12px; align-items: center; } .method .top > div { flex: 1; } .method .state { font-size: 14px; font-weight: 600; } .method .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .method .results { list-style: none; padding: 0; }
+        .method li + li { margin-top: 4px; } .method li { overflow-wrap: anywhere; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; } input[readonly] { background: #f5f7f6; } .copy { display: grid; gap: 4px; font-size: 13px; color: #56605b; width: 100%; } .copy input { width: 100%; color: #17211d; font-family: ui-monospace, monospace; font-size: 13px; }
+        @@media (max-width: 640px) { .method .top { flex-wrap: wrap; } .method .top > div { flex: 1 1 100%; } }
         .ok { color: #007a47; } .warn { color: #b3261e; } .muted { color: #56605b; }
         .card { max-width: 380px; margin: 10vh auto; border: 1px solid #dfe5e2; padding: 28px; border-radius: 8px; display: grid; gap: 14px; }
         .card label { display: grid; gap: 4px; font-size: 13px; color: #56605b; } .card input { font-size: 16px; color: #17211d; }
@@ -55,6 +60,7 @@
             <a asp-page="/Services" aria-current="@(page == "/Services" ? "page" : null)">Services</a>
             <a asp-page="/Logs" aria-current="@(page == "/Logs" ? "page" : null)">Logs</a>
             <a asp-page="/Database" aria-current="@(page is "/Database" or "/DatabaseTable" ? "page" : null)">Database</a>
+            <a asp-page="/SignIn" aria-current="@(page == "/SignIn" ? "page" : null)">Sign-in</a>
             <a asp-page="/Settings" aria-current="@(page == "/Settings" ? "page" : null)">System defaults</a>
             <a asp-page="/Files" aria-current="@(page == "/Files" ? "page" : null)">Documents</a>
             <a asp-page="/Backups" aria-current="@(page == "/Backups" ? "page" : null)">Backups</a>
