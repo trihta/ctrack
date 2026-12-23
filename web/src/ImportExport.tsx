@@ -73,7 +73,7 @@ function Export({ list, ids, into, ledger }: List) {
   return (
     <section className="stack" aria-label="Export">
       <h4>Export</h4>
-      {ledger && <Field label="Which entries"><select value={year ? "year" : ""} onChange={(e) => setYear(!!e.target.value)}><option value="">As shown on the page ({ids.length})</option><option value="year">The whole year {ledger.year}</option></select></Field>}
+      {ledger && <div className="fields"><Field label="Which entries" wide><select value={year ? "year" : ""} onChange={(e) => setYear(!!e.target.value)}><option value="">As shown on the page ({ids.length})</option><option value="year">The whole year {ledger.year}</option></select></Field></div>}
       {!ledger && <p className="muted small">{nothing ? "There is nothing to export yet." : `${ids.length} ${ids.length === 1 ? "row" : "rows"}, as shown on the page.`}</p>}
       <div className="row">
         <button type="button" disabled={get.isPending || nothing} onClick={() => get.mutate("xlsx")}>Excel</button>
@@ -295,6 +295,7 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
                 {r.problem && <span className="small error">{p.fields ? `Row ${r.n}: ` : ""}{r.problem}</span>}{!r.problem && r.hint && <span className="small warn">{r.hint}</span>}
               </span>
               <span className="num total"><b className={r.minor > 0 ? "pos" : undefined}>{r.status === "problem" && !r.minor ? "" : money(r.minor, currency(r.account))}</b></span>
+              {r.status === "there" && <span className="chip">Imported before</span>}
               {(r.status === "same" || r.status === "other-side") && (
                 <select className="answer" aria-label={`What to do with ${label}`} value={doing(r)} onChange={(x) => change(r.n, { doing: x.target.value as Doing })}>
                   {r.status === "same" ? <option value="link">It is the same</option> : <option value="join">Make it one transfer</option>}

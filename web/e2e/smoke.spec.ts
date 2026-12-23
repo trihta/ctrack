@@ -760,3 +760,39 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(page.getByRole("link", { name: "Open Kitchen" })).toContainText("Finished");
   await shot(page, "projects");
 });
+
+test("export and import: a bank statement once, a list there and back", async ({ page }) => {
+  await signIn(page, "ida");
+  await page.evaluate(async () => { await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ name: "Everyday" }) }); });
+  const day = new Date().toISOString().slice(0, 10);
+  const statement = `<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt><Acct><Id><IBAN>SI27020100012345678</IBAN></Id><Ccy>EUR</Ccy></Acct>
+    <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">12.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><Dt><Dt>${day}</Dt></Dt></Bal>
+    <Ntry><Amt Ccy="EUR">12.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${day}</Dt></BookgDt><AcctSvcrRef>E2E1</AcctSvcrRef><NtryDtls><TxDtls><RltdPties><Cdtr><Pty><Nm>Trgovina Lipa</Nm></Pty></Cdtr></RltdPties></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`;
+  await page.goto("/ledger");
+  const side = page.locator(".panel");
+  const choose = async (name: string, text: string) => side.locator("input[type=file]").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  await page.getByRole("button", { name: "Export / Import" }).click();
+  await choose("statement.xml", statement);
+  await expect(side.getByText("After this, cTrack has what the bank says")).toBeVisible();
+  await shot(page, "import-bank");
+  await side.getByRole("button", { name: "Import 1 entry" }).click();
+  await expect(side.getByText("1 added.")).toBeVisible();
+  await choose("statement.xml", statement);
+  await expect(side.locator(".chip", { hasText: "Imported before" })).toBeVisible();
+  await expect(side.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+  await side.getByRole("button", { name: "Cancel" }).click();
+  const downloaded = page.waitForEvent("download");
+  await side.getByRole("button", { name: "Excel" }).click();
+  expect((await downloaded).suggestedFilename()).toMatch(/^ctrack-ledger-.*\.xlsx$/);
+  page.once("dialog", (d) => d.accept());
+  await side.getByText("Past imports").click();
+  await side.getByRole("button", { name: /^Undo the import/ }).click();
+  await expect(side.getByText("1 removed.")).toBeVisible();
+
+  await page.goto("/settings/lists?list=payees");
+  await page.getByRole("button", { name: "Export / Import" }).click();
+  await choose("contacts.csv", "Naziv;Kategorija\nLipa;\nHrast;Nope\n");
+  await expect(side.getByText('There is no category "Nope"')).toBeVisible();
+  await side.getByRole("button", { name: "Import 2 rows" }).click();
+  await expect(page.getByRole("cell", { name: "Hrast" })).toBeVisible();
+});

@@ -1,8 +1,8 @@
 # Integrations and background jobs
 Summary: The worker runs a Postgres-backed job queue. Integrations are provider plugins that only fetch and normalise; staging, de-duplication and posting to the ledger are shared, and posting happens as the user under RLS.
 Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, db/migrations/0003_ops.sql
-Related: data-model.md, security-privacy.md
-Last updated: 2026-12-21
+Related: data-model.md, import-export.md, security-privacy.md
+Last updated: 2026-12-23
 
 ## Job queue
 
@@ -16,7 +16,7 @@ Last updated: 2026-12-21
 1. Load the connection; decrypt its credentials with `Worker:CredentialKey` (AES-256-GCM).
 2. `IIntegrationProvider.FetchAsync` returns normalised `StagedTransaction`s (and refreshed credentials, if any).
 3. Rows go into `app.import_staging`, unique per connection and external id.
-4. Posting runs as the connection's user: each staged row becomes an entry with `source='bank'` and `source_ref=external id`; the unique index makes repeats `duplicate`. Payee default items attach the entry to an item (inventory.md).
+4. Posting runs as the connection's user, with the same matching and saving as an imported file (`LedgerImport`, import-export.md): what `bank_refs` knows or what is clearly an entry already is `duplicate`, what was deleted here is `ignored`, the rest becomes entries with `source='bank'`. It stands under Past imports and can be undone. Payee default items attach the entry to an item (inventory.md).
 5. Connection status and `last_sync_at` are updated; errors are stored on the connection and shown in the admin console (never credentials).
 
 ## Adding a provider
