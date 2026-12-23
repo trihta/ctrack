@@ -64,7 +64,7 @@ public class CurrencyTotalsTests
         var milk = (await c.PostJsonAsync("/api/products", new { name = "Milk", unit = "l", trackMode = "stock" })).Id();
         await Q.Exec(super, null, $"insert into app.product_aliases (product_id, store, line_text) values ('{milk}', '', 'MILK')");
         async Task<Guid> ScanAsync(string currency) => await Q.Scalar<Guid>(super, null, $$"""
-            insert into app.receipt_scans (uploaded_by, content_type, image, status, result) values ('{{ana}}', 'image/jpeg', '\x00', 'read',
+            insert into app.receipt_scans (created_by, content_type, image, status, result) values ('{{ana}}', 'image/jpeg', '\x00', 'read',
               '{"store":"Corner shop","purchasedOn":"{{Day(-10)}}","totalMinor":800,"currency":"{{currency}}","lines":[{"text":"MILK","qty":2,"totalMinor":800}]}') returning id
             """);
 
