@@ -127,16 +127,16 @@ public partial class AdminHttpTests
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.Contains("value=\"CHF\" selected", await (await client.GetAsync("/Settings")).Content.ReadAsStringAsync());
 
-        // The server's backup: pair a program, set it up, disconnect it.
         // Documents: limits and the accepted risk; the page knows sums only.
         Assert.Equal(HttpStatusCode.OK, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "0", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "50", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
         Assert.Contains("value=\"50\"", await (await client.GetAsync("/Files")).Content.ReadAsStringAsync());
 
+        // The server's backup: pair a program, set it up, disconnect it.
         var page = await client.GetAsync("/Backups");
         Assert.Contains("No recovery key is set", await page.Content.ReadAsStringAsync());
         var paired = await (await PostFormAsync(client, "/Backups?handler=Pair", new() { ["Name"] = "NAS" })).Content.ReadAsStringAsync();
-        var code = Regex.Match(paired, "[A-Z2-9]{4}-[A-Z2-9]{4}").Value;
+        var code = Regex.Match(paired, ">\\s*([A-Z2-9]{4}-[A-Z2-9]{4})\\s*<").Groups[1].Value; // between tags: a random token on the page can look like a code
         var agent = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null,
             $"select app.backup_agent_pair(sha256('{code.Replace("-", "")}'), 'n', sha256('t'))");
         Dictionary<string, string> Settings(string folder) => new()

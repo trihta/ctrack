@@ -16,13 +16,13 @@ export function Consumables() {
     queryKey: ["stock", location],
     queryFn: () => api.get<Batch[]>(`/api/stock${location ? `?locationId=${location}` : ""}`),
   });
-  const waste = useQuery({ queryKey: ["waste"], queryFn: () => api.get<{ totalMinor: number }>("/api/reports/waste") });
+  const waste = useQuery({ queryKey: ["waste"], queryFn: () => api.get<{ totalMinor: number; leftOut: string[] }>("/api/reports/waste") });
 
   return (
     <main className="page">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1>Consumables</h1>
-        <span className="muted">Thrown away this month: <b className={waste.data?.totalMinor ? "neg" : undefined}>{money(waste.data?.totalMinor ?? 0)}</b></span>
+        <span className="muted">Thrown away this month: <b className={waste.data?.totalMinor ? "neg" : undefined}>{money(waste.data?.totalMinor ?? 0)}</b>{!!waste.data?.leftOut.length && ` and something in ${waste.data.leftOut.join(", ")}, which has no exchange rate`}</span>
       </div>
       <Section title="Use soon">
         {expiring.data?.length ? <BatchList batches={expiring.data} urgent /> : <p className="muted">Nothing expires in the next 3 days.</p>}

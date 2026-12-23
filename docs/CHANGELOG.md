@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Amounts in several currencies are now right everywhere: what an asset costs adds up in its own currency at the rate of each day, and prices, waste and food spending are compared in yours.
+- A receipt in another currency than the account asks how much left the account, instead of booking the foreign amount.
+- Planned costs have a currency. A loan in another currency can be paid from Planned: enter what left the account and what arrived.
 - Finance › Forecasts: plan income, expenses and savings for a year, a quarter or any other period, with an amount per category and part. Start from what was really earned and spent before, from a copy or empty. The page shows planned against real, whether you are ahead or behind today, and every month. As many forecasts as you like, private, shared or a community's.
 - The monthly budget of a category is gone; forecasts replace it. If you had set some, a new forecast can start with them.
 - Several currencies: totals on the Overview are in your default currency, converted with the European Central Bank's rates, and say so. What there is now uses the newest rate, income and spending the rate of their day.

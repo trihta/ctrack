@@ -7,13 +7,15 @@ namespace Ctrack.Api;
 
 /// <param name="IntervalUnit">day, week, month or year; null for a one-off.</param>
 /// <param name="ToAccountId">A loan account: paying is then a transfer to it.</param>
+/// <param name="Currency">Of the amount; a loan's instalment is always in the loan's.</param>
 /// <param name="AllowDuplicate">Save even if the same bill (IBAN, reference, amount) is already there.</param>
 public sealed record PlannedBody(string Name, DateOnly NextDue, long? ExpectedMinor, string? IntervalUnit, int? IntervalCount,
     Guid? CategoryId, Guid? AccountId, Guid? ToAccountId, string? Note, string? Iban, string? Reference, Guid? CommunityId,
-    bool AllowDuplicate = false);
+    bool AllowDuplicate = false, string? Currency = null);
 
+/// <param name="ToAmountMinor">What arrived at a loan in another currency.</param>
 /// <param name="DueOn">The due date the person saw: stops the same instalment being paid twice.</param>
-public sealed record PayBody(DateOnly DueOn, Guid AccountId, DateOnly PaidOn, long AmountMinor, string? Visibility, Guid? CategoryId);
+public sealed record PayBody(DateOnly DueOn, Guid AccountId, DateOnly PaidOn, long AmountMinor, string? Visibility, Guid? CategoryId, long? ToAmountMinor = null);
 
 /// <summary>Planned costs, bills and loan instalments: what is due, and paying it (which writes the entry).</summary>
 public static class PlannedEndpoints
@@ -30,7 +32,7 @@ public static class PlannedEndpoints
         api.MapGet("", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select r.id, r.name, r.next_due as "nextDue", (r.next_due - current_date) as "daysLeft", r.expected_minor as "expectedMinor",
-                       r.currency, r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.category_id as "categoryId",
+                       r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.category_id as "categoryId",
                        r.account_id as "accountId", r.to_account_id as "toAccountId", r.note, r.iban, r.reference,
                        r.item_id as "itemId", i.name as "itemName", r.community_id as "communityId", (r.owner_id is null) as "communityOwned", (r.owner_id = app.current_user_id()) is true as mine,
                        app.can_edit_shared(r.owner_id, r.shared_account_id, r.community_id) as "canEdit"
@@ -45,6 +47,7 @@ public static class PlannedEndpoints
             if (Problem(b) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
+                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
                 if (b.Iban is not null && !b.AllowDuplicate)
                 {
                     // Bills without a real reference (SI99) are told apart by amount and due date.
@@ -62,8 +65,9 @@ public static class PlannedEndpoints
                 }
                 var id = await Values(Cmd(c, t, """
                     insert into app.recurring_costs (owner_id, community_id, name, kind, interval_unit, interval_count, next_due, expected_minor,
-                        category_id, account_id, to_account_id, note, iban, reference)
-                    values (@me, @community, @name, 'cost', @unit, @count, @due, @expected, @category, @account, @to, @note, @iban, @ref)
+                        category_id, account_id, to_account_id, note, iban, reference, currency)
+                    values (@me, @community, @name, 'cost', @unit, @count, @due, @expected, @category, @account, @to, @note, @iban, @ref,
+                        coalesce((select currency from app.accounts where id = @to), @currency, app.my_currency()))
                     returning id
                     """), b).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 return Results.Created($"/api/planned/{id}", new { id });
@@ -75,10 +79,11 @@ public static class PlannedEndpoints
             if (Problem(b) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
+                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
                 var n = await Values(Cmd(c, t, """
                     update app.recurring_costs set community_id = @community, name = @name, interval_unit = @unit, interval_count = @count,
                         next_due = @due, expected_minor = @expected, category_id = @category, account_id = @account, to_account_id = @to,
-                        note = @note, iban = @iban, reference = @ref
+                        note = @note, iban = @iban, reference = @ref, currency = coalesce((select a.currency from app.accounts a where a.id = @to), @currency, currency)
                     where id = @id and active and kind = 'cost'
                     """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 return n == 0 ? Results.NotFound() : Results.NoContent();
@@ -95,7 +100,7 @@ public static class PlannedEndpoints
         // Writes the entry (a transfer when it pays off a loan) and moves on to the next due date; a one-off is closed.
         api.MapPost("/{id:guid}/pay", (Guid id, PayBody b, HttpContext ctx, Db db) =>
         {
-            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.AmountMinor <= 0 || b.ToAmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
             if (b.PaidOn.Year < 1970) return Task.FromResult(Results.BadRequest("Date is required"));
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             return Run(ctx, db, async (c, t) =>
@@ -111,15 +116,15 @@ public static class PlannedEndpoints
                     return Results.Conflict("Someone has already paid or changed this. Reload the page.");
 
                 var entry = await Cmd(c, t, """
-                    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency, visibility)
-                    select a.id, @to, @me, case when @to is null then 'expense' else 'transfer' end, @on, @amount, a.currency,
+                    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility)
+                    select a.id, @to, @me, case when @to is null then 'expense' else 'transfer' end, @on, @amount, @arrived, a.currency,
                            coalesce(@vis, a.default_visibility)
                     from app.accounts a where a.id = @account
                     returning id
                     """)
                     .P("to", plan["to_account_id"], NpgsqlDbType.Uuid).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid)
                     .P("on", b.PaidOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint)
-                    .P("vis", b.Visibility, NpgsqlDbType.Text).P("account", b.AccountId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+                    .P("arrived", b.ToAmountMinor, NpgsqlDbType.Bigint).P("vis", b.Visibility, NpgsqlDbType.Text).P("account", b.AccountId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 if (entry is not Guid entryId) return Results.NotFound("Account not found");
 
                 await Cmd(c, t, """
@@ -170,5 +175,6 @@ public static class PlannedEndpoints
         .P("due", b.NextDue, NpgsqlDbType.Date).P("expected", b.ExpectedMinor, NpgsqlDbType.Bigint)
         .P("category", b.CategoryId, NpgsqlDbType.Uuid).P("account", b.AccountId, NpgsqlDbType.Uuid).P("to", b.ToAccountId, NpgsqlDbType.Uuid)
         .P("note", string.IsNullOrWhiteSpace(b.Note) ? null : b.Note.Trim(), NpgsqlDbType.Text)
-        .P("iban", Compact(b.Iban), NpgsqlDbType.Text).P("ref", Compact(b.Reference), NpgsqlDbType.Text);
+        .P("iban", Compact(b.Iban), NpgsqlDbType.Text).P("ref", Compact(b.Reference), NpgsqlDbType.Text)
+        .P("currency", b.Currency?.Trim().ToUpperInvariant(), NpgsqlDbType.Text);
 }

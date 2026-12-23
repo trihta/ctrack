@@ -99,7 +99,7 @@ public static class ExportEndpoints
             from app.documents d join app.document_versions v on v.document_id = d.id where own(d) and d.deleted_at is null order by d.title, d.id, v.no
             """),
         ("receipts", """
-            select r.id, r.entry_id as "entryId", r.store as merchant, r.purchased_on as date, r.total_minor * 0.01 as total,
+            select r.id, r.entry_id as "entryId", r.store as merchant, r.purchased_on as date, r.total_minor * 0.01 as total, r.currency::text as currency,
                    l.line_no as "lineNo", l.line_text as item, l.qty as quantity, l.total_minor * 0.01 as amount, p.name as "matchedItem"
             from app.receipts r left join app.receipt_lines l on l.receipt_id = r.id left join app.products p on p.id = l.product_id
             where r.created_by = @me order by r.purchased_on, r.id, l.line_no

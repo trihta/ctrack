@@ -255,7 +255,7 @@ public static class ProjectEndpoints
     private static string? Text(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     private static bool LinkOk(string? link) => Text(link) is not { } l || (Uri.TryCreate(l, UriKind.Absolute, out var u) && u.Scheme is "https" or "http" && l.StartsWith("http", StringComparison.Ordinal));
 
-    private static async Task<bool> KnownCurrencyAsync(NpgsqlConnection c, NpgsqlTransaction t, string? code) =>
+    internal static async Task<bool> KnownCurrencyAsync(NpgsqlConnection c, NpgsqlTransaction t, string? code) =>
         await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", code?.Trim().ToUpperInvariant(), NpgsqlDbType.Text).ExecuteScalarAsync() is not null;
 
     private static string? Wrong(ProjectBody b) =>
