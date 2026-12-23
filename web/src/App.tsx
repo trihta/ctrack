@@ -14,6 +14,7 @@ import { Documents } from "./pages/Documents";
 import { ForecastPage } from "./pages/ForecastPage";
 import { Forecasts } from "./pages/Forecasts";
 import { PageEditor } from "./pages/PageEditor";
+import { Join } from "./pages/Join";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -99,6 +100,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/documents/page/:id" element={<PageEditor />} />
         <Route path="/documents/bin" element={<Documents view="bin" />} />
         <Route path="/communities" element={<Communities />} />
+        <Route path="/join" element={<Join />} />
         <Route path="/communities/:id" element={<CommunityPage />} />
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />

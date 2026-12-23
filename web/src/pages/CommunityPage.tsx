@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type Community, type Doc, type Forecast, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type Project, type ShoppingList } from "../api";
 import { date } from "../format";
-import { NewButton, PageHead, PanelForm, PanelHead, Split } from "../panel";
+import { NewButton, PageHead, PanelCard, PanelForm, PanelHead, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Money, Section, useAction, useCommunities } from "../ui";
 
 /** Everything that changes when a community's people or possessions do. */
@@ -118,6 +118,10 @@ function People({ community, meId }: { community: Community; meId?: string }) {
     queryFn: () => api.get<{ id: string; email: string; role: string; acceptedAt: string | null; declinedAt: string | null; expiresAt: string }[]>(`/api/communities/${community.id}/invites`),
     enabled: admin,
   });
+  const links = useQuery({
+    queryKey: ["community-links", community.id], queryFn: () => api.get<{ id: string; role: string; madeBy: string; expiresAt: string; openedAt: string | null }[]>(`/api/communities/${community.id}/links`), enabled: admin,
+  });
+  const withdraw = useAction((id: string) => api.del(`/api/community-links/${id}`), [["community-links", community.id]]);
   const pending = invites.data?.filter((i) => !i.acceptedAt && !i.declinedAt) ?? [];
 
   return (
@@ -140,25 +144,54 @@ function People({ community, meId }: { community: Community; meId?: string }) {
         ))}
       </div>
       {pending.length > 0 && <p className="muted">Waiting: {pending.map((i) => `${i.email} (${i.role})`).join(", ")}. They see the invitation after signing in with that email.</p>}
+      {!!links.data?.length && (
+        <div className="list">
+          {links.data.map((l) => (
+            <div key={l.id}>
+              <span><b>Open link ({l.role})</b><br /><span className="muted">Made by {l.madeBy}, {l.openedAt ? "opened, valid for an hour from then" : `valid until ${date(l.expiresAt.slice(0, 10))}`}</span></span>
+              <button type="button" className="small" disabled={withdraw.isPending} onClick={() => withdraw.mutate(l.id)}>Withdraw</button>
+            </div>
+          ))}
+        </div>
+      )}
       <p className="muted small">The owner and admins run {community.name} and see every detail on accounts it owns, from the day it owns them. Members add and edit. Viewers only look.</p>
-      <ErrorText error={remove.error ?? setMemberRole.error} />
+      <ErrorText error={remove.error ?? setMemberRole.error ?? withdraw.error} />
     </Section>
   );
 }
 
 function Invite({ community, onClose }: { community: Community; onClose: () => void }) {
+  const [how, setHow] = useState<"address" | "link">("address");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
+  const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const invite = useAction((b: object) => api.post(`/api/communities/${community.id}/invites`, b), [["invites", community.id]]);
+  const make = useAction((b: object) => api.post<{ token: string }>(`/api/communities/${community.id}/links`, b), [["community-links", community.id]]);
+  if (link) return (
+    <PanelCard title="The link" label="The link" onClose={onClose}>
+      <p>It is shown only now. Send it in a way only this person can read: whoever opens it can join {community.name} as {role}.</p>
+      <Field label="Link"><input readOnly value={link} onFocus={(e) => e.target.select()} /></Field>
+      <div className="row">
+        <button type="button" className="primary" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => { /* not allowed here: it can be marked by hand */ })}>{copied ? "Copied" : "Copy"}</button>
+        <button type="button" onClick={onClose}>Done</button>
+      </div>
+    </PanelCard>
+  );
   return (
-    <PanelForm title="Invite someone" submit="Invite" onClose={onClose} pending={invite.isPending} error={invite.error} onSubmit={() => invite.mutate({ email, role }, { onSuccess: onClose })}>
+    <PanelForm title="Invite someone" submit={how === "address" ? "Invite" : "Make a link"} onClose={onClose} pending={invite.isPending || make.isPending} error={invite.error ?? make.error}
+      onSubmit={() => how === "address" ? invite.mutate({ email, role }, { onSuccess: onClose }) : make.mutate({ role }, { onSuccess: (r) => setLink(`${window.location.origin}/join#${r.token}`) })}>
       <div className="fields">
-        <Field label="Email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="How" wide>
+          <select value={how} onChange={(e) => setHow(e.target.value as "address" | "link")}><option value="address">By e-mail address</option><option value="link">With a link that I send myself</option></select>
+        </Field>
+        {how === "address" && <Field label="Email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>}
         <Field label="As" wide>
           <select value={role} onChange={(e) => setRole(e.target.value)}><option value="member">member</option><option value="admin">admin</option><option value="viewer">viewer</option></select>
         </Field>
       </div>
-      <p className="muted small">They see the invitation after signing in with that email.</p>
+      {how === "address" ? <p className="muted small">They see the invitation after signing in with Google or Microsoft and that address. Somebody who signs in another way needs a link.</p>
+        : <p className="muted small">It works once, for 7 days, and for an hour after it was first opened. They need an account on this server: the link doesn't make one. If they have none, whoever runs the server invites them first.</p>}
     </PanelForm>
   );
 }

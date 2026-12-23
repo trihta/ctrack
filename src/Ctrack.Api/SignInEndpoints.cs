@@ -285,7 +285,7 @@ public static class SignInEndpoints
     private static string OffName(string provider) => provider.StartsWith("oidc:", StringComparison.Ordinal) && Uri.TryCreate(provider[5..], UriKind.Absolute, out var u) ? u.Host : SignInKind.Find(provider)?.Name ?? provider;
 
     /// <summary>The hash of a link's secret; null when it can't be one.</summary>
-    private static byte[]? Token(string? token) => token is { Length: 43 } && token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') ? PairingCode.Hash(token) : null;
+    internal static byte[]? Token(string? token) => token is { Length: 43 } && token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') ? PairingCode.Hash(token) : null;
 
     internal static IResult Wait(HttpContext ctx, int seconds)
     {

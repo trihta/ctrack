@@ -4,6 +4,7 @@
 - **Everybody signs in once more after this update.**
 - Sign in with an address and a password, if your server offers it. Add a second factor with codes from an app, and keep the recovery codes: they also help with a forgotten password.
 - Profile › How I sign in: connect Google, Microsoft or another way to the same account, change the password. *Where I am signed in* shows your devices and signs them out.
+- Communities: invite somebody with a link that you send yourself, also when they sign in with a password. It works once and can be withdrawn.
 - **If you run a server:** admin console › Sign-in: switch Google, Microsoft, any OpenID Connect provider and passwords on or off, choose who may join, invite people. What is in `.env` goes on working. The release makes three new keys in `.env`: copy them into your password manager. They are in the encrypted backups too.
 - **If you run a server:** `docker compose run --rm migrator reset-password <address>` makes a link for somebody who has lost everything.
 - The server and the programs for your computer have build numbers now, from 101 on: a higher number is newer. Settings shows which one each computer has and whether it is up to date, with a link when there is something better.

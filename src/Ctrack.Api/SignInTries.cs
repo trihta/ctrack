@@ -47,6 +47,9 @@ public sealed class SignInTries(NpgsqlDataSource data, SignInKeys keys, IDataPro
         return SignInSql.TryAsync(data, networks, FreeFor(networks), [.. networks.Select(_ => MostSeconds)], null, 0);
     }
 
+    /// <summary>For links that somebody signed in tries.</summary>
+    public Task<int> PersonAsync(Guid user) => SignInSql.TryAsync(data, [keys.TryKey($"person\n{user}")], [FreePerNetwork], [MostSeconds], null, 0);
+
     private IEnumerable<byte[]> NetworkKeys(string what, string small, string large) =>
         small == large ? [keys.TryKey($"{what}\nnetwork\n{small}")] : [keys.TryKey($"{what}\nnetwork\n{small}"), keys.TryKey($"{what}\nnetwork\n{large}")];
     private static int[] FreeFor(byte[][] networks) => networks.Length == 1 ? [FreePerNetwork] : [FreePerNetwork, FreePerLargeNetwork];

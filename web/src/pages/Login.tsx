@@ -40,6 +40,7 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
         {view.at === "start" && (
           <>
             {resume ? <p role="status">You were signed out. Sign in again: what you typed is still here.</p> : <p className="muted">Your money, your household, your server.</p>}
+            {window.location.pathname === "/join" && <p className="empty" role="status">You have an invitation to a community. Sign in first, then you see it. The invitation doesn't make an account: if you have none here, ask whoever sent it.</p>}
             {note && <p className="empty" role="status">{note}</p>}
             {error && !note && <p className="error" role="alert">{error}</p>}
             <ErrorText error={ways.error} />
