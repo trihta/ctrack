@@ -496,6 +496,23 @@ test("lists are filled from suggestions; location types are the user's own", asy
   await expect(page.getByRole("row", { name: /Downstairs.*Wine cellar/ })).toBeVisible();
 });
 
+test("being signed out in the middle of a form loses nothing", async ({ page }) => {
+  await signIn(page, "vera");
+  await page.goto("/settings/lists");
+  await page.getByRole("button", { name: "New category" }).click();
+  const form = page.getByRole("form", { name: "New category" });
+  await form.getByLabel("Name").fill("Typed before");
+  await page.route(/\/api\/(me|categories)/, (r) => r.fulfill({ status: 401, body: "" }));
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("You were signed out.")).toBeVisible();
+  await expect(form).toBeHidden();
+  await shot(page, "signed-out");
+  await page.unroute(/\/api\/(me|categories)/); // signed in again in another tab
+  await expect(form).toBeVisible({ timeout: 15_000 });
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Typed before/ })).toBeVisible();
+});
+
 test("the menu names the modules", async ({ page }) => {
   await signIn(page, "mina");
   const menu = page.getByRole("navigation", { name: "Main" });

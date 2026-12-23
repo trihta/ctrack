@@ -191,7 +191,7 @@ function Leaving({ community, meId }: { community: Community; meId?: string }) {
       <details>
         <summary className="muted">Delete {community.name}</summary>
         <form className="fields" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); remove.mutate(undefined, gone); }}>
-          <p>{owned.isSuccess ? (goes.length ? <>This also deletes what it owns: <b>{goes.join(", ")}</b>. </> : "It owns nothing itself. ") : ""}What members shared stays with them. This can't be undone.</p>
+          <p>{owned.isSuccess ? (goes.length ? <>This also deletes what it owns: <b>{goes.join(", ")}</b>. </> : "It owns nothing itself. ") : ""}What members shared stays with them, and so do their own planned costs, list lines and forecasts, also those about something that is deleted. This can't be undone.</p>
           <Field label={`Type ${community.name} to confirm`} wide><input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></Field>
           <button className="danger" disabled={typed.trim() !== community.name.trim() || !owned.isSuccess || remove.isPending}>Delete for good</button>
         </form>

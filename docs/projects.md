@@ -6,7 +6,7 @@ Last updated: 2026-12-22
 
 ## Data
 
-- `projects`: name, currency (one per project), budget, reserve in percent, dates, `status` planning, active or done. Private, shared or a community's own, like everything else (sharing.md).
+- `projects`: name, currency (one per project), budget, reserve in percent, dates, `status` planning, active or done. Private, shared or a community's own, like everything else (sharing.md). The currency can change only while nothing has a price, a planned payment or spending (trigger, 0027). Status and a line's state have small endpoints of their own (`/status`, `/state`), so a click doesn't send back old values of the rest.
 - `project_sections` and `project_lines`: what is needed, with quantity, unit, price each, contact, link, note and `state` idea, decided or bought. The database makes sure a line's section is of the same project.
 - `project_offers`: alternatives for a line, priced per unit. With offers, the chosen one gives the line's price and exactly one is chosen; without, the line's own price counts. A line without any price is counted as "no price yet", never as zero.
 

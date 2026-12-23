@@ -105,7 +105,7 @@ function ItemPanel({ id }: { id: string }) {
   const [due, setDue] = useState(today());
   const [expected, setExpected] = useState("");
   const addRecurring = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(detail.data?.item, null)), [["item", id], ["planned"]]);
-  const done = useAction((rid: string) => api.post(`/api/recurring/${rid}/done`, {}), [["item", id]]);
+  const done = useAction((r: { id: string; nextDue: string }) => api.post(`/api/recurring/${r.id}/done`, { dueOn: r.nextDue }), [["item", id], ["planned"]]);
   const home = useHomeName();
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
@@ -137,7 +137,7 @@ function ItemPanel({ id }: { id: string }) {
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
           <span>{r.name} <span className="muted">every {r.intervalCount > 1 ? `${r.intervalCount} ` : ""}{r.intervalUnit}{r.intervalCount > 1 ? "s" : ""} · next {date(r.nextDue)}</span></span>
-          <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" onClick={() => done.mutate(r.id)}>Done</button></span>
+          <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" disabled={done.isPending} onClick={() => done.mutate(r)}>Done</button></span>
         </div>
       ))}
       <form

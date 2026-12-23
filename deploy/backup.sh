@@ -3,10 +3,19 @@
 # copy offsite with rclone, keep 30 days. Cron: 0 3 * * * /opt/ctrack/backup.sh
 set -euo pipefail # a dump that breaks off must not count as a backup
 cd "$(dirname "$0")"
-. ./.env
+
+# Only the two values needed here. .env is written for docker compose, not for a shell: a value may hold spaces, $ or &.
+setting() {
+  local v
+  v=$(sed -n "s/^$1=//p" .env | tail -n 1 | sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e "s/^\([\"']\)\(.*\)\1\$/\2/")
+  [ -n "$v" ] || { echo "$1 is not set in $PWD/.env; no backup was made" >&2; return 1; }
+  printf '%s' "$v"
+}
+BACKUP_AGE_RECIPIENT=$(setting BACKUP_AGE_RECIPIENT)
+BACKUP_RCLONE_REMOTE=$(setting BACKUP_RCLONE_REMOTE)
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-out="/var/backups/ctrack"
+out="${BACKUP_DIR:-/var/backups/ctrack}"
 mkdir -p "$out"
 
 for db in ctrack ctrack_admin; do

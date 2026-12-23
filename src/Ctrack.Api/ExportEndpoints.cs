@@ -59,7 +59,7 @@ public static class ExportEndpoints
             left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
             """),
         ("forecasts", """
-            select f.name as forecast, f.currency::text as currency, r.kind, coalesce(k.name, r.grp, a.name) as row, r.grp is not null as "wholeGroup",
+            select f.name as forecast, f.currency::text as currency, r.kind, coalesce(k.name, r.grp, a.name, r.label) as row, r.grp is not null as "wholeGroup",
                    (f.starts_on + make_interval(months => (p.n::int - 1) * f.months / f.parts))::date as "from", f.months / f.parts as months, p.minor * 0.01 as amount
             from app.forecasts f join app.forecast_rows r on r.forecast_id = f.id cross join unnest(r.amounts) with ordinality p(minor, n)
             left join app.categories k on k.id = r.category_id left join app.accounts a on a.id = r.account_id where own(f) order by f.starts_on, f.id, r.kind desc, r.id, p.n

@@ -66,7 +66,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
             _state.Save(directory);
             int? copies = null;
             // A copy without some of the documents doesn't replace older ones, which may still have them.
-            if (!whole) log.WriteLine("The server could not read some documents, so they are missing in this copy (documents/MISSING.txt). Older copies are kept.");
+            if (!whole) log.WriteLine($"The server could not read some documents, so they are missing in this copy{(settings.System ? "" : " (documents/MISSING.txt)")}. Older copies are kept.");
             try { copies = !whole ? store.Copies().Count : store.Tidy(settings.KeepLast, settings.KeepMonths, _now(), name); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.WriteLine("Old copies could not be looked through; next time."); }
             (_error, _failures) = (null, 0);

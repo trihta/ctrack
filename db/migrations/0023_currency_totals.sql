@@ -9,9 +9,13 @@ $$;
 
 -- ---------- receipts say what currency their lines are in ----------
 -- The entry has the account's currency, which can be another one: a card payment abroad.
-alter table app.receipts add column currency char(3) references app.currencies (code);
+-- Accounts from before 0014 may be in a currency that is no longer in use (HRK, BGN). They stay possible: known, but not offered.
+insert into app.currencies (code, name, type, decimals, active)
+select distinct currency, currency, 'fiat', 2, false from app.accounts where currency ~ '^[A-Z]{3}$' on conflict do nothing;
+alter table app.receipts add column currency char(3);
 update app.receipts r set currency = e.currency from app.entries e where e.id = r.entry_id;
 alter table app.receipts alter column currency set not null;
+alter table app.receipts add constraint receipts_currency_known foreign key (currency) references app.currencies (code) not valid; -- like accounts, 0014
 -- For the version before this one, which doesn't send it.
 create function app.receipt_currency() returns trigger
 language plpgsql security definer set search_path = app, pg_temp as $$

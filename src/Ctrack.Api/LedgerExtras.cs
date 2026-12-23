@@ -148,7 +148,9 @@ public static class LedgerExtras
                        e.account_id as "accountId", a.name as "accountName", e.visibility, e.source,
                        e.created_by as "createdBy", u.display_name as "createdByName",
                        (d.entry_id is not null) as "hasDetails", d.payee_text as payee, cat.name as category
-                from app.entries e
+                -- The newest ones first, then what belongs to them: the details' rules are looked at for these only.
+                from (select * from app.entries x where exists (select 1 from app.accounts y where y.id = x.account_id)
+                      order by x.occurred_on desc, x.created_at desc limit @n) e
                 join app.accounts a on a.id = e.account_id
                 left join app.users u on u.id = e.created_by
                 left join app.entry_details d on d.entry_id = e.id
@@ -223,7 +225,7 @@ public static class LedgerExtras
                 select distinct on (lower(name)) name, "defaultCategoryId", listed from (
                   select trim(name) as name, default_category_id as "defaultCategoryId", true as listed, 1 as n from app.payees
                   union all
-                  select trim(payee_text), null, false, 2 from app.entry_details where trim(payee_text) <> '') x
+                  select k, null, false, 2 from app.contact_names() k) x
                 order by lower(name), n, "defaultCategoryId" nulls last
                 limit 2000
                 """).RowsAsync())));

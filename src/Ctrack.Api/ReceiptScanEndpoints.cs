@@ -130,6 +130,16 @@ public static class ReceiptScanEndpoints
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
+        // Once more, by whoever reads the person's receipts now: after a failure, or when no reader was set up.
+        api.MapPost("/receipts/scans/{id:guid}/retry", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.receipt_scans set status = 'pending', error = null, reader = null, agent_id = null where id = @id and status = 'failed' and image is not null")
+                .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n == 0) return Results.Conflict("Only a photo that could not be read can be read again");
+            await Cmd(c, t, "select app.route_scan(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            return Results.NoContent();
+        }));
+
         api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor", result ->> 'currency' as currency,

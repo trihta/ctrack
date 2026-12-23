@@ -2,7 +2,7 @@
 Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Backups) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
 Code: db/migrations/0019_backups.sql, src/Ctrack.BackupAgent, src/Ctrack.AgentBase, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Data
 
@@ -43,7 +43,7 @@ Revoking the computer or disabling the account ends all of them at once.
 
 The export (CSV per list, `data.json`, receipt photos, every version of the documents in `documents/`, also of those in the bin) and `restore/<table>.jsonl`: the rows as stored, with their ids, taken in one repeatable-read transaction as the owner. "Own" includes what one's communities own, because such records have no other owner; details that a member keeps private stay hidden, and so does the bank's reference of other people's entries. `ExportEndpoints.Raw` lists the tables; a new table with users' data belongs there or on the test's list of exceptions. Left out: sign-in identities, bank connections, other people's memberships, paired programs.
 
-A document the server can't read is listed in `documents/MISSING.txt`, told on the page and in `X-Missing-Files`; the program then keeps its older copies.
+A document the server can't read is listed in `documents/MISSING.txt`, told on the page and in `X-Missing-Files`; the program then keeps its older copies. The server's copy says it the same way (from 0027; the first published program, 0.1.0-rc1, doesn't know the header yet and tidies as usual).
 
 Loading a copy back into cTrack is not possible yet.
 

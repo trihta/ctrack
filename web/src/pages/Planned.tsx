@@ -146,6 +146,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [name, setName] = useState(plan?.name ?? "");
   const [amount, setAmount] = useState(minorToInput(plan?.expectedMinor));
   const [due, setDue] = useState(plan?.nextDue ?? today());
+  const [seenDue] = useState(plan?.nextDue); // when this was opened: someone may pay it before it is saved
   const [every, setEvery] = useState(plan?.intervalUnit ?? "");
   const [count, setCount] = useState(String(plan?.intervalCount ?? 1));
   const [categoryId, setCategoryId] = useState(plan?.categoryId ?? "");
@@ -168,7 +169,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
-        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency,
+        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency, seenDue,
       }, { onSuccess: onClose });
     }}>
       <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
