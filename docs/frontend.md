@@ -33,6 +33,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
 - Defaults have two levels, system (admin console) and user: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
 - `src/home.ts`: whose a record is ("Belongs to"); create and save through `createIn`/`saveIn`, which also hand over. `ShareSelect`, `GiveTo` and `useHomeName` in `ui.tsx` show it.
+- `src/budget.tsx`: how a project's budget stands, on its page and its card.
 - `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (Agent - OCR), Backups (Agent - Backup), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 

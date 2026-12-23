@@ -11,8 +11,12 @@ public sealed record ProjectBody(string Name, string? Note, string? Currency, lo
 public sealed record SectionBody(string Name);
 /// <param name="State">idea, decided or bought.</param>
 public sealed record ProjectLineBody(Guid SectionId, string Text, decimal? Qty, string? Unit, long? UnitPriceMinor, string? Contact, string? Link, string? Note, string? State);
-public sealed record OfferBody(string Name, long UnitPriceMinor, string? Link, bool Chosen);
-public sealed record OffersBody(OfferBody[] Offers);
+public sealed record OfferBody(string Name, long UnitPriceMinor, string? Link, string? Note);
+/// <summary>A purchase for a project: a new entry (with account, amount and day) or one that is in the ledger already (only its id).</summary>
+/// <param name="EntryId">For a new entry chosen by the caller, so that sending it twice saves it once.</param>
+/// <param name="LineId">What was bought; null: spending that belongs to no line.</param>
+/// <param name="Bought">The line is bought with it.</param>
+public sealed record ProjectPurchaseBody(Guid EntryId, Guid? LineId, bool Bought, Guid? AccountId = null, long? AmountMinor = null, DateOnly? PaidOn = null, string? Payee = null, string? Visibility = null);
 public sealed record PlanLineBody(DateOnly DueOn, long AmountMinor, Guid? AccountId);
 public sealed record BuyLineBody(Guid? ListId);
 public sealed record EntryProjectBody(Guid? ProjectId, Guid? LineId);
@@ -32,7 +36,7 @@ public static class ProjectEndpoints
                app.can_edit_shared(p.owner_id, p.shared_account_id, p.community_id) is true as "canEdit",
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
-               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
+               t.with_reserve_minor as "withReserveMinor", t.committed_minor as "committedMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
         from app.projects p join app.project_totals t on t.project_id = p.id
         """;
 
@@ -55,7 +59,7 @@ public static class ProjectEndpoints
                                  from app.recurring_costs r where r.project_line_id = l.id and r.active), '[]') as planned,
                        coalesce((select json_agg(json_build_object('list', coalesce(sl.name, 'General'), 'done', s.done_at is not null) order by s.created_at)
                                  from app.shopping_items s left join app.shopping_lists sl on sl.id = s.list_id where s.project_line_id = l.id), '[]') as "toBuy",
-                       coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'unitPriceMinor', o.unit_price_minor, 'link', o.link, 'chosen', o.chosen) order by o.position)
+                       coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'unitPriceMinor', o.unit_price_minor, 'link', o.link, 'note', o.note, 'chosen', o.chosen) order by o.position)
                                  from app.project_offers o where o.line_id = l.id), '[]') as offers
                 from app.project_lines l join app.project_line_totals t on t.id = l.id where l.project_id = @id order by l.position
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
@@ -63,7 +67,13 @@ public static class ProjectEndpoints
                 select entry_id as "entryId", line_id as "lineId", occurred_on as "occurredOn", minor, recorded_by as "recordedBy", mine, contact, category, account, details_hidden as "detailsHidden"
                 from app.project_spending(@id) order by occurred_on desc, entry_id
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
-            return Results.Ok(new { project, sections, lines, spending });
+            // The list that was used last for this project: the next line goes there without asking.
+            var lastList = await Cmd(c, t, """
+                select s.list_id as id, coalesce(sl.name, 'General') as name
+                from app.shopping_items s join app.project_lines l on l.id = s.project_line_id left join app.shopping_lists sl on sl.id = s.list_id
+                where l.project_id = @id and (s.list_id is null or app.can_edit_shared(sl.owner_id, sl.shared_account_id, sl.community_id)) order by s.created_at desc, s.id limit 1
+                """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+            return Results.Ok(new { project, sections, lines, spending, lastList });
         }));
 
         api.MapPost("/projects", (ProjectBody b, HttpContext ctx, Db db) =>
@@ -105,7 +115,12 @@ public static class ProjectEndpoints
                 Changed(await Cmd(c, t, "update app.projects set status = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
         api.MapPut("/project-lines/{id:guid}/state", (Guid id, StateBody b, HttpContext ctx, Db db) =>
             b.State is not ("idea" or "decided" or "bought") ? Task.FromResult(Results.BadRequest("Unknown state")) : Run(ctx, db, async (c, t) =>
-                Changed(await Cmd(c, t, "update app.project_lines set state = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
+            {
+                var n = await Cmd(c, t, "update app.project_lines set state = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                // Also ticked on the purchase lists, or somebody buys it again.
+                if (n > 0 && b.State == "bought") await Cmd(c, t, "select app.project_line_bought(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return Changed(n);
+            }));
 
         api.MapDelete("/projects/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
@@ -198,6 +213,30 @@ public static class ProjectEndpoints
             return Results.Created($"/api/shopping/{item}", new { id = item });
         }));
 
+        // One step: the entry, its place in the project and the line's state, all or nothing.
+        api.MapPost("/projects/{id:guid}/purchases", (Guid id, ProjectPurchaseBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.EntryId == Guid.Empty) return Task.FromResult(Results.BadRequest("The entry has no id"));
+            if (b.Bought && b.LineId is null) return Task.FromResult(Results.BadRequest("Say what was bought"));
+            if (b.AccountId is not null && b.AmountMinor is not > 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.AccountId is not null && b.PaidOn is not { Year: >= 1970 }) return Task.FromResult(Results.BadRequest("Date is required"));
+            if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var done = (string?)await Cmd(c, t, "select app.project_buy(@id, @line, @entry, @account, @amount, @on, @payee, @vis, @bought)")
+                    .P("id", id, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).P("entry", b.EntryId, NpgsqlDbType.Uuid).P("account", b.AccountId, NpgsqlDbType.Uuid)
+                    .P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("on", b.PaidOn, NpgsqlDbType.Date).P("payee", b.Payee, NpgsqlDbType.Text).P("vis", b.Visibility, NpgsqlDbType.Text).P("bought", b.Bought, NpgsqlDbType.Boolean).ExecuteScalarAsync();
+                if (done == "saved" && b.AccountId is not null) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.create", b.EntryId.ToString());
+                return done switch
+                {
+                    "saved" or "again" => Results.Ok(new { id = b.EntryId }),
+                    "bought" => Results.Conflict("Someone has already entered this purchase. Reload the page to see it."),
+                    "taken" => Results.Conflict("This entry already counts in a project."),
+                    _ => Results.Conflict("This purchase was already saved, but with other values. Reload the page and change the saved one."),
+                };
+            });
+        });
+
         // The caller's own entries that could belong to this project: right currency, not yet in one, newest first.
         api.MapGet("/projects/{id:guid}/candidates", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
@@ -205,7 +244,7 @@ public static class ProjectEndpoints
                 from app.projects p join app.entries e on e.currency = p.currency and e.created_by = app.current_user_id() and e.kind in ('expense', 'income')
                 join app.accounts a on a.id = e.account_id left join app.entry_details d on d.entry_id = e.id
                 where p.id = @id and e.occurred_on > current_date - 400 and not exists (select 1 from app.project_entries x where x.entry_id = e.id)
-                order by e.occurred_on desc, e.created_at desc limit 300
+                order by e.occurred_on desc, e.created_at desc limit 1000
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
 
         api.MapGet("/entries/{id:guid}/project", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
@@ -222,30 +261,55 @@ public static class ProjectEndpoints
             return Results.NoContent();
         }));
 
-        // The offers of a line, all at once: what is sent replaces what was there.
-        api.MapPut("/project-lines/{id:guid}/offers", (Guid id, OffersBody b, HttpContext ctx, Db db) =>
+        // ---------- offers ----------
+        // One at a time and each with its own id, because notes and files belong to it. One of a line's offers is always the chosen one.
+        api.MapPost("/project-lines/{id:guid}/offers", (Guid id, OfferBody b, HttpContext ctx, Db db) =>
         {
-            if (b.Offers is null || b.Offers.Length > 20) return Task.FromResult(Results.BadRequest("Send up to 20 offers"));
-            if (b.Offers.Length > 0 && b.Offers.Count(o => o.Chosen) != 1) return Task.FromResult(Results.BadRequest("Choose one of the offers"));
-            if (b.Offers.Any(o => string.IsNullOrWhiteSpace(o.Name) || o.UnitPriceMinor < 0)) return Task.FromResult(Results.BadRequest("Every offer needs a name and a price"));
-            if (b.Offers.Any(o => !LinkOk(o.Link))) return Task.FromResult(Results.BadRequest("A link starts with https://"));
+            if (Wrong(b) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
             return Run(ctx, db, async (c, t) =>
             {
-                // Takes the row, so two people saving at once don't mix their offers; also says whether the line may be changed.
+                // Takes the line, so that two first offers at once don't both become the chosen one.
                 if (await Cmd(c, t, "select 1 from app.project_lines where id = @id and app.can_edit_project(project_id) for update").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null)
                     return Results.NotFound();
-                await Cmd(c, t, "delete from app.project_offers where line_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-                for (var i = 0; i < b.Offers.Length; i++)
-                {
-                    var o = b.Offers[i];
-                    await Cmd(c, t, "insert into app.project_offers (line_id, name, unit_price_minor, link, chosen, position) values (@id, @name, @price, @link, @chosen, @n)")
-                        .P("id", id, NpgsqlDbType.Uuid).P("name", o.Name.Trim(), NpgsqlDbType.Text).P("price", o.UnitPriceMinor, NpgsqlDbType.Bigint)
-                        .P("link", Text(o.Link), NpgsqlDbType.Text).P("chosen", o.Chosen, NpgsqlDbType.Boolean).P("n", i, NpgsqlDbType.Integer).ExecuteNonQueryAsync();
-                }
-                return Results.NoContent();
+                var offer = await Values(Cmd(c, t, """
+                    insert into app.project_offers (line_id, name, unit_price_minor, link, note, chosen, position)
+                    select @id, @name, @price, @link, @note, count(*) = 0, coalesce(max(position) + 1, 0) from app.project_offers where line_id = @id having count(*) < 20
+                    returning id
+                    """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+                return offer is null ? Results.BadRequest("A line has up to 20 offers") : Results.Created($"/api/project-offers/{offer}", new { id = offer });
             });
         });
+
+        api.MapPut("/project-offers/{id:guid}", (Guid id, OfferBody b, HttpContext ctx, Db db) =>
+            Wrong(b) is { } wrong ? Task.FromResult(Results.BadRequest(wrong)) : Run(ctx, db, async (c, t) =>
+                Changed(await Values(Cmd(c, t, "update app.project_offers set name = @name, unit_price_minor = @price, link = @link, note = @note where id = @id"), b)
+                    .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
+
+        api.MapPut("/project-offers/{id:guid}/chosen", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            if (await LineOfAsync(c, t, id) is not { } line) return Results.NotFound();
+            await Cmd(c, t, "update app.project_offers set chosen = false where line_id = @line and chosen and id <> @id").P("line", line, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return Changed(await Cmd(c, t, "update app.project_offers set chosen = true where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync());
+        }));
+
+        // Its documents stay. When it was the chosen one, the cheapest of the others is.
+        api.MapDelete("/project-offers/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            if (await LineOfAsync(c, t, id) is not { } line) return Results.NotFound();
+            var n = await Cmd(c, t, "delete from app.project_offers where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            await Cmd(c, t, """
+                update app.project_offers set chosen = true
+                where id = (select id from app.project_offers where line_id = @line order by unit_price_minor, position, id limit 1)
+                  and not exists (select 1 from app.project_offers where line_id = @line and chosen)
+                """).P("line", line, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return Changed(n);
+        }));
     }
+
+    /// <summary>The line of an offer, held until the end, so that two people choosing or deleting at once take turns. Null: not there, or not theirs to change.</summary>
+    private static async Task<Guid?> LineOfAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid offer) =>
+        await Cmd(c, t, "select l.id from app.project_lines l where l.id = (select line_id from app.project_offers where id = @id) and app.can_edit_project(l.project_id) for update")
+            .P("id", offer, NpgsqlDbType.Uuid).ExecuteScalarAsync() as Guid?;
 
     /// <summary>Whoever plans or buys something has decided on it.</summary>
     private static Task DecidedAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid line) =>
@@ -281,6 +345,14 @@ public static class ProjectEndpoints
         : b.UnitPriceMinor is < 0 ? "The price can't be below zero"
         : !LinkOk(b.Link) ? "A link starts with https://"
         : b.State is not (null or "idea" or "decided" or "bought") ? "Unknown state" : null;
+
+    private static string? Wrong(OfferBody b) =>
+        string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 200 ? "Enter who or what, up to 200 characters"
+        : b.UnitPriceMinor < 0 ? "The price can't be below zero"
+        : !LinkOk(b.Link) ? "A link starts with https://" : null;
+
+    private static NpgsqlCommand Values(NpgsqlCommand cmd, OfferBody b) => cmd
+        .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("price", b.UnitPriceMinor, NpgsqlDbType.Bigint).P("link", Text(b.Link), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text);
 
     private static NpgsqlCommand Values(NpgsqlCommand cmd, ProjectBody b) => cmd
         .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text).P("currency", b.Currency!.Trim().ToUpperInvariant(), NpgsqlDbType.Text)

@@ -11,7 +11,7 @@ namespace Ctrack.Api;
 /// <param name="NoticeDays">How many days before the end something has to be done, like cancelling a contract.</param>
 public sealed record DocumentBody(string Title, string? Type, string? Party, string? Note, string[]? Tags, DateOnly? ValidFrom, DateOnly? ValidUntil, int? NoticeDays, Guid? CommunityId = null);
 public sealed record SearchBody(string? Text);
-/// <param name="Kind">account, entry, planned, item or project.</param>
+/// <param name="Kind">account, entry, planned, item, project, project-line or offer.</param>
 public sealed record DocumentLinkBody(string Kind, Guid RecordId);
 
 /// <summary>
@@ -29,6 +29,7 @@ public static class DocumentEndpoints
     private static readonly Dictionary<string, string> LinkColumns = new()
     {
         ["account"] = "account_id", ["entry"] = "entry_id", ["planned"] = "planned_id", ["item"] = "item_id", ["project"] = "project_id",
+        ["project-line"] = "project_line_id", ["offer"] = "offer_id",
     };
 
     private const string DocumentSql = """
@@ -39,11 +40,14 @@ public static class DocumentEndpoints
                app.can_delete_document(d.owner_id, d.community_id) as "canDelete",
                v.id as "versionId", v.no as "versionNo", v.file_name as "fileName", v.content_type as "contentType", v.bytes, d.source, (v.text_at is null) as "textMissing",
                coalesce((select json_agg(json_build_object('id', l.id, 'kind', case when l.account_id is not null then 'account' when l.entry_id is not null then 'entry'
-                                                             when l.planned_id is not null then 'planned' when l.item_id is not null then 'item' else 'project' end,
-                                                           'recordId', coalesce(l.account_id, l.entry_id, l.planned_id, l.item_id, l.project_id),
-                                                           'name', coalesce(a.name, r.name, i.name, p.name, ed.payee_text, 'Entry'), 'on', e.occurred_on) order by l.created_at)
+                                                             when l.planned_id is not null then 'planned' when l.item_id is not null then 'item'
+                                                             when l.project_line_id is not null then 'project-line' when l.offer_id is not null then 'offer' else 'project' end,
+                                                           'recordId', coalesce(l.account_id, l.entry_id, l.planned_id, l.item_id, l.project_id, l.project_line_id, l.offer_id),
+                                                           'name', coalesce(a.name, r.name, i.name, p.name, pl.text, o.name || ' (' || ol.text || ')', ed.payee_text, 'Entry'),
+                                                           'projectId', coalesce(p.id, pl.project_id, ol.project_id), 'on', e.occurred_on) order by l.created_at)
                          from app.document_links l left join app.accounts a on a.id = l.account_id left join app.recurring_costs r on r.id = l.planned_id
                          left join app.items i on i.id = l.item_id left join app.projects p on p.id = l.project_id
+                         left join app.project_lines pl on pl.id = l.project_line_id left join app.project_offers o on o.id = l.offer_id left join app.project_lines ol on ol.id = o.line_id
                          left join app.entries e on e.id = l.entry_id left join app.entry_details ed on ed.entry_id = l.entry_id
                          where l.document_id = d.id), '[]') as links
         from app.documents d
