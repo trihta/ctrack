@@ -20,6 +20,9 @@ create role ctrack_worker login password :'worker_pw';
 create role ctrack_admin login password :'admin_pw';
 create role ctrack_admin_identity login password :'admin_identity_pw';
 
+-- The admin console's Database page asks functions of ctrack_owner what these two are doing (0025_admin_operations.sql).
+grant ctrack_app, ctrack_worker to ctrack_owner with inherit true, set false;
+
 create database ctrack owner ctrack_owner;
 create database ctrack_admin owner ctrack_admin_identity;
 

@@ -2,7 +2,7 @@
 Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
 Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
 Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## The stack on the server
 
@@ -15,20 +15,21 @@ Last updated: 2026-12-22
 | backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | `ctrack-api` | backend, edge | through Caddy only |
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
-| admin | `ctrack-admin` | backend, adminnet | `ADMIN_BIND:8081` (VPN address) |
+| admin | `ctrack-admin` | backend, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
+| docker-gate | `ctrack-docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
 | caddy | `caddy:2` | edge | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
 Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
 
-All four .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user, and listen on 8080 inside the container.
+All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user (except `docker-gate`, see security-privacy.md), and listen on 8080 inside the container.
 
 ## Workflows
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker**: builds all four images. |
+| `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker-gate**: the Docker gate with the real stack file and Docker: what it gives out and refuses, who reaches it, and that PostgreSQL logs no contents (`deploy/docker-gate.test.sh`). **docker**: builds all five images. |
 | `backup-agent.yml` | pull requests that change it; by hand; tag `backup-v*` | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
 | `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |

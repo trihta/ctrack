@@ -19,7 +19,7 @@ public sealed record IntegrationRow(string Provider, string Status, long Connect
 /// Reads the user database as the ctrack_admin role. That role has column grants on the user
 /// directory, job status and integration health only; any query touching accounts or entries fails.
 /// </summary>
-public sealed class AdminData(NpgsqlDataSource data)
+public sealed partial class AdminData(NpgsqlDataSource data)
 {
     public async Task<bool> DatabaseOkAsync()
     {

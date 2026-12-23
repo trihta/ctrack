@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @if (ViewData["Refresh"] is string refresh) { <meta http-equiv="refresh" content="@refresh"> }
     <title>@ViewData["Title"] · cTrack admin</title>
     <style>
         /* Same look as the web app (web/src/styles.css). */
@@ -23,12 +24,20 @@
         input, button, select { font: inherit; min-height: 44px; border-radius: 6px; border: 1px solid #c5cfca; background: #fff; color: inherit; padding: 0 14px; }
         button { cursor: pointer; font-weight: 600; } td button { min-height: 36px; }
         input:focus-visible, button:focus-visible { outline: 2px solid #007a47; outline-offset: 2px; }
-        nav { display: flex; gap: 4px; } nav a { padding: 10px 12px; border-radius: 6px; color: inherit; text-decoration: none; font-weight: 500; }
+        nav { display: flex; flex-wrap: wrap; gap: 4px; } nav a { padding: 10px 12px; border-radius: 6px; color: inherit; text-decoration: none; font-weight: 500; }
         nav a:hover { background: #e8edea; } nav a[aria-current] { background: #e4f2eb; color: #007a47; }
         .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 20px 32px; max-width: 860px; align-items: center; }
         .settings label b, .settings label span { display: block; } .settings label span { color: #56605b; font-size: 13px; }
         .settings select, .settings input { width: 100%; } h2 .ok, h2 .warn { font-size: 14px; } button.primary { background: #007a47; border-color: #007a47; color: #fff; }
         @@media (max-width: 640px) { .settings { grid-template-columns: 1fr; gap: 8px; } .settings select { margin-bottom: 14px; } header { flex-wrap: wrap; } }
+        a.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid #c5cfca; border-radius: 6px; color: inherit; text-decoration: none; font-weight: 600; }
+        td small { display: block; color: #56605b; } td.query { font: 13px/1.45 ui-monospace, monospace; overflow-wrap: anywhere; min-width: 240px; } .num { text-align: right; white-space: nowrap; }
+        .ask { border: 1px solid #c5cfca; border-radius: 8px; padding: 16px; margin: 0 0 20px; max-width: 760px; } .ask div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .filter { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 0 0 16px; } .filter label { display: grid; gap: 4px; font-size: 13px; color: #56605b; }
+        .filter input, .filter select { color: #17211d; max-width: 100%; } .filter label.check { display: flex; align-items: center; gap: 8px; min-height: 44px; } .filter .check input { min-height: 0; width: 18px; height: 18px; }
+        .log { list-style: none; margin: 0; padding: 0; border: 1px solid #dfe5e2; border-radius: 8px; } .log li { padding: 8px 12px; border-bottom: 1px solid #dfe5e2; } .log li:last-child { border-bottom: 0; }
+        .log .head { font-size: 13px; color: #56605b; } .log .error { border-left: 4px solid #b3261e; } .log .warning { border-left: 4px solid #b26a00; } .log b { font-weight: 600; } .log .error b { color: #b3261e; } .log .warning b { color: #8a5200; }
+        .log pre { margin: 2px 0 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
         .ok { color: #007a47; } .warn { color: #b3261e; } .muted { color: #56605b; }
         .card { max-width: 380px; margin: 10vh auto; border: 1px solid #dfe5e2; padding: 28px; border-radius: 8px; display: grid; gap: 14px; }
         .card label { display: grid; gap: 4px; font-size: 13px; color: #56605b; } .card input { font-size: 16px; color: #17211d; }
@@ -43,6 +52,9 @@
         var page = ViewContext.RouteData.Values["page"]?.ToString();
         <nav aria-label="Main">
             <a asp-page="/Index" aria-current="@(page == "/Index" ? "page" : null)">Overview</a>
+            <a asp-page="/Services" aria-current="@(page == "/Services" ? "page" : null)">Services</a>
+            <a asp-page="/Logs" aria-current="@(page == "/Logs" ? "page" : null)">Logs</a>
+            <a asp-page="/Database" aria-current="@(page is "/Database" or "/DatabaseTable" ? "page" : null)">Database</a>
             <a asp-page="/Settings" aria-current="@(page == "/Settings" ? "page" : null)">System defaults</a>
             <a asp-page="/Files" aria-current="@(page == "/Files" ? "page" : null)">Documents</a>
             <a asp-page="/Backups" aria-current="@(page == "/Backups" ? "page" : null)">Backups</a>

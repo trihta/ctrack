@@ -2,7 +2,7 @@
 Summary: How the ctrack VM is locked down: SSH keys only, firewall in two layers, the admin console and SSH behind a VPN, automatic security updates with reboots, and secrets kept out of reach. Each step says what it protects against, so you can judge changes later.
 Code: deploy/docker-compose.yml (ports, networks), deploy/.env.example (ADMIN_BIND), security/live-check.sh
 Related: install.md (the commands in order), security-privacy.md (what the app itself protects), tls-and-dns.md, operations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-23
 
 ## What is exposed, by design
 
@@ -66,6 +66,7 @@ Instead of a VPN, the admin console can be served by Caddy at `https://<domain>:
 | Deploy SSH key | GitHub environment `production` | the release workflow, after your approval |
 
 - Never commit `.env`; never paste secrets into issues or chat. If one leaks, rotate it (operations.md, "Rotate secrets").
+- Docker's socket is mounted into one container only, `docker-gate`, which nothing but the admin console can reach (security-privacy.md, "The Docker gate").
 - The `deploy` user is in the `docker` group, which is effectively root on the VM. Protect its SSH keys like root's.
 - Docker volumes are readable by root. That is why end-to-end encryption (security-privacy.md, phase 2) is the only protection against someone with root; until then, guarding the server is guarding the data.
 

@@ -1,0 +1,17 @@
+@page "/Database/{id}"
+@model DatabaseTableModel
+@{ ViewData["Title"] = Model.Table.Name; }
+<h1>@Model.Table.Name</h1>
+<p class="muted" style="margin:0 0 24px">@Model.Table.What <a asp-page="/Database">Back to Database</a></p>
+<div class="scroll"><table>
+    <thead><tr>@foreach (var (heading, _) in Model.Table.Columns) { <th scope="col">@heading</th> }</tr></thead>
+    <tbody>
+    @foreach (var row in Model.Rows.Rows) { <tr>@foreach (var value in row) { <td>@value</td> }</tr> }
+    @if (Model.Rows.Rows.Count == 0) { <tr><td colspan="@Model.Table.Columns.Count" class="muted">Nothing here.</td></tr> }
+    </tbody>
+</table></div>
+<p style="display:flex;gap:8px;align-items:center">
+    @if (Model.Number > 1) { <a class="button" asp-page="/DatabaseTable" asp-route-id="@Model.Table.Id" asp-route-number="@(Model.Number - 1)">Previous</a> }
+    <span class="muted">Page @Model.Number</span>
+    @if (Model.Rows.More) { <a class="button" asp-page="/DatabaseTable" asp-route-id="@Model.Table.Id" asp-route-number="@(Model.Number + 1)">Next</a> }
+</p>

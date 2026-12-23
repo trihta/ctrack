@@ -141,6 +141,24 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq age
       - run: bash deploy/system-backup.test.sh
 
+  # The Docker gate with the real stack file, image and Docker: what it gives out, what it refuses, who can reach it.
+  docker-gate:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: PROJECT=Ctrack.DockerGate
+          load: true
+          tags: ghcr.io/trihta/ctrack-docker-gate:ci
+          cache-from: type=gha,scope=Ctrack.DockerGate
+      - run: bash deploy/docker-gate.test.sh
+
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
     needs: changes
@@ -278,7 +296,7 @@ jobs:
     needs: build-test
     strategy:
       matrix:
-        project: [Ctrack.Api, Ctrack.Admin, Ctrack.Worker, Ctrack.Migrator]
+        project: [Ctrack.Api, Ctrack.Admin, Ctrack.DockerGate, Ctrack.Worker, Ctrack.Migrator]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

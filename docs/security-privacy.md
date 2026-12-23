@@ -1,17 +1,17 @@
 # Security and privacy
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
-Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0013_community_ownership.sql, src/Ctrack.Core/Db.cs
+Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0013_community_ownership.sql, 0025_admin_operations.sql, src/Ctrack.Core/Db.cs, src/Ctrack.DockerGate/
 Related: auth.md, admin.md, data-model.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Database roles
 
 | Role | Used by | Can |
 |---|---|---|
-| `ctrack_owner` | migrator | owns the schema; bypasses RLS as owner; never used by a running service |
+| `ctrack_owner` | migrator | owns the schema; bypasses RLS as owner; never used by a running service. Member of `ctrack_app` and `ctrack_worker` (without the right to act as them), so that the functions below can see their connections |
 | `ctrack_app` | API | read/write financial tables, always filtered by RLS |
 | `ctrack_worker` | worker | job queue, integrations, staging; writes entries *as the connection's user* under RLS |
-| `ctrack_admin` | admin console | user directory columns, user status, job and integration health, audit log; **nothing financial** |
+| `ctrack_admin` | admin console | user directory columns, user status, job and integration health, audit log, what the database is doing (without values); **nothing financial** |
 | `ctrack_admin_identity` | admin console | owns the separate `ctrack_admin` database of admin accounts |
 
 ## How RLS knows the user
@@ -45,6 +45,27 @@ Last updated: 2026-12-22
 
 Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTests, ApiHttpTests) prove these against a real PostgreSQL.
 
+## The console's Services, Logs and Database pages
+
+**Database.** `ctrack_admin` got no new grant on any table of the users', only on the list of applied migrations. Sizes, estimated row counts and dead rows come from PostgreSQL's own catalog, which every role can read. The page shows the contents of six technical tables, with a fixed list of columns in the code; there is no box for SQL. What other connections are doing comes from two functions (0025): `app.database_activity()` and `app.cancel_query()`, which stops only a query of the app or the worker, only the one that was seen, and only after 5 seconds. `pg_monitor` and `pg_read_all_stats` are not granted, because they would show the full text of every query. The text of a query leaves the database without its values (`app.query_shape`): everything written as a value becomes "?", then every word that is neither SQL nor a name in the schema does too, and the text ends where quoting gets complicated.
+
+**Logs.** cTrack's own services never log contents, but PostgreSQL by default logs a failed statement and the row it was about, .NET the value it couldn't read, and Caddy the address with a search in it. Two nets:
+1. PostgreSQL runs with `log_error_verbosity=terse`, `log_min_error_statement=panic` and without logging statements or parameters (`deploy/docker-compose.yml`), so it doesn't write them down at all.
+2. The Docker gate takes out what is left, before the console gets it and before searching: every line of PostgreSQL that isn't a plain message, quoted values, everything after "?" in an address, passwords and tokens, visitors' addresses and headers. In doubt a line is hidden (`LogText.cs`).
+
+## The Docker gate
+
+Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, three small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers three things: the state of this compose project's containers, their logs, and restarting `api`, `worker`, `backup`, `postgres` and `admin`. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
+
+- **It runs as root inside its container**, because the socket belongs to root and to a group whose number differs between servers; guessing it would break installs. It has no capabilities, can't gain any, and its file system is read-only. That limits accidents, not an attacker who takes over the gate itself: the socket is the power, whatever user holds it.
+- **There is no shared secret** between console and gate. It would have to sit in the console, so whoever took over the console would have it, and nobody else is on that network. It would only add a setting to every existing server.
+
+**What a stolen admin session can do now that it couldn't before:** see which services run and in which version, read the cleaned logs (user ids, paths, error messages), see table sizes and the shape of running queries, and make cTrack unusable for as long as it lasts by restarting services or stopping queries, each time with a line in the audit log. It could already disable every user. It can't read anyone's finances, change or delete data, see a password, or start, change or reach any other container.
+
+**What a compromised admin container can do in addition:** the same without the line in the audit log, because the console writes that line, not the gate (the gate's own log still notes every restart), and send anything to the gate. The gate reads one address and a few parameters, so a flaw there would have to be in its few hundred lines or in .NET's web server; **if there is one, the attacker has the whole server**, which was not one step away before. That is the price of this feature. To do without it, remove the service `docker-gate` from `docker-compose.yml`: Services and Logs then say that it is missing and everything else works.
+
+**Not solved:** a value without quotes in an unusual error message of .NET could get through the cleaning. `app.audit_log` can be read by the console's role, as before, but no page shows it yet.
+
 ## Audit log
 
 `app.audit_log` is insert-only for every role (no update/delete grants). API, worker and admin write to it for sharing changes, imports and admin actions.
@@ -54,7 +75,8 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 | Threat | Mitigation now | Phase 2 |
 |---|---|---|
 | Bug in an API endpoint | RLS still filters; tests cover the rules | same |
-| Admin console compromised | admin role has no financial grants (nor communities, agents, scans); separate DB for admin accounts; VPN only | same |
+| Admin console compromised | admin role has no financial grants (nor communities, agents, scans); separate DB for admin accounts; VPN only. Reaches Docker only through the gate: state, cleaned logs, restarts | same |
+| Docker gate compromised | the attacker is root on the server. Only the admin container can reach it; no packages, three fixed functions, no port, no way out | same: then see "Server root compromised" |
 | Agent token stolen | attacker can only read scans routed to that agent from then on; owner revokes it in one call | same |
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Disk or file backup copied | documents are AES-GCM encrypted, their keys are in the database, wrapped with a key from `.env` | same |
@@ -95,4 +117,5 @@ Decision: ADR 0005. Nothing below is built yet; the schema already has the colum
 - Never add a grant on a financial table to `ctrack_admin`.
 - Every new table: RLS on, policies per role, explicit grants, and a privacy test if it holds user data.
 - Never log request bodies, notes, payees or amounts.
+- Never give another service Docker's socket, and don't add a function to the gate that takes more than a service's name.
 - No secrets in the repo; configuration comes from the server's `.env`.

@@ -1,8 +1,8 @@
 # Architecture
-Summary: Four .NET services and PostgreSQL in Docker Compose on one VM. Caddy is the only public entry point; the admin console is published only on a VPN address.
-Code: src/Ctrack.Api, src/Ctrack.Admin, src/Ctrack.Worker, src/Ctrack.Migrator, src/Ctrack.Core, deploy/docker-compose.yml
+Summary: Five .NET services and PostgreSQL in Docker Compose on one VM. Caddy is the only public entry point; the admin console is published only on a VPN address.
+Code: src/Ctrack.Api, src/Ctrack.Admin, src/Ctrack.DockerGate, src/Ctrack.Worker, src/Ctrack.Migrator, src/Ctrack.Core, deploy/docker-compose.yml
 Related: deployment.md, security-privacy.md, integrations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-23
 
 ## Services
 
@@ -11,7 +11,8 @@ Last updated: 2026-12-21
 | caddy | TLS, static frontend, reverse proxy to `/api`, `/auth`, `/health` | none | public 80/443 |
 | api (`Ctrack.Api`) | User-facing JSON API, Google/Entra sign-in | `ctrack_app` | backend + edge |
 | worker (`Ctrack.Worker`) | Job queue, integrations, imports | `ctrack_worker` | backend + edge (needs outbound internet) |
-| admin (`Ctrack.Admin`) | Admin console, local accounts | `ctrack_admin` + own DB | backend + adminnet, port bound to `ADMIN_BIND` |
+| admin (`Ctrack.Admin`) | Admin console, local accounts | `ctrack_admin` + own DB | backend + adminnet + gatenet, port bound to `ADMIN_BIND` |
+| docker-gate (`Ctrack.DockerGate`) | The console's only way to Docker: state, logs and restarts of cTrack's own containers (security-privacy.md) | none | gatenet (internal, shared only with admin) |
 | migrator (`Ctrack.Migrator`) | Applies `db/migrations` then exits | `ctrack_owner` | backend |
 | postgres | Two databases: `ctrack` and `ctrack_admin` | — | backend (internal, no internet) |
 

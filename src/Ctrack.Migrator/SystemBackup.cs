@@ -20,11 +20,29 @@ public sealed partial class SystemBackup(string connectionString, string recipie
     [GeneratedRegex("^age1[a-z0-9]{58}$")]
     private static partial Regex Recipient();
 
+    /// <summary>
+    /// Lets the schema's owner see and stop what the app's and the worker's connections do (0025, the admin console's Database page).
+    /// New servers get this from deploy/postgres/init-roles.sh; only a superuser can add it later, and this is the one service that is.
+    /// The owner can read every table anyway, and SET false keeps it from acting as the two roles. Doing it again changes nothing.
+    /// </summary>
+    public static async Task AllowActivityAsync(string connectionString, CancellationToken ct)
+    {
+        await using var data = NpgsqlDataSource.Create(connectionString);
+        await using var grant = data.CreateCommand("grant ctrack_app, ctrack_worker to ctrack_owner with inherit true, set false");
+        await grant.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task RunAsync(CancellationToken ct)
     {
+        var allowed = false;
         while (!ct.IsCancellationRequested)
         {
-            try { await RunOnceAsync(ct); }
+            try
+            {
+                if (!allowed) await AllowActivityAsync(connectionString, ct);
+                allowed = true;
+                await RunOnceAsync(ct);
+            }
             // The database restarts or isn't migrated yet: the next round tries again.
             catch (NpgsqlException ex) { log.WriteLine($"The database can't be used now ({ex.SqlState ?? ex.GetType().Name})."); }
             try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }

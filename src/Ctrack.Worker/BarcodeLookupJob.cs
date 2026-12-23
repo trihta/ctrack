@@ -65,7 +65,7 @@ public sealed partial class BarcodeLookupJob(NpgsqlDataSource data, HttpClient h
         save.Parameters.Add(new NpgsqlParameter("category", NpgsqlDbType.Text) { Value = (object?)category ?? DBNull.Value });
         save.Parameters.Add(new NpgsqlParameter("quantity", NpgsqlDbType.Text) { Value = (object?)quantity ?? DBNull.Value });
         await save.ExecuteNonQueryAsync(ct);
-        log.LogInformation("Barcode {Barcode}: {Result}", barcode, found ? "found" : "not found");
+        log.LogInformation("Barcode lookup: {Result}", found ? "found" : "not found"); // not which one: it tells what someone bought
     }
 
     private static string? Text(JsonElement e, string property) =>

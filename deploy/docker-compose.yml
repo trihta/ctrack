@@ -7,6 +7,10 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    # By default PostgreSQL writes a failed statement and the row it was about into its log: people's payees, notes and amounts.
+    # These settings leave the error itself. The admin console's log page hides such lines too (docs/security-privacy.md).
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic", "-c", "log_statement=none",
+              "-c", "log_min_duration_statement=-1", "-c", "log_parameter_max_length=0", "-c", "log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CTRACK_OWNER_PASSWORD: ${CTRACK_OWNER_PASSWORD:?}
@@ -101,13 +105,34 @@ services:
       Admin__TrustProxyHeaders: ${CTRACK_ADMIN_ALLOW:+true}
       Backups__KeySet: ${BACKUP_AGE_RECIPIENT:+true}
       Files__KeySet: ${CTRACK_FILES_KEY:+true}
+      Docker__Gate: http://docker-gate:8080
     volumes:
       - adminkeys:/data/keys
     ports:
       - "${ADMIN_BIND:-127.0.0.1}:8081:8080"
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, adminnet]
+    networks: [backend, adminnet, gatenet]
+
+  # The only service that can reach Docker, which is as good as root on this server. It lets the admin console, and nobody else,
+  # list this project's containers, read their logs and restart some of them (docs/security-privacy.md, "The Docker gate").
+  # Root inside, because the socket belongs to root and to a group whose number differs from server to server; without any
+  # capability, with nothing it could write to and no way out.
+  docker-gate:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-docker-gate:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    mem_limit: 192m
+    environment:
+      Gate__Project: ${COMPOSE_PROJECT_NAME:-ctrack}
+      DOTNET_EnableDiagnostics: "0"   # no debugging socket, which would need a writable folder
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [gatenet]
 
   caddy:
     image: caddy:2
@@ -134,6 +159,8 @@ networks:
     internal: true   # Postgres is unreachable from outside and has no internet access
   edge: {}
   adminnet: {}
+  gatenet:
+    internal: true   # only the admin console and the Docker gate
 
 volumes:
   pgdata: {}
