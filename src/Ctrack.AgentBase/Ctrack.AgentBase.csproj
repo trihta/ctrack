@@ -4,6 +4,9 @@
     <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Ctrack.Versions/Ctrack.Versions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Ctrack.Tests" />
   </ItemGroup>
 </Project>

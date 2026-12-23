@@ -4,8 +4,24 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 has() { grep -Eq "^$1=[[:space:]]*[^[:space:]#]" .env; }
-running() { [ -n "$(docker compose ps -q postgres 2>/dev/null || true)" ]; }
-ask() { docker compose exec -T postgres psql -U postgres -d ctrack -Atc "$1" < /dev/null; }
+# What the database says, or nothing done: a new key in the place of one that is in use would make everything unreadable, so "I couldn't ask"
+# is never taken for "there is nothing". A server that never had a database has nothing.
+volumes=$(docker volume ls -q) || { echo "Docker doesn't answer, so it can't be seen which keys are in use. Nothing was changed." >&2; exit 1; }
+ask() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d ctrack -Atc "$1" < /dev/null; }
+# in_use <key> <table> [condition]: is there a row? An older version may not have the table yet.
+in_use() {
+  local there answer
+  grep -qx ctrack_pgdata <<< "$volumes" || return 1
+  there=$(ask "select to_regclass('app.$2') is not null") || there=""
+  [ "$there" != f ] || return 1
+  if [ "$there" = t ]; then
+    answer=$(ask "select case when exists (select 1 from app.$2 where ${3:-true}) then 'some' else 'none' end") || answer=""
+    [ "$answer" != none ] || return 1
+    [ "$answer" != some ] || return 0
+  fi
+  echo "$1 is not in $PWD/.env, and the database doesn't say whether something was stored with it. Start it (docker compose up -d postgres) and run this again. If the key was there before, put the old one back. Nothing was changed." >&2
+  exit 1
+}
 # Puts "name=value" lines in the place of empty ones of the same names, with nothing in between where .env is half written.
 put() {
   local line
@@ -20,11 +36,11 @@ put() {
 # The key the documents are encrypted with. A new one for a server that has documents already would hide that the old one is gone.
 if ! has CTRACK_FILES_KEY; then
   stored=""
-  folder=$(docker volume inspect -f '{{.Mountpoint}}' ctrack_files 2>/dev/null || true)
-  if [ -n "$folder" ]; then stored=$(sudo find "$folder" -type f -print -quit); fi
-  if [ -z "$stored" ] && running; then
-    if [ "$(ask "select to_regclass('app.document_versions') is not null")" = t ]; then stored=$(ask "select 'some' from app.document_versions limit 1"); fi
+  if grep -qx ctrack_files <<< "$volumes"; then
+    folder=$(docker volume inspect -f '{{.Mountpoint}}' ctrack_files)
+    stored=$(sudo find "$folder" -type f -print -quit) # when it can't look, this stops too
   fi
+  if [ -z "$stored" ] && in_use CTRACK_FILES_KEY document_versions; then stored=some; fi
   if [ -n "$stored" ]; then
     echo "Documents are stored here, but CTRACK_FILES_KEY is not in $PWD/.env. Put the old key back (password manager, or files.key.age of a backup); a new one can't open them. Nothing was changed." >&2
     exit 1
@@ -36,11 +52,9 @@ fi
 # The keys for signing in (docs/auth.md). As above: a new one is no use to passwords, second factors and secrets that are there already.
 for key in CTRACK_SIGNIN_KEY CTRACK_PASSWORD_KEY; do
   has "$key" && continue
-  if running && [ "$(ask "select to_regclass('app.local_accounts') is not null")" = t ]; then
-    if [ -n "$(ask "select 'some' from app.local_accounts limit 1")$(ask "select 'some' from app.sign_in_methods where has_secret limit 1")" ]; then
-      echo "People or methods for signing in depend on $key, but it is not in $PWD/.env. Put the old one back (password manager, or signin.keys.age of a backup). Nothing was changed." >&2
-      exit 1
-    fi
+  if in_use "$key" local_accounts || in_use "$key" sign_in_methods has_secret; then
+    echo "People or methods for signing in depend on $key, but it is not in $PWD/.env. Put the old one back (password manager, or signin.keys.age of a backup). Nothing was changed." >&2
+    exit 1
   fi
 done
 if ! has CTRACK_SIGNIN_KEY; then
@@ -54,7 +68,7 @@ if ! has CTRACK_SIGNIN_PUBLIC_KEY; then
   put "CTRACK_SIGNIN_PUBLIC_KEY=$made"
 fi
 if ! has CTRACK_PASSWORD_KEY; then
-  made=$(openssl rand -base64 32); put "CTRACK_PASSWORD_KEY=1:$made"
+  made=$(openssl rand -base64 32); put "CTRACK_PASSWORD_KEY=$made"
   echo "A key for passwords was made and put into .env."
 fi
 

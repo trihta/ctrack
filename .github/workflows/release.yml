@@ -2,13 +2,14 @@ name: release
 
 # Builds images to GitHub Container Registry and deploys to the server.
 # Run it by hand (Actions > release > Run workflow) or by pushing a tag like v0.1.0.
+# Each release gets the next build number, like server-105 (docs/versions.md).
 # With a version: goes back (or forward) to that release. Nothing is built but the web app; its images are there already, and the
 # stack files come from that version too, so they fit its images. docs/operations.md, Rollback.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Go back to an earlier release: its full commit SHA. Empty: release this branch."
+        description: "Go back to an earlier release: its build number, like 101, or its full commit SHA. Empty: release this branch."
         default: ""
   push:
     tags: ["v*"]
@@ -22,7 +23,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The number of this build, or the commit of the release to go back to. The number is taken before building, because it is in the
+  # images; if the release fails, a new commit takes the next one and this one is skipped. This job may write to the repository, for
+  # that one tag; it has no secrets and runs nothing but the script.
+  number:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    outputs:
+      build: ${{ steps.take.outputs.build }}
+      date: ${{ steps.take.outputs.date }}
+      commit: ${{ steps.take.outputs.commit }}
+      ocr-agent: ${{ steps.take.outputs.ocr-agent }}
+      backup-agent: ${{ steps.take.outputs.backup-agent }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - id: take
+        env:
+          ASKED: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          bash deploy/build-number.sh newest "$RUNNER_TEMP/releases.json" | tee "$RUNNER_TEMP/newest"
+          OCR=$(sed -n 's/^ocr-agent=//p' "$RUNNER_TEMP/newest"); BACKUP=$(sed -n 's/^backup-agent=//p' "$RUNNER_TEMP/newest")
+          if [ -n "$ASKED" ]; then
+            COMMIT=$(bash deploy/build-number.sh find "$ASKED")
+            bash deploy/build-number.sh back "$COMMIT" "$OCR" "$BACKUP"
+            echo "Going back to $ASKED, commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            bash deploy/build-number.sh check "$OCR" "$BACKUP"
+            COMMIT=$GITHUB_SHA
+            BUILD=$(bash deploy/build-number.sh take server)
+            echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+            echo "Server build $BUILD" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          { echo "commit=$COMMIT"; echo "date=$(date -u +%F)"; cat "$RUNNER_TEMP/newest"; } >> "$GITHUB_OUTPUT"
+
   images:
+    needs: number
     if: ${{ !inputs.version }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }
@@ -50,34 +90,33 @@ jobs:
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8   # v6
         with:
           context: .
-          build-args: PROJECT=${{ matrix.project }}
+          build-args: |
+            PROJECT=${{ matrix.project }}
+            CTRACK_BUILD=${{ needs.number.outputs.build }}
+            CTRACK_BUILD_DATE=${{ needs.number.outputs.date }}
+            CTRACK_NEWEST_OCR_AGENT=${{ needs.number.outputs.ocr-agent }}
+            CTRACK_NEWEST_BACKUP_AGENT=${{ needs.number.outputs.backup-agent }}
           pull: true          # always the newest patch of the .NET base images
           push: true
           sbom: true          # SBOM attestation stored with the image in GHCR
           provenance: mode=max
           tags: |
             ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ needs.number.outputs.build }}
             ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
           cache-from: type=gha,scope=${{ matrix.project }}
           cache-to: type=gha,mode=max,scope=${{ matrix.project }}
 
   # Runs the packages of the web app's build, so it gets nothing: no environment, no secrets, a token that can only read.
   web:
+    needs: number
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: { contents: read }
-    outputs:
-      version: ${{ steps.which.outputs.version }}
     steps:
-      - id: which
-        env: { ASKED: "${{ inputs.version }}" }
-        run: |
-          VERSION=${ASKED:-$GITHUB_SHA}
-          [[ "$VERSION" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The version is a full commit SHA, 40 characters"; exit 1; }
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with:
-          ref: ${{ steps.which.outputs.version }}
+          ref: ${{ needs.number.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with:
@@ -94,14 +133,14 @@ jobs:
   # The only job with the key of the server. It runs nothing that was downloaded: it copies files and gives commands.
   deploy:
     runs-on: ubuntu-latest
-    needs: [images, web]
+    needs: [number, images, web]
     if: ${{ !cancelled() && needs.web.result == 'success' && (needs.images.result == 'success' || (inputs.version && needs.images.result == 'skipped')) }}
     environment: production   # add required reviewers to this environment in repo settings
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with:
-          ref: ${{ needs.web.outputs.version }}
+          ref: ${{ needs.number.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
         with: { name: web, path: built }
@@ -134,7 +173,7 @@ jobs:
       - name: Pull and restart
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-          VERSION: ${{ needs.web.outputs.version }}   # 40 hex digits, checked above
+          VERSION: ${{ needs.number.outputs.commit }}   # 40 hex digits, checked above
         run: |
           ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f"
       - name: Reload the web server settings

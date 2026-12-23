@@ -2,10 +2,16 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG PROJECT
 WORKDIR /src
-COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY global.json compatibility.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
 COPY db/ db/
-RUN dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release -o /out /p:UseAppHost=false
+# From release.yml: the number of this build, its day, and the newest agents there are (docs/versions.md).
+ARG CTRACK_BUILD=dev
+ARG CTRACK_BUILD_DATE=
+ARG CTRACK_NEWEST_OCR_AGENT=
+ARG CTRACK_NEWEST_BACKUP_AGENT=
+RUN dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release -o /out /p:UseAppHost=false "/p:CtrackBuild=${CTRACK_BUILD}" "/p:CtrackBuildDate=${CTRACK_BUILD_DATE}" \
+      "/p:CtrackNewestOcrAgent=${CTRACK_NEWEST_OCR_AGENT}" "/p:CtrackNewestBackupAgent=${CTRACK_NEWEST_BACKUP_AGENT}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 ARG PROJECT

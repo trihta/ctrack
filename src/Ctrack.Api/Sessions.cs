@@ -53,6 +53,10 @@ public sealed class Sessions(NpgsqlDataSource data, IMemoryCache cache)
             CookieAuthenticationDefaults.AuthenticationScheme, "name", null)));
     }
 
+    /// <summary>Whoever is signed in in this browser now, with a session that is still good. Null: nobody.</summary>
+    public static async Task<ClaimsPrincipal?> WhoAsync(HttpContext ctx) =>
+        await ctx.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme) is { Succeeded: true, Principal: { } p } && HashOf(p) is not null ? p : null;
+
     public async Task EndAsync(byte[] hash, ClaimsPrincipal who)
     {
         await using var end = data.CreateCommand("select app.session_end(@h)");

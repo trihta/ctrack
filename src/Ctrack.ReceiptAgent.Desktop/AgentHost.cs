@@ -1,3 +1,5 @@
+using Ctrack.Versions;
+
 namespace Ctrack.ReceiptAgent.Desktop;
 
 /// <summary>
@@ -71,7 +73,7 @@ public sealed class AgentHost(string configPath, Func<AgentConfig, TextWriter, I
         using var log = new AgentLog(TextWriter.Null, config.Resolve(config.LogDirectory));
         try
         {
-            log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (started in the desktop app)");
+            log.WriteLine($"cTrack Agent - OCR, {Build.Name(Build.Text)}, for {config.ServerUrl} (started in the desktop app)");
             using var server = client?.Invoke(config) ?? CtrackClient.For(config.ServerUrl, config.Token);
             await using var host = model?.Invoke(config, log) ?? new LlamaModelHost(config, log);
             await new AgentRunner(server, host, config, log, "app").StartAndRunAsync(ct);

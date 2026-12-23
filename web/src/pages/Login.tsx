@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApiError } from "../api";
 import { Logo } from "../icons";
 import { auth, refusal, type Factor, type Step } from "../signIn";
 import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryCodes } from "../signInParts";
@@ -79,7 +80,15 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
       {ways.password !== null && (
         <>
           {ways.methods.length > 0 && <p className="or"><span>or</span></p>}
-          <AskForm button="Sign in" label="Sign in with a password" onSubmit={async () => next((await auth.signIn(email, password)).next)}
+          <AskForm button="Sign in" label="Sign in with a password" onSubmit={async () => {
+            let step;
+            try { step = await auth.signIn(email, password); } catch (e) {
+              // Somebody else has signed in in another tab meanwhile.
+              if (!(e instanceof ApiError && e.status === 409 && window.confirm(`${e.message} Go on?`))) throw e;
+              step = await auth.signIn(email, password, true);
+            }
+            await next(step.next);
+          }}
             below={<button type="button" className="plain" onClick={forgotten}>Forgotten your password?</button>}>
             <div className="f">
               <label htmlFor="sign-in-email">E-mail address</label>

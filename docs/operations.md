@@ -55,9 +55,10 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 
 ### Rollback
 
-1. Find the previous good commit SHA (GitHub › Actions › release runs, or `git log`).
-2. GitHub › Actions › **release** › Run workflow, put the full SHA under *version*, and approve `production`. It builds no images, but takes that version's stack files along, so also a version with other services than today's (before the Docker gate, for example) starts as it did then.
-   Without GitHub, on the server: `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
+1. Find the previous good build number: the tags `server-…` in GitHub, or the summary of the last runs of `release`. For a release from before the numbers, its full commit SHA.
+2. GitHub › Actions › **release** › Run workflow, put it under *version* (`101`), and approve `production`. It builds no images, but takes that version's stack files along, so also a version with other services than today's (before the Docker gate, for example) starts as it did then.
+   It warns when agents or backups would then be too new (versions.md); the console shows it under Versions.
+   Without GitHub, on the server: `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=101/' .env && docker compose up -d` (a build number, or a commit SHA)
    Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, and the server still has today's stack file, so name the services: `docker compose up -d api worker backup admin caddy`.
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
@@ -84,7 +85,7 @@ Then on the server:
 
 Is the nightly backup installed? `crontab -l` as `deploy` must show a line with `backup.sh`; `tail backup.log` tells how it went. (`finish-setup.sh` from before 2026-12-23 could leave the crontab empty.)
 
-What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin` and the documents, encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
+What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, the documents and a manifest (versions.md), encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
 
 Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep `.env` in your password manager: the passwords in it must match a restored database.
 
@@ -105,6 +106,14 @@ docker rm -f restore-test && rm ctrack.dump
 The newest entry should be from the day before the backup. Write the date of the test in issue #13 or your notes.
 
 ### Real restore
+
+First ask the server whether it is new enough for the copy. The manifest is `manifest.json.age` in the backup program's copy, `manifest-<stamp>.json.age` from `deploy/backup.sh`; decrypt it on your computer like the dump. Copies from before the build numbers have none; skip this for them.
+
+```bash
+docker compose run --rm --no-deps -T migrator check-copy < manifest.json
+```
+
+If it says that the copy needs a newer server, release that one first.
 
 On the same server (data loss, bad manual change):
 
@@ -157,7 +166,7 @@ You need: the saved `.env`, the recovery key, and a copy (from the backup progra
 |---|---|
 | A database role's password | New value in `.env`; `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` (matching role); `docker compose up -d` |
 | Google / Entra / other client secret | Create a new secret at the provider, enter it in the console under Sign-in (or in `.env` and `docker compose up -d api` while it stands there), then delete the old one at the provider |
-| `CTRACK_PASSWORD_KEY` | Put a second one beside it: `1:<old>,2:<new>` with `openssl rand -base64 32`, then `docker compose up -d`. Keep the old one (auth.md) |
+| `CTRACK_PASSWORD_KEY` | Put a second one behind it: `<old>,<new>` with `openssl rand -base64 32`, then `docker compose up -d`. Keep the old one (auth.md) |
 | `CTRACK_SIGNIN_KEY` | Only after a break-in; it makes all second factors and stored client secrets unusable. See below |
 | Sign everybody out | `docker compose exec postgres psql -U postgres -d ctrack -c "delete from app.sessions"` (within 30 seconds). The keys that protect the cookies: `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
 | Worker credential key | Not rotatable in place yet: bank tokens would become unreadable. Users reconnect their banks after a change. |
@@ -193,7 +202,8 @@ Symptoms: services restart, `dmesg | grep -i oom`. Check swap is on (`swapon --s
   docker compose run --rm migrator reset-password ana@example.com                       # a new password; the second factor stays
   docker compose run --rm migrator reset-password ana@example.com --also-second-factor  # the phone and the codes are gone too
   ```
-  It prints a link that works once, for a day. Make sure that it is really the person who asks, and send it so that only they can read it. All their sessions end, and their profile tells them. It also works for somebody who only used Google or Microsoft: they get a password for the same account. When an address isn't enough, use the person's number: `docker compose exec postgres psql -U postgres -d ctrack -c "select id, display_name, email, email_verified from app.users"`; an unconfirmed address can be claimed by anybody.
+  It prints a link that works once, for a day. Make sure that it is really the person who asks, and send it so that only they can read it. All their sessions end, and their profile tells them. It also works for somebody who only used Google or Microsoft: they get a password for the same account. When several accounts have the address, or nobody confirmed it, the command lists them and asks for the number: an unconfirmed address can be claimed by anybody, so find out whose account it is. All numbers: `docker compose exec postgres psql -U postgres -d ctrack -c "select id, display_name, email, email_verified from app.users"`.
+- **"This way to sign in was changed on the server":** the client ID of a provider is another one than people came with. If you changed it yourself: `docker compose run --rm migrator approve-client google <client id>` (or `entra`, or the issuer). If not, somebody else was in the console: see "Suspected break-in".
 - **Nobody can sign in, or a new server has no provider:** `docker compose run --rm migrator invite you@example.com "Your name"` makes a link for a new account, and switches on signing in with a password if it was never set up.
 - **Backup key lost:** existing backups are unreadable. Create a new key (rotate above) and run a backup now.
 

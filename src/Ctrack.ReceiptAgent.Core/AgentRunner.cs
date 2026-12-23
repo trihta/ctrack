@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Ctrack.Versions;
 
 namespace Ctrack.ReceiptAgent;
 
@@ -24,6 +25,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private string? _lastError;
     /// <summary>Set while the newest settings from the server can't be read; the last good ones stay in effect.</summary>
     private string? _settingsError;
+    /// <summary>Set while this agent and the server don't fit together (<see cref="WrongBuild"/>); it goes on trying.</summary>
+    private string? _buildError;
     private string _connection = "connecting";
     private DateTime? _connectedSince;
     private DateTime? _nextRetryAt;
@@ -51,6 +54,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public const string ModelNotStarted = "The local model could not be started";
     /// <summary>The <see cref="State"/> while the local model can't be started: nothing is read, and it is tried again.</summary>
     public const string NoModel = "no model";
+    /// <summary>The <see cref="State"/> while this agent or the server is too old for the other: nothing is read, and it is tried again.</summary>
+    public const string WrongBuild = "wrong build";
 
     /// <summary>The last error while the newest settings from the server can't be read.</summary>
     public const string SettingsNotRead = "The settings from cTrack could not be read; the last ones stay in effect";
@@ -86,7 +91,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         read = _read,
         failed = _failed,
         lastSeconds = _lastSeconds,
-        lastError = _lastError ?? _settingsError,
+        lastError = _buildError ?? _lastError ?? _settingsError,
         connectedSince = _connectedSince,
     };
 
@@ -124,7 +129,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         }
     }
 
-    private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _lastError ?? _settingsError, _nextRetryAt,
+    private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _buildError ?? _lastError ?? _settingsError, _nextRetryAt,
         host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
         _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
         Environment.ProcessId, DateTime.UtcNow);
@@ -192,6 +197,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         Update(() =>
         {
             _nextRetryAt = null; // the server answered: nothing is waiting to be retried
+            _buildError = null;
             if (before != "connected") _connectedSince = DateTime.UtcNow;
             _connection = "connected";
         });
@@ -235,7 +241,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public async Task<bool> ProcessOnceAsync(CancellationToken ct)
     {
         try { await HeartbeatAsync(ct); }
-        catch (Exception ex) when (!Stops(ex, ct) && !ReferenceEquals(ex, _modelError) && (_modelError is not null || !host.IsRunning))
+        catch (Exception ex) when (!Stops(ex, ct) && ex is not WrongBuildException && !ReferenceEquals(ex, _modelError) && (_modelError is not null || !host.IsRunning))
         {
             // The model doesn't wait for the server to come back. (When it can't start, that is the error to show.)
             if (Unreachable(ex))
@@ -475,6 +481,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         try
         {
             try { await HeartbeatAsync(ct, force: true); }
+            catch (WrongBuildException) { } // no use for the model yet; the loop says it and goes on trying
             catch (Exception ex) when (!Stops(ex, ct) && !ReferenceEquals(ex, _modelError)) // no answer, or a strange one
             {
                 var what = Unreachable(ex) ? "server not reachable yet" : $"error ({ex.GetType().Name})";
@@ -528,14 +535,16 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 // While the model is missing, no longer than a heartbeat, whether or not the server is there.
                 var model = ReferenceEquals(ex, _modelError);
                 var unreachable = !model && Unreachable(ex);
+                var wrongBuild = ex is WrongBuildException;
                 var longest = model ? HeartbeatInterval : TimeSpan.FromMinutes(5);
                 backoff = backoff == TimeSpan.Zero ? RetryDelay : TimeSpan.FromSeconds(Math.Min(longest.TotalSeconds, backoff.TotalSeconds * 2));
-                var what = model ? $"{ModelNotStarted} ({ex.GetType().Name})" : unreachable ? "server not reachable" : $"error ({ex.GetType().Name})";
-                if (model || _connection != "offline" || backoff.TotalSeconds >= 300)
+                var what = model ? $"{ModelNotStarted} ({ex.GetType().Name})" : wrongBuild ? ex.Message : unreachable ? "server not reachable" : $"error ({ex.GetType().Name})";
+                if (model || wrongBuild && _buildError != ex.Message || !wrongBuild && _connection != "offline" || backoff.TotalSeconds >= 300)
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}; retrying in {backoff.TotalSeconds:0}s");
                 Update(() =>
                 {
                     if (unreachable) _connection = "offline";
+                    if (wrongBuild) (_state, _buildError, _connection) = (WrongBuild, ex.Message, "connecting");
                     _nextRetryAt = DateTime.UtcNow + backoff;
                 });
                 try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { break; }

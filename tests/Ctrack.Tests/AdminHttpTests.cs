@@ -88,7 +88,7 @@ public partial class AdminHttpTests
         var index = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.Redirect, index.StatusCode);
         Assert.StartsWith("/Login", index.Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
-        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs", "/SignIn" })
+        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs", "/Versions", "/SignIn" })
             Assert.StartsWith("/Login", (await client.GetAsync(page)).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
         foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel", "/SignIn?handler=Save", "/SignIn?handler=Invite" })
             Assert.StartsWith("/Login", (await client.PostAsync(action, new FormUrlEncodedContent([]))).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
@@ -159,6 +159,14 @@ public partial class AdminHttpTests
         Assert.Equal(HttpStatusCode.OK, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "0", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "50", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
         Assert.Contains("value=\"50\"", await (await client.GetAsync("/Files")).Content.ReadAsStringAsync());
+
+        // Which builds are in use: sums, the server's own, and the rules.
+        await Q.Exec(factory.Db.ConnectionString("super"), null, "insert into app.ocr_agents (owner_id, name, token_hash, version, last_seen_at) select id, 'Ana''s PC', 'x', '0.2.0', now() from app.users where email = 'ana@example.com'");
+        var versions = await (await client.GetAsync("/Versions")).Content.ReadAsStringAsync();
+        foreach (var text in new[] { "development build", Ctrack.Core.Schema.Newest, "1 computer, version 0.2.0", "update available", "Agent - Backup" }) Assert.Contains(text, versions);
+        foreach (var text in new[] { "s PC", "ana@", "database is newer" }) Assert.DoesNotContain(text, versions);
+        await Q.Exec(factory.Db.ConnectionString("super"), null, "insert into public.schema_migrations (name) values ('9999_later.sql')");
+        Assert.Contains("The database is newer than this server", await (await client.GetAsync("/Versions")).Content.ReadAsStringAsync());
 
         // The server's backup: pair a program, set it up, disconnect it.
         var page = await client.GetAsync("/Backups");

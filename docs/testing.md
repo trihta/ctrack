@@ -26,12 +26,13 @@ Each test creates a fresh database with the production roles and all migrations.
 - `tests/Ctrack.ReceiptBench` measures the real model on made-up receipts (workflow `receipt-reading`: the default settings when the agent's code changes, every preparation step and size by hand with *full*; table in the job summary). Never put a real receipt in the repository.
 - The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png`, also as a PDF, and must find the total 16.62; then it starts and ends the desktop app of the same bundle. Both bundles are kept as artifacts of the pull request's run for 7 days.
 - `SignInTests`: signing in from the attacker's side, with the real cookies and providers that live in the test (`FakeProviders` signs any token for any issuer): what the console's role can't do, added methods and other issuers, connecting, mix-up, codes and links in parallel, guessing, sessions, the server's command.
+- `VersionTests`: which builds work together (versions.md). Plays what published agents send, recorded in `tests/contracts/`, against the API; programs and servers that are too old for each other; the manifest of backups; the table in versions.md against `compatibility.json`.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 - `DockerGateTests`: the gate against `FakeDocker`, a made-up Docker on a real socket: other projects' containers, settings that must not get out, Docker's log format, limits, and what is taken out of log lines. The CI job `docker-gate` does the same with the real Docker. A new kind of log line that can quote contents gets its case here.
 
 ## Scripts of the server
 
-`deploy/*.test.sh` run in the CI job `deploy-config` (and `system-backup`): the nightly backup and its crontab line with stand-ins for docker, age and rclone, unpacking the web app, and the console's backup with the real stack.
+`deploy/*.test.sh` run in the CI job `deploy-config` (and `system-backup`): the nightly backup and its crontab line with stand-ins for docker, age and rclone, unpacking the web app, taking build numbers from a made-up repository with several runs at once, and the console's backup with the real stack.
 
 ## Browser end-to-end tests
 

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Ctrack.Versions/Ctrack.Versions.csproj" />
     <Project Path="src/Ctrack.Core/Ctrack.Core.csproj" />
     <Project Path="src/Ctrack.Api/Ctrack.Api.csproj" />
     <Project Path="src/Ctrack.Admin/Ctrack.Admin.csproj" />

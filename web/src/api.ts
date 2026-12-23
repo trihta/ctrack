@@ -192,13 +192,15 @@ export interface AgentSettings { pollSeconds?: number | null; maxImageSide?: num
 export interface Agent {
   id: string; name: string; mine: boolean; owner: string; communityId: string | null; createdAt: string; lastSeenAt: string | null;
   version: string | null; revokedAt: string | null; settings: AgentSettings; settingsVersion: number; status: AgentStatus | null;
-  lastHeartbeatAt: string | null; online: boolean | null;
+  lastHeartbeatAt: string | null; online: boolean | null; fit: Fit | null;
   stats: { pending: number; reading: number; read24h: number; failed24h: number; read7d: number; failed7d: number; avgSeconds7d: number | null; lastReadAt: string | null };
 }
+/** Whether a program on someone's computer fits this server. hint says what to do, for "needed" and "available". */
+export interface Fit { build: string; state: "ok" | "available" | "needed" | "unknown"; hint: string | null; link: string }
 /** A program on the user's computer that saves copies of their data there. */
 export interface Backup {
   id: string; name: string; createdAt: string; folder: string | null; every: "day" | "week" | "month"; weekday: number; monthDay: number; at: string;
-  keepLast: number; keepMonths: number; paused: boolean; requestedAt: string | null; version: string | null; lastHeartbeatAt: string | null; online: boolean;
+  keepLast: number; keepMonths: number; paused: boolean; requestedAt: string | null; version: string | null; fit: Fit | null; lastHeartbeatAt: string | null; online: boolean;
   revokedAt: string | null; lastGoodAt: string | null; lastGoodBytes: number | null; missingFiles: number; copies: number | null; late: boolean;
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }

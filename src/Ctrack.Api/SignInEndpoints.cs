@@ -10,11 +10,11 @@ using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
-public sealed record PasswordSignIn(string? Email, string? Password);
+public sealed record PasswordSignIn(string? Email, string? Password, bool Replace = false);
 public sealed record CodeBody(string? Code);
 public sealed record RecoverBody(string? Email, string? Code, string? Password);
 public sealed record LinkBody(string? Token);
-public sealed record AcceptLinkBody(string? Token, string? Name, string? Password);
+public sealed record AcceptLinkBody(string? Token, string? Name, string? Password, bool Replace = false);
 public sealed record ConfirmBody(string? Password, string? Code);
 public sealed record NewPasswordBody(string? Password);
 public sealed record DisconnectBody(string? Provider);
@@ -29,7 +29,9 @@ public static class SignInEndpoints
     // One answer for a wrong password, an address nobody has, and a disabled account.
     private const string Wrong = "The address or the password is not right.";
     private const string WrongCode = "This code is not right, or it was used already.";
-    private const string LinkOver = "This link is not valid any more. It works once and for 7 days. Ask for a new one.";
+    private const string LinkOver = "This link is not valid any more. It works once, for 7 days, and for an hour after it was first opened. Ask for a new one.";
+    private const string SomebodyElse = "Somebody is signed in in this browser. Going on signs them out here.";
+    private const string OtherKey = "Something on the server doesn't fit: the key that passwords and codes were stored with is another one now. Yours isn't wrong. Tell whoever runs this server.";
     private const string Busy = "The server is busy. Try again in a moment.";
 
     public static void MapSignInEndpoints(this WebApplication app)
@@ -45,6 +47,8 @@ public static class SignInEndpoints
         app.MapGet("/auth/login/{method}", async (string method, string? returnUrl, HttpContext ctx, SignInMethods methods) =>
         {
             if (methods.Find(method) is not { Kind: OpenIdKind }) return Results.NotFound();
+            // Signed in already: a link that somebody sent doesn't put another person in one's place. To change, sign out first.
+            if (await Sessions.WhoAsync(ctx) is not null) return Results.Redirect(SignIn.LocalAddress(returnUrl));
             var asked = new AuthenticationProperties { RedirectUri = SignIn.LocalAddress(returnUrl) };
             return await OpenIdSignIn.AskAsync(ctx, method, asked) is null ? Results.Redirect("/?signin_error=unreachable") : Results.Empty;
         });
@@ -53,11 +57,13 @@ public static class SignInEndpoints
         {
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";
             if (ctx.HttpContext.RequestServices.GetRequiredService<SignInMethods>().Local is null) return Results.NotFound("Signing in with a password is switched off on this server.");
+            if (ctx.HttpContext.RequestServices.GetRequiredService<SignInMethods>().OtherPasswordKey) return Results.Text(OtherKey, statusCode: StatusCodes.Status503ServiceUnavailable);
             try { return await next(ctx); }
+            catch (WrongKeyException) { return Results.Text(OtherKey, statusCode: StatusCodes.Status503ServiceUnavailable); }
             catch (TooBusyException) { return Results.Text(Busy, statusCode: StatusCodes.Status503ServiceUnavailable); }
         });
 
-        local.MapPost("/sign-in", async (PasswordSignIn b, HttpContext ctx, LocalSignIn signIn) => await signIn.PasswordAsync(ctx, b.Email, b.Password));
+        local.MapPost("/sign-in", async (PasswordSignIn b, HttpContext ctx, LocalSignIn signIn) => await signIn.PasswordAsync(ctx, b.Email, b.Password, b.Replace));
         local.MapPost("/code", async (CodeBody b, HttpContext ctx, LocalSignIn signIn) => await signIn.CodeAsync(ctx, b.Code));
         local.MapPost("/set-up", async (HttpContext ctx, LocalSignIn signIn, NpgsqlDataSource data) =>
             await signIn.PendingAsync(ctx, "set-up") is { } a ? await signIn.BeginFactorAsync(ctx, a) : Results.BadRequest(LocalSignIn.StartAgain));
@@ -76,7 +82,7 @@ public static class SignInEndpoints
             const string no = "The address or the recovery code is not right.";
             if (PasswordRules.Problem(b.Password, b.Email ?? "") is { } problem) return Results.BadRequest(problem);
             if (PasswordRules.Address(b.Email) is not { } email) return Results.BadRequest(no);
-            var (wait, right) = await tries.BeginAsync(ctx, "code", email);
+            var (wait, right, _) = await tries.BeginAsync(ctx, "code", email);
             if (wait > 0) return Wait(ctx, wait);
             var account = await SignInSql.LocalAsync(data, email);
             var code = keys.CodeHashes(account?.UserId ?? Guid.Empty, OneTimeCode.Recovery(b.Code));
@@ -93,12 +99,14 @@ public static class SignInEndpoints
         local.MapPost("/link", async (LinkBody b, HttpContext ctx, NpgsqlDataSource data, SignInTries tries) =>
         {
             if (await tries.NetworkAsync(ctx) is > 0 and var wait) return Wait(ctx, wait);
-            return Token(b.Token) is { } token && await SignInSql.LinkAsync(data, token) is { } link ? Results.Ok(new { kind = link.Kind, email = link.Email, name = link.Name }) : Results.BadRequest(LinkOver);
+            return Token(b.Token) is { } token && await SignInSql.LinkAsync(data, token) is { } link
+                ? Results.Ok(new { kind = link.Kind, email = link.Email, name = link.Name, signedInAs = await Sessions.WhoAsync(ctx) is { } w ? w.FindFirst("name")?.Value is { Length: > 0 } n ? n : w.FindFirst("email")?.Value : null }) : Results.BadRequest(LinkOver);
         });
         local.MapPost("/link/accept", async (AcceptLinkBody b, HttpContext ctx, NpgsqlDataSource data, SignInTries tries, SignInKeys keys, Passwords passwords, Sessions sessions, LocalSignIn signIn) =>
         {
             if (await tries.NetworkAsync(ctx) is > 0 and var wait) return Wait(ctx, wait);
             if (Token(b.Token) is not { } token || await SignInSql.LinkAsync(data, token) is not { } link) return Results.BadRequest(LinkOver);
+            if (!b.Replace && await Sessions.WhoAsync(ctx) is not null) return Results.Text(SomebodyElse, statusCode: StatusCodes.Status409Conflict);
             var name = link.Kind == "invite" ? (b.Name ?? "").Trim() : link.Name;
             if (link.Kind == "invite" && (name.Length is 0 or > 300 || name.Any(char.IsControl))) return Results.BadRequest("Enter your name.");
             if (PasswordRules.Problem(b.Password, name, link.Email) is { } problem) return Results.BadRequest(problem);
@@ -120,6 +128,7 @@ public static class SignInEndpoints
         {
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";
             try { return await next(ctx); }
+            catch (WrongKeyException) { return Results.Text(OtherKey, statusCode: StatusCodes.Status503ServiceUnavailable); }
             catch (TooBusyException) { return Results.Text(Busy, statusCode: StatusCodes.Status503ServiceUnavailable); }
         });
 
@@ -151,6 +160,8 @@ public static class SignInEndpoints
                         })),
                     password = methods.Local is { } l ? new { name = l.Name, factor = l.Settings.GetValueOrDefault("secondFactor") is { Length: > 0 } f ? f : "optional" } : null,
                     account,
+                    // Without an address that a provider has confirmed there is nothing to sign in with (local_add).
+                    canAddPassword = account is null && await Cmd(c, t, "select email_verified from app.users where id = app.current_user_id()").ExecuteScalarAsync() is true,
                     sessions = open,
                     freshUntil = session.FreshUntil,
                 });
@@ -206,7 +217,6 @@ public static class SignInEndpoints
                 return ((string)row["email"]!, (string)row["name"]!);
             });
             if (PasswordRules.Problem(b.Password, name, email) is { } problem) return Results.BadRequest(problem);
-            if (account is null && PasswordRules.Address(email) is null) return Results.BadRequest("cTrack doesn't know an address of yours, so you can't sign in with one.");
             var hash = await passwords.HashAsync(b.Password!, ctx.RequestAborted);
             if (account is not null)
             {
@@ -216,6 +226,10 @@ public static class SignInEndpoints
             }
             var (codes, hashes) = signIn.Codes(user);
             try { await SignInSql.AddLocalAsync(data, user, hash, hashes, keep); }
+            catch (PostgresException e) when (e.SqlState == PgErrors.InsufficientPrivilege)
+            {
+                return Results.BadRequest("Your provider's word for your address doesn't count on this server, so you can't sign in with it. Whoever runs this server can make you a link for a password.");
+            }
             catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation)
             {
                 return Results.BadRequest("Another account signs in with this address and a password already, so it can't be added here.");
@@ -288,15 +302,16 @@ public static class SignInEndpoints
         private static readonly TimeSpan StepTime = TimeSpan.FromMinutes(10);
         private readonly ITimeLimitedDataProtector _step = protection.CreateProtector("ctrack.sign-in-step.v1").ToTimeLimitedDataProtector();
 
-        public async Task<IResult> PasswordAsync(HttpContext ctx, string? typed, string? password)
+        public async Task<IResult> PasswordAsync(HttpContext ctx, string? typed, string? password, bool replace)
         {
             if (PasswordRules.Address(typed) is not { } email || string.IsNullOrEmpty(password) || password.Length > 4 * PasswordRules.Most) return Results.BadRequest(Wrong);
-            var (wait, right) = await tries.BeginAsync(ctx, "password", email);
+            var (wait, right, known) = await tries.BeginAsync(ctx, "password", email);
             if (wait > 0) return Wait(ctx, wait);
             var account = await SignInSql.LocalAsync(data, email);
-            var (same, old) = await passwords.CheckAsync(account?.Hash, password, ctx.RequestAborted);
+            var (same, old) = await passwords.CheckAsync(account?.Hash, password, known, ctx.RequestAborted);
             if (!same || account is not { Active: true }) return Results.BadRequest(Wrong);
             await right();
+            if (!replace && await Sessions.WhoAsync(ctx) is { } who && who.UserId() != account.UserId) return Results.Text(SomebodyElse, statusCode: StatusCodes.Status409Conflict);
             if (old) await SignInSql.RehashAsync(data, account.UserId, account.Hash, await passwords.HashAsync(password, ctx.RequestAborted));
             return Results.Ok(new { next = await NextAsync(ctx, account) });
         }
@@ -335,7 +350,7 @@ public static class SignInEndpoints
         public async Task<IResult> CodeAsync(HttpContext ctx, string? code)
         {
             if (await PendingAsync(ctx, "code") is not { } account) return Results.BadRequest(StartAgain);
-            var (wait, right) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
             if (wait > 0) return Wait(ctx, wait);
             if (!await CodeRightAsync(account, code)) return Results.BadRequest(WrongCode);
             await right();
@@ -355,12 +370,12 @@ public static class SignInEndpoints
         {
             if (methods.Local is null || await SignInSql.LocalAsync(data, null, ctx.User.UserId()) is not { Active: true } account) return Results.NotFound();
             if (string.IsNullOrEmpty(password) || password.Length > 4 * PasswordRules.Most) return Results.BadRequest("The password is not right.");
-            var (wait, right) = await tries.BeginAsync(ctx, "password", account.Email);
+            var (wait, right, _) = await tries.BeginAsync(ctx, "password", account.Email);
             if (wait > 0) return Wait(ctx, wait);
-            if (!(await passwords.CheckAsync(account.Hash, password, ctx.RequestAborted)).Right) return Results.BadRequest("The password is not right.");
+            if (!(await passwords.CheckAsync(account.Hash, password, true, ctx.RequestAborted)).Right) return Results.BadRequest("The password is not right.");
             await right();
             if (account.Factor is null) return null;
-            (wait, right) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
             if (wait > 0) return Wait(ctx, wait);
             if (!await CodeRightAsync(account, code)) return Results.BadRequest(WrongCode);
             await right();
@@ -380,7 +395,7 @@ public static class SignInEndpoints
         public async Task<(string[]? Codes, IResult? Problem)> ConfirmFactorAsync(HttpContext ctx, LocalAccount account, string? code, byte[]? keep)
         {
             if (account.PendingFactor is null || account.Factor is not null) return (null, Results.BadRequest("Start setting it up again."));
-            var (wait, right) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
             if (wait > 0) return (null, Wait(ctx, wait));
             if (OneTimeCode.Step(keys.OpenFactor(account.UserId, account.PendingFactor), OneTimeCode.Digits(code), DateTimeOffset.UtcNow) is not { } step)
                 return (null, Results.BadRequest("This code is not right. Check that the clock of your phone is set automatically."));

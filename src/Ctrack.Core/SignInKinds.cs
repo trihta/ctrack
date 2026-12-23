@@ -83,7 +83,7 @@ public abstract partial class OpenIdKind : SignInKind
     /// <summary>Asks people who they are again, as far as this provider can.</summary>
     public virtual string AskAgain => "login";
 
-    protected static readonly MethodField ClientId = new("clientId", "Client ID", "From the provider's page for this application.", Required: true,
+    protected static readonly MethodField ClientId = new("clientId", "Client ID", "From the provider's page for this application. If you change it later, the people who have signed in before get in again only after the server's command approve-client (docs/operations.md).", Required: true,
         Check: v => v.Length > 300 || v.Any(char.IsWhiteSpace) ? "The client ID has no spaces." : null);
     protected static readonly MethodField ClientSecret = new("clientSecret", "Client secret", "Stored encrypted. It can be replaced here, never read.", Required: true, Secret: true);
 
@@ -110,7 +110,8 @@ public sealed class GoogleKind : OpenIdKind
     public override string Provider(IReadOnlyDictionary<string, string> settings) => "google";
     public override string Authority(IReadOnlyDictionary<string, string> settings) => Issuer;
     protected override string SecretGoesTo(IReadOnlyDictionary<string, string> settings) => Issuer;
-    // Another client changes nothing about who people are: Google gives a person the same subject everywhere.
+    // Google gives a person the same subject for every client. So who somebody is stays when the client changes, and that is also why a
+    // changed client has to be approved before known people get in with it (app.sign_in_clients, docs/auth.md).
     public override (string, string)? Person(IReadOnlyDictionary<string, string> settings, string issuer, Func<string, string?> claim) =>
         issuer is Issuer or "accounts.google.com" && claim("sub") is { Length: > 0 } sub ? ("google", sub) : null;
 }

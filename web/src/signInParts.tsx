@@ -99,6 +99,7 @@ export function RecoveryCodes({ codes, onDone, button = "Continue", inPanel }: {
     <div className="stack" role="group" aria-label="Recovery codes">
       {!inPanel && <h2>Your recovery codes</h2>}
       <p>Keep them outside your phone: on paper or in a password manager. One of them lets you in when you have lost your phone, or lets you set a new password when you have forgotten it. Each works once. Earlier codes don't work any more.</p>
+      <p><b>Keep them like a key.</b> Whoever has one of them and knows your address can set a new password for your account.</p>
       <ul className="codes">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
       <div className="row">
         <button type="button" onClick={() => void navigator.clipboard.writeText(codes.join("\n")).then(() => setCopied(true), () => { /* not allowed here: they can be marked by hand */ })}>{copied ? "Copied" : "Copy"}</button>

@@ -37,7 +37,7 @@ Turn on two-factor sign-in for your **Vultr**, **GitHub** and **DNS provider** a
 
 1. Vultr › **Deploy** › **Cloud Compute – Shared CPU**. Region near you (Frankfurt, Amsterdam, Warsaw…). Image **Ubuntu 26.04 LTS x64** (the only supported version). Plan **1 GB RAM / 25 GB** to start; choose **2 GB** if you'll enable server-side receipt OCR or have several households.
 2. **SSH Keys**: add your public key (create one with `ssh-keygen -t ed25519` on your computer if you have none) and select it.
-3. Keep **IPv4** on. IPv6 is optional; if you enable it, you'll also open it in the firewall and may add an AAAA record (tls-and-dns.md).
+3. Keep **IPv4** on. IPv6 isn't needed; don't add an AAAA record (tls-and-dns.md says why).
 4. Optional but recommended: **Products › Firewall** › add a firewall group with: SSH 22 (your IP or anywhere for now), HTTP 80 anywhere, HTTPS 443 TCP and UDP anywhere, UDP 41641 anywhere (Tailscale). Attach it to the server. This layer sits in front of the VM (server-hardening.md).
 5. Deploy. Note the IPv4 address.
 

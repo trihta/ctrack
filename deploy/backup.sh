@@ -37,6 +37,10 @@ if key=$(setting CTRACK_SIGNIN_KEY 2>/dev/null) && passwords=$(setting CTRACK_PA
   mv "$out/signin-$stamp.keys.age.new" "$out/signin-$stamp.keys.age"
 fi
 
+# What is needed to put it back: which server and database it is from.
+docker compose run --rm --no-deps -T migrator manifest < /dev/null | age -r "$BACKUP_AGE_RECIPIENT" > "$out/manifest-$stamp.json.age.new"
+mv "$out/manifest-$stamp.json.age.new" "$out/manifest-$stamp.json.age"
+
 rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.*.age"
 find "$out" -name '*.age' -mtime +30 -delete
 find "$out" -name '*.new' -mtime +1 -delete

@@ -162,8 +162,13 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         if (people > 0 && locked == people) return await NoAsync("Nobody could sign in any more: everybody uses this way only. People can add another one in their profile first.");
         if (locked > 0 && !sure) { Ask = (key, locked); return Page(); }
         // From .env so far: from now on it stands here, switched off.
-        if (card.Id is { } id) await data.SwitchMethodAsync(id, false, Me);
-        else await data.SaveMethodAsync(null, card.Kind, card.Name, card.Position, false, card.Settings, null, false, Me);
+        try
+        {
+            if (card.Id is { } id) await data.SwitchMethodAsync(id, false, Me);
+            else await data.SaveMethodAsync(null, card.Kind, card.Name, card.Position, false, card.Settings, null, false, Me);
+        }
+        // Somebody else has switched off another one at the same moment; the database lets only one of them.
+        catch (PostgresException e) when (e.ConstraintName == "sign_in_methods_last") { return await NoAsync("This is the last way to sign in, so it stays on. Set up another one first."); }
         return Done("off");
     }
 

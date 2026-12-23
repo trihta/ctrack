@@ -35,6 +35,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |
 | [deployment.md](deployment.md) | The stack on the server and the workflows: CI, release, security-live, agent | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
+| [versions.md](versions.md) | Build numbers, which builds work together, publishing, what to do when an interface changes | Publishing anything; changing what the server and an agent say to each other, or how backups are made | `compatibility.json`, `src/Ctrack.Versions/`, `deploy/build-number.sh` |
 | [testing.md](testing.md) | Database privacy tests, in-memory HTTP tests, browser end-to-end tests, the attack suite | Writing or running tests | `tests/`, `web/e2e/`, `web/attack/` |
 
 Decisions (ADRs, in `decisions/`):

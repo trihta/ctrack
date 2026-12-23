@@ -84,12 +84,22 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
         };
         o.Events.OnMessageReceived = async ctx =>
         {
+            // Only a code, which the server itself changes into a token with its secret. ASP.NET would also take a token that comes with the
+            // answer: any token for this client, from anywhere, and Google and Microsoft call a person the same for every client.
+            var m = ctx.ProtocolMessage;
+            if (m.IdToken is not null || m.AccessToken is not null || m.GetParameter("token") is not null || string.IsNullOrEmpty(m.Code) && string.IsNullOrEmpty(m.Error))
+            {
+                ctx.Fail("Not the answer that was asked for");
+                return;
+            }
             // RFC 9207: a provider that says who answers must be the one that was asked.
             if (ctx.ProtocolMessage.GetParameter("iss") is { Length: > 0 } iss && kind is not EntraKind
                 && iss != (await ctx.Options.ConfigurationManager!.GetConfigurationAsync(ctx.HttpContext.RequestAborted)).Issuer) ctx.Fail("Another provider has answered");
         };
         o.Events.OnTokenValidated = ctx =>
         {
+            // Who it is comes from the token endpoint's answer and from nowhere else.
+            if (ctx.TokenEndpointResponse?.IdToken is null || ctx.ProtocolMessage?.IdToken is not null) { ctx.Fail("Not from the token endpoint"); return Task.CompletedTask; }
             ctx.Properties!.Items[IssuerItem] = ctx.SecurityToken.Issuer; // ASP.NET takes it out of the claims
             return Task.CompletedTask;
         };
@@ -130,7 +140,11 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
 
         var data = http.RequestServices.GetRequiredService<NpgsqlDataSource>();
         var sessions = http.RequestServices.GetRequiredService<Sessions>();
-        var known = await SignInSql.UserOfAsync(data, provider, subject);
+        var client = method.Settings["clientId"];
+        var found = await SignInSql.FindAsync(data, provider, subject, client);
+        // Known, but from another client: until the server's owner has approved this one, it may be somebody else's (docs/auth.md).
+        if (found is { ClientOk: false }) { No("client"); return; }
+        var known = found?.User;
 
         if (asked.Items.TryGetValue(Intent, out var intent) && intent is not null)
         {
@@ -139,7 +153,7 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
             var session = Guid.Parse(asked.Items[IntentSession]!);
             if (p.FindFirst("auth_time")?.Value is { } time && long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out var at)
                 && DateTimeOffset.FromUnixTimeSeconds(Math.Min(at, 253402300799)) < DateTimeOffset.UtcNow.AddMinutes(-10)) { No("old"); return; }
-            var result = intent == "connect" ? await SignInSql.ConnectAsync(data, user, session, provider, subject, email, trusted)
+            var result = intent == "connect" ? await SignInSql.ConnectAsync(data, user, session, provider, subject, email, trusted, client)
                 : known != user ? "other_person" : await SignInSql.ProveAsync(data, session, user) ? "confirmed" : "session";
             if (result == "ok") { sessions.Forget(user); result = "connected"; }
             http.Response.Redirect($"/profile?signin={result}");
@@ -150,6 +164,7 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
         try
         {
             var uid = await SignInSql.ResolveAsync(data, provider, subject, email, name, trusted);
+            await SignInSql.CameAsync(data, provider, subject, client);
             await sessions.StartAsync(http, uid, method.Name, name);
         }
         catch (PostgresException e) when (e.SqlState == PgErrors.InvalidAuthorization) { No("disabled"); return; }

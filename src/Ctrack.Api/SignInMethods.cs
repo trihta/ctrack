@@ -39,11 +39,14 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
     private volatile IReadOnlyList<SignInMethod> _now = [];
     private volatile Registration _registration = new(false, []);
     private readonly HashSet<string> _told = [];
+    private bool _serverKnown;
 
     public IReadOnlyList<SignInMethod> Now => _now;
     public Registration Registration => _registration;
     public SignInMethod? Find(string? scheme) => _now.FirstOrDefault(m => m.Scheme == scheme);
     public SignInMethod? Local => Find("local");
+    /// <summary>Passwords were stored with a key that isn't in .env now, so none of them can be right. Everybody is told that, not that their password is wrong.</summary>
+    public bool OtherPasswordKey { get; private set; }
     public string[] Providers => [.. _now.Select(m => m.Provider).OfType<string>()];
 
     public override async Task StartAsync(CancellationToken ct)
@@ -73,6 +76,14 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
         await _one.WaitAsync(ct);
         try
         {
+            if (!_serverKnown)
+            {
+                await SignInSql.KnowServerAsync(data, [.. SignInKind.All.OfType<OpenIdKind>().Where(k => FromServer(config, k.Id) is { Secret: not null }).Select(k => (k.Id, FromServer(config, k.Id)!.Value.Settings["clientId"]))]);
+                _serverKnown = true;
+            }
+            var stored = await SignInSql.PasswordKeysAsync(data);
+            OtherPasswordKey = keys.CanKeepPasswords && stored.Length > 0 && !stored.Any(keys.HasPasswordKey);
+            if (stored.Any(k => !keys.HasPasswordKey(k))) Tell("password key", "Passwords were stored with another key than CTRACK_PASSWORD_KEY in .env. Put the old one back, before the new one with a comma between them (docs/operations.md)");
             var rows = new List<Row>();
             await using (var cmd = data.CreateCommand("select id, kind, name, position, enabled, settings::text, secret_sealed from app.sign_in_methods"))
             await using (var r = await cmd.ExecuteReaderAsync(ct))
@@ -178,7 +189,7 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
     private async Task<List<(bool? Ok, string Text)>> TestAsync(Row row, CancellationToken ct)
     {
         if (Ready(row) is not { } method) return [(false, "The settings are not complete, or the secret was made for other settings. Enter the secret again.")];
-        if (method.Kind is not OpenIdKind kind) return [(true, "The server's keys for passwords are there. Whether people get in only they can try.")];
+        if (method.Kind is not OpenIdKind kind) return OtherPasswordKey ? [(false, "Passwords were stored with another key than the server has now (CTRACK_PASSWORD_KEY in .env). Put the old one back.")] : [(true, "The server's keys for passwords are there. Whether people get in only they can try.")];
         var results = new List<(bool?, string)>();
         var http = client.For(kind) ?? ProviderClient.Limit(new HttpClientHandler { AllowAutoRedirect = false });
         try

@@ -79,7 +79,7 @@ export function ProfileSignIn({ before, children }: { before: ReactNode; childre
                   }}>Connect</button>)}
             </div>
           ))}
-          {(d.password || d.account) && (
+          {(d.account || (d.password && d.canAddPassword)) && (
             <div>
               <span><b>Password</b><span className="muted under">{d.account ? `${d.account.email}, set on ${date(d.account.setAt.slice(0, 10))}` : "None"}{d.account && !d.password && ". Switched off on this server at present"}</span></span>
               {fresh && (

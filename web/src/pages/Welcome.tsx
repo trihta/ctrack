@@ -8,7 +8,8 @@ import { CodeStep } from "./Login";
 
 /**
  * Where a link from an invitation or from the server's command leads. The secret stands behind the # of the address, which browsers
- * send to nobody; it is taken out of the address at once, so that it doesn't stay in the history.
+ * send to nobody. It is taken out of the address at once, but some browsers keep the first address in their history all the same:
+ * so a link works for one more hour once it has been opened (0033_sign_in.sql, link_good).
  */
 const secret = window.location.pathname === "/welcome" ? window.location.hash.slice(1) : "";
 if (secret) window.history.replaceState(null, "", "/welcome");
@@ -17,6 +18,7 @@ export function Welcome() {
   const link = useQuery({ queryKey: ["welcome"], queryFn: () => auth.link(secret), enabled: secret !== "", retry: false, staleTime: Infinity, refetchOnWindowFocus: false });
   const [name, setName] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [going, setGoing] = useState(false);
   const [codes, setCodes] = useState<{ list: string[]; then: Step } | null>(null);
   const [step, setStep] = useState<"code" | { factor: Factor } | null>(null);
   const home = () => { window.location.replace("/"); return Promise.resolve(); };
@@ -39,11 +41,21 @@ export function Welcome() {
   } else if (!secret || link.error) {
     inside = <>{secret ? <ErrorText error={link.error} /> : <p>Open the whole link you were sent. If you have opened it before, <a href="/">sign in</a> instead.</p>}<a className="btn" href="/">To the sign-in page</a></>;
   } else if (!link.data) inside = <Loading />;
+  else if (link.data.signedInAs && !going) {
+    inside = (
+      <>
+        <h2>{link.data.signedInAs} is signed in here</h2>
+        <p>This link is for {link.data.email}. Is that not you? Then close this page. If you go on, {link.data.signedInAs} is signed out in this browser.</p>
+        <button type="button" className="primary" onClick={() => setGoing(true)}>Go on as {link.data.email}</button>
+        <a className="btn" href="/">Back to cTrack</a>
+      </>
+    );
+  }
   else {
     const invited = link.data.kind === "invite";
     inside = (
       <AskForm button={invited ? "Make my account" : "Set the new password"} label={invited ? "Invitation" : "New password"} onSubmit={async () => {
-        const r = await auth.acceptLink(secret, name ?? link.data.name, password);
+        const r = await auth.acceptLink(secret, name ?? link.data.name, password, going);
         setCodes({ list: r.codes, then: r.next });
       }}>
         <h2>{invited ? "Welcome to cTrack" : "Set a new password"}</h2>

@@ -20,10 +20,35 @@ public static class SignInSql
 
     private const NpgsqlDbType Hash = NpgsqlDbType.Bytea, Hashes = NpgsqlDbType.Array | NpgsqlDbType.Bytea, Id = NpgsqlDbType.Uuid, Text = NpgsqlDbType.Text;
 
-    public static async Task<Guid?> UserOfAsync(NpgsqlDataSource data, string provider, string subject)
+    /// <summary>Whose identity this is, and whether they may come with this client (0033, sign_in_clients). Null: nobody's.</summary>
+    public static async Task<(Guid User, bool ClientOk)?> FindAsync(NpgsqlDataSource data, string provider, string subject, string client)
     {
-        await using var cmd = Call(data, "select app.identity_user(@p, @s)", ("p", provider, Text), ("s", subject, Text));
-        return await cmd.ExecuteScalarAsync() as Guid?;
+        await using var cmd = Call(data, "select user_id, client_ok from app.identity_find(@p, @s, @c)", ("p", provider, Text), ("s", subject, Text), ("c", client, Text));
+        await using var r = await cmd.ExecuteReaderAsync();
+        return await r.ReadAsync() ? (r.GetGuid(0), r.GetBoolean(1)) : null;
+    }
+
+    public static async Task CameAsync(NpgsqlDataSource data, string provider, string subject, string client)
+    {
+        await using var cmd = Call(data, "select app.identity_came(@p, @s, @c)", ("p", provider, Text), ("s", subject, Text), ("c", client, Text));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>What .env has: its clients are approved, and the rule about the last method knows it. Whoever can write .env has the server.</summary>
+    public static async Task KnowServerAsync(NpgsqlDataSource data, (string Kind, string Client)[] server)
+    {
+        await using var cmd = Call(data, """
+            with a as (insert into app.sign_in_clients (provider, client_id) select * from unnest(@k, @c) on conflict do nothing)
+            update app.sign_in_settings set server_kinds = @k where server_kinds is distinct from @k
+            """, ("k", server.Select(s => s.Kind).ToArray(), NpgsqlDbType.Array | Text), ("c", server.Select(s => s.Client).ToArray(), NpgsqlDbType.Array | Text));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The fingerprints of the keys that stored passwords were made with.</summary>
+    public static async Task<string[]> PasswordKeysAsync(NpgsqlDataSource data)
+    {
+        await using var cmd = Call(data, "select app.password_keys()");
+        return (string[])(await cmd.ExecuteScalarAsync())!;
     }
 
     public static async Task<Guid> ResolveAsync(NpgsqlDataSource data, string provider, string subject, string email, string name, bool trusted)
@@ -33,9 +58,9 @@ public static class SignInSql
     }
 
     /// <summary>ok, taken (it is somebody else's), other (this person has another one there), or session.</summary>
-    public static async Task<string> ConnectAsync(NpgsqlDataSource data, Guid user, Guid session, string provider, string subject, string label, bool trusted)
+    public static async Task<string> ConnectAsync(NpgsqlDataSource data, Guid user, Guid session, string provider, string subject, string label, bool trusted, string client)
     {
-        await using var cmd = Call(data, "select app.identity_connect(@u, @i, @p, @s, @l, @v)", ("u", user, Id), ("i", session, Id), ("p", provider, Text), ("s", subject, Text), ("l", label, Text), ("v", trusted, NpgsqlDbType.Boolean));
+        await using var cmd = Call(data, "select app.identity_connect(@u, @i, @p, @s, @l, @v, @c)", ("c", client, Text), ("u", user, Id), ("i", session, Id), ("p", provider, Text), ("s", subject, Text), ("l", label, Text), ("v", trusted, NpgsqlDbType.Boolean));
         return (string)(await cmd.ExecuteScalarAsync())!;
     }
 
@@ -137,9 +162,9 @@ public static class SignInSql
     }
 
     /// <summary>Counts a try. The seconds to wait before the next one; 0: go on.</summary>
-    public static async Task<int> TryAsync(NpgsqlDataSource data, byte[][] keys, int[] free, int[] most)
+    public static async Task<int> TryAsync(NpgsqlDataSource data, byte[][] keys, int[] free, int[] most, byte[]? everywhere, int many)
     {
-        await using var cmd = Call(data, "select app.sign_in_try(@k, @f, @m)", ("k", keys, Hashes), ("f", free, NpgsqlDbType.Array | NpgsqlDbType.Integer), ("m", most, NpgsqlDbType.Array | NpgsqlDbType.Integer));
+        await using var cmd = Call(data, "select app.sign_in_try(@k, @f, @m, @e, @n)", ("e", everywhere, Hash), ("n", many, NpgsqlDbType.Integer), ("k", keys, Hashes), ("f", free, NpgsqlDbType.Array | NpgsqlDbType.Integer), ("m", most, NpgsqlDbType.Array | NpgsqlDbType.Integer));
         return (int)(await cmd.ExecuteScalarAsync())!;
     }
 

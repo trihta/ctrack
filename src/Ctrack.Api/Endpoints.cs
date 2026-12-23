@@ -38,6 +38,7 @@ public static class Endpoints
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
         app.MapSignInEndpoints();
+        app.MapVersionEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
         app.MapBackupEndpoints();

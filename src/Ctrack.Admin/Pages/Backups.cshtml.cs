@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ctrack.Core;
+using Ctrack.Versions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Npgsql;
@@ -15,6 +16,8 @@ public class BackupsModel(AdminData data, IConfiguration config) : PageModel
     public string? Error { get; private set; }
     public string? Code { get; private set; }
     public string? ServerProblem { get; private set; }
+    /// <summary>What to do about the program on that computer, or null.</summary>
+    public static string? Hint(BackupAgentRow a) => Compatibility.Current.Hint(Compatibility.BackupAgent, a.Version, Build.NewestPublished(Compatibility.BackupAgent));
     private string AdminName => User.Identity?.Name ?? "unknown";
 
     public async Task OnGetAsync(bool saved = false)

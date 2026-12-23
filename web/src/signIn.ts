@@ -10,6 +10,7 @@ export interface MySignIn {
   methods: MyMethod[];
   /** Signing in with a password as the server offers it; null: switched off. */ password: { name: string; factor: "off" | "optional" | "required" } | null;
   account: { email: string; setAt: string; factorSince: string | null; /** A link made on the server set the password; until the person has read it. */ resetAt: string | null; codesLeft: number } | null;
+  /** A provider has confirmed the address, so it can have a password. */ canAddPassword: boolean;
   sessions: MySession[];
   /** Until then the person may change something here; afterwards they confirm again that it is them. */ freshUntil: string;
 }
@@ -19,13 +20,13 @@ export const asTyped = (password: string) => password.normalize("NFKC");
 
 export const auth = {
   ways: () => api.get<SignInWays>("/auth/methods"),
-  signIn: (email: string, password: string) => api.post<{ next: Step }>("/auth/local/sign-in", { email, password: asTyped(password) }),
+  signIn: (email: string, password: string, replace = false) => api.post<{ next: Step }>("/auth/local/sign-in", { email, password: asTyped(password), replace }),
   code: (code: string) => api.post("/auth/local/code", { code }),
   setUp: () => api.post<Factor>("/auth/local/set-up"),
   confirmSetUp: (code: string) => api.post<{ codes: string[] }>("/auth/local/set-up/confirm", { code }),
   recover: (email: string, code: string, password: string) => api.post("/auth/local/recover", { email, code, password: asTyped(password) }),
-  link: (token: string) => api.post<{ kind: "invite" | "reset"; email: string; name: string }>("/auth/local/link", { token }),
-  acceptLink: (token: string, name: string, password: string) => api.post<{ codes: string[]; next: Step }>("/auth/local/link/accept", { token, name, password: asTyped(password) }),
+  link: (token: string) => api.post<{ kind: "invite" | "reset"; email: string; name: string; /** Somebody is signed in in this browser. */ signedInAs: string | null }>("/auth/local/link", { token }),
+  acceptLink: (token: string, name: string, password: string, replace: boolean) => api.post<{ codes: string[]; next: Step }>("/auth/local/link/accept", { token, name, password: asTyped(password), replace }),
 
   mine: () => api.get<MySignIn>("/api/sign-in"),
   confirm: (password: string, code: string) => api.post("/api/sign-in/confirm", { password: asTyped(password), code }),
@@ -51,6 +52,7 @@ const refusals: Record<string, string> = {
   disabled: "This account is disabled. Ask whoever runs this server.",
   late: "That took too long, or it was opened in another tab. Try again.",
   cancelled: "Signing in was cancelled.",
+  client: "This way to sign in was changed on the server, and the change isn't approved yet. Sign in another way, or tell whoever runs the server.",
   unreachable: "The provider can't be reached now. Try again in a moment, or sign in another way.",
 };
 export const refusal = (word: string | null) => word === null ? null : refusals[word] ?? "That didn't work. Try again. If it goes on, ask whoever runs this server.";

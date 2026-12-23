@@ -86,7 +86,10 @@
 
     <Panel Grid.Row="4">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !AskingToUnpair}">
-        <TextBlock Classes="muted" Text="{Binding ServerUrl, StringFormat='Paired with {0}'}" VerticalAlignment="Center" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="muted" Text="{Binding ServerUrl, StringFormat='Paired with {0}'}" />
+          <TextBlock x:Name="About" Classes="muted" Text="{Binding About}" />
+        </StackPanel>
         <Button Grid.Column="1" Classes="danger" Content="Unpair" Command="{Binding Unpair}" />
       </Grid>
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding AskingToUnpair}">

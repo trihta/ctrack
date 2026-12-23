@@ -61,7 +61,7 @@ public sealed class FakeProviders : HttpMessageHandler
                 ? Json(new { access_token = "a", token_type = "Bearer", expires_in = 60, id_token = Token(claims) }) : Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
     }
 
-    private string Token(Dictionary<string, object> claims)
+    public string Token(Dictionary<string, object> claims)
     {
         static string Part(object o) => WebEncoders.Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(o));
         var text = Part(new { alg = "RS256", kid = "k", typ = "JWT" }) + "." + Part(claims);
@@ -99,7 +99,7 @@ public sealed class SignInFactory(TestDatabase db, IReadOnlyDictionary<string, s
         {
             c.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:App"] = App, ["Auth:SignInKey"] = Pair.Private, ["Auth:PasswordKey"] = "1:" + Convert.ToBase64String(new byte[32]), ["Auth:Domain"] = "budget.example.com",
+                ["ConnectionStrings:App"] = App, ["Auth:SignInKey"] = Pair.Private, ["Auth:PasswordKey"] = Convert.ToBase64String(new byte[32]), ["Auth:Domain"] = "budget.example.com",
                 ["Auth:Google:ClientId"] = "google-client", ["Auth:Google:ClientSecret"] = "client-secret", ["Auth:AllowedEmails"] = "ana@example.com", ["RateLimit:RequestsPerMinute"] = "100000",
             });
             if (settings is not null) c.AddInMemoryCollection(settings);
@@ -115,10 +115,12 @@ public sealed class SignInFactory(TestDatabase db, IReadOnlyDictionary<string, s
     }
 
     /// <summary>A browser of its own.</summary>
-    public HttpClient Browser(bool csrf = true)
+    /// <param name="from">The network it comes from, as Caddy would say it.</param>
+    public HttpClient Browser(bool csrf = true, string? from = null)
     {
         var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = new Uri("https://localhost") });
         if (csrf) client.DefaultRequestHeaders.Add(CsrfHeaderMiddleware.HeaderName, "1");
+        if (from is not null) client.DefaultRequestHeaders.Add("X-Forwarded-For", from);
         return client;
     }
 
@@ -255,7 +257,7 @@ public class SignInTests
     [Fact]
     public async Task Only_a_few_passwords_are_calculated_at_once()
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:PasswordKey"] = "1:" + Convert.ToBase64String(new byte[32]) }).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:PasswordKey"] = Convert.ToBase64String(new byte[32]) }).Build();
         var passwords = new Passwords(new SignInKeys(config, NullLogger<SignInKeys>.Instance), NullLogger<Passwords>.Instance);
         var many = Enumerable.Range(0, 60).Select(_ => Task.Run(() => passwords.HashAsync("x", default))).ToArray();
         try { await Task.WhenAll(many); } catch (TooBusyException) { }
@@ -264,12 +266,12 @@ public class SignInTests
 
         // An older key and older parameters still count, and ask to be made anew.
         var stored = await passwords.HashAsync("right", default);
-        var newer = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:PasswordKey"] = $"1:{Convert.ToBase64String(new byte[32])},2:{Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))}" }).Build();
+        var newer = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:PasswordKey"] = $"{Convert.ToBase64String(new byte[32])},{Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))}" }).Build();
         var later = new Passwords(new SignInKeys(newer, NullLogger<SignInKeys>.Instance), NullLogger<Passwords>.Instance);
-        Assert.Equal((true, true), await later.CheckAsync(stored, "right", default));
-        Assert.Equal((true, false), await passwords.CheckAsync(stored, "right", default));
-        Assert.False((await passwords.CheckAsync(stored, "wrong", default)).Right);
-        Assert.False((await passwords.CheckAsync(null, "right", default)).Right);
+        Assert.Equal((true, true), await later.CheckAsync(stored, "right", true, default));
+        Assert.Equal((true, false), await passwords.CheckAsync(stored, "right", true, default));
+        Assert.False((await passwords.CheckAsync(stored, "wrong", true, default)).Right);
+        Assert.False((await passwords.CheckAsync(null, "right", true, default)).Right);
     }
 
     // ---------- what the console can't do ----------
@@ -284,7 +286,7 @@ public class SignInTests
         foreach (var sql in new[]
         {
             "select count(*) from app.local_accounts", "select count(*) from app.recovery_codes", "select count(*) from app.sessions", "select count(*) from app.sign_in_links", "select count(*) from app.sign_in_tries",
-            "select secret_sealed from app.sign_in_methods", "select subject from app.user_identities", "select label from app.user_identities", "select email_from from app.users",
+            "select secret_sealed from app.sign_in_methods", "insert into app.sign_in_clients (provider, client_id) values ('google', 'mine')", "update app.sign_in_settings set server_kinds = '{google}'", "select subject from app.user_identities", "select label from app.user_identities", "select email_from from app.users",
             $"update app.local_accounts set password_hash = 'x' where user_id = '{ana}'", $"update app.local_accounts set totp_sealed = null", $"delete from app.recovery_codes", "delete from app.sessions",
             $"insert into app.user_identities (provider, subject, user_id) values ('google', 'evil', '{ana}')", $"update app.user_identities set subject = 'evil'",
             $"insert into app.sign_in_links (token_hash, kind, email, user_id) values (sha256('x'), 'reset', 'ana@example.com', '{ana}')",
@@ -298,7 +300,7 @@ public class SignInTests
             Assert.True(e.SqlState == "42501", $"{sql}: {e.SqlState}");
         }
         // The worker has nothing to do with it at all.
-        foreach (var table in new[] { "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings" })
+        foreach (var table in new[] { "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings", "sign_in_clients" })
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(f.Db.ConnectionString("ctrack_worker"), null, $"select count(*) from app.{table}"))).SqlState);
         // An invitation for somebody who has an account is refused, and the console learns only whether one was used.
         Assert.False(await f.Console().InviteAsync(PairingCode.Hash("x"), "ANA@example.com", "", "root"));
@@ -324,7 +326,7 @@ public class SignInTests
         // Nothing readable is stored.
         var stored = await Q.Scalar<string>(f.Super, null, "select string_agg(l::text, ' ') from app.local_accounts l");
         Assert.DoesNotContain(SignInFactory.Password, stored);
-        Assert.Contains("argon2id$k=1$m=32768,t=3,p=1$", stored);
+        Assert.Matches(@"argon2id\$k=[0-9a-f]{8}\$m=32768,t=3,p=1\$", stored);
     }
 
     // ---------- local accounts ----------
@@ -892,9 +894,16 @@ public class SignInTests
         static string Token(string said) => said.Split("https://budget.example.com/welcome#")[1].Split('\n')[0].Trim();
         Assert.Equal(1, (await Run("reset-password", "nobody@example.com")).Code);
         Assert.Equal(2, (await Run("reset-password")).Code);
-        // An address that somebody only claims leads to nobody.
-        await Q.Exec(f.Super, null, "insert into app.users (email, email_verified) values ('claimed@example.com', false)");
-        Assert.Equal(1, (await Run("reset-password", "claimed@example.com")).Code);
+        // An address that somebody only claims leads to nobody by itself, and never away from its owner.
+        await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Eve', false)");
+        var (no, list) = await Run("reset-password", "claimed@example.com");
+        Assert.Equal(1, no);
+        Assert.Contains("NOT confirmed", list);
+        await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Real', true)");
+        (no, list) = await Run("reset-password", "claimed@example.com");
+        Assert.Equal(1, no);
+        foreach (var part in new[] { "Eve", "Real", "NOT confirmed", "confirmed by the provider" }) Assert.Contains(part, list);
+        Assert.DoesNotContain("/welcome#", list);
 
         var (code, said) = await Run("reset-password", "ANA@example.com");
         Assert.Equal(0, code);
@@ -916,5 +925,209 @@ public class SignInTests
         Assert.Equal(0, code);
         Assert.True((await f.Browser().PostAsJsonAsync("/auth/local/link/accept", new { token = Token(said), name = "Nina", password = next })).IsSuccessStatusCode);
         Assert.Equal(1, (await Run("invite", "nina@example.com")).Code);
+    }
+
+    // ---------- findings of the independent review ----------
+
+    [Fact]
+    public async Task A_token_that_comes_with_the_answer_is_refused()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var ana = f.Browser();
+        await GoogleAsync(f, ana, "g-1", "ana@example.com");
+        // Somebody has a real token about her, made for the same client, and brings it himself.
+        async Task<string> Bring(HttpClient b, Asked asked, Func<string, Dictionary<string, string>> fields)
+        {
+            var form = fields(f.Providers.Token(Claims(Google, asked, "g-1", "ana@example.com")));
+            form["state"] = asked.State;
+            return (await b.PostAsync(asked.Callback, new FormUrlEncodedContent(form))).Headers.Location!.OriginalString;
+        }
+        foreach (var fields in new Func<string, Dictionary<string, string>>[]
+        {
+            t => new() { ["id_token"] = t }, t => new() { ["id_token"] = t, ["access_token"] = "a" }, t => new() { ["access_token"] = t },
+            t => new() { ["id_token"] = t, ["code"] = "made-up" }, _ => new() { ["code"] = "" },
+        })
+        {
+            var eve = f.Browser();
+            Assert.Equal("/?signin_error=failed", await Bring(eve, await AskAsync(eve, "google"), fields));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await eve.GetAsync("/api/me")).StatusCode);
+        }
+        // Also with a good code of one's own beside it.
+        var mixed = f.Browser();
+        var own = await AskAsync(mixed, "google");
+        Assert.Equal("/?signin_error=failed", await Bring(mixed, own, t => new() { ["id_token"] = t, ["code"] = f.Providers.Code(Claims(Google, own, "g-7", "ana@example.com")) }));
+        // Nor for connecting and confirming.
+        var (bor, _, _) = await f.JoinAsync("bor@example.com");
+        foreach (var what in new[] { "connect", "confirm" })
+        {
+            var asked = Read((await bor.PostJsonAsync($"/api/sign-in/{what}/google", new { })).GetProperty("url").GetString()!);
+            Assert.Equal("/profile?signin=failed", await Bring(bor, asked, t => new() { ["id_token"] = t }));
+        }
+        Assert.Equal(0L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.user_identities where provider = 'google' and subject <> 'g-1'"));
+    }
+
+    private static async Task GoogleClientAsync(SignInFactory f, string client)
+    {
+        var kind = (OpenIdKind)SignInKind.Find("google")!;
+        var s = new Dictionary<string, string> { ["clientId"] = client };
+        var id = (await f.Console().MethodsAsync()).FirstOrDefault(m => m.Kind is GoogleKind)?.Id;
+        await f.Console().SaveMethodAsync(id, kind, "Google", 10, true, s, SealedBox.Seal(SignInFactory.Pair.Public, "client-secret", kind.SecretPurpose(s)), false, "root");
+        await f.ReloadAsync();
+    }
+
+    [Fact]
+    public async Task Another_client_opens_known_accounts_only_when_the_server_approves_it()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        await f.Console().SaveJoinAsync(new JoinSettings(true, []), "root");
+        await f.ReloadAsync();
+        var ana = f.Browser();
+        await GoogleAsync(f, ana, "g-1", "ana@example.com");
+        await GoogleClientAsync(f, "attackers-own");
+        Assert.Equal("/?signin_error=client", await GoogleAsync(f, f.Browser(), "g-1", "ana@example.com"));
+        Assert.Equal("/ledger", await GoogleAsync(f, f.Browser(), "g-2", "new@example.com"));     // somebody new is nobody's account
+        Assert.Equal("/ledger", await GoogleAsync(f, f.Browser(), "g-2", "new@example.com"));
+        await GoogleClientAsync(f, "google-client");                                              // the one from .env is known
+        Assert.Equal("/ledger", await GoogleAsync(f, f.Browser(), "g-1", "ana@example.com"));
+        Assert.Equal("/ledger", await GoogleAsync(f, f.Browser(), "g-2", "new@example.com"));
+        await GoogleClientAsync(f, "new-one");
+        Assert.Equal("/?signin_error=client", await GoogleAsync(f, f.Browser(), "g-1", "ana@example.com"));
+        var say = new StringWriter();
+        Assert.Equal(2, await Ctrack.Migrator.SignInLinks.RunAsync(f.Super, "x", ["approve-client", "evil", "new-one"], say, say));
+        Assert.Equal(0, await Ctrack.Migrator.SignInLinks.RunAsync(f.Super, "x", ["approve-client", "google", "new-one"], say, say));
+        Assert.Equal("/ledger", await GoogleAsync(f, f.Browser(), "g-1", "ana@example.com"));
+    }
+
+    [Fact]
+    public async Task Nobody_is_kept_out_by_guessing_from_somewhere_else()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        await f.JoinAsync();
+        HttpStatusCode last = default;
+        for (var i = 0; i < SignInTries.FreePerAccount + 2; i++) last = (await SignInFactory.SignInAsync(f.Browser(from: "198.51.100.7"), password: "wrong password")).StatusCode;
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
+        // Her new telephone, elsewhere.
+        Assert.Equal(HttpStatusCode.OK, (await SignInFactory.SignInAsync(f.Browser(from: "203.0.113.9"))).StatusCode);
+        // Another /64 of the same /48 is no other network.
+        for (var i = 0; i < SignInTries.FreePerAccount + 2; i++) last = (await SignInFactory.SignInAsync(f.Browser(from: $"2001:db8:1:{i}::1"), password: "wrong password")).StatusCode;
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
+
+        // From everywhere at once: everybody becomes stricter, nobody new has to wait.
+        Task<int> Try(string net) => Q.Scalar<int>(f.App, null, $"select app.sign_in_try(array[sha256('p{net}'), sha256('n{net}')], array[5, 30], array[300, 300], sha256('all'), 100)");
+        for (var i = 0; i < 101; i++) Assert.Equal(0, await Try("x" + i));
+        Assert.Equal([true, true, true, false], new[] { await Try("home"), await Try("home"), await Try("home"), await Try("home") }.Select(w => w == 0));
+    }
+
+    [Fact]
+    public async Task Nobody_sits_on_an_address_that_is_not_theirs()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        await f.Console().SaveJoinAsync(new JoinSettings(true, []), "root");
+        var evil = await f.OidcAsync("https://evil.example");
+        var eve = f.Browser();
+        var asked = await AskAsync(eve, evil);
+        Assert.Equal("/ledger", await AnswerAsync(f, eve, asked, Claims("https://evil.example", asked, "e", "ana@example.com")));
+        Assert.False((await eve.GetJsonAsync("/api/sign-in")).GetProperty("canAddPassword").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await eve.PostAsJsonAsync("/api/sign-in/password", new { password = SignInFactory.Password })).StatusCode);
+        Assert.Equal(0L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.local_accounts"));
+        Assert.True(await f.Console().InviteAsync(PairingCode.Hash("x"), "ana@example.com", "", "root"));
+    }
+
+    [Fact]
+    public async Task Another_key_is_said_and_not_taken_for_a_wrong_password()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var (browser, _, _) = await f.JoinAsync();
+        await FactorOnAsync(browser);
+        await using var other = new SignInFactory(f.Db, new Dictionary<string, string?> { ["Auth:PasswordKey"] = Convert.ToBase64String(Enumerable.Repeat((byte)9, 32).ToArray()) });
+        foreach (var email in new[] { "ana@example.com", "nobody@example.com" }) // whoever asks: it tells nothing about who has an account
+        {
+            var r = await SignInFactory.SignInAsync(other.Browser(), email);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
+            Assert.Contains("Yours isn't wrong", await r.Content.ReadAsStringAsync());
+        }
+        using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        await using var third = new SignInFactory(f.Db, new Dictionary<string, string?> { ["Auth:SignInKey"] = Convert.ToBase64String(pair.ExportPkcs8PrivateKey()) });
+        var half = third.Browser();
+        Assert.Equal(HttpStatusCode.OK, (await SignInFactory.SignInAsync(half)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await half.PostAsJsonAsync("/auth/local/code", new { code = "123456" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_link_ends_an_hour_after_it_was_opened()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var token = await f.InviteAsync("ana@example.com");
+        await f.Browser().PostJsonAsync("/auth/local/link", new { token });
+        await f.Browser().PostJsonAsync("/auth/local/link", new { token }); // within the hour as often as one likes; the first time counts
+        await Q.Exec(f.Super, null, "update app.sign_in_links set opened_at = opened_at - interval '61 minutes'");
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.Browser().PostAsJsonAsync("/auth/local/link", new { token })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.Browser().PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Ana", password = SignInFactory.Password })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Nobody_is_replaced_without_being_asked()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var (bor, _, _) = await f.JoinAsync("bor@example.com");
+        await f.JoinAsync();
+        var me = (await bor.GetJsonAsync("/api/me")).Id();
+        Assert.Equal("/ledger", (await bor.GetAsync("/auth/login/google?returnUrl=/ledger")).Headers.Location!.OriginalString); // a link somebody sent
+        Assert.Equal(HttpStatusCode.Conflict, (await SignInFactory.SignInAsync(bor)).StatusCode);
+        var token = await f.InviteAsync("nina@example.com");
+        Assert.Equal("Ana Novak", (await bor.PostJsonAsync("/auth/local/link", new { token })).GetProperty("signedInAs").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Nina", password = SignInFactory.Password })).StatusCode);
+        Assert.Equal(me, (await bor.GetJsonAsync("/api/me")).Id());
+        Assert.Equal(HttpStatusCode.OK, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Nina", password = SignInFactory.Password, replace = true })).StatusCode);
+        Assert.NotEqual(me, (await bor.GetJsonAsync("/api/me")).Id());
+    }
+
+    [Fact]
+    public async Task Disabling_ends_sessions_and_the_last_method_stays()
+    {
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var (_, ana, _) = await f.JoinAsync();
+        await f.Console().SetUserStatusAsync(ana, "disabled", "root");
+        Assert.Equal(0L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.sessions"));
+        await f.Console().SetUserStatusAsync(ana, "active", "root");
+
+        // Google from .env, a password and another provider: all switched off at the same moment, past the console's page. One stays.
+        var home = Guid.ParseExact((await f.OidcAsync("https://home.example"))[5..], "N");
+        var local = (await f.Console().MethodsAsync()).Single(m => m.Kind is LocalKind).Id;
+        var admin = f.Db.ConnectionString("ctrack_admin");
+        var all = await Task.WhenAll(new[]
+        {
+            $"update app.sign_in_methods set enabled = false where id = '{home}'", $"update app.sign_in_methods set enabled = false where id = '{local}'",
+            "insert into app.sign_in_methods (kind, name, enabled) values ('google', 'Google', false)",
+        }.Select(async sql => { try { await Q.Exec(admin, null, sql); return 1; } catch (PostgresException e) when (e.ConstraintName == "sign_in_methods_last") { return 0; } }));
+        Assert.Equal(2, all.Sum());
+    }
+
+    [Fact]
+    public async Task What_a_provider_writes_reaches_no_log_and_strangers_take_one_place()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:PasswordKey"] = Convert.ToBase64String(new byte[32]) }).Build();
+        var passwords = new Passwords(new SignInKeys(config, NullLogger<SignInKeys>.Instance), NullLogger<Passwords>.Instance);
+        var strangers = Enumerable.Range(0, 40).Select(_ => Task.Run(() => passwords.CheckAsync(null, "x", false, default))).ToArray();
+        await Task.Delay(200);
+        await passwords.CheckAsync(null, "x", true, default); // somebody known doesn't stand in that line
+        Assert.Contains(strangers, s => !s.IsCompleted || s.IsFaulted);
+        try { await Task.WhenAll(strangers); } catch (TooBusyException) { }
+
+        Assert.Equal(("20010DB800010002", "20010DB80001"), SignInTries.Networks(IPAddress.Parse("2001:db8:1:2:3::4")));
+        Assert.Equal(("198.51.100.7", "198.51.100.7"), SignInTries.Networks(IPAddress.Parse("::ffff:198.51.100.7")));
+        if (Off) return;
+        await using var f = await SignInFactory.StartAsync();
+        var logs = f.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
+        Assert.False(logs.CreateLogger("Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectHandler").IsEnabled(Microsoft.Extensions.Logging.LogLevel.Critical));
+        Assert.True(logs.CreateLogger<OpenIdSignIn>().IsEnabled(Microsoft.Extensions.Logging.LogLevel.Warning));
     }
 }
