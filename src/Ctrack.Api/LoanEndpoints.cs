@@ -38,7 +38,8 @@ public static class LoanEndpoints
     {
         var api = app.MapGroup("/api/loans").RequireAuthorization();
 
-        // Everything the account's page shows. Entries of a payment only to who may see them: they can be on somebody's own account.
+        // Everything the account's page shows. The interest of a payment only to who may see that entry's details: it can be on somebody's
+        // own account, and where only its amount is shown, this would say what it was for.
         api.MapGet("/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var loan = await Cmd(c, t, """
@@ -63,7 +64,7 @@ public static class LoanEndpoints
                        coalesce(e.created_by = app.current_user_id(), false) as mine,
                        round(coalesce(x.amount_minor, 0) * coalesce(e.to_amount_minor::numeric / e.amount_minor, app.convert(1, x.currency::text, a.currency::text, x.occurred_on), 1))::bigint as "interestInLoanMinor"
                 from app.loan_payments p join app.accounts a on a.id = p.account_id
-                left join app.entries e on e.id = p.principal_entry_id left join app.entries x on x.id = p.interest_entry_id
+                left join app.entries e on e.id = p.principal_entry_id left join app.entries x on x.id = p.interest_entry_id and app.can_see_details(x.id)
                 where p.account_id = @id order by p.due_on desc
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             return Results.Ok(new { loan, plan, rates, payments });

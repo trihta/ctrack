@@ -302,7 +302,7 @@ function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail })
                     <button className="small primary" disabled={split.isPending}>Save</button><button type="button" className="small" onClick={() => setFixing(null)}>Cancel</button>
                   </form>
                 ) : <>
-                  <span>{date(p.dueOn)} <span className="muted small">{p.hidden ? "paid from an account you can't see" : `${money(p.interestMinor ?? 0, p.paidCurrency)} interest`}</span></span>
+                  <span>{date(p.dueOn)} <span className="muted small">{p.hidden ? "its interest is private" : `${money(p.interestMinor ?? 0, p.paidCurrency)} interest`}</span></span>
                   <span className="row"><span className="num">{p.hidden ? "" : money(p.paidMinor, p.paidCurrency)}</span>
                     {p.mine && <button type="button" className="small" onClick={() => { setFixing(p.dueOn); setInterest(minorToInput(p.interestMinor)); }} aria-label={`Correct the interest of ${date(p.dueOn)}`}>Correct</button>}</span>
                 </>}

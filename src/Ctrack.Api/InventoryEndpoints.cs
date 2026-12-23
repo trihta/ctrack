@@ -201,7 +201,7 @@ public static partial class InventoryEndpoints
                        round(app.convert(-app.balance_before(a.id, current_date + 1), a.currency::text, i.currency::text, current_date))::bigint as "owedInItsMinor",
                        (select coalesce(sum(round(x.amount_minor * coalesce(e.to_amount_minor::numeric / e.amount_minor, app.convert(1, x.currency::text, a.currency::text, x.occurred_on), 1))), 0)::bigint
                         from app.loan_payments p join app.entries x on x.id = p.interest_entry_id left join app.entries e on e.id = p.principal_entry_id
-                        where p.account_id = a.id and x.occurred_on <= current_date) as "interestPaidMinor"
+                        where p.account_id = a.id and x.occurred_on <= current_date and app.can_see_details(x.id)) as "interestPaidMinor"
                 from app.items i join app.accounts a on a.type = 'loan' and (a.id = i.loan_account_id or a.id in (select account_id from app.loan_terms where item_id = i.id))
                 where i.id = @id order by a.name
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();

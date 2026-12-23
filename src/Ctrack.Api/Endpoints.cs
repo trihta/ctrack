@@ -182,8 +182,8 @@ public static class Endpoints
                     select e.id, e.kind, e.occurred_on, e.amount_minor, e.currency, e.account_id, e.to_account_id,
                            e.created_by, e.visibility, e.source,
                            d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund,
-                           -- Half of a loan's instalment: the other half goes with it.
-                           exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id)
+                           -- Half of a loan's instalment: the other half goes with it. Said only to who sees the details.
+                           d.entry_id is not null and exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id)
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)

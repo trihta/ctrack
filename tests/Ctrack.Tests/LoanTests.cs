@@ -264,6 +264,32 @@ public class LoanTests
     }
 
     [Fact]
+    public async Task An_amount_only_payment_from_a_shared_account_does_not_say_what_it_was_for()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await Q.Exec(api.Db.ConnectionString("super"), null, $"insert into app.community_members (community_id, user_id, role) values ('{home}', '{luka}', 'member')");
+        var joint = await AccountAsync(a, "Joint", community: home);
+        var flat = (await a.PostJsonAsync("/api/items", new { name = "Flat", purchaseMinor = 100_000, purchasedOn = Day(0), communityId = home })).Id();
+        var loan = (await a.PostJsonAsync("/api/loans", new { name = "Loan", owedMinor = 100_000, communityId = home, terms = new { nextDue = Day(0), rate = 12, months = 10, itemId = flat } })).Id();
+        await a.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = Day(0), accountId = joint, paidOn = Day(0), amountMinor = 10_558, visibility = "amount_only" });
+        async Task<(bool Hidden, long Beside, int Parts, int Private)> SeenAsync(HttpClient c)
+        {
+            var entries = (await c.GetJsonAsync($"/api/accounts/{joint}/entries")).EnumerateArray().ToList();
+            Assert.Equal([1_000L, 9_558], entries.Select(x => x.GetProperty("amountMinor").GetInt64()).Order());
+            return ((await LoanAsync(c, loan)).GetProperty("payments")[0].GetProperty("hidden").GetBoolean(),
+                (await c.GetJsonAsync($"/api/items/{flat}")).GetProperty("loans")[0].GetProperty("interestPaidMinor").GetInt64(),
+                entries.Count(x => x.GetProperty("loanPart").GetBoolean()), entries.Count(x => x.GetProperty("details").ValueKind == JsonValueKind.Null));
+        }
+        // Luka sees both amounts, as the account's rules say, but nothing calls one of them interest.
+        Assert.Equal((false, 1_000L, 2, 0), await SeenAsync(a));
+        Assert.Equal((true, 0L, 0, 2), await SeenAsync(l));
+    }
+
+    [Fact]
     public async Task A_community_account_that_goes_leaves_a_personal_loan_as_it_is()
     {
         if (TestDatabase.SuperConnectionString is null) return;

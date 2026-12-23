@@ -27,7 +27,7 @@ Design: superpowers/specs/2026-12-23-assets-and-loans-design.md
 
 ## Who sees what
 
-Whoever sees the account sees the terms, rates and plan; who may add entries to it may change them. The entries of a payment follow their own rules: interest paid from an account that isn't shared is not shown, nor are the paying account, the asset or the category unless the person sees them anyway. Someone who can't see one of these doesn't remove it by saving the form.
+Whoever sees the account sees the terms, rates and plan; who may add entries to it may change them. The entries of a payment follow their own rules: the interest is shown only to who sees the details of its entry, so neither one from an account that isn't shared nor one marked amount only is named, nor are the paying account, the asset or the category unless the person sees them anyway. Someone who can't see one of these doesn't remove it by saving the form.
 
 ## Not built
 
