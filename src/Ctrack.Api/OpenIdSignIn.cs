@@ -166,6 +166,10 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
             ctx.RequestServices.GetRequiredService<ILogger<OpenIdSignIn>>().LogWarning("The provider of {Method} can't be reached ({Kind})", scheme, e.GetType().Name);
             return null;
         }
-        return ctx.Response.Headers.Location.ToString() is { Length: > 0 } address ? address : null;
+        // The provider's settings say where to go. The page follows this address, so nothing but https: never javascript: or a program on the device.
+        if (Uri.TryCreate(ctx.Response.Headers.Location.ToString(), UriKind.Absolute, out var address) && address.Scheme == "https") return address.AbsoluteUri;
+        ctx.Response.Headers.Remove("Location");
+        ctx.Response.StatusCode = StatusCodes.Status200OK;
+        return null;
     }
 }

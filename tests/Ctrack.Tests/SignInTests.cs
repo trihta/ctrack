@@ -27,6 +27,8 @@ public sealed class FakeProviders : HttpMessageHandler
 {
     private readonly RSA _key = RSA.Create(2048);
     private readonly Dictionary<string, Dictionary<string, object>> _codes = [];
+    /// <summary>Another address to sign in at than the provider's own.</summary>
+    public Dictionary<string, string> Pages { get; } = [];
     /// <summary>The issuer that the settings at an address state, when it isn't the address.</summary>
     public Dictionary<string, string> States { get; } = [];
     public string Secret { get; set; } = "client-secret";
@@ -45,7 +47,7 @@ public sealed class FakeProviders : HttpMessageHandler
         if (url.EndsWith(settings, StringComparison.Ordinal))
         {
             var at = url[..^settings.Length];
-            return Json(new { issuer = States.GetValueOrDefault(at, at), authorization_endpoint = at + "/authorize", token_endpoint = at + "/token", jwks_uri = at + "/keys" });
+            return Json(new { issuer = States.GetValueOrDefault(at, at), authorization_endpoint = Pages.GetValueOrDefault(at, at + "/authorize"), token_endpoint = at + "/token", jwks_uri = at + "/keys" });
         }
         if (url.EndsWith("/keys", StringComparison.Ordinal))
         {
@@ -689,6 +691,12 @@ public class SignInTests
         var second = await f.OidcAsync(liar);
         asked = await AskAsync(eve = f.Browser(), second);
         Assert.StartsWith("/?signin_error=", await AnswerAsync(f, eve, asked, Claims(Google, asked, "g-1", "ana@example.com")));
+
+        // A provider that wants to run something in the page instead of showing its own.
+        const string script = "https://script.example";
+        f.Providers.Pages[script] = "javascript:alert(1)//";
+        Assert.Equal("/?signin_error=unreachable", (await f.Browser().GetAsync($"/auth/login/{await f.OidcAsync(script)}")).Headers.Location!.OriginalString);
+        Assert.Contains((await f.Browser().GetJsonAsync("/auth/methods")).GetProperty("methods").EnumerateArray(), m => m.GetProperty("host").GetString() == "evil.example");
 
         // Another issuer is another method, for the database too.
         var row = (await f.Console().MethodsAsync()).Single(m => m.Settings.GetValueOrDefault("issuer") == evil);

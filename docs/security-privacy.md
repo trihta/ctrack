@@ -55,6 +55,12 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 1. PostgreSQL runs with `log_error_verbosity=terse`, `log_min_error_statement=panic` and without logging statements or parameters (`deploy/docker-compose.yml`), so it doesn't write them down at all.
 2. The Docker gate takes out what is left, before the console gets it and before searching: every line of PostgreSQL that isn't a plain message, quoted values, everything after "?" in an address, passwords, tokens and sign-ins in addresses, e-mail addresses, IBANs, barcodes in an address, visitors' addresses and headers. The addresses of the server's own networks stay, because they say which service didn't answer. In doubt a line is hidden (`LogText.cs`).
 
+## Signing in
+
+- `ctrack_admin` writes `sign_in_methods` and `sign_in_settings`, may do three things with invitations (`invite_local`, `sign_in_invitations`, `withdraw_invitation`), and has nothing on `local_accounts`, `recovery_codes`, `sign_in_links`, `sessions` and `sign_in_tries`, nor on the sealed column of a method.
+- `ctrack_app` reads only the signed-in person's own rows of those tables and never a hash; everything else goes through functions of 0033. A function that takes a person's id trusts the API, as `app.user_id` does.
+- Never log addresses, codes, tokens or a method's settings. Tries are counted under keyed hashes; neither addresses nor networks can be read from them.
+
 ## The Docker gate
 
 Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, four small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers three things: the state of this compose project's containers, their logs, and restarting `api`, `worker`, `backup`, `postgres` and `admin`. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
@@ -101,7 +107,13 @@ The API and the worker face the internet, so they share no network with the admi
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Disk or file backup copied | documents are AES-GCM encrypted, their keys are in the database, wrapped with a key from `.env` | same |
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
-| Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h sliding; CSRF header required | passkey re-unlock for key access |
+| Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h without use, 30 days at most, CSRF header required. The person sees it under "Where I am signed in" and ends it. It can't change how they sign in without a proof from the last 5 minutes | passkey re-unlock for key access |
+| Stolen database, without `.env` | passwords and codes are keyed hashes: without the key nobody can even try them. Second factors and methods' secrets are sealed. Session and link hashes are of 256 random bits | same |
+| Stolen `.env`, without the database | the keys open nothing by themselves; the database has no way in from outside. Rotate all of it (operations.md) | same |
+| Both stolen | passwords can be tried slowly (Argon2id, 32 MB each); second factors and secrets are open. New secrets, everybody a new password | amounts still encrypted |
+| Admin console taken over: signing in | it can add a method of its own, invite, let more people join or switch methods off. All that gives new, empty accounts. It can't sign in as anybody, read a secret, or make an address count as confirmed (auth.md). What is left is deceit: a method of its own that people take for another one. So the host stands beside the name of every typed provider, and connecting one says that whoever runs it can then sign in as the person | same |
+| Phishing | codes can be passed on by a fake page: a second factor lowers this risk, it doesn't end it. Google and Microsoft with passkeys do | passkeys |
+| Guessing passwords | pauses per account and network, common passwords refused; no lock that others can cause | same |
 
 ## Review fixes (CODE_REVIEW.md, 2026-12-21)
 

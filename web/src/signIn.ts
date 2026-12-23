@@ -1,10 +1,10 @@
 // Signing in and how one signs in: the calls, the types, and the words for what can go wrong (docs/auth.md).
 import { api } from "./api";
 
-export interface SignInWays { methods: { id: string; kind: string; name: string }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean }
+export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean }
 export type Step = "done" | "code" | "set-up";
 export interface Factor { secret: string; address: string }
-export interface MyMethod { id: string; kind: string; name: string; provider: string; connected: boolean; label: string | null; /** Off: switched off on this server at present. */ on: boolean }
+export interface MyMethod { id: string; kind: string; name: string; provider: string; connected: boolean; label: string | null; /** Off: switched off on this server at present. */ on: boolean; /** Whose server it is, when the console's user typed its address. */ host: string | null }
 export interface MySession { id: string; method: string; device: string; createdAt: string; lastUsedAt: string; current: boolean }
 export interface MySignIn {
   methods: MyMethod[];

@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Everybody signs in once more after this update.**
+- Sign in with an address and a password, if your server offers it. Add a second factor with codes from an app, and keep the recovery codes: they also help with a forgotten password.
+- Profile › How I sign in: connect Google, Microsoft or another way to the same account, change the password. *Where I am signed in* shows your devices and signs them out.
+- **If you run a server:** admin console › Sign-in: switch Google, Microsoft, any OpenID Connect provider and passwords on or off, choose who may join, invite people. What is in `.env` goes on working. The release makes three new keys in `.env`: copy them into your password manager. They are in the encrypted backups too.
+- **If you run a server:** `docker compose run --rm migrator reset-password <address>` makes a link for somebody who has lost everything.
 - Adding and editing work the same way everywhere: the button is in the top right corner of the page, and the form opens beside the list. Escape or Cancel closes it.
 - The panel with the form is wider on big screens. Drag its left edge to change the width; cTrack remembers it in this browser. A double-click on the edge gives the usual width back.
 - Long lists have pages of 25, 50 or 100 rows. Search, filters and sums still cover everything. All your scanned receipts can be reached now, not only the newest 50.

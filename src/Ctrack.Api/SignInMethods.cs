@@ -17,6 +17,8 @@ public sealed record SignInMethod(string Scheme, SignInKind Kind, string Name, I
 {
     /// <summary>As it stands with the people who came this way (app.user_identities.provider).</summary>
     public string? Provider => Kind.Provider(Settings);
+    /// <summary>Whose page comes next, when its address was typed in the console: people see it beside the name, which could say anything.</summary>
+    public string? Host => Kind is OpenIdKind { TypedAddress: true } k ? new Uri(k.Authority(Settings)).Host : null;
     public bool SameAs(SignInMethod o) => Scheme == o.Scheme && Name == o.Name && Secret == o.Secret && Settings.Count == o.Settings.Count && Settings.All(s => o.Settings.GetValueOrDefault(s.Key) == s.Value);
     public override string ToString() => Scheme;
 }

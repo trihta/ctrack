@@ -70,10 +70,13 @@ export function ProfileSignIn({ before, children }: { before: ReactNode; childre
         <div className="list">
           {d.methods.map((m) => (
             <div key={m.provider}>
-              <span><b>{m.name}</b><span className="muted under">{m.connected ? (m.label || "Connected") : "Not connected"}{!m.on && ". Switched off on this server at present"}</span></span>
+              <span><b>{m.name}</b><span className="muted under">{m.connected ? (m.label || "Connected") : "Not connected"}{m.host && `, ${m.host}`}{!m.on && ". Switched off on this server at present"}</span></span>
               {fresh && (m.connected
                 ? ways > 1 && <button type="button" className="small" disabled={change.isPending} onClick={() => { if (window.confirm(`Stop signing in with ${m.name}? Everywhere else you are signed out.`)) change.mutate(() => auth.disconnect(m.provider)); }}>Disconnect</button>
-                : m.on && <button type="button" className="small" disabled={go.isPending} onClick={() => go.mutate(() => auth.connect(m.id))}>Connect</button>)}
+                : m.on && <button type="button" className="small" disabled={go.isPending} onClick={() => {
+                    // Whoever vouches for a person can sign in as them.
+                    if (!m.host || window.confirm(`Connect ${m.name}? Whoever runs ${m.host} can then sign in to your account. Connect it only when you know and trust them.`)) go.mutate(() => auth.connect(m.id));
+                  }}>Connect</button>)}
             </div>
           ))}
           {(d.password || d.account) && (

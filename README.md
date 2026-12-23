@@ -66,7 +66,7 @@ flowchart LR
   G[Receipt agent<br>on your PC] -->|HTTPS, outgoing only| C
 ```
 
-- **Users** sign in with Google or Microsoft Entra; only addresses on your list may sign up.
+- **Users** sign in with Google, Microsoft, any OpenID Connect provider (Keycloak, Authentik), or a password with an optional second factor. You choose which, and who may join.
 - **Administrators** have separate local accounts with an authenticator. Their database role has no rights on financial tables, so they can run the server without seeing anyone's money.
 - **Every change** is tested against a real PostgreSQL, in the browser, and by a suite that attacks the API as another signed-in user.
 

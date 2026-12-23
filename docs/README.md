@@ -21,7 +21,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [architecture.md](architecture.md) | Services, how they talk, request flow | Adding a service, changing how parts connect | `src/*/Program.cs`, `deploy/docker-compose.yml` |
 | [data-model.md](data-model.md) | Tables, entry model, money handling | Any schema, query or ledger change | `db/migrations/`, `src/Ctrack.Api/Endpoints.cs` |
 | [security-privacy.md](security-privacy.md) | Roles, RLS, visibility, encryption plan, threat model | Anything touching permissions, sharing, admin, user data or encryption | `db/migrations/0002_security.sql` |
-| [auth.md](auth.md) | Google/Entra sign-in, sessions, CSRF, registration | Sign-in, cookies, identity linking | `src/Ctrack.Api/SignIn.cs` |
+| [auth.md](auth.md) | Ways to sign in and who sets them up, local accounts, second factor, sessions, CSRF | Sign-in, cookies, connecting accounts, a new sign-in method | `src/Ctrack.Core/SignInKinds.cs`, `src/Ctrack.Api/SignInEndpoints.cs`, `db/migrations/0033_sign_in.sql` |
 | [backups.md](backups.md) | Backups to someone's computer: a user's own data, or the whole server encrypted | Backups, export, a new table with users' data | `db/migrations/0019_backups.sql`, `src/Ctrack.Api/BackupEndpoints.cs` |
 | [documents.md](documents.md) | Files kept with what they are about; how they are encrypted and stored | Documents, uploads, file storage | `db/migrations/0020_documents.sql`, `src/Ctrack.Core/FileVault.cs`, `src/Ctrack.Api/DocumentEndpoints.cs` |
 | [projects.md](projects.md) | Estimates for bigger purchases: sections, offers, reserve, budget | Projects and their totals | `db/migrations/0016_projects.sql`, `src/Ctrack.Api/ProjectEndpoints.cs` |

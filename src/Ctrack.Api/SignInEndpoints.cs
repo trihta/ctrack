@@ -37,7 +37,7 @@ public static class SignInEndpoints
         // What the sign-in page shows.
         app.MapGet("/auth/methods", (SignInMethods methods, IConfiguration config, IHostEnvironment env) => Results.Ok(new
         {
-            methods = methods.Now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name }),
+            methods = methods.Now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name, host = m.Host }),
             password = methods.Local?.Name,
             dev = LedgerExtras.DevSignInEnabled(config, env),
         }));
@@ -143,11 +143,11 @@ public static class SignInEndpoints
                 var now = methods.Now;
                 return Results.Ok(new
                 {
-                    methods = now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name, provider = m.Provider, connected = Has(m.Provider), label = Label(m.Provider), on = true })
+                    methods = now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name, provider = m.Provider, connected = Has(m.Provider), label = Label(m.Provider), on = true, host = m.Host })
                         // Connected, but switched off on this server.
                         .Concat(ways.Where(w => (string)w["provider"]! != "local" && !now.Any(m => m.Provider == (string)w["provider"]!)).Select(w => new
                         {
-                            id = "", kind = ((string)w["provider"]!).Split(':')[0], name = OffName((string)w["provider"]!), provider = (string?)w["provider"], connected = true, label = w["label"] as string, on = false,
+                            id = "", kind = ((string)w["provider"]!).Split(':')[0], name = OffName((string)w["provider"]!), provider = (string?)w["provider"], connected = true, label = w["label"] as string, on = false, host = (string?)null,
                         })),
                     password = methods.Local is { } l ? new { name = l.Name, factor = l.Settings.GetValueOrDefault("secondFactor") is { Length: > 0 } f ? f : "optional" } : null,
                     account,

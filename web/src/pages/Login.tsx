@@ -64,7 +64,7 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
 }
 
 function Ways({ ways, resume, email, setEmail, next, forgotten }: {
-  ways: { methods: { id: string; name: string }[]; password: string | null; dev: boolean }; resume?: boolean; email: string; setEmail: (v: string) => void; next: (step: Step) => Promise<unknown>; forgotten: () => void;
+  ways: { methods: { id: string; name: string; host: string | null }[]; password: string | null; dev: boolean }; resume?: boolean; email: string; setEmail: (v: string) => void; next: (step: Step) => Promise<unknown>; forgotten: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [dev, setDev] = useState("");
@@ -73,7 +73,7 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
   return (
     <>
       {ways.methods.map((m, i) => (
-        <a key={m.id} className={`btn${i === 0 && ways.password === null ? " primary" : ""}`} href={`/auth/login/${m.id}?returnUrl=${returnUrl}`} {...tab}>Sign in with {m.name}</a>
+        <a key={m.id} className={`btn${i === 0 && ways.password === null ? " primary" : ""}`} href={`/auth/login/${m.id}?returnUrl=${returnUrl}`} {...tab}><span>Sign in with {m.name}{m.host && <span className="muted under">{m.host}</span>}</span></a>
       ))}
       {resume && ways.methods.length > 0 && <p className="muted small">This opens a new tab. Come back here afterwards.</p>}
       {ways.password !== null && (

@@ -60,6 +60,7 @@ Instead of a VPN, the admin console can be served by Caddy at `https://<domain>:
 | Secret | Where it lives | Who can read it |
 |---|---|---|
 | Database passwords, worker credential key, key for documents, sign-in client secrets | `/opt/ctrack/.env` (mode 600, owner `deploy`) and your password manager | `deploy` and root on the server |
+| `CTRACK_SIGNIN_KEY`, `CTRACK_PASSWORD_KEY` | `.env`, your password manager, encrypted in the backups | API and backup containers; the console gets only the public half of the first (auth.md) |
 | Sign-in cookie keys | Docker volume `apikeys` | API container |
 | Admin console cookie keys | Docker volume `adminkeys` | admin container |
 | TLS certificate keys, ACME account | Docker volume `caddy_data` | Caddy container |
