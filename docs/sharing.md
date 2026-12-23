@@ -40,7 +40,7 @@ On an account shared with a community, members get the account's `community_role
 
 ## Per-entry privacy
 
-Whoever adds an entry chooses who sees its details: everyone on the account, *amount only* (others see "Private entry" and the amount), or specific people. This applies to community members exactly as to direct members, and also hides what the entry is attached to (items, receipt, stock). A purchase others can't see, also one from an account that isn't shared, doesn't tick off lines on a shared purchase list: tick them by hand.
+Whoever adds an entry chooses who sees its details: everyone on the account, *amount only* (others see "Private entry" and the amount), or specific people. This applies to community members exactly as to direct members, and also hides what the entry is attached to (items, receipt, stock). One thing does show: a line on a shared purchase list is ticked off when somebody buys it, also from an account that isn't shared, so that nobody buys it twice. The others see that it was bought, not where, for how much or from which account.
 
 One exception: on an account the community owns, its owner and admins see the details of every entry made since it became the community's, because they answer for that money. Entries hidden before the hand-over stay hidden. The community page says so.
 

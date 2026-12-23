@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Sharing is stricter: only the owner of a record or an account decides who it is shared with. Whoever leaves a community or an account takes along what they shared there, and details shown to chosen people end when they no longer see the entry.
-- A private purchase leaves no trace on shared things: the shop's name for an item is remembered only for you, and a line on a shared list is ticked off by a receipt only when the others see the entry too.
+- A private purchase tells others nothing about your money: the shop's name for an item is remembered only for you. A line on a shared list is still ticked off, so that nobody buys it twice; the others see only that it was bought.
 - Texts and requests have a limit, far above what anyone types. The words found inside files count as space.
 - Searching inside files stops after a while with very many files, and says so.
 - Pages that are extremely long or nested are shown without formatting.

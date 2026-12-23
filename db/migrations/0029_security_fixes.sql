@@ -294,27 +294,8 @@ language sql stable as $$
   limit 1
 $$;
 
--- As in 0026, except that a line others see is ticked off only by an entry they see too.
-create or replace function app.after_line_matched(p_line bigint) returns void
-language plpgsql as $$
-declare
-  l record;
-begin
-  select rl.id, rl.qty * coalesce(rl.pack_qty, 1) as qty, rl.total_minor, app.line_net(rl.id) as net, rl.product_id, r.store, r.purchased_on, r.entry_id, r.currency, p.track_mode
-  into l
-  from app.receipt_lines rl join app.receipts r on r.id = rl.receipt_id join app.products p on p.id = rl.product_id
-  where rl.id = p_line;
-  if not found or l.total_minor <= 0 then return; end if;
-
-  if l.track_mode = 'stock' and not exists (select 1 from app.stock_batches where receipt_line_id = l.id) then
-    perform app.add_stock(l.product_id, l.qty, greatest(l.net, 0), l.purchased_on, null, null, l.store, l.entry_id, l.id, l.currency);
-  end if;
-
-  update app.shopping_items s set done_at = now(), done_by = app.current_user_id()
-  where s.product_id = l.product_id and s.done_at is null
-    and ((s.shared_account_id is null and s.community_id is null) or app.entry_open_to(l.entry_id, s.shared_account_id, s.community_id));
-end
-$$;
+-- app.after_line_matched stays as in 0026: a receipt ticks off matching lines on shared lists too, also when the purchase itself is
+-- private. Who shares a list wants to know that something is bought. The line says only that: never the shop, the price or the account.
 
 -- ---------- the words of a file take space too ----------
 create or replace function app.file_bytes(p_document uuid default null, p_lock boolean default false) returns bigint

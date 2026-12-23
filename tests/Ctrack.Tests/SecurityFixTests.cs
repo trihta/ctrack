@@ -214,7 +214,7 @@ public sealed class SecurityFixTests : IDisposable
     [Theory]
     [InlineData("account", true)]
     [InlineData("amount_only", false)]
-    public async Task A_receipt_leaves_traces_for_others_only_when_they_see_it(string visibility, bool open)
+    public async Task A_private_receipt_tells_others_only_that_something_was_bought(string visibility, bool open)
     {
         if (TestDatabase.SuperConnectionString is null) return;
         await using var h = await SetUpAsync();
@@ -234,7 +234,10 @@ public sealed class SecurityFixTests : IDisposable
         await BuyAsync(a, h.Ana, visibility);
         var line = await Q.Scalar<long>(h.Super, null, "select max(id) from app.receipt_lines");
         Assert.True((await a.PostAsJsonAsync($"/api/receipt-lines/{line}/match", new { productId = milk })).IsSuccessStatusCode);
-        Assert.Equal(open, await DoneAsync(b, "Milk"));
+        // The others see that it was bought, so that nobody buys it twice, but not where or for how much.
+        Assert.True(await DoneAsync(b, "Milk"));
+        var seen = (await b.GetJsonAsync("/api/shopping")).GetRawText();
+        if (!open) Assert.DoesNotContain("Spar", seen);
         Assert.True(await DoneAsync(a, "Only mine"));
         Assert.Equal(open ? 1L : 0L, await Q.Scalar<long>(h.App, h.Bor, "select count(*) from app.product_aliases"));
         await RefusedAsync(h.App, h.Bor, $"insert into app.product_aliases (product_id, line_text, learned_by) values ('{milk}', 'x', '{h.Ana}')");
