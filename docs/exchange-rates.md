@@ -1,6 +1,6 @@
 # Exchange rates
 Summary: The worker loads the European Central Bank's reference rates. The ledger stays in each account's currency; only totals are converted, when they are shown. A transfer between currencies carries both amounts.
-Code: db/migrations/0021_exchange_rates.sql, src/Ctrack.Worker/ExchangeRates.cs, `/api/rates` and `/api/reports/cashflow` in src/Ctrack.Api/LedgerExtras.cs, `/api/networth` in InventoryEndpoints.cs
+Code: db/migrations/0021_exchange_rates.sql, 0023_currency_totals.sql, web/src/rates.ts, src/Ctrack.Worker/ExchangeRates.cs, `/api/rates` and `/api/reports/cashflow` in src/Ctrack.Api/LedgerExtras.cs, `/api/networth` in InventoryEndpoints.cs
 Related: data-model.md, integrations.md
 Last updated: 2026-12-23
 
@@ -29,8 +29,13 @@ Between servers a transfer will carry both amounts, so instances never have to a
 
 The version before this one doesn't know `to_amount_minor`: it shows what left as what arrived, so accounts that received a transfer in another currency have a wrong balance there. Nothing stored is changed, and the figure is right again after the update.
 
+## Elsewhere (0023)
+
+- **Assets** add up in their own currency: purchase, attached costs and sale at the rate of their day (`app.item_costs`, with `left_out` and `old_rates`). The list of costs shows each as it was paid.
+- **Receipts** keep their own currency (`receipts.currency`), the entry has the account's. Between two currencies the amount that left the account is asked for (`paidMinor`); the form suggests it.
+- **Prices, waste, food spending, the personal inflation** are compared in the viewer's currency (`app.my_currency()`), from the currency of the receipt or the stock.
+- **Planned costs** have a currency: the loan's when they pay one off, else the one chosen. Paying from an account in another currency asks for what left it, and for a loan what arrived. Such a payment doesn't count as a project's spending, because a project adds up in one currency; the form says so.
+
 ## Not built
 
-- Costs of an asset (`app.item_costs`), price comparison and waste add up amounts as they are. With purchases in several currencies these are not right.
-- Paying a loan in another currency from Planned: record it as a transfer in the ledger.
 - Rates for currencies the ECB doesn't publish, cryptocurrencies, gains and losses.

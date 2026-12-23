@@ -4,6 +4,8 @@ import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
 import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
 import type { Bill } from "../bill";
+import { useSuggestion } from "../rates";
+import { CurrencySelect } from "../CurrencySelect";
 import { ContactInput } from "../ContactInput";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { Icon } from "../icons";
@@ -98,7 +100,7 @@ export function Receipts() {
                     <tr key={s.id} className={`clickable${selected === s.id ? " selected" : ""}`} onClick={() => setSelected(s.id)}>
                       <td>{dateTime(s.createdAt)}</td>
                       <td>{s.store ?? "—"}</td>
-                      <td className="num">{money(s.totalMinor ?? null)}</td>
+                      <td className="num">{money(s.totalMinor ?? null, s.currency ?? undefined)}</td>
                       <td><span className={statusChip[s.status]}>{s.status}</span></td>
                     </tr>
                   ))}
@@ -125,6 +127,8 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [store, setStore] = useState("");
   const [on, setOn] = useState(today());
   const [total, setTotal] = useState("");
+  const [currency, setCurrency] = useState("");
+  const [typed, setTyped] = useState<string | null>(null);
   const [lines, setLines] = useState<{ text: string; qty: string; total: string }[]>([]);
   const defaults = useDefaults();
   const [accountId, setAccountId] = useState(defaults.defaultAccountId ?? "");
@@ -139,6 +143,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
     setStore(r.store ?? "");
     setOn(r.purchasedOn ?? today());
     setTotal(minorToInput(r.totalMinor));
+    setCurrency(r.currency ?? "");
     setLines(r.lines.map((l: ScanLine) => ({ text: l.text, qty: String(l.qty), total: minorToInput(l.totalMinor) })));
   }, [scan.data?.result]);
 
@@ -153,11 +158,16 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
     [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"], ["projects"]],
   );
 
+  // A receipt from abroad: its lines stay in its currency, the ledger gets what left the account.
+  const paying = accounts.data?.find((a) => a.id === accountId);
+  const suggestion = useSuggestion(parseMoney(total), currency || undefined, paying?.currency, on);
+  const left = typed ?? suggestion.text;
+
   if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
   const s = scan.data;
   const sum = lines.reduce((t, l) => t + (parseMoney(l.total) ?? 0), 0);
   const result = () => ({
-    store, purchasedOn: on, totalMinor: parseMoney(total), currency: s.result?.currency ?? "EUR",
+    store, purchasedOn: on, totalMinor: parseMoney(total), currency: currency || null,
     lines: lines.filter((l) => l.text.trim()).map((l) => ({ text: l.text, qty: parseFloat(l.qty.replace(",", ".")) || 1, totalMinor: parseMoney(l.total) ?? 0 })),
   });
 
@@ -189,6 +199,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
             <Field label="Merchant" wide><ContactInput value={store} onChange={setStore} disabled={s.status === "applied"} /></Field>
             <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
             <Field label="Total"><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
+            {s.status === "read" && <Field label="Currency"><CurrencySelect value={currency} onChange={(v) => { setCurrency(v); setTyped(null); }} follow="As the account" /></Field>}
           </div>
           {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
@@ -206,27 +217,22 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
               </tbody>
             </table>
           </div>
-          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Items add up to {money(sum)}{parseMoney(total) !== sum ? " — check the total or the items" : ""}</p>
+          <p className={parseMoney(total) === sum ? "muted" : "warn"}>Items add up to {money(sum, currency || undefined)}{parseMoney(total) !== sum ? " — check the total or the items" : ""}</p>
           {s.status === "read" && (
             <>
               <div className="row">
                 <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add item</button>
                 <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
               </div>
-              {(() => {
-                const account = accounts.data?.find((a) => a.id === accountId);
-                const read = scan.data?.result?.currency;
-                return account && read && read !== account.currency && (
-                  <p className="error">The receipt seems to be in {read}, but {account.name} is in {account.currency}. Enter the amount that left the account.</p>
-                );
-              })()}
+              {suggestion.needed && <p className="muted small">The receipt is in {currency}, {paying?.name} in {paying?.currency}. {suggestion.hint} Enter what really left the account.</p>}
               <div className="fields">
                 <Field label="Pay from account">
-                  <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                  <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); }}>
                     <option value="">Choose…</option>
                     {accounts.data?.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 </Field>
+                {suggestion.needed && <Field label={`Left the account in ${paying?.currency}`}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} /></Field>}
                 <Field label="Category">
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                     <option value="">From the merchant, if known</option>
@@ -241,10 +247,10 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 </Field>
                 <button
                   className="primary"
-                  disabled={!accountId || apply.isPending}
+                  disabled={!accountId || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
                   onClick={async () => {
                     await save.mutateAsync(result());
-                    const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null });
+                    const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null, paidMinor: suggestion.needed ? parseMoney(left) : null });
                     setApplied(r.lines);
                   }}
                 >
@@ -262,7 +268,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           {accountId && <> <Link to={`/ledger?account=${accountId}&month=${on.slice(0, 7)}`}>Show in ledger ({monthYear(on.slice(0, 7))})</Link></>}
         </p>
       )}
-      {applied && <Matched lines={applied} />}
+      {applied && <Matched lines={applied} currency={currency} />}
       {s.imagePurgedAt
         ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
         : s.contentType === "application/pdf"
@@ -273,7 +279,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 }
 
 /** After applying: lines the app did not recognise can be matched to a product once; it learns them for this merchant. */
-function Matched({ lines }: { lines: AppliedLine[] }) {
+function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const [state, setState] = useState(lines);
   const match = useAction((b: { lineId: number; productId: string }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true }), [["stock"], ["products"], ["shopping"]]);
@@ -283,7 +289,7 @@ function Matched({ lines }: { lines: AppliedLine[] }) {
       <div className="list">
         {state.map((l) => (
           <div key={l.id}>
-            <span>{l.text} <span className="muted">{money(l.totalMinor)}</span></span>
+            <span>{l.text} <span className="muted">{money(l.totalMinor, currency || undefined)}</span></span>
             {l.matched ? <span className="chip green">{l.productName}</span> : (
               <select aria-label={`Product for ${l.text}`} defaultValue="" style={{ width: "auto" }}
                 onChange={(e) => {

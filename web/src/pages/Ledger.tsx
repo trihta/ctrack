@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { AccountPicker } from "../AccountPicker";
 import { ContactInput } from "../ContactInput";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
+import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
@@ -288,12 +289,8 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const other = kind === "transfer" ? targets.find((a) => a.id === toAccount && a.currency !== account.currency)?.currency : undefined;
   // What arrives in another currency: suggested from the central bank's rate of the day until the person types what the bank really did.
   const [arrived, setArrived] = useState<string | null>(null);
-  const rate = useQuery({
-    queryKey: ["rates", account.currency, other, on],
-    queryFn: () => api.get<{ rate: number; on: string; old: boolean }>(`/api/rates?from=${account.currency}&to=${other}&on=${on}`), enabled: !!other && !!on, retry: false,
-  });
-  const sent = parseMoney(amount);
-  const suggested = rate.data && sent ? minorToInput(Math.round(sent * rate.data.rate)) : "";
+  const suggestion = useSuggestion(parseMoney(amount), account.currency, other, on);
+  const suggested = suggestion.text;
 
   const save = useAction(
     async (body: object) => {
@@ -368,7 +365,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">
-            {rate.data ? `Suggested from the central bank's rate (${date(rate.data.on)}${rate.data.old ? ", which is old" : ""}). ` : rate.isError ? "There is no exchange rate to suggest an amount. " : ""}Enter what the bank really credited, after its fees.
+            {suggestion.hint} Enter what the bank really credited, after its fees.
           </p>
         )}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>

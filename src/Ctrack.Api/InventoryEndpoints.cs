@@ -133,7 +133,7 @@ public static partial class InventoryEndpoints
                        i.community_id as "communityId", (i.owner_id is null) as "communityOwned", (i.owner_id = app.current_user_id()) is true as mine,
                        i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor", i.currency,
                        i.warranty_until as "warrantyUntil", c.value_minor as "valueMinor",
-                       c.monthly_12m_minor as "monthlyCostMinor", c.total_cost_minor as "totalCostMinor"
+                       c.monthly_12m_minor as "monthlyCostMinor", c.total_cost_minor as "totalCostMinor", c.left_out as "leftOut"
                 from app.items i cross join lateral app.item_costs(i.id) c
                 order by i.parent_id nulls first, i.name
                 """).RowsAsync())));
@@ -155,7 +155,7 @@ public static partial class InventoryEndpoints
             var costs = await Cmd(c, t, """
                 select purchase_minor as "purchaseMinor", attached_minor as "attachedMinor", attached_12m_minor as "attached12mMinor",
                        monthly_12m_minor as "monthlyMinor", sold_minor as "soldMinor", total_cost_minor as "totalCostMinor",
-                       value_minor as "valueMinor"
+                       value_minor as "valueMinor", left_out as "leftOut", old_rates as "oldRates"
                 from app.item_costs(@id)
                 """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
 
@@ -166,8 +166,8 @@ public static partial class InventoryEndpoints
             var attachedCosts = await Cmd(c, t, """
                 with recursive tree as (
                     select id from app.items where id = @id
-                    union all select i.id from app.items i join tree on i.parent_id = tree.id)
-                select e.id as "entryId", e.occurred_on as "occurredOn", coalesce(l.share_minor, e.amount_minor) as "amountMinor",
+                    union select i.id from app.items i join tree on i.parent_id = tree.id)
+                select e.id as "entryId", e.occurred_on as "occurredOn", coalesce(l.share_minor, e.amount_minor) as "amountMinor", e.currency,
                        d.payee_text as payee, cat.name as category, it.name as item
                 from app.entry_item_links l
                 join app.entries e on e.id = l.entry_id
@@ -181,7 +181,7 @@ public static partial class InventoryEndpoints
 
             var recurring = await Cmd(c, t, """
                 select id, name, kind, interval_unit as "intervalUnit", interval_count as "intervalCount",
-                       next_due as "nextDue", expected_minor as "expectedMinor"
+                       next_due as "nextDue", expected_minor as "expectedMinor", currency
                 from app.recurring_costs where item_id = @id and active order by next_due
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
 
@@ -190,11 +190,12 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
             var cmd = ItemParams(Cmd(c, t, """
                 insert into app.items (owner_id, shared_account_id, community_id, parent_id, name, category, location_id, purchased_on,
                     purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
                     useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes)
-                values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, @currency, @entry,
+                values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, coalesce(@currency, app.my_currency()), @entry,
                     @valuation, @value, case when @value is null then null else current_date end,
                     @life, @residual, @warranty, @serial, @loan, @notes)
                 returning id
@@ -206,9 +207,10 @@ public static partial class InventoryEndpoints
 
         api.MapPut("/items/{id:guid}", (Guid id, ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
             var n = await ItemParams(Cmd(c, t, """
                 update app.items set shared_account_id = @shared, community_id = @community, parent_id = @parent, name = @name, category = @category,
-                    location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = @currency,
+                    location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = coalesce(@currency, currency),
                     purchase_entry_id = @entry, valuation = @valuation,
                     value_as_of = case when @value is distinct from current_value_minor then current_date else value_as_of end,
                     current_value_minor = @value, useful_life_months = @life, residual_minor = @residual,
@@ -261,8 +263,9 @@ public static partial class InventoryEndpoints
             if (string.IsNullOrEmpty(b.IntervalUnit)) return Results.BadRequest("Choose how often it repeats; one-off costs go to /api/planned");
             var id = await Cmd(c, t, """
                 insert into app.recurring_costs (owner_id, shared_account_id, community_id, item_id, product_id, name, kind,
-                    interval_unit, interval_count, next_due, expected_minor, category_id, payee_text)
-                values (@me, @shared, @community, @item, @product, @name, @kind, @unit, @count, @due, @expected, @category, @payee)
+                    interval_unit, interval_count, next_due, expected_minor, category_id, payee_text, currency)
+                values (@me, @shared, @community, @item, @product, @name, @kind, @unit, @count, @due, @expected, @category, @payee,
+                    coalesce((select currency from app.items where id = @item), app.my_currency()))
                 returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
@@ -339,7 +342,7 @@ public static partial class InventoryEndpoints
 
         api.MapGet("/products/{id:guid}/prices", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select pp.observed_on as "observedOn", pp.store, pp.qty, pp.total_minor as "totalMinor",
+                select pp.observed_on as "observedOn", pp.store, pp.qty, pp.total_minor as "totalMinor", pp.currency::text as currency,
                        round(pp.total_minor / (pp.qty * app.base_factor(p.unit)))::bigint as "pricePerBaseMinor"
                 from app.product_prices pp join app.products p on p.id = pp.product_id
                 where pp.product_id = @id
@@ -455,17 +458,22 @@ public static partial class InventoryEndpoints
                 var total = await Cmd(c, t, "select app.waste_minor(@f, @t)")
                     .P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).ExecuteScalarAsync();
                 var top = await Cmd(c, t, """
-                    select p.name, p.unit, sum(-m.qty) as qty, sum(m.value_minor) as "valueMinor",
+                    select p.name, p.unit, sum(-m.qty) as qty, round(sum(app.convert(m.value_minor, b.currency::text, app.my_currency(), m.at::date)))::bigint as "valueMinor",
                            mode() within group (order by m.reason) as "commonReason"
                     from app.stock_movements m
                     join app.stock_batches b on b.id = m.batch_id
                     join app.products p on p.id = b.product_id
                     where m.kind = 'discard' and m.at >= @f and m.at < @t
                     group by p.name, p.unit
-                    order by sum(m.value_minor) desc nulls last
+                    order by "valueMinor" desc nulls last
                     limit 10
                     """).P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).RowsAsync();
-                return Results.Ok(new { from = start, to = end, totalMinor = total, top });
+                var leftOut = await Cmd(c, t, """
+                    select distinct b.currency::text as currency from app.stock_movements m join app.stock_batches b on b.id = m.batch_id
+                    where m.kind = 'discard' and m.at >= @f and m.at < @t and m.value_minor is not null
+                      and app.convert(1, b.currency::text, app.my_currency(), m.at::date) is null
+                    """).P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).RowsAsync();
+                return Results.Ok(new { from = start, to = end, totalMinor = total, top, leftOut = leftOut.Select(x => x["currency"]) });
             });
         });
 
@@ -493,14 +501,14 @@ public static partial class InventoryEndpoints
                 select sp.product_id as "productId", p.name as product, p.unit, sp.store, sp.observed_on as "observedOn",
                        sp.price_per_base_minor as "pricePerBaseMinor"
                 from app.store_prices(@since) sp join app.products p on p.id = sp.product_id
-                order by p.name, sp.price_per_base_minor
+                order by p.name, sp.price_per_base_minor nulls last
                 """).P("since", since ?? Today.AddDays(-180), NpgsqlDbType.Date).RowsAsync())));
 
         api.MapGet("/reports/food-spending", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select to_char(r.purchased_on, 'YYYY-MM') as month,
                        coalesce(nullif(p.category, ''), 'Uncategorised') as category,
-                       sum(l.total_minor) as "totalMinor"
+                       round(sum(app.convert(l.total_minor, r.currency::text, app.my_currency(), r.purchased_on)))::bigint as "totalMinor"
                 from app.receipt_lines l
                 join app.receipts r on r.id = l.receipt_id
                 left join app.products p on p.id = l.product_id
@@ -551,7 +559,7 @@ public static partial class InventoryEndpoints
 
     /// <summary>The currency totals are shown in: the user's own choice, else the system's.</summary>
     internal const string DefaultCurrencySql = """
-        select coalesce((select default_currency from app.user_preferences where user_id = app.current_user_id()), default_currency)::text from app.system_settings
+        select app.my_currency()
         """;
 
     private static Task<IResult> Consume(HttpContext ctx, Db db, Guid batchId, QtyBody b, string kind) =>
@@ -585,7 +593,7 @@ public static partial class InventoryEndpoints
         .P("parent", b.ParentId, NpgsqlDbType.Uuid)
         .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("category", b.Category ?? "", NpgsqlDbType.Text)
         .P("location", b.LocationId, NpgsqlDbType.Uuid).P("purchasedOn", b.PurchasedOn, NpgsqlDbType.Date)
-        .P("purchase", b.PurchaseMinor, NpgsqlDbType.Bigint).P("currency", (b.Currency ?? "EUR").ToUpperInvariant(), NpgsqlDbType.Text)
+        .P("purchase", b.PurchaseMinor, NpgsqlDbType.Bigint).P("currency", b.Currency?.ToUpperInvariant(), NpgsqlDbType.Text)
         .P("entry", b.PurchaseEntryId, NpgsqlDbType.Uuid).P("valuation", b.Valuation ?? "manual", NpgsqlDbType.Text)
         .P("value", b.CurrentValueMinor, NpgsqlDbType.Bigint).P("life", b.UsefulLifeMonths, NpgsqlDbType.Integer)
         .P("residual", b.ResidualMinor ?? 0, NpgsqlDbType.Bigint).P("warranty", b.WarrantyUntil, NpgsqlDbType.Date)

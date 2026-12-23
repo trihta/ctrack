@@ -9,7 +9,8 @@ namespace Ctrack.Api;
 
 public sealed record ScanLine(string Text, decimal? Qty, long TotalMinor);
 public sealed record ScanResult(string? Store, DateOnly? PurchasedOn, long? TotalMinor, string? Currency, ScanLine[] Lines);
-public sealed record ApplyScanBody(Guid? AccountId, string? Visibility, Guid? CategoryId, Guid? CardId);
+/// <param name="PaidMinor">What left the account, when the receipt is in another currency than the account.</param>
+public sealed record ApplyScanBody(Guid? AccountId, string? Visibility, Guid? CategoryId, Guid? CardId, long? PaidMinor = null);
 public sealed record PayeeBody(string Name, Guid? DefaultCategoryId, Guid? DefaultItemId, Guid? SharedAccountId, Guid? CommunityId = null);
 
 /// <summary>
@@ -131,7 +132,7 @@ public static class ReceiptScanEndpoints
 
         api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor",
+                select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor", result ->> 'currency' as currency,
                        created_at as "createdAt", receipt_id as "receiptId", error, image_purged_at as "imagePurgedAt"
                 from app.receipt_scans order by created_at desc limit 50
                 """).RowsAsync())));
@@ -177,12 +178,13 @@ public static class ReceiptScanEndpoints
         {
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility))
                 return Task.FromResult(Results.BadRequest("Unknown visibility"));
+            if (b.PaidMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
             return Run(ctx, db, async (c, t) =>
             {
-                var receiptId = (Guid)(await Cmd(c, t, "select app.apply_receipt_scan(@scan, @account, @vis, @cat, @card)")
+                var receiptId = (Guid)(await Cmd(c, t, "select app.apply_receipt_scan(@scan, @account, @vis, @cat, @card, @paid)")
                     .P("scan", id, NpgsqlDbType.Uuid).P("account", b.AccountId, NpgsqlDbType.Uuid)
                     .P("vis", b.Visibility, NpgsqlDbType.Text).P("cat", b.CategoryId, NpgsqlDbType.Uuid)
-                    .P("card", b.CardId, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
+                    .P("card", b.CardId, NpgsqlDbType.Uuid).P("paid", b.PaidMinor, NpgsqlDbType.Bigint).ExecuteScalarAsync())!;
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "receipt.scan.apply", id.ToString());
                 var lines = await Cmd(c, t, """
                     select l.id, l.line_no as "lineNo", l.line_text as text, l.qty, l.total_minor as "totalMinor",

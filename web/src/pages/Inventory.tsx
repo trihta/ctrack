@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
 import { date, money, parseMoney, today } from "../format";
 import { createIn, startHome } from "../home";
+import { CurrencySelect } from "../CurrencySelect";
 import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export function Inventory() {
@@ -55,7 +56,9 @@ function NewItem({ items }: { items: Item[] }) {
   const [purchasedOn, setPurchasedOn] = useState(today());
   const [price, setPrice] = useState("");
   const [life, setLife] = useState("");
-  const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
+  const defaults = useDefaults();
+  const [currency, setCurrency] = useState(defaults.defaultCurrency);
+  const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
   const create = useAction((b: object) => createIn("item", "/api/items", b, community), [["items"], ["networth"]]);
   return (
     <details className="card">
@@ -67,7 +70,7 @@ function NewItem({ items }: { items: Item[] }) {
           const months = parseInt(life, 10);
           create.mutate(
             {
-              name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price),
+              name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price), currency,
               valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null,
             },
             { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
@@ -84,6 +87,7 @@ function NewItem({ items }: { items: Item[] }) {
         </Field>
         <Field label="Bought on"><input type="date" value={purchasedOn} onChange={(e) => setPurchasedOn(e.target.value)} /></Field>
         <Field label="Price"><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
         <Field label="Lifetime (months)"><input inputMode="numeric" value={life} onChange={(e) => setLife(e.target.value)} placeholder="value drops evenly" /></Field>
         <ShareSelect value={community} onChange={setCommunity} />
         <button className="primary" disabled={create.isPending}>Add</button>
@@ -106,14 +110,17 @@ function ItemPanel({ id }: { id: string }) {
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
   const { item, costs, attachedCosts, recurring, children } = detail.data;
+  const show = (minor: number) => money(minor, item.currency);
   return (
     <Section title={item.name}>
       <div className="metrics">
-        <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} /></div></div>
-        <div><span className="muted small">Per month (12 m)</span><div className="num">{money(costs.monthlyMinor)}</div></div>
-        <div><span className="muted small">Total cost of owning</span><div className="num">{money(costs.totalCostMinor)}</div></div>
+        <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div></div>
+        <div><span className="muted small">Per month (12 m)</span><div className="num">{show(costs.monthlyMinor)}</div></div>
+        <div><span className="muted small">Total cost of owning</span><div className="num">{show(costs.totalCostMinor)}</div></div>
         <div><span className="muted small">Bought</span><div className="num">{date(item.purchasedOn)}</div></div>
       </div>
+      {costs.leftOut.length > 0 && <p className="warn">Without what was paid in {costs.leftOut.join(", ")}: there is no exchange rate for it.</p>}
+      {costs.oldRates.length > 0 && <p className="muted small">{costs.oldRates.join(", ")} is converted at an old rate, because no newer one is published.</p>}
       <p className="muted">Belongs to: {home(item)}</p>
       <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">Inside: {children.map((c) => c.name).join(", ")}</p>}
@@ -122,7 +129,7 @@ function ItemPanel({ id }: { id: string }) {
       {attachedCosts.length ? (
         <div className="list">
           {attachedCosts.map((c) => (
-            <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor)}</span></div>
+            <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor, c.currency)}</span></div>
           ))}
         </div>
       ) : <p className="muted">No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
@@ -130,7 +137,7 @@ function ItemPanel({ id }: { id: string }) {
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
           <span>{r.name} <span className="muted">every {r.intervalCount > 1 ? `${r.intervalCount} ` : ""}{r.intervalUnit}{r.intervalCount > 1 ? "s" : ""} · next {date(r.nextDue)}</span></span>
-          <span className="row">{r.expectedMinor ? money(r.expectedMinor) : ""}<button className="small" onClick={() => done.mutate(r.id)}>Done</button></span>
+          <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" onClick={() => done.mutate(r.id)}>Done</button></span>
         </div>
       ))}
       <form
@@ -147,7 +154,7 @@ function ItemPanel({ id }: { id: string }) {
         <Field label="Every"><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>
         <Field label="Unit"><select value={unit} onChange={(e) => setUnit(e.target.value)}><option>day</option><option>week</option><option>month</option><option>year</option></select></Field>
         <Field label="Next due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-        <Field label="Expected"><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
+        <Field label={`Expected (${item.currency})`}><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
         <button disabled={addRecurring.isPending}>Add</button>
       </form>
       <ErrorText error={addRecurring.error ?? done.error} />

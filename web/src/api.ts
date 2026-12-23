@@ -78,21 +78,21 @@ export interface Invitation { id: string; communityId: string; communityName: st
 export interface Item extends Home {
   id: string; name: string; category: string; status: string; parentId: string | null;
   purchasedOn: string | null; purchaseMinor: number | null; currency: string; warrantyUntil: string | null;
-  valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number;
+  valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number; leftOut: string[];
 }
 export interface ItemDetail {
   item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null };
-  costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null };
+  costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[] };
   children: { id: string; name: string; status: string }[];
-  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; payee: string | null; category: string | null; item: string }[];
+  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string }[];
   recurring: Recurring[];
 }
 export interface Recurring {
   id: string; name: string; kind: string; intervalUnit: string; intervalCount: number; nextDue: string;
-  daysLeft?: number; expectedMinor: number | null; itemName?: string | null; productName?: string | null;
+  daysLeft?: number; expectedMinor: number | null; currency?: string; itemName?: string | null; productName?: string | null;
 }
 export interface Planned extends Home {
-  id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string;
+  id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string; forProject: boolean;
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null; accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
 }
@@ -133,7 +133,7 @@ export interface ScanLine { text: string; qty: number; totalMinor: number }
 export interface ScanResult { store: string | null; purchasedOn: string | null; totalMinor: number | null; currency: string | null; lines: ScanLine[] }
 export interface Scan {
   id: string; status: "pending" | "reading" | "read" | "failed" | "applied"; reader?: string | null; result?: ScanResult | null;
-  contentType?: string; error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null;
+  contentType?: string; error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null; currency?: string | null;
   imagePurgedAt?: string | null;
 }
 export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }

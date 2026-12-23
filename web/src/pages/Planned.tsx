@@ -6,6 +6,8 @@ import { api, ApiError, type Account, type Category, type Payee, type Planned as
 import type { Bill } from "../bill";
 import { addDays, date, minorToInput, money, parseMoney, today } from "../format";
 import { communityOf, createIn, saveIn, settle, startHome } from "../home";
+import { useSuggestion } from "../rates";
+import { CurrencySelect } from "../CurrencySelect";
 import { Icon } from "../icons";
 import { dueUntil, repeats, sumDue } from "../planned";
 import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
@@ -153,6 +155,9 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [community, setCommunity] = useState(startHome(plan, defaults.defaultCommunityId));
   const [formError, setFormError] = useState("");
   const loans = accounts.filter((a) => a.type === "loan");
+  const [chosenCurrency, setCurrency] = useState(plan?.currency ?? defaults.defaultCurrency);
+  const loanCurrency = accounts.find((a) => a.id === loanId)?.currency;
+  const currency = loanCurrency ?? chosenCurrency;
   const save = useAction((b: object) => (plan ? saveIn("planned", `/api/planned/${plan.id}`, plan.id, b, community, plan) : createIn("planned", "/api/planned", b, community)), keys);
   const remove = useAction(() => api.del(`/api/planned/${plan?.id}`), keys);
   return (
@@ -163,13 +168,15 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
-        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null,
+        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency,
       }, { onSuccess: onClose });
     }}>
       <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
       <div className="fields">
         <Field label="What" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Rent, insurance, photographer…" /></Field>
         <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
+        {loanCurrency || plan?.forProject ? currency !== defaults.defaultCurrency && <p className="muted small wide">The amount is in {currency}, like the {loanCurrency ? "loan" : "project"}.</p>
+          : <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>}
         <Field label={every ? "Next due" : "Due"}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
         <Field label="Repeats">
           <select value={every} onChange={(e) => setEvery(e.target.value)}>
@@ -179,7 +186,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         {every && <Field label={`Every how many ${every}s`}><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>}
         {loans.length > 0 && <AccountSelect label="Pays off" value={loanId} onChange={setLoanId} accounts={loans} empty="No loan" />}
         {!loanId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
-        <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId && (!loanId || a.currency === accounts.find((l) => l.id === loanId)?.currency))} empty="Decide when paying" />
+        <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId)} empty="Decide when paying" />
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
@@ -199,31 +206,41 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
 function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const defaults = useDefaults();
   const loan = accounts.find((a) => a.id === plan.toAccountId);
-  const from = writable(accounts).filter((a) => a.id !== plan.toAccountId && (!loan || a.currency === loan.currency));
-  const [amount, setAmount] = useState(minorToInput(plan.expectedMinor));
+  const from = writable(accounts).filter((a) => a.id !== plan.toAccountId);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [arrived, setArrived] = useState(minorToInput(plan.expectedMinor));
   const [on, setOn] = useState(today());
   const [accountId, setAccountId] = useState(plan.accountId ?? (from.length === 1 ? from[0].id : from.find((a) => a.id === defaults.defaultAccountId)?.id ?? ""));
   const [categoryId, setCategoryId] = useState(plan.categoryId ?? "");
   const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [formError, setFormError] = useState("");
+  // The plan is in one currency and the account in another: what leaves the account is suggested until the person types it.
+  const paying = accounts.find((a) => a.id === accountId);
+  const toLoan = loan && paying && loan.currency !== paying.currency ? loan : null;
+  const suggestion = useSuggestion(toLoan ? parseMoney(arrived) : plan.expectedMinor, plan.currency, paying?.currency, on);
+  const amount = typed ?? (suggestion.needed ? suggestion.text : minorToInput(plan.expectedMinor));
   const pay = useAction((b: object) => api.post(`/api/planned/${plan.id}/pay`, b), paidKeys);
   return (
     <form className="card panel" aria-label={`Pay ${plan.name}`} onSubmit={(e) => {
       e.preventDefault();
       const minor = parseMoney(amount);
       if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      const toAmountMinor = toLoan ? parseMoney(arrived) : null;
+      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${toLoan.currency}`);
       setFormError("");
-      pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
+      pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, toAmountMinor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
       <PanelHead title={`Mark ${plan.name} as paid`} onClose={onClose} />
       <p className="muted">This writes the {plan.toAccountId ? "transfer to the loan" : "expense"} into the ledger. cTrack doesn't pay anything itself.</p>
       <div className="fields">
-        <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        <Field label={suggestion.needed ? `Left the account in ${paying?.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setTyped(e.target.value)} required /></Field>
+        {toLoan && <Field label={`Arrived in ${toLoan.currency}`}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
         <Field label="Paid on"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-        <AccountSelect label="From account" value={accountId} onChange={setAccountId} accounts={from} />
+        <AccountSelect label="From account" value={accountId} onChange={(v) => { setAccountId(v); setTyped(null); }} accounts={from} />
         {!plan.toAccountId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
         <VisibilitySelect value={visibility} onChange={setVisibility} />
       </div>
+      {suggestion.needed && <p className="muted small">Planned as {money(plan.expectedMinor, plan.currency)}. {suggestion.hint} Enter what really left the account.{plan.forProject && " The project is in another currency, so this payment won't count as its spending."}</p>}
       <button className="primary" disabled={pay.isPending}>Mark as paid</button>
       {formError && <p className="error">{formError}</p>}
       <ErrorText error={pay.error} />
@@ -255,10 +272,15 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
   const category = chosenCategory ?? usual;
   const [paid, setPaid] = useState(false);
   const [on, setOn] = useState(today());
+  const [typed, setTyped] = useState<string | null>(null);
   const [accountId, setAccountId] = useState(from.some((a) => a.id === defaults.defaultAccountId) ? defaults.defaultAccountId! : "");
   const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
   const [formError, setFormError] = useState("");
+  // Payment slips are in euros; an account in another currency was charged something else.
+  const paying = accounts.find((a) => a.id === (accountId || (from.length === 1 ? from[0].id : "")));
+  const suggestion = useSuggestion(parseMoney(amount), "EUR", paid ? paying?.currency : undefined, on);
+  const left = typed ?? suggestion.text;
   // Saving and paying are two steps; if the second fails, trying again must not save the bill twice.
   const [savedId, setSavedId] = useState<string | null>(null);
 
@@ -269,11 +291,11 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
     if (!id) {
       id = (await api.post<{ id: string }>("/api/planned", {
         name, nextDue: due, expectedMinor: minor, intervalUnit: null, categoryId: category || null, accountId: account || null, toAccountId: null,
-        note: note || null, iban: bill.iban, reference: bill.reference || null, communityId: communityOf(community), allowDuplicate,
+        note: note || null, iban: bill.iban, reference: bill.reference || null, communityId: communityOf(community), allowDuplicate, currency: "EUR",
       })).id;
       setSavedId(id);
     }
-    if (paid) await api.post(`/api/planned/${id}/pay`, { dueOn: due, accountId: account, paidOn: on, amountMinor: minor, visibility: visibility || null, categoryId: category || null });
+    if (paid) await api.post(`/api/planned/${id}/pay`, { dueOn: due, accountId: account, paidOn: on, amountMinor: suggestion.needed ? parseMoney(left) : minor, visibility: visibility || null, categoryId: category || null });
     else await settle("planned", id, community);
   }, paidKeys);
   const duplicate = !savedId && save.error instanceof ApiError && save.error.status === 409;
@@ -282,6 +304,7 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
     const minor = parseMoney(amount);
     if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
     if (paid && !accountId && from.length !== 1) return setFormError("Choose the account it was paid from");
+    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(`Enter how much left the account in ${paying?.currency}`);
     setFormError("");
     save.mutate(allowDuplicate, { onSuccess: onNext });
   };
@@ -297,6 +320,7 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
       <div className="fields">
         <Field label="To" wide><input value={name} onChange={(e) => setName(e.target.value)} required /></Field>
         <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        {suggestion.needed && <Field label={`Left the account in ${paying?.currency}`}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} required /></Field>}
         <Field label="Due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
         <Field label="Purpose" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <CategorySelect value={category} onChange={setCategory} categories={categories} />
