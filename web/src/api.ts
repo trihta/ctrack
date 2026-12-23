@@ -37,7 +37,8 @@ export const api = {
   post: <T = unknown>(url: string, body: unknown = {}) => request<T>("POST", url, body),
   put: <T = unknown>(url: string, body: unknown) => request<T>("PUT", url, body),
   /** One file as the whole body. Its name goes in a header, because addresses end up in logs. */
-  upload: <T = unknown>(url: string, file: File) => request<T>("POST", url, file, { "X-File-Name": encodeURIComponent(file.name) }),
+  upload: <T = unknown>(url: string, file: File, baseVersion?: string) =>
+    request<T>("POST", url, file, { "X-File-Name": encodeURIComponent(file.name), ...(baseVersion && { "X-Base-Version": baseVersion }) }),
   del: <T = unknown>(url: string) => request<T>("DELETE", url),
 };
 
@@ -134,7 +135,7 @@ export interface ScanResult { store: string | null; purchasedOn: string | null; 
 export interface Scan {
   id: string; status: "pending" | "reading" | "read" | "failed" | "applied"; reader?: string | null; result?: ScanResult | null;
   contentType?: string; error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null; currency?: string | null;
-  imagePurgedAt?: string | null;
+  imagePurgedAt?: string | null; documentId?: string | null;
 }
 export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }
 
@@ -166,6 +167,10 @@ export interface Doc extends Home {
   validFrom: string | null; validUntil: string | null; noticeDays: number | null; actBy: string | null;
   createdAt: string; changedAt: string; deletedAt: string | null; canEdit: boolean; canDelete: boolean;
   versionId: string; versionNo: number; fileName: string; contentType: string; bytes: number; links: DocumentLink[];
+  /** receipt: the kept photo of a receipt; they have a list of their own. */
+  source: "user" | "receipt";
+  /** Nobody has looked for text in this file yet. */
+  textMissing: boolean;
 }
 export interface DocVersion { id: string; no: number; fileName: string; contentType: string; bytes: number; createdAt: string; addedBy: string | null }
 /** closed: why nothing can be stored now. "key": the server has no key for files; "backup": no backup holds them yet. */
@@ -189,7 +194,7 @@ export interface ForecastDetail {
 export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
 /** What applies to the user, and the two levels it comes from. */
 export interface Preferences {
-  receiptReader: "server" | "agent"; receiptAgentId: string | null; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
+  receiptReader: "server" | "agent"; receiptAgentId: string | null; keepReceipts: boolean; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
   defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
   own: DefaultSettings; system: DefaultSettings;
 }

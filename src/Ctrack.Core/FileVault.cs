@@ -146,6 +146,42 @@ public sealed class FileVault
     }
 
     /// <summary>
+    /// Text found in a file, compressed and encrypted with a key made from the file's own. So searching inside documents doesn't put
+    /// their words into the database.
+    /// </summary>
+    public byte[] SealText(Guid id, byte[] wrappedKey, string text)
+    {
+        var key = TextKey(id, wrappedKey);
+        using var packed = new MemoryStream();
+        using (var z = new System.IO.Compression.BrotliStream(packed, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true)) z.Write(System.Text.Encoding.UTF8.GetBytes(text));
+        var plain = packed.ToArray();
+        var sealed_ = new byte[NonceSize + plain.Length + TagSize];
+        RandomNumberGenerator.Fill(sealed_.AsSpan(0, NonceSize));
+        using var aes = new AesGcm(key, TagSize);
+        aes.Encrypt(sealed_.AsSpan(0, NonceSize), plain, sealed_.AsSpan(NonceSize, plain.Length), sealed_.AsSpan(NonceSize + plain.Length), id.ToByteArray());
+        return sealed_;
+    }
+
+    public string OpenText(Guid id, byte[] wrappedKey, byte[] sealed_)
+    {
+        var key = TextKey(id, wrappedKey);
+        if (sealed_.Length < NonceSize + TagSize) throw new FileUnreadableException("The stored text is damaged.");
+        var plain = new byte[sealed_.Length - NonceSize - TagSize];
+        using var aes = new AesGcm(key, TagSize);
+        try { aes.Decrypt(sealed_.AsSpan(0, NonceSize), sealed_.AsSpan(NonceSize, plain.Length), sealed_.AsSpan(NonceSize + plain.Length), plain, id.ToByteArray()); }
+        catch (AuthenticationTagMismatchException) { throw new FileUnreadableException("The stored text is damaged."); }
+        using var z = new StreamReader(new System.IO.Compression.BrotliStream(new MemoryStream(plain), System.IO.Compression.CompressionMode.Decompress));
+        return z.ReadToEnd();
+    }
+
+    private byte[] TextKey(Guid id, byte[] wrappedKey)
+    {
+        var fileKey = Unwrap(_key ?? throw new FileUnreadableException("The server's key for files is not set."), wrappedKey, id);
+        try { return HKDF.DeriveKey(HashAlgorithmName.SHA256, fileKey, KeySize, info: "ctrack text"u8.ToArray()); }
+        finally { CryptographicOperations.ZeroMemory(fileKey); }
+    }
+
+    /// <summary>
     /// Opens a file and checks its key and first chunk, so that what can go wrong mostly does before an answer has begun.
     /// </summary>
     public async Task<OpenFile> OpenAsync(Guid id, byte[] wrappedKey, CancellationToken ct)
@@ -307,7 +343,7 @@ public static class FileKind
         };
         if (start.StartsWith("{\\rtf"u8)) return "application/rtf";
         // Text, whatever it is called: it is only ever sent as a download of plain text.
-        if (start.Length > 0 && start.IndexOf((byte)0) < 0 && System.Text.Unicode.Utf8.IsValid(Whole(start))) return ext == ".csv" ? "text/csv" : "text/plain";
+        if (start.Length > 0 && start.IndexOf((byte)0) < 0 && System.Text.Unicode.Utf8.IsValid(Whole(start))) return ext switch { ".csv" => "text/csv", ".md" => "text/markdown", _ => "text/plain" };
         return null;
     }
 

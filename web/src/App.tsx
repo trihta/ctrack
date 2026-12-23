@@ -12,6 +12,7 @@ import { Defaults } from "./pages/Defaults";
 import { Documents } from "./pages/Documents";
 import { ForecastPage } from "./pages/ForecastPage";
 import { Forecasts } from "./pages/Forecasts";
+import { PageEditor } from "./pages/PageEditor";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -57,6 +58,9 @@ export function App() {
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/documents" element={<Documents view="all" />} />
         <Route path="/documents/expiring" element={<Documents view="expiring" />} />
+        <Route path="/documents/receipts" element={<Documents view="receipts" />} />
+        <Route path="/documents/page/new" element={<PageEditor />} />
+        <Route path="/documents/page/:id" element={<PageEditor />} />
         <Route path="/documents/bin" element={<Documents view="bin" />} />
         <Route path="/communities" element={<Communities />} />
         <Route path="/communities/:id" element={<CommunityPage />} />

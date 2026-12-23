@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Doc, type DocStatus, type RecordLink } from "./api";
 import { date, today } from "./format";
+import { OpenFile } from "./Preview";
 import { useCommunities } from "./ui";
 
 export const useDocuments = (bin = false) =>
@@ -10,8 +11,11 @@ export const useDocuments = (bin = false) =>
 export const useDocStatus = () => useQuery({ queryKey: ["documents", "status"], queryFn: () => api.get<DocStatus>("/api/documents/status") });
 
 export const fileUrl = (versionId: string, show = false) => `/api/document-versions/${versionId}/file${show ? "?show=true" : ""}`;
-/** What a browser shows by itself; everything else is a download. */
-export const canShow = (contentType: string) => ["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"].includes(contentType);
+
+/** Takes the words out of a PDF and stores them for searching. Quietly: without them the document is only harder to find. */
+export async function indexText(versionId: string, data: ArrayBuffer) {
+  try { await api.put(`/api/document-versions/${versionId}/text`, { text: await (await import("./pdf")).textOf(data) }); } catch { /* another time */ }
+}
 
 export const size = (bytes: number) =>
   bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} kB` : `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
@@ -45,7 +49,11 @@ export function useUpload(target: { community?: string | null; kind?: RecordLink
     setErrors([]);
     for (const [i, file] of files.entries()) {
       setState({ done: i, of: files.length });
-      try { ids.push((await api.upload<{ id: string }>(`/api/documents?${query}`, file)).id); }
+      try {
+        const made = await api.upload<{ id: string; versionId: string }>(`/api/documents?${query}`, file);
+        ids.push(made.id);
+        if (/\.pdf$/i.test(file.name)) await indexText(made.versionId, await file.arrayBuffer());
+      }
       catch (e) { wrong.push(`${file.name}: ${e instanceof Error ? e.message : "could not be stored"}`); }
     }
     setState(null);
@@ -88,7 +96,7 @@ export function Attached({ kind, id, community }: { kind: RecordLink; id: string
         {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
       </div>
       {here.map((d) => (
-        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><a className="small" href={fileUrl(d.versionId, canShow(d.contentType))} target="_blank" rel="noopener">{canShow(d.contentType) ? "Show" : "Download"}</a></span>
+        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><OpenFile className="btn small" label="Show" file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} /></span>
       ))}
       <UploadErrors errors={upload.errors} />
     </div>
