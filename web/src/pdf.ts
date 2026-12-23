@@ -32,6 +32,6 @@ export async function textOf(data: ArrayBuffer): Promise<string> {
       text += content.items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : "") : "")).join(" ") + "\n";
       page.cleanup();
     }
-    return text.replace(/\0/g, "").slice(0, maxText).trim();
+    return text.normalize("NFC").replace(/\0/g, "").slice(0, maxText).trim();
   } catch { return ""; } finally { void doc?.loadingTask.destroy(); }
 }

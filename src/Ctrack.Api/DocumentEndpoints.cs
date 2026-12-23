@@ -380,6 +380,13 @@ public static class DocumentEndpoints
 
     private static string ForSearch(string text) => text.Length > MaxText ? text[..MaxText] : text;
 
+    // The letters from U+00C0 to U+017F without marks. A table, because the containers carry no Unicode data (InvariantGlobalization),
+    // and string.Normalize changes nothing there.
+    private const string Bare =
+        "aaaaaaæceeeeiiiidnooooo×ouuuuyþsaaaaaaæceeeeiiiidnooooo÷ouuuuyþy" +
+        "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiĳĳjjkkĸllllllŀ" +
+        "ŀllnnnnnnŉŋŋooooooœœrrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzſ";
+
     /// <summary>Small letters without their marks, one for one, so a place in the folded text is the same place in the original.</summary>
     public static string Fold(string text) => string.Create(text.Length, text, static (to, from) =>
     {
@@ -388,8 +395,7 @@ public static class DocumentEndpoints
             var ch = from[i];
             if (char.IsWhiteSpace(ch)) { to[i] = ' '; continue; }
             if (ch < 128) { to[i] = char.ToLowerInvariant(ch); continue; }
-            var bare = char.IsSurrogate(ch) ? ch : ch.ToString().Normalize(System.Text.NormalizationForm.FormD)[0];
-            to[i] = bare is 'đ' or 'Đ' ? 'd' : char.ToLowerInvariant(bare);
+            to[i] = ch is >= '\u00C0' and < '\u0180' ? Bare[ch - 0xC0] : char.ToLowerInvariant(ch);
         }
     });
 
