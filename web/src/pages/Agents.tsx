@@ -98,7 +98,7 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
         {agent.mine ? "Yours" : `Shared by ${agent.owner}`} · last heard {ago(agent.lastHeartbeatAt ?? agent.lastSeenAt)}
         {agent.communityId ? ` · shared with ${communities.data?.find((c) => c.id === agent.communityId)?.name ?? "a community"}` : ""}
       </span>
-      <div className="metrics">
+      <div className="metrics two">
         <div><span className="muted small">Waiting</span><div className="num">{agent.stats.pending + agent.stats.reading}</div></div>
         <div><span className="muted small">Read, 24 h</span><div className="num">{agent.stats.read24h}</div></div>
         <div><span className="muted small">Failed, 24 h</span><div className={`num${agent.stats.failed24h ? " neg" : ""}`}>{agent.stats.failed24h}</div></div>

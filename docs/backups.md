@@ -37,7 +37,7 @@ All under `/agent/backup`, with the token `ctrb_…`:
 | `GET /download` | the owner's ZIP or the server's encrypted copy, SHA-256 in `X-Content-SHA256`; 10 per hour |
 | `POST /runs` | the result |
 
-Revoking the computer or disabling the account ends all of them at once.
+Revoking the computer or disabling the account ends all of them at once. A revoked one stays in the list until its owner deletes it (`DELETE /api/backups/{id}`, 0030), which removes its history but no copy on the computer.
 
 ## What a copy holds
 

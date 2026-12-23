@@ -148,6 +148,7 @@ Instead of a service:
 - Each user chooses their reader (`GET/PUT /api/preferences`): `server` (Azure OCR if the server has it) or `agent` with a specific agent.
 - The owner can share an agent with one community (`PUT /api/agents/{id}` with `communityId`). Its members can then choose it. **Their receipt photos are then processed on the owner's computer**, so share only where that is welcome.
 - Revoke an agent (`POST /api/agents/{id}/revoke`) when a computer is retired or lost; its token stops working at once. Whoever had chosen it has to choose a reader again; photos that were waiting for it, and new ones until then, stop with a hint and can be read again afterwards (`app.leave_agent`, `app.route_scan`, 0027). The same when an agent is no longer shared, or its user leaves the community. They never go to the server's reader by themselves: that can be a cloud service.
+- A revoked agent can be deleted by its owner (`DELETE /api/agents/{id}`; row-level security refuses one that still works, 0030). Its statistics go; receipts only forget which agent read them.
 
 ## Status, metrics and settings in the app
 
