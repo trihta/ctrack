@@ -71,9 +71,9 @@ export function BuyForm({ project: p, line, lines, onClose }: { project: Project
         <>
           <div className="fields">
             <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0,00" /></Field>
+            <Field label="Shop"><ContactInput value={shop} onChange={setShop} placeholder="Search or type a name" /></Field>
             <Field label="Account"><select value={account} onChange={(e) => setPicked(e.target.value)} required>{accounts.list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
             <Field label="Day"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-            <Field label="Shop"><ContactInput value={shop} onChange={setShop} placeholder="Search or type a name" /></Field>
           </div>
           <p className="muted small">This adds an expense to your ledger.</p>
         </>
