@@ -5,7 +5,8 @@ import { api, type Account, type Category, type Forecast } from "../api";
 import { CurrencySelect } from "../CurrencySelect";
 import { money, monthYear, shiftMonth, thisMonth } from "../format";
 import { communityOf, saveIn, settle, startHome } from "../home";
-import { Icon } from "../icons";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export const useForecasts = () => useQuery({ queryKey: ["forecasts"], queryFn: () => api.get<Forecast[]>("/api/forecasts") });
@@ -21,15 +22,17 @@ export function Forecasts() {
   const forecasts = useForecasts();
   const [adding, setAdding] = useState(false);
   const home = useHomeName();
+  const { shown, pages } = usePages(forecasts.data ?? []);
+  const close = () => setAdding(false);
   return (
     <main className="page">
-      <div className="head"><h1>Forecasts</h1><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />New forecast</button></div>
+      <PageHead title="Forecasts"><NewButton onClick={() => setAdding(true)}>New forecast</NewButton></PageHead>
+      <Split id="new" onClose={close} panel={adding && <NewForecast existing={forecasts.data ?? []} onClose={close} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} />}>
       <p className="muted">Plan income, expenses and savings for a year, a quarter or any other period, by category. Then see how it compares with what really happens. A forecast never changes your accounts.</p>
-      {adding && <NewForecast existing={forecasts.data ?? []} onClose={() => setAdding(false)} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} />}
       <ErrorText error={forecasts.error} />
-      {forecasts.isLoading ? <Loading /> : forecasts.data?.length ? (
+      {forecasts.isLoading ? <Loading /> : shown.length ? (<>
         <div className="cards tiles">
-          {forecasts.data.map((f) => {
+          {shown.map((f) => {
             const left = f.incomeMinor - f.expenseMinor - f.savingMinor;
             return (
               <Link key={f.id} to={`/forecasts/${f.id}`} className="card" aria-label={`Open ${f.name}`}>
@@ -45,7 +48,9 @@ export function Forecasts() {
             );
           })}
         </div>
-      ) : !adding && <Empty>No forecasts yet.</Empty>}
+        <Pager pages={pages} of="forecasts" /></>
+      ) : <Empty>No forecasts yet. Add the first one, such as next year.</Empty>}
+      </Split>
     </main>
   );
 }
@@ -73,7 +78,7 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
   const defaults = useDefaults();
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
-    const nextYear = `${Number(thisMonth().slice(0, 4)) + (thisMonth().slice(5) > "06" ? 1 : 0)}-01`;
+  const nextYear = `${Number(thisMonth().slice(0, 4)) + (thisMonth().slice(5) > "06" ? 1 : 0)}-01`;
   const [name, setName] = useState(`Year ${nextYear.slice(0, 4)}`);
   const [start, setStart] = useState(nextYear);
   const [months, setMonths] = useState("12");
@@ -97,14 +102,12 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
     return made;
   }, [["forecasts"]]);
   return (
-    <form className="card" aria-label="New forecast" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title="New forecast" onClose={onClose} pending={save.isPending || accounts.isLoading} wrong={wrong} error={save.error} onSubmit={() => {
       if (!copyOf && !(Number.isInteger(n) && n >= 1 && n <= 60)) return setWrong("A forecast has 1 to 60 months");
       setWrong("");
       const part = eachChoices.includes(Number(each)) ? Number(each) : 1;
       save.mutate({ name, currency, start, months: n, parts: n / part, accountIds: chosen, from: copyOf ? "copy" : from, copyOf }, { onSuccess: (made) => onSaved(made.id, made.skipped) });
     }}>
-      <h3>New forecast</h3>
       <div className="fields">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus /></Field>
         <Field label="Start with" wide>
@@ -129,10 +132,7 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
       </div>
       {communityOf(community) && copyOf && <SharedHint />}
       <AccountChoice accounts={everyone} chosen={chosen} onChange={setPicked} />
-      <div className="row"><button className="primary" disabled={save.isPending || accounts.isLoading}>Create</button><button type="button" onClick={onClose}>Cancel</button></div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -144,8 +144,7 @@ export function EditForecast({ forecast: f, accountIds, onClose }: { forecast: F
   const [chosen, setChosen] = useState(accountIds);
   const save = useAction((b: object) => saveIn("forecast", `/api/forecasts/${f.id}`, f.id, b, community, f), [["forecasts"]]);
   return (
-    <form className="card" aria-label="Edit forecast" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, note: note || null, accountIds: chosen }, { onSuccess: onClose }); }}>
-      <h3>Edit forecast</h3>
+    <PanelForm title="Edit forecast" onClose={onClose} pending={save.isPending || accounts.isLoading} error={save.error} onSubmit={() => save.mutate({ name, note: note || null, accountIds: chosen }, { onSuccess: onClose })}>
       <div className="fields">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={f} />
@@ -154,8 +153,6 @@ export function EditForecast({ forecast: f, accountIds, onClose }: { forecast: F
       {communityOf(community) && !f.communityId && <SharedHint />}
       <AccountChoice accounts={accounts.data ?? []} chosen={chosen} onChange={setChosen} />
       <p className="muted small">The period and its parts stay as they are. For another period, make a new forecast that starts with a copy of this one.</p>
-      <div className="row"><button className="primary" disabled={save.isPending || accounts.isLoading}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }

@@ -50,6 +50,12 @@ export const api = {
     const found = await request<{ id: string; around: string }[]>("POST", "/api/documents/search", { text }, undefined, (h) => { complete = !h.has("X-Search-Incomplete"); });
     return { found, complete };
   },
+  /** A part of a long list, and how many rows there are in all. */
+  page: async <T>(url: string) => {
+    let total: number | null = null;
+    const rows = await request<T[]>("GET", url, undefined, undefined, (h) => { total = h.has("X-Total-Count") ? Number(h.get("X-Total-Count")) : null; });
+    return { rows, total: total ?? rows.length };
+  },
   put: <T = unknown>(url: string, body: unknown) => request<T>("PUT", url, body),
   /** One file as the whole body. Its name goes in a header, because addresses end up in logs. */
   upload: <T = unknown>(url: string, file: File, baseVersion?: string) =>
@@ -105,12 +111,13 @@ export interface ItemDetail {
   costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[];
     /** monthlyMinor is these two together. */ lostMonthlyMinor: number; otherMonthlyMinor: number; gainedMinor: number };
   children: { id: string; name: string; status: string }[];
-  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string; itemId: string;
-    /** Already counted through the price, or the sale, typed on the asset. */ isPurchase: boolean; isSale: boolean; canBePurchase: boolean }[];
   recurring: Recurring[];
   loans: { accountId: string; name: string; currency: string; owedMinor: number; interestPaidMinor: number }[];
   /** The value less what is owed; null without a loan or a rate. */ yoursMinor: number | null;
 }
+/** What was paid for an asset or a part of it, as the person may see it. */
+export interface AttachedCost { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string; itemId: string;
+    /** Already counted through the price, or the sale, typed on the asset. */ isPurchase: boolean; isSale: boolean; canBePurchase: boolean }
 export interface LoanDetail {
   loan: { id: string; name: string; currency: string; owedMinor: number; canEdit: boolean; hasTerms: boolean; kind: "annuity" | "principal" | null; payAccountId: string | null; categoryId: string | null; itemId: string | null; itemName: string | null };
   plan: { dueOn: string; rate: number; interestMinor: number; principalMinor: number; instalmentMinor: number; leftMinor: number }[];
@@ -191,7 +198,7 @@ export interface Agent {
 export interface Backup {
   id: string; name: string; createdAt: string; folder: string | null; every: "day" | "week" | "month"; weekday: number; monthDay: number; at: string;
   keepLast: number; keepMonths: number; paused: boolean; requestedAt: string | null; version: string | null; lastHeartbeatAt: string | null; online: boolean;
-  lastGoodAt: string | null; lastGoodBytes: number | null; missingFiles: number; copies: number | null; late: boolean;
+  revokedAt: string | null; lastGoodAt: string | null; lastGoodBytes: number | null; missingFiles: number; copies: number | null; late: boolean;
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }
 export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";
