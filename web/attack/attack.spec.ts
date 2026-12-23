@@ -316,7 +316,7 @@ test("hostile input is stored as text and never breaks the server", async ({ bro
     ["POST", "/api/entries", { accountId: account, kind: "pwned", occurredOn: today(), amountMinor: 1 }],
     ["POST", "/api/entries", { accountId: "not-a-guid", kind: "expense", occurredOn: "yesterday", amountMinor: 1 }],
     ["POST", "/api/entries", undefined, "{not json"],
-    ["POST", "/api/entries", undefined, JSON.stringify({ accountId: account, kind: "expense", occurredOn: today(), amountMinor: 1, note: "y".repeat(2_000_000) })],
+    ["POST", "/api/entries", undefined, JSON.stringify({ accountId: account, kind: "expense", occurredOn: today(), amountMinor: 1, note: "y".repeat(1 << 20) })], // just over the limit: with far more, vite's proxy can still be writing when the API has refused it, and says 502 itself
     ["GET", "/api/items/not-a-guid"],
     ["GET", "/api/accounts/00000000-0000-0000-0000-000000000000/entries"],
     ["GET", "/api/reports/cashflow?months=-1"],
