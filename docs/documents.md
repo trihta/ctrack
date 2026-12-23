@@ -20,7 +20,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 - `document_links`: attaches a document to accounts, entries, planned costs, assets and projects. A link is visible only to someone who may see both sides; for an entry that means its details.
 - **Bin**: deleting moves a document to the bin, visible only to its owner (or the community's owner and admins). After 30 days it is deleted.
 - **Dates**: Expiring sorts by the day something has to be done (end minus notice). The Overview tells 30 days ahead.
-- **Limits**: 25 MB per file and 2 GB per person, set in the console. They count for the document's owner, or for the community that owns it (each has the same space), with older versions and the bin. One upload at a time per person, and none when the disk would have less than 1 GB free (`Files:KeepFreeMegabytes`).
+- **Limits**: 25 MB per file and 2 GB per person, set in the console. They count for the document's owner, or for the community that owns it (each has the same space), with older versions, the bin and the words found inside files. One upload at a time per person, and none when the disk would have less than 1 GB free (`Files:KeepFreeMegabytes`).
 - Types are recognised by the first bytes, not by the name: PDF, pictures, Office files, text, ZIP. PDF, pictures, text and pages are shown in the app; everything else is a download. Nothing in a file runs in the app.
 
 ## Storing
@@ -39,7 +39,7 @@ The panel shows the beginning, Open shows it all over the page. PDFs are drawn b
 
 - Searching also finds words in the newest version of PDFs with text, of text files and of pages, without minding capitals and marks (`ciscenje` finds `čiščenje`). A scanned paper is a picture and has no words to find.
 - The **browser** takes the text out of a PDF, right after adding it. For PDFs stored otherwise it happens while someone who may change them has Documents open. When the viewer can't be loaded, nothing is stored and it is tried again another time. It is stored once per version (`app.set_version_text`), up to 500 000 characters.
-- The text is as private as the file: compressed and encrypted with a key made from the file's own (`text_sealed`), so the database can't search it. The API opens the texts the person may see, one by one, for every search. That is fine for some thousands of documents; the search words travel in the request's body, never in the address.
+- The text is as private as the file: compressed and encrypted with a key made from the file's own (`text_sealed`), so the database can't search it. The API opens the texts the person may see, one by one, for every search. That is fine for some thousands of documents. One search looks at the newest first and stops after 5 seconds or 50 million characters; the page then says that not every file was looked into (header `X-Search-Incomplete`). The search words travel in the request's body, never in the address.
 
 ## Pages
 

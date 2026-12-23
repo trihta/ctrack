@@ -2,18 +2,30 @@ name: release
 
 # Builds images to GitHub Container Registry and deploys to the server.
 # Run it by hand (Actions > release > Run workflow) or by pushing a tag like v0.1.0.
+# With a version: goes back (or forward) to that release. Nothing is built but the web app; its images are there already, and the
+# stack files come from that version too, so they fit its images. docs/operations.md, Rollback.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Go back to an earlier release: its full commit SHA. Empty: release this branch."
+        default: ""
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
-  packages: write
+
+# Two at once would mix two versions on the server.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   images:
+    if: ${{ !inputs.version }}
     runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
     strategy:
       matrix:
         include:
@@ -21,19 +33,21 @@ jobs:
             image: ctrack-api
           - project: Ctrack.Admin
             image: ctrack-admin
+          - project: Ctrack.DockerGate
+            image: ctrack-docker-gate
           - project: Ctrack.Worker
             image: ctrack-worker
           - project: Ctrack.Migrator
             image: ctrack-migrator
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9   # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8   # v6
         with:
           context: .
           build-args: PROJECT=${{ matrix.project }}
@@ -47,12 +61,50 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.project }}
           cache-to: type=gha,mode=max,scope=${{ matrix.project }}
 
+  # Runs the packages of the web app's build, so it gets nothing: no environment, no secrets, a token that can only read.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    outputs:
+      version: ${{ steps.which.outputs.version }}
+    steps:
+      - id: which
+        env: { ASKED: "${{ inputs.version }}" }
+        run: |
+          VERSION=${ASKED:-$GITHUB_SHA}
+          [[ "$VERSION" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The version is a full commit SHA, 40 characters"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          ref: ${{ steps.which.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web app
+        working-directory: web
+        run: npm ci && npm run build
+      - run: tar -C web/dist -czf web.tgz .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with: { name: web, path: web.tgz, retention-days: 7, if-no-files-found: error }
+
+  # The only job with the key of the server. It runs nothing that was downloaded: it copies files and gives commands.
   deploy:
     runs-on: ubuntu-latest
-    needs: images
+    needs: [images, web]
+    if: ${{ !cancelled() && needs.web.result == 'success' && (needs.images.result == 'success' || (inputs.version && needs.images.result == 'skipped')) }}
     environment: production   # add required reviewers to this environment in repo settings
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          ref: ${{ needs.web.outputs.version }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with: { name: web, path: built }
       - name: Configure SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -62,14 +114,6 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build the web app
-        working-directory: web
-        run: npm ci && npm run build
       - name: Copy stack files
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
@@ -77,14 +121,14 @@ jobs:
           scp deploy/docker-compose.yml deploy/Caddyfile deploy/backup.sh "$TARGET:/opt/ctrack/"
           scp deploy/postgres/init-roles.sh "$TARGET:/opt/ctrack/postgres/"
           # Unpacks over the old build, then deletes stale files; fails if a file of the build is missing.
-          tar -C web/dist -czf web.tgz .
-          scp web.tgz deploy/unpack-web.sh "$TARGET:/opt/ctrack/"
+          scp built/web.tgz deploy/unpack-web.sh "$TARGET:/opt/ctrack/"
           ssh "$TARGET" 'cd /opt/ctrack && bash unpack-web.sh web.tgz web && rm -f web.tgz'
       - name: Pull and restart
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          VERSION: ${{ needs.web.outputs.version }}   # 40 hex digits, checked above
         run: |
-          ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${GITHUB_SHA}/' .env && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f"
+          ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f"
       - name: Reload the web server settings
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}

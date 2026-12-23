@@ -45,8 +45,8 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 ## Receipts
 
 - `receipts` (one per entry; a second is refused) and `receipt_lines` (text, quantity, total, matched product).
-- `app.ingest_receipt(entry, store, date, total, lines)`: matches each line through `product_aliases` (per store, case-insensitive), adds stock for `stock` products, ticks matching shopping items off.
-- Unmatched lines are matched once by the user (`POST /api/receipt-lines/{id}/match`), which learns the alias for that store.
+- `app.ingest_receipt(entry, store, date, total, lines)`: matches each line through `product_aliases` (per store, case-insensitive), adds stock for `stock` products, ticks matching shopping items off, on shared lists also for a private purchase (sharing.md).
+- Unmatched lines are matched once by the user (`POST /api/receipt-lines/{id}/match`), which learns the alias for that store: for everybody when all who see the item see the entry, otherwise for this person only (`learned_by`).
 - **Packs**: a line counts pieces, an item can count grams. `pack_qty` on the line and the alias says how much of the item's unit one piece is; asked for when matching, starting from the size in the text (`app.pack_size`). Stock and prices use quantity times pack. Lines from before 0026 count as 1.
 - **Discounts**: a line below zero right after an item is its discount (`discount_of`) and lowers its price, unless it is about a deposit or the whole receipt (words like "kavcija", "skupaj"). Lines of zero or less never become stock or a price. The receipt's total stays as it was.
 - Lines can also be typed or sent as JSON (`POST /api/entries/{id}/receipt`).
@@ -71,7 +71,7 @@ Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default cat
 
 ## Barcodes
 
-`GET /api/barcodes/{code}` returns the user's products with that barcode and public data from `barcode_cache`. Unknown codes enqueue a `barcode.lookup` job; the worker queries Open Food Facts (only the barcode is sent).
+`POST /api/barcodes` (`{ code }`; not in the address, which ends up in logs) returns the user's products with that barcode and public data from `barcode_cache`. Unknown codes enqueue a `barcode.lookup` job; the worker queries Open Food Facts (only the barcode is sent). The first answer to a person is always `pending`, for 5 seconds; ask again.
 
 ## Shopping list
 

@@ -27,6 +27,9 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
     .AddEntityFrameworkStores<AdminIdentityDb>()
     .AddDefaultTokenProviders();
 
+// A changed password or a removed admin ends the sessions there are within a minute, not after half an hour.
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "ctrack_admin";
@@ -55,6 +58,10 @@ builder.Services.AddRazorPages(o =>
 builder.Services.AddSingleton(sp => new AdminData(NpgsqlDataSource.Create(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("AppDirectory")
     ?? throw new InvalidOperationException("ConnectionStrings:AppDirectory is not set"))));
+
+// The way to Docker: a service of its own that offers three things (docs/security-privacy.md). A restart may take a while.
+builder.Services.AddHttpClient(DockerClient.ClientName, c => c.Timeout = TimeSpan.FromSeconds(65)).RemoveAllLoggers(); // the page of logs would fill the log
+builder.Services.AddSingleton<DockerClient>();
 
 // Keys that protect sign-in cookies. Persisted (Docker volume) so a redeploy does not sign everyone out.
 var keysPath = builder.Configuration["DataProtection:KeysPath"];

@@ -2,11 +2,11 @@
 Summary: Users sign in with Google or Microsoft Entra through the OpenID Connect code flow with PKCE, handled entirely by the API. The browser only holds an HttpOnly session cookie with the ctrack user id.
 Code: src/Ctrack.Api/SignIn.cs, src/Ctrack.Api/SignInPolicy.cs, src/Ctrack.Api/ActiveUserMiddleware.cs, src/Ctrack.Api/CsrfHeaderMiddleware.cs, src/Ctrack.Api/Program.cs, db/migrations/0009_review_fixes.sql
 Related: security-privacy.md, admin.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Flow
 
-1. Browser goes to `/auth/login/google` or `/auth/login/entra` (optional `returnUrl`, must be a local path).
+1. Browser goes to `/auth/login/google` or `/auth/login/entra` (optional `returnUrl`, must be a path on this site, `SignIn.LocalAddress`; anything else leads to the start page).
 2. API redirects to the provider; callback at `/auth/callback/{provider}`.
 3. On a valid token the API calls `app.resolve_user(provider, subject, email, name, email_verified)`, which finds the user by provider and subject or creates a new one, and returns its id. Disabled users are refused.
 4. The API replaces the provider's claims with a minimal principal (`ctrack_uid`, name, email) and issues the `ctrack` cookie. Provider tokens are not stored.

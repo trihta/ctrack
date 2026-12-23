@@ -320,7 +320,7 @@ public class CommunityAgentTests
         Assert.Equal(HttpStatusCode.NotFound, (await e.PostAsJsonAsync($"/api/project-lines/{line}/plan", new { dueOn = "2027-01-15", amountMinor = 6000 })).StatusCode);
         var plan = (await a.PostJsonAsync($"/api/project-lines/{line}/plan", new { dueOn = "2027-01-15", amountMinor = 6000 })).Id();
         var lukasAccount = (await l.PostJsonAsync("/api/accounts", new { name = "Luka's" })).Id();
-        await l.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-15", accountId = lukasAccount, paidOn = "2027-01-14", amountMinor = 6500 });
+        await l.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-15", accountId = lukasAccount, paidOn = "2026-12-02", amountMinor = 6500 });
         var line1 = (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("lines")[0];
         Assert.Equal(10500, line1.GetProperty("spentMinor").GetInt64());
         Assert.Equal("decided", line1.GetProperty("state").GetString());

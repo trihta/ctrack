@@ -162,8 +162,8 @@ public sealed class IntegrationSyncJob(
                     await using var details = new NpgsqlCommand(
                         "insert into app.entry_details (entry_id, payee_text, note) values (@id, @payee, @note)", conn, tx);
                     details.Parameters.AddWithValue("id", id);
-                    details.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)t.Payee ?? DBNull.Value });
-                    details.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)t.Note ?? DBNull.Value });
+                    details.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)Cut(t.Payee, 300) ?? DBNull.Value });
+                    details.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)Cut(t.Note, 10_000) ?? DBNull.Value });
                     await details.ExecuteNonQueryAsync(ct);
 
                     // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
@@ -194,6 +194,9 @@ public sealed class IntegrationSyncJob(
             await Audit.WriteAsync(conn, tx, "system", "worker", "integration.posted", connectionId.ToString(), new { posted }, ct);
             return posted;
         }, ct);
+
+    /// <summary>As much as the database takes: a bank's long text must not stop the import.</summary>
+    private static string? Cut(string? text, int most) => text is { } t && t.Length > most ? t[..most] : text;
 
     private async Task SetConnectionAsync(Guid id, string status, string? error, byte[]? newCredentials, CancellationToken ct)
     {

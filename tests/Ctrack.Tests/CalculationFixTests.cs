@@ -55,6 +55,16 @@ public class CalculationFixTests
         Assert.Equal(140_000, await CostAsync(c, car));
     }
 
+    /// <summary>A copy as the backup program on somebody's computer gets it.</summary>
+    internal static async Task<Dictionary<string, string>> CopyAsync(ApiFactory api, HttpClient who)
+    {
+        var paired = await api.CreateClient().PostJsonAsync("/agent/backup/pair", new { code = (await who.PostJsonAsync("/api/backups/pairing", new { name = "PC" })).GetProperty("code").GetString() });
+        var program = api.CreateClient();
+        program.DefaultRequestHeaders.Add("Authorization", "Bearer " + paired.GetProperty("token").GetString());
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await program.GetByteArrayAsync("/agent/backup/download")));
+        return zip.Entries.ToDictionary(x => x.FullName, x => { using var s = new StreamReader(x.Open()); return s.ReadToEnd(); });
+    }
+
     [Fact]
     public async Task An_asset_does_not_say_which_private_entry_it_was_bought_with()
     {
@@ -87,9 +97,7 @@ public class CalculationFixTests
         Assert.Equal(0, await Q.Scalar<long>(api.Db.ConnectionString("super"), null, $"select count(*) from app.items where id = '{plain}' and purchase_entry_id is not null"));
         // His copy of the community's data doesn't name it.
         await Q.Exec(api.Db.ConnectionString("super"), null, $"update app.items set owner_id = null where id = '{ring}'");
-        using var zip = new System.IO.Compression.ZipArchive(await l.GetStreamAsync("/api/export"));
-        using var raw = new StreamReader(zip.GetEntry("restore/items.jsonl")!.Open());
-        var rows = await raw.ReadToEndAsync();
+        var rows = (await CopyAsync(api, l))["restore/items.jsonl"];
         Assert.Contains(ring.ToString(), rows);
         Assert.DoesNotContain(secret.ToString(), rows);
     }

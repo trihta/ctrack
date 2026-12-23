@@ -36,7 +36,7 @@ jobs:
       ALLOWED_PORTS: ${{ vars.CTRACK_ALLOWED_PORTS || '22,80,443,8443' }}
       FEDERATION: ${{ vars.CTRACK_FEDERATION || 'off' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
 
       - name: Give a fresh deploy a moment
         if: github.event_name == 'workflow_run'
@@ -72,7 +72,7 @@ jobs:
         if: always()
         run: cat live-check.md >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         if: always()
         with:
           name: security-live-report

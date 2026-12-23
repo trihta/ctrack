@@ -75,7 +75,8 @@ public static class ReceiptScanEndpoints
         api.MapPut("/payees/{id:guid}", (Guid id, PayeeBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await Cmd(c, t, """
-                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item, shared_account_id = @shared,
+                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item,
+                    shared_account_id = case when owner_id = app.current_user_id() then @shared else shared_account_id end,
                     community_id = @community
                 where id = @id
                 """)
@@ -120,7 +121,7 @@ public static class ReceiptScanEndpoints
                 return Results.Accepted($"/api/receipts/scans/{id}", new { id, status = "pending", reader = routedTo });
             });
         }).DisableAntiforgery() // CSRF is covered by the X-Ctrack-Csrf header requirement for all /api writes
-          .RequireRateLimiting(UploadPolicy);
+          .RequireRateLimiting(UploadPolicy).WithMetadata(new BodyLimit(MaxImageBytes + (1 << 20)));
 
         // The uploader deletes a scan: the photo and what was read from it. A receipt and entry already
         // created from it stay (they belong to the ledger now).

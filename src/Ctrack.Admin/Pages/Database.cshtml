@@ -1,0 +1,64 @@
+@page
+@model DatabaseModel
+@{ ViewData["Title"] = "Database"; }
+<h1>Database</h1>
+<p class="muted" style="margin:0 0 24px">How big it is and what it is doing. For what people have stored you see how much there is, never what it is.</p>
+@if (Model.Result == "stopped") { <p class="ok" role="status">The query has been stopped.</p> }
+@if (Model.Result == "over") { <p role="status">Nothing was stopped: that query had already ended.</p> }
+@if (Model.Size is { } size) { <p>PostgreSQL @size.Version, @DatabaseModel.Bytes(size.Bytes), running since @size.Started.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</p> }
+else { <p class="warn" role="alert">The size can't be read at the moment.</p> }
+
+<h2>Connections</h2>
+<p class="muted">Who is using the database right now. One that waits for another can be stuck; stopping a query undoes what it was doing, and the person sees an error. In place of values you see "?".</p>
+@if (Model.Activity is null) { <p class="warn" role="alert">The connections can't be read at the moment.</p> }
+else
+{
+    if (Model.Limited) { <p class="muted">What they are doing isn't shown yet. The backup service allows it when it starts; restart it under <a asp-page="/Services">Services</a>, or see docs/operations.md.</p> }
+    <div class="scroll"><table>
+        <thead><tr><th scope="col">Number</th><th scope="col">Who</th><th scope="col">State</th><th scope="col">For</th><th scope="col">Query</th><th scope="col"></th></tr></thead>
+        <tbody>
+        @foreach (var a in Model.Activity)
+        {
+            <tr>
+                <td>@a.Pid</td><td>@DatabaseModel.Who(a.Role)</td><td class="@(a.BlockedBy.Length > 0 ? "warn" : null)">@DatabaseModel.State(a)</td><td>@DatabaseModel.For(a.Seconds)</td><td class="query">@a.Query</td>
+                <td>
+                    @if (a.CanCancel)
+                    {
+                        <form method="post" asp-page-handler="Cancel">
+                            <input type="hidden" name="pid" value="@a.Pid"><input type="hidden" name="started" value="@a.Started">
+                            <button type="submit">Stop</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Activity.Count == 0) { <tr><td colspan="6" class="muted">Nobody else is connected.</td></tr> }
+        </tbody>
+    </table></div>
+}
+
+<h2>Technical tables</h2>
+<p class="muted">What is in them can be looked at, not changed. None of it is about a person.</p>
+<div class="scroll"><table>
+    <thead><tr><th scope="col">Table</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>@foreach (var t in AdminData.TechnicalTables) { <tr><td><a asp-page="/DatabaseTable" asp-route-id="@t.Id">@t.Name</a></td><td>@t.What</td></tr> }</tbody>
+</table></div>
+
+<h2>All tables</h2>
+<p class="muted">Rows are an estimate. Dead rows are left over from changes; PostgreSQL clears them away by itself.</p>
+@if (Model.Tables is null) { <p class="warn" role="alert">The sizes can't be measured at the moment, probably because a table is locked. Look at the connections above.</p> }
+else
+{
+    <div class="scroll"><table>
+        <thead><tr><th scope="col">Table</th><th scope="col" class="num">Rows</th><th scope="col" class="num">Size</th><th scope="col" class="num">Indexes</th><th scope="col" class="num">Dead rows</th><th scope="col">Cleared (UTC)</th><th scope="col">Counted (UTC)</th></tr></thead>
+        <tbody>
+        @foreach (var t in Model.Tables)
+        {
+            <tr>
+                <td>@t.Name</td><td class="num">@(t.Rows?.ToString() ?? "not counted")</td><td class="num">@DatabaseModel.Bytes(t.Bytes)</td><td class="num">@DatabaseModel.Bytes(t.IndexBytes)</td>
+                <td class="num">@t.DeadRows</td><td>@t.Vacuumed?.ToString("yyyy-MM-dd HH:mm")</td><td>@t.Analyzed?.ToString("yyyy-MM-dd HH:mm")</td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

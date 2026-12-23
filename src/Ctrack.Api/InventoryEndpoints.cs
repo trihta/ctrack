@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ctrack.Core;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -32,6 +33,7 @@ public sealed record ReceiptLineBody(string Text, decimal? Qty, long TotalMinor)
 public sealed record ReceiptBody(string? Store, DateOnly PurchasedOn, long? TotalMinor, ReceiptLineBody[] Lines);
 /// <param name="PackQty">How much of the product's unit one piece on the receipt is; left out, it is read from the line.</param>
 public sealed record MatchBody(Guid ProductId, bool Learn = true, decimal? PackQty = null);
+public sealed record BarcodeBody(string? Code);
 public sealed record PurchaseEntryBody(Guid? EntryId);
 
 /// <summary>
@@ -234,7 +236,7 @@ public static partial class InventoryEndpoints
             if (Problem(b) is { } problem) return Results.BadRequest(problem);
             if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
             var n = await ItemParams(Cmd(c, t, """
-                update app.items set shared_account_id = @shared, community_id = @community, parent_id = @parent, name = @name, category = @category,
+                update app.items set shared_account_id = case when owner_id = app.current_user_id() then @shared else shared_account_id end, community_id = @community, parent_id = @parent, name = @name, category = @category,
                     location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = coalesce(@currency, currency),
                     -- One that the person can't see stays, and they can't name one either.
                     purchase_entry_id = case when purchase_entry_id is not null and not app.can_see_details(purchase_entry_id) then purchase_entry_id
@@ -371,7 +373,7 @@ public static partial class InventoryEndpoints
         api.MapPut("/products/{id:guid}", (Guid id, ProductBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await ProductParams(Cmd(c, t, """
-                update app.products set shared_account_id = @shared, community_id = @community, name = @name, brand = @brand, category = @category,
+                update app.products set shared_account_id = case when owner_id = app.current_user_id() then @shared else shared_account_id end, community_id = @community, name = @name, brand = @brand, category = @category,
                     is_food = @food, unit = @unit, track_mode = @mode, min_qty = @min, default_location_id = @location,
                     keeps_opened_days = @keeps, barcode = @barcode
                 where id = @id
@@ -397,22 +399,34 @@ public static partial class InventoryEndpoints
                 limit 200
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
 
-        // Your products with this barcode, plus public product data (looked up in the background if unknown).
-        api.MapGet("/barcodes/{code}", (string code, HttpContext ctx, Db db) =>
+        // Your products with this barcode, plus public product data (looked up in the background if unknown). In the body: an address ends up
+        // in logs, and a barcode says what someone buys.
+        api.MapPost("/barcodes", (BarcodeBody b, HttpContext ctx, Db db, IMemoryCache asked, IConfiguration config) =>
         {
+            var code = b.Code ?? "";
             if (!BarcodePattern().IsMatch(code)) return Task.FromResult(Results.BadRequest("Barcode must be 8-14 digits"));
+            // Everybody waits the same few seconds the first time. Without it an answer at once would say that somebody here asked before.
+            var wait = TimeSpan.FromSeconds(config.GetValue("Barcodes:FirstAnswerSeconds", 5.0));
+            var first = false;
+            var since = asked.GetOrCreate(("barcode", ctx.User.UserId(), code), e =>
+            {
+                e.SlidingExpiration = TimeSpan.FromHours(1);
+                first = true;
+                return DateTimeOffset.UtcNow;
+            });
             return Run(ctx, db, async (c, t) =>
             {
                 var products = await Cmd(c, t, "select id, name, unit, track_mode as \"trackMode\" from app.products where barcode = @b and not archived")
                     .P("b", code, NpgsqlDbType.Text).RowsAsync();
                 var lookup = await Cmd(c, t, "select found, name, brand, category, quantity from app.barcode_cache where barcode = @b")
                     .P("b", code, NpgsqlDbType.Text).RowAsync();
-                if (lookup is null)
+                if (lookup is null && first)
                 {
                     // Only the barcode leaves the server; nothing about the user.
                     await Cmd(c, t, "insert into app.jobs (kind, payload) values ('barcode.lookup', jsonb_build_object('barcode', @b::text))")
                         .P("b", code, NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 }
+                if (first || DateTimeOffset.UtcNow - since < wait) lookup = null;
                 return Results.Ok(new { products, lookup, pending = lookup is null });
             });
         });

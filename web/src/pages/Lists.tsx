@@ -171,8 +171,8 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
         save.mutate({
         name, unit, trackMode: mode, isFood: food, minQty: least, keepsOpenedDays: keeps ? parseInt(keeps, 10) : null,
         defaultLocationId: place || null,
-        // Kept as they are: this form doesn't show them.
-        brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.sharedAccountId ?? null,
+        // Kept as they are: this form doesn't show them. The account it is shared on is only its owner's to say.
+        brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.mine ? product.sharedAccountId : null,
         }, { onSuccess: onClose });
       }}
       extra={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? "Bring back" : "Archive"}</button>}
@@ -298,7 +298,7 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
       title={payee ? "Edit contact" : "New contact"} onClose={onClose} pending={save.isPending} error={save.error}
       onSubmit={() => save.mutate({
         name, defaultCategoryId: category || null,
-        defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.sharedAccountId ?? null,
+        defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.mine ? payee.sharedAccountId : null,
       }, { onSuccess: onClose })}
     >
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Trgovina Lipa" /></Field>

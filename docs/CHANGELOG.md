@@ -6,6 +6,14 @@
 - Loans with interest: enter the rate and how long it runs, or the instalment. cTrack shows the next instalment, the interest still to come and the whole plan. New rates and extra repayments change it.
 - The instalment stands under Planned. Paying it once enters what pays off the loan and the interest. If the bank's letter says something else, correct the interest.
 - An asset with a loan shows what is owed on it and what is yours.
+- Sharing is stricter: only the owner of a record or an account decides who it is shared with. Whoever leaves a community or an account takes along what they shared there, and details shown to chosen people end when they no longer see the entry.
+- A private purchase tells others nothing about your money: the shop's name for an item is remembered only for you. A line on a shared list is still ticked off, so that nobody buys it twice; the others see only that it was bought.
+- Texts and requests have a limit, far above what anyone types. The words found inside files count as space.
+- Searching inside files stops after a while with very many files, and says so.
+- Pages that are extremely long or nested are shown without formatting.
+- **If you run a server:** the admin console and the services that face the internet are on separate networks now. A release can also go back to an earlier version by itself (docs/operations.md, Rollback).
+- Admin console › Services and Logs: see how cTrack's parts are doing, restart one that is stuck, and read what they have written down. People's data is taken out of the logs first, and only a small service of its own can reach Docker.
+- Admin console › Database: size, what is running and what is stuck, a button to stop one query, and a look into technical tables. Never into what people have stored.
 - **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.
 - What you have now is what you have today. Entries dated ahead are marked in the ledger and no longer change the balance, the Overview, the costs of an asset or what a project has spent before their day. Where there are some, a small figure says what the balance will be after them.
 - Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.

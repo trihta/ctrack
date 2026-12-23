@@ -175,7 +175,7 @@ function Sharing({ account }: { account: Account }) {
     <details>
       <summary className="muted">Sharing</summary>
       <div className="stack" style={{ marginTop: 10 }}>
-        <div className="fields">
+        {account.role === "owner" && <div className="fields">
           <ShareSelect value={community} onChange={setCommunity} record={account} />
           <Field label="Role of its members">
             <select value={role} onChange={(e) => setRole(e.target.value)}>
@@ -183,10 +183,10 @@ function Sharing({ account }: { account: Account }) {
             </select>
           </Field>
           <button className="small" disabled={share.isPending} onClick={() => share.mutate(undefined)}>Save</button>
-        </div>
+        </div>}
         <ErrorText error={share.error} />
         <form className="fields" onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
-          <Field label="Or add one person by email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+          <Field label={account.role === "owner" ? "Or add one person by email" : "Add one person by email"} wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
           <Field label="Role">
             <select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
               <option value="viewer">Viewer</option><option value="contributor">Contributor</option><option value="manager">Manager</option>

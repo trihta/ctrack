@@ -49,7 +49,7 @@ public static class LedgerExtras
                 [new Claim(SignIn.UserIdClaim, uid.ToString()), new Claim("name", email.Split('@')[0]), new Claim("email", email)],
                 CookieAuthenticationDefaults.AuthenticationScheme, "name", null);
             await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-            return Results.Redirect(returnUrl is { Length: > 0 } && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !returnUrl.StartsWith("/\\") ? returnUrl : "/");
+            return Results.Redirect(SignIn.LocalAddress(returnUrl));
         });
 
         var api = app.MapGroup("/api").RequireAuthorization();

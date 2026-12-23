@@ -1,0 +1,43 @@
+@page
+@model LogsModel
+@{ ViewData["Title"] = "Logs"; }
+<h1>Logs</h1>
+<p class="muted" style="margin:0 0 24px">What the services have written down, newest first. Look here when something doesn't work. Anything that could be somebody's data shows as "(hidden)".</p>
+<form method="get" class="filter">
+    <label>Service
+        <select name="Service">
+            <option value="">All</option>
+            @foreach (var (service, name, _) in DockerClient.Known) { <option value="@service" selected="@(service == Model.Service)">@name</option> }
+        </select>
+    </label>
+    <label>Show
+        <select name="Level">@foreach (var (id, name) in LogsModel.Levels) { <option value="@id" selected="@(id == Model.Level)">@name</option> }</select>
+    </label>
+    <label>Time
+        <select name="Range">@foreach (var (id, name) in LogsModel.Ranges) { <option value="@id" selected="@(id == Model.Range)">@name</option> }</select>
+    </label>
+    <label>From (UTC) <input type="datetime-local" name="From" value="@LogsModel.Local(Model.From)"></label>
+    <label>To (UTC) <input type="datetime-local" name="To" value="@LogsModel.Local(Model.To)"></label>
+    <label>Contains <input name="Text" value="@Model.Text" maxlength="100"></label>
+    <label>At most
+        <select name="Limit">@foreach (var n in LogsModel.Limits) { <option value="@n" selected="@(n == Model.Limit)">@n entries</option> }</select>
+    </label>
+    <label class="check"><input type="checkbox" name="Auto" value="true" checked="@Model.Auto"> Refresh every 10 seconds</label>
+    <button type="submit" class="primary">Show</button>
+</form>
+@if (Model.Problem is not null) { <p class="warn" role="alert">@Model.Problem</p> }
+@if (Model.Stopped) { <p class="muted" role="status">Refreshing stopped after 10 minutes. Press Show to go on.</p> }
+@if (Model.Cut) { <p class="muted">There is more than is shown here. Choose one service, a shorter time or more entries.</p> }
+@if (Model.Entries.Count > 0)
+{
+    <ol class="log">
+        @foreach (var e in Model.Entries)
+        {
+            <li class="@e.Level">
+                <div class="head"><time datetime="@e.At.UtcDateTime.ToString("O")">@e.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</time> · @DockerClient.Name(e.Service) · <b>@e.Level</b></div>
+                <pre>@e.Text</pre>
+            </li>
+        }
+    </ol>
+}
+else if (Model.Problem is null) { <p>Nothing was written in this time.</p> }

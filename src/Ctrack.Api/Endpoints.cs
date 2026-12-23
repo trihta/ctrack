@@ -57,8 +57,7 @@ public static class Endpoints
         {
             if (provider is not ("google" or "entra") || await schemes.GetSchemeAsync(provider) is null)
                 return Results.NotFound();
-            var target = returnUrl is { Length: > 0 } && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") ? returnUrl : "/";
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [provider]);
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = SignIn.LocalAddress(returnUrl) }, [provider]);
         });
 
         var api = app.MapGroup("/api").RequireAuthorization();
@@ -329,6 +328,10 @@ public static class Endpoints
         catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_minor_limit", StringComparison.Ordinal) == true)
         {
             return Results.BadRequest("An amount is too large");
+        }
+        catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_length", StringComparison.Ordinal) == true)
+        {
+            return Results.BadRequest("A text is too long");
         }
         catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation or PgErrors.InvalidParameter)
         {

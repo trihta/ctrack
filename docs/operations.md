@@ -19,9 +19,11 @@ All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 
 ## Looking at the system
 
+Most of this is also in the admin console: Services, Logs and Database (admin.md). On the server:
+
 ```bash
 docker compose ps                               # every service running; migrator "exited (0)"
-docker compose logs -f --tail=100 api           # also: worker, admin, caddy, postgres, migrator
+docker compose logs -f --tail=100 api           # also: worker, admin, backup, docker-gate, caddy, postgres, migrator
 docker compose logs --since 1h api | grep -iE 'error|fail|exception'
 docker stats --no-stream                        # memory per container
 df -h / ; free -h ; uptime
@@ -31,7 +33,11 @@ docker compose exec postgres psql -U postgres -d ctrack -c "select status, count
 docker compose exec postgres psql -U postgres -d ctrack -c "select at, actor_kind, action, target from app.audit_log order by at desc limit 50"
 ```
 
-Logs never contain amounts, payees or notes (security-privacy.md); they do contain user ids, paths and errors.
+Logs never contain amounts, payees or notes (security-privacy.md); they do contain user ids, paths and errors. PostgreSQL is told to leave out the failed statement and its values. To see them while looking for a fault, for one connection only: `docker compose exec postgres psql -U postgres -d ctrack`, then `\errverbose` after the error.
+
+**The console's Services and Logs pages say that the Docker gate is missing or doesn't answer:** `docker compose ps docker-gate`, `docker compose logs docker-gate`, then `docker compose up -d docker-gate admin`. "It can't reach Docker" means that `/var/run/docker.sock` isn't where Docker listens on this server.
+
+**The Database page doesn't show what the connections are doing:** on servers set up before this page existed the backup service adds the missing right each time it starts: `docker compose restart backup`. Without it: `docker compose exec postgres psql -U postgres -c "grant ctrack_app, ctrack_worker to ctrack_owner with inherit true, set false"`.
 
 ## Monitoring
 
@@ -50,7 +56,9 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 ### Rollback
 
 1. Find the previous good commit SHA (GitHub › Actions › release runs, or `git log`).
-2. `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
+2. GitHub › Actions › **release** › Run workflow, put the full SHA under *version*, and approve `production`. It builds no images, but takes that version's stack files along, so also a version with other services than today's (before the Docker gate, for example) starts as it did then.
+   Without GitHub, on the server: `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
+   Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, and the server still has today's stack file, so name the services: `docker compose up -d api worker backup admin caddy`.
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
 
