@@ -1,5 +1,5 @@
 # Backups
-Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Backups) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
+Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Agent - Backup) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
 Code: db/migrations/0019_backups.sql, src/Ctrack.BackupAgent, src/Ctrack.AgentBase, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
 Last updated: 2026-12-23

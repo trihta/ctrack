@@ -4,13 +4,13 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type ForecastDetail, type ForecastKind, type ForecastRow } from "../api";
 import { byPart, changes, dueBy, partNames, passed, sum, totals } from "../forecast";
 import { amountProblem, minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
-import { Icon } from "../icons";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName } from "../ui";
 import { EditForecast, periodOf, type Skipped } from "./Forecasts";
 
 const keys = [["forecasts"]];
 const kindNames: Record<ForecastKind, string> = { income: "Income", expense: "Expenses", saving: "Savings" };
-type Open = { row: ForecastRow } | { add: ForecastKind; category?: string } | null;
+type Open = { row: ForecastRow } | { add: ForecastKind; category?: string } | "edit" | null;
 
 /** One forecast: the table, what really happened beside it, and whether one is ahead or behind today. */
 export function ForecastPage() {
@@ -19,7 +19,6 @@ export function ForecastPage() {
   const skipped = (useLocation().state as { skipped?: Skipped } | null)?.skipped;
   const home = useHomeName();
   const detail = useQuery({ queryKey: ["forecasts", id], queryFn: () => api.get<ForecastDetail>(`/api/forecasts/${id}`) });
-  const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<Open>(null);
   const remove = useAction(() => api.del(`/api/forecasts/${id}`), []);
 
@@ -31,21 +30,24 @@ export function ForecastPage() {
   const share = passed(f.start, f.months, f.parts, today());
   const begun = share.some((x) => x > 0);
   const of = { income: totals(d, "income"), expense: totals(d, "expense"), saving: totals(d, "saving") };
+  const close = () => setOpen(null);
   const left = sum(of.income.planned) - sum(of.expense.planned) - sum(of.saving.planned);
 
   return (
     <main className="page">
       <p className="small"><Link to="/forecasts">Forecasts</Link></p>
-      <div className="head">
-        <h1>{f.name}</h1>
-        <span className="row">
-          {f.canEdit && <button onClick={() => setEditing(!editing)}>Edit</button>}
-          {f.canDelete && <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${f.name}? This can't be undone.`) && remove.mutate(undefined, { onSuccess: () => go("/forecasts") })}>Delete</button>}
-        </span>
-      </div>
+      <PageHead title={f.name}>
+        {f.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${f.name}? This can't be undone.`) && remove.mutate(undefined, { onSuccess: () => go("/forecasts") })}>Delete</button>}
+        {f.canEdit && <button type="button" onClick={() => setOpen("edit")}>Edit</button>}
+        {f.canEdit && <NewButton onClick={() => setOpen({ add: "expense" })}>New row</NewButton>}
+      </PageHead>
+      <Split onClose={close} id={open === null ? "" : open === "edit" ? "edit" : "row" in open ? open.row.id : `new:${open.category ?? ""}`} panel={
+        open === null || !f.canEdit ? null
+          : open === "edit" ? <EditForecast forecast={f} accountIds={d.accounts.map((a) => a.id)} onClose={close} />
+          : <RowForm key={"row" in open ? open.row.id : `${open.add}:${open.category ?? ""}`} d={d} open={open} onKind={(add) => setOpen({ add })} onClose={close} />
+      }>
       <p className="muted">{periodOf(f)} · {home(f)}{d.accounts.length > 0 && ` · compared with ${d.accounts.map((a) => a.name).join(", ")}`}{f.note && <><br />{f.note}</>}</p>
       <ErrorText error={remove.error} />
-      {editing && <EditForecast forecast={f} accountIds={d.accounts.map((a) => a.id)} onClose={() => setEditing(false)} />}
       <div className="stats">
         <div><span>Planned income</span><b>{show(sum(of.income.planned))}</b></div>
         <div><span>Planned expenses</span><b>{show(sum(of.expense.planned))}</b></div>
@@ -73,15 +75,9 @@ export function ForecastPage() {
       {d.rows.some((r) => r.kind === "saving" && !r.balances && !r.gone) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
       {skipped && <p className="card" role="status">Not in this plan, but in the period before: {[skipped.incomeMinor !== 0 && `income of ${show(skipped.incomeMinor)}`, skipped.expenseMinor !== 0 && `expenses of ${show(skipped.expenseMinor)}`, skipped.currencies.length > 0 && `everything in ${skipped.currencies.join(", ")}, which has no exchange rate`].filter(Boolean).join(", ")}. These entries have no category, an archived one{f.communityId ? ", or details that not everyone may see" : ""}.</p>}
 
-      <div className="split">
-        <div className="main">
-          {d.rows.length === 0 && d.other.length === 0 && <Empty>The table is empty. Add a row for each category you want to plan.</Empty>}
-          <Table d={d} show={show} share={share} open={open} onOpen={setOpen} />
-          {f.canEdit && <div className="row">{(["income", "expense", "saving"] as const).map((k) => <button key={k} type="button" onClick={() => setOpen({ add: k })}><Icon name="plus" size={16} />{k === "income" ? "Income" : k === "expense" ? "Expense" : "Saving"}</button>)}</div>}
-        </div>
-        {open && f.canEdit && <RowForm key={"row" in open ? open.row.id : `${open.add}:${open.category ?? ""}`} d={d} open={open} onClose={() => setOpen(null)} />}
-      </div>
+      {d.rows.length === 0 && d.other.length === 0 ? <Empty>The table is empty. Add a row for each category you want to plan.</Empty> : <Table d={d} show={show} share={share} open={open} onOpen={setOpen} />}
       {begun && <Months d={d} show={show} />}
+      </Split>
     </main>
   );
 }
@@ -130,7 +126,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
                     {r.group && <span className="muted small"> all of the group</span>}{r.gone && <span className="muted small"> deleted</span>}
                     {goal !== undefined && <div className="muted small">{show(r.balances![r.balances!.length - 1])} of {show(goal)}</div>}
                   </>
-                ), r.amounts, real, open !== null && "row" in open && open.row.id === r.id);
+                ), r.amounts, real, open !== null && open !== "edit" && "row" in open && open.row.id === r.id);
               })}
               {other.map((x) => line(`o${x.categoryId}`, kind, (
                 <>{x.name ?? (x.categoryId ? "A category you can't see" : "No category")} <span className="muted small">not planned</span>
@@ -147,7 +143,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
 }
 
 /** The amounts of one row, or a new row. */
-function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, null>; onClose: () => void }) {
+function RowForm({ d, open, onKind, onClose }: { d: ForecastDetail; open: Exclude<Open, null | "edit">; onKind: (kind: ForecastKind) => void; onClose: () => void }) {
   const f = d.forecast;
   const row = "row" in open ? open.row : null;
   const kind = "row" in open ? open.row.kind : open.add;
@@ -175,11 +171,11 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
     const [each, over] = [Math.trunc(minor / names.length), Math.abs(minor % names.length)];
     setAmounts(names.map((_, i) => minorToInput(each + (i < over ? Math.sign(minor) : 0))));
   };
-  const title = row ? row.name ?? kindNames[kind] : kind === "income" ? "Plan income" : kind === "expense" ? "Plan an expense" : "Plan savings";
+  const title = row ? row.name ?? kindNames[kind] : "New row";
 
   return (
-    <form className="card panel" aria-label={title} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={title} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? remove.error}
+      onDelete={row ? () => remove.mutate(undefined, { onSuccess: onClose }) : undefined} deleting={remove.isPending} deleteLabel="Remove row" onSubmit={() => {
       const minor = amounts.map((a) => (a.trim() ? parseMoney(a) : 0));
       const bad = minor.findIndex((m) => m === null || (m < 0 && kind !== "saving"));
       if (bad >= 0) return setWrong(`${names[bad]}: ${amountProblem(amounts[bad], "enter an amount, e.g. 450")}`);
@@ -187,7 +183,11 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
       setWrong("");
       save.mutate({ amounts: minor as number[] }, { onSuccess: onClose });
     }}>
-      <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>
+      {!row && (
+        <div className="seg" role="group" aria-label="Kind">
+          {(["expense", "income", "saving"] as const).map((k) => <button key={k} type="button" aria-pressed={k === kind} onClick={() => k !== kind && onKind(k)}>{k === "income" ? "Income" : k === "expense" ? "Expense" : "Saving"}</button>)}
+        </div>
+      )}
       {!row && (kind === "saving" ? (
         <Field label="Account"><select value={what} onChange={(e) => setWhat(e.target.value)}><option value="">Choose…</option>{savings.map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}</option>)}</select></Field>
       ) : (
@@ -215,13 +215,7 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
         ))}
       </div>
       <p className="muted">In all {amounts.some((a) => a.trim() && parseMoney(a) === null) ? "—" : money(sum(amounts.map((a) => parseMoney(a) ?? 0)), f.currency)}</p>
-      <div className="row">
-        <button className="primary" disabled={save.isPending}>Save</button>
-        {row && <button type="button" className="danger" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: onClose })}>Remove row</button>}
-      </div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error ?? remove.error} />
-    </form>
+    </PanelForm>
   );
 }
 

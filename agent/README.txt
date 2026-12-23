@@ -18,7 +18,7 @@ Put this folder where it can stay (not in Downloads), for example %LOCALAPPDATA%
 or ~/ctrack-agent on Linux.
 
 With the desktop app
-  1. In cTrack, open Settings > Receipt reading and get a pairing code. It looks like ABCD-2345.
+  1. In cTrack, open Settings > Agent - OCR and get a pairing code. It looks like ABCD-2345.
   2. Start ctrack-agent-gui. Type the address of your cTrack server and the code, and click Pair.
      Windows may warn because the program is not signed: More info > Run anyway.
      Your receipts are now sent to this agent. You can switch back, or share the agent with a

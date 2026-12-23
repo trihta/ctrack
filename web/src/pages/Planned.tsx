@@ -8,10 +8,11 @@ import { amountProblem, date, minorToInput, money, parseMoney, today } from "../
 import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
-import { Icon } from "../icons";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { PayPlanned } from "../loans";
 import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
-import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { Empty, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const keys = [["planned"]];
 const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"], ["projects"]];
@@ -41,16 +42,23 @@ export function Planned() {
   const loans = (accounts.data ?? []).filter((a) => a.type === "loan");
   const overdue = list.filter((p) => p.nextDue < today());
   const close = () => setPanel(null);
+  const nextBill = () => setBills(bills.slice(1));
+  const { shown, pages } = usePages(list);
   const name = (id: string | null) => accounts.data?.find((a) => a.id === id)?.name;
   const owed = Object.entries(loans.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + Math.max(-a.balanceMinor, 0) }), {}));
   const belongs = (p: Plan) => p.series ? p.itemName ?? "" : name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
 
   return (
     <main className="page">
-      <div className="head">
-        <h1>Planned</h1>
-        <button type="button" className="primary" onClick={() => { setBills([]); setPanel({ kind: "new" }); }}><Icon name="plus" size={16} />New planned cost</button>
-      </div>
+      <PageHead title="Planned"><NewButton onClick={() => { setBills([]); setPanel({ kind: "new" }); }}>New planned cost</NewButton></PageHead>
+      <Split id={bills.length ? `bill:${bills.length}` : panel ? `${panel.kind}:${"id" in panel ? panel.id : ""}` : ""} onClose={bills.length ? nextBill : close} panel={
+        bills.length > 0 ? (
+          <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []} onNext={nextBill} />
+        ) : panel?.kind === "new" ? <PlanForm accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
+          : chosen?.series ? <PayPlanned key={chosen.id + chosen.nextDue} plan={chosen} onClose={close} />
+          : chosen && panel?.kind === "edit" ? <PlanForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
+          : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null
+      }>
       <div className="stats">
         <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
         <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
@@ -60,14 +68,12 @@ export function Planned() {
 
       {list.some((p) => p.expectedMinor === null) && <p className="muted small">Without those that have no amount: {list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", ")}.</p>}
 
-      <div className="split">
-        <div className="main stack">
-          {plans.isLoading ? <Loading /> : list.length ? (
+          {plans.isLoading ? <Loading /> : list.length ? (<div className="section">
             <div className="scroll">
               <table>
                 <thead><tr><th>Due</th><th>What</th><th className="hide-sm">Repeats</th><th className="hide-sm">For</th><th className="hide-sm">Belongs to</th><th className="num">Amount</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
-                  {list.map((p) => (
+                  {shown.map((p) => (
                     <tr key={p.id} className={chosen?.id === p.id ? "selected" : undefined}>
                       <td className="nowrap">{date(p.nextDue)}{p.daysLeft < 0 && <div className="neg small">{-p.daysLeft} {p.daysLeft === -1 ? "day" : "days"} late</div>}{p.daysLeft === 0 && <div className="warn small">Today</div>}</td>
                       <td><b>{p.name}</b>{p.interestMinor !== undefined && p.interestMinor !== null && <div className="muted small">{money(p.interestMinor, p.currency)} of it interest</div>}{p.note && <div className="muted small">{p.note}</div>}</td>
@@ -86,7 +92,8 @@ export function Planned() {
                 </tbody>
               </table>
             </div>
-          ) : <Empty>Nothing planned yet. Scan a payment slip, or add rent, insurance, a loan instalment or a one-off cost.</Empty>}
+            <Pager pages={pages} of="planned costs" />
+          </div>) : <Empty>Nothing planned yet. Scan a payment slip, or add rent, insurance, a loan instalment or a one-off cost.</Empty>}
 
           {loans.length > 0 && (
             <Section title="Loans">
@@ -103,22 +110,9 @@ export function Planned() {
               </div>
             </Section>
           )}
-        </div>
-
-        {bills.length > 0 ? (
-          <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []}
-            onNext={() => setBills(bills.slice(1))} />
-        ) : panel?.kind === "new" ? <PlanForm accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
-          : chosen?.series ? <div className="panel"><PayPlanned key={chosen.id + chosen.nextDue} plan={chosen} onClose={close} /></div>
-          : chosen && panel?.kind === "edit" ? <PlanForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
-          : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null}
-      </div>
+      </Split>
     </main>
   );
-}
-
-function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
-  return <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>;
 }
 
 const writable = (accounts: Account[]) => accounts.filter((a) => a.role !== "viewer");
@@ -168,8 +162,8 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const save = useAction((b: object) => (plan ? saveIn("planned", `/api/planned/${plan.id}`, plan.id, b, community, plan) : createIn("planned", "/api/planned", b, community)), keys);
   const remove = useAction(() => api.del(`/api/planned/${plan?.id}`), keys);
   return (
-    <form className="card panel" aria-label={plan ? "Edit planned cost" : "New planned cost"} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending}
+      onDelete={plan ? () => { if (window.confirm(`Delete ${plan.name}? What was already paid stays in the ledger.`)) remove.mutate(undefined, { onSuccess: onClose }); } : undefined} onSubmit={() => {
       const minor = amount.trim() ? parseMoney(amount) : null;
       if (amount.trim() && (!minor || minor <= 0)) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50, or leave it empty"));
       setFormError("");
@@ -178,7 +172,6 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency, seenDue,
       }, { onSuccess: onClose });
     }}>
-      <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
       <div className="fields">
         <Field label="What" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Rent, insurance, photographer…" /></Field>
         <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
@@ -198,15 +191,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
         <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
       {plan && <Attached kind="planned" id={plan.id} community={plan.communityId} />}
-      <div className="row">
-        <button className="primary" disabled={save.isPending}>Save</button>
-        {plan && <button type="button" className="danger" onClick={() => {
-          if (window.confirm(`Delete ${plan.name}? What was already paid stays in the ledger.`)) remove.mutate(undefined, { onSuccess: onClose });
-        }}>Delete</button>}
-      </div>
-      {formError && <p className="error">{formError}</p>}
-      <ErrorText error={save.error ?? remove.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -228,8 +213,7 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
   const amount = typed ?? (suggestion.needed ? suggestion.text : minorToInput(plan.expectedMinor));
   const pay = useAction((b: object) => api.post(`/api/planned/${plan.id}/pay`, b), paidKeys);
   return (
-    <form className="card panel" aria-label={`Pay ${plan.name}`} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={`Pay ${plan.name}`} submit="Mark as paid" onClose={onClose} pending={pay.isPending} wrong={formError} error={pay.error} onSubmit={() => {
       const minor = parseMoney(amount);
       if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = toLoan ? parseMoney(arrived) : null;
@@ -237,7 +221,6 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
       setFormError("");
       pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, toAmountMinor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
-      <PanelHead title={`Mark ${plan.name} as paid`} onClose={onClose} />
       <p className="muted">This writes the {plan.toAccountId ? "transfer to the loan" : "expense"} into the ledger. cTrack doesn't pay anything itself.</p>
       <div className="fields">
         <Field label={suggestion.needed ? `Left the account in ${paying?.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setTyped(e.target.value)} required /></Field>
@@ -248,10 +231,7 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
         <VisibilitySelect value={visibility} onChange={setVisibility} />
       </div>
       {suggestion.needed && <p className="muted small">Planned as {money(plan.expectedMinor, plan.currency)}. {suggestion.hint} Enter what really left the account.{plan.forProject && " The project is in another currency, so this payment won't count as its spending."}</p>}
-      <button className="primary" disabled={pay.isPending}>Mark as paid</button>
-      {formError && <p className="error">{formError}</p>}
-      <ErrorText error={pay.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -317,8 +297,8 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
   };
 
   return (
-    <form className="card panel" aria-label="Payment slip" onSubmit={(e) => { e.preventDefault(); submit(false); }}>
-      <PanelHead title={more ? `Payment slip, ${more} more to review` : "Payment slip"} onClose={onNext} />
+    <PanelForm title={more ? `Payment slip, ${more} more to review` : "Payment slip"} label="Payment slip" submit={paid ? "Add to ledger" : "Add to planned"} onClose={onNext} pending={save.isPending} wrong={formError} error={save.error}
+      more={duplicate && <button type="button" disabled={save.isPending} onClick={() => submit(true)}>Add anyway</button>} onSubmit={() => submit(false)}>
       <p className="muted small">Read from the slip's QR code. The photo stays on this device.</p>
       <div className="seg" role="group" aria-label="Paid?">
         <button type="button" aria-pressed={!paid} disabled={!!savedId} onClick={() => setPaid(false)}>Not paid yet</button>
@@ -336,12 +316,6 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
         {paid ? <VisibilitySelect value={visibility} onChange={setVisibility} /> : <ShareSelect value={community} onChange={setCommunity} />}
       </div>
       <p className="muted small">IBAN {bill.iban}{bill.reference && `, reference ${bill.reference}`}</p>
-      <div className="row">
-        <button className="primary" disabled={save.isPending}>{paid ? "Add to ledger" : "Add to planned"}</button>
-        {duplicate && <button type="button" disabled={save.isPending} onClick={() => submit(true)}>Add anyway</button>}
-      </div>
-      {formError && <p className="error">{formError}</p>}
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }

@@ -17,7 +17,7 @@ const modules: Module[] = [
   { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
   { name: "Documents", icon: "documents", sections: [["/documents", "All documents"], ["/documents/expiring", "Expiring"], ["/documents/receipts", "Receipts"], ["/documents/bin", "Bin"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
-  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Receipt reading"], ["/settings/backups", "Backups"]] },
+  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Agent - OCR"], ["/settings/backups", "Agent - Backup"]] },
 ];
 
 // The phone bar has room for four modules and the add button; the others are in the account menu there.

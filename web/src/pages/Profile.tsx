@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Me } from "../api";
+import { PageHead } from "../panel";
 import { Section, useDefaults } from "../ui";
 
 export function Profile() {
@@ -8,7 +9,7 @@ export function Profile() {
   const prefs = useDefaults();
   return (
     <main className="page narrow">
-      <h1>Profile</h1>
+      <PageHead title="Profile" />
       <Section title="You">
         <div className="list">
           <div><span className="muted">Name</span><b>{me.data?.name || "—"}</b></div>
@@ -24,7 +25,7 @@ export function Profile() {
         <div className="row"><a className="btn" href={`/api/export?decimalComma=${(1.5).toLocaleString(prefs.locale ?? undefined).includes(",")}`} download>Export data</a></div>
         <p className="muted small">The file is not encrypted. Keep it in a safe place.</p>
       </Section>
-      <p className="muted">Default settings, lists and receipt reading are under <Link to="/settings/defaults">Settings</Link>.</p>
+      <p className="muted">Default settings, lists and the agents for receipts and backups are under <Link to="/settings/defaults">Settings</Link>.</p>
     </main>
   );
 }

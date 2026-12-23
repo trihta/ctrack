@@ -65,7 +65,7 @@ Each holds two programs, `ctrack-agent` (command line and background service) an
 ## Setup
 
 1. Unpack the bundle in a folder of its own where it can stay, e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent` (not *Downloads*).
-2. In cTrack, open **Settings › Receipt reading** and get a pairing code. It looks like `ABCD-2345`, is valid for 15 minutes and works once.
+2. In cTrack, open **Settings › Agent - OCR** and get a pairing code. It looks like `ABCD-2345`, is valid for 15 minutes and works once.
 3. Start `ctrack-agent-gui`, type the address of your cTrack server (`https://…`), the code and a name for the computer, and click **Pair**. The app keeps the agent's token in `agent.json` (on Linux readable only by you). Your receipt reader switches to this agent.
 4. Click **Start**, or install the background service.
 
@@ -151,7 +151,7 @@ Instead of a service:
 
 ## Status, metrics and settings in the app
 
-**Settings › Receipt reading** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+**Settings › Agent - OCR** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
 
 The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
 

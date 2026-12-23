@@ -1,9 +1,9 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 import type { HomeChoice } from "./home";
-import { Icon } from "./icons";
+import { PanelForm } from "./panel";
 import { suggestions, type Language, type Suggestion, type SuggestionList } from "./suggestionLists";
-import { ErrorText, Field, ShareSelect, useDefaults } from "./ui";
+import { Field, ShareSelect, useDefaults } from "./ui";
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
@@ -55,8 +55,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
   };
 
   return (
-    <form className="card" aria-label="Add several" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <div className="head"><h3>Add several</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>
+    <PanelForm title="Add several" onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? `Adding ${done} of ${todo.length}…` : todo.length ? `Add ${todo.length}` : "Choose what to add"} error={error} onSubmit={() => void submit()}>
       <div className="seg" role="group" aria-label="Language of the suggestions">
         {([["en", "English"], ["sl", "Slovenščina"]] as const).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={language === id} onClick={() => { setLanguage(id); setChosen(new Set()); }}>{label}</button>
@@ -78,8 +77,6 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
       ) : <p className="muted">All suggestions are already in your list.</p>}
       <Field label="Or paste your own, one per line"><textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} /></Field>
       <ShareSelect value={community} onChange={setCommunity} />
-      <button className="primary" disabled={!todo.length || done !== null}>{done !== null ? `Adding ${done} of ${todo.length}…` : todo.length ? `Add ${todo.length}` : "Choose what to add"}</button>
-      <ErrorText error={error} />
-    </form>
+    </PanelForm>
   );
 }
