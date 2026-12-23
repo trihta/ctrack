@@ -73,7 +73,7 @@ async function snapshot(v: Victim) {
     categories: (await get("/api/categories?archived=true")).map((c: any) => `${c.id}:${c.name}:${c.archived}`).sort().join(),
     locations: (await get("/api/locations")).map((l: any) => `${l.id}:${l.name}:${l.type}`).sort().join(),
     products: (await get("/api/products?archived=true")).map((x: any) => `${x.id}:${x.name}:${x.archived}`).sort().join(),
-    planned: JSON.stringify(await get("/api/imports", "/api/planned")),
+    planned: JSON.stringify(await get("/api/planned")),
     stock: (await get("/api/stock")).map((b: any) => `${b.id}:${b.qtyLeft}`).sort().join(),
     shopping: (await get("/api/shopping")).map((x: any) => x.id).sort().join(),
     members: (await get("/api/communities")).find((c: any) => c.id === v.ids.community)?.members.length,

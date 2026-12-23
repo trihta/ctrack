@@ -96,7 +96,7 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 /** Every read endpoint a signed-in user can call without an id. */
 export const READ_ENDPOINTS = [
-  "/api/me", "/api/accounts", "/api/entries/recent?limit=200", "/api/networth", "/api/reports/cashflow?months=12",
+  "/api/imports", "/api/me", "/api/accounts", "/api/entries/recent?limit=200", "/api/networth", "/api/reports/cashflow?months=12",
   "/api/categories", "/api/payees", "/api/items", "/api/recurring", "/api/planned", "/api/locations", "/api/location-types", "/api/products", "/api/stock",
   "/api/stock/expiring?days=365", "/api/projects", "/api/shopping", "/api/shopping-lists", "/api/receipts/scans", "/api/communities", "/api/invitations",
   "/api/agents", "/api/backups", "/api/preferences", "/api/currencies", "/api/contacts/names", "/api/reports/basket", "/api/reports/stores", "/api/reports/food-spending",
