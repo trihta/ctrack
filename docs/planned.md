@@ -2,7 +2,7 @@
 Summary: What is due: one-off and repeating costs, bills from payment slips, and loan instalments. Paying one writes the ledger entry and moves it to its next due date.
 Code: db/migrations/0010_planned_costs.sql, 0018_ledger_integrity.sql, src/Ctrack.Api/PlannedEndpoints.cs, web/src/pages/Planned.tsx, web/src/planned.ts, web/src/bill.ts
 Related: inventory.md, data-model.md, sharing.md, security-privacy.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Data
 
@@ -16,7 +16,9 @@ Rows of `app.recurring_costs` with `kind = 'cost'`; `interval_unit` null means o
 
 `POST /api/planned/{id}/pay` writes the entry and advances the plan in one transaction. The caller sends the due date they saw; if it has changed (someone else paid), the answer is 409 and nothing is written. The entry's visibility is the account's default unless chosen. ctrack never moves money.
 
-A cost due on the 29th, 30th or 31st is due on the last day of shorter months and returns to its own day afterwards: `due_day` keeps the day, set by a trigger from the date someone enters (0018). A loan is paid from an account in its own currency.
+A cost due on the 29th, 30th or 31st is due on the last day of shorter months and returns to its own day afterwards: `due_day` keeps the day, set by a trigger from the date someone enters (0018); the API sends it, and `web/src/planned.ts` counts on from it. A loan is paid from an account in its own currency.
+
+"Next 30 days" starts today and has 30 days; "Next 12 months" ends the day before the same day next year. So a monthly cost due today counts once, or twelve times.
 
 ## Payment slips (UPN QR)
 

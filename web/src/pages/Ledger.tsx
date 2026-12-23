@@ -8,7 +8,7 @@ import { assign, noProject, ProjectSelect, type ProjectChoice } from "../Project
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
-import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
+import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
 import { Empty, ErrorText, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
 
 export function Ledger() {
@@ -198,7 +198,9 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"]];
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"],
+  // An entry takes its receipt and stock with it, and counts for the assets it is attached to.
+  ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"]];
 
 function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
@@ -223,9 +225,9 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
     <form className="card panel" aria-label="Edit entry" onSubmit={(e) => {
       e.preventDefault();
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
-      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${arrivedIn}`);
+      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${arrivedIn}`));
       setFormError("");
       save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null }, { onSuccess: onClose });
     }}>
@@ -257,7 +259,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         <button className="primary" type="submit" disabled={save.isPending}>Save changes</button>
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="button" className="danger" disabled={remove.isPending} onClick={() => {
-          if (window.confirm("Delete this entry? The balance changes, and a receipt attached to it is deleted too.")) remove.mutate(undefined, { onSuccess: onClose });
+          if (window.confirm("Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose });
         }}>Delete</button>
       </div>
       <Attached kind="entry" id={entry.id} />
@@ -303,10 +305,10 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
     const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
-    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${other}`);
+    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, `Enter how much arrived in ${other}`));
     setFormError("");
     save.mutate(
       {

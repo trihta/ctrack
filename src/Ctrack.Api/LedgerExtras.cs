@@ -144,12 +144,15 @@ public static class LedgerExtras
         // Latest entries across every account the user can see (details hidden where they may not see them).
         api.MapGet("/entries/recent", (int? limit, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select e.id, e.kind, e.occurred_on as "occurredOn", e.amount_minor as "amountMinor", e.currency,
-                       e.account_id as "accountId", a.name as "accountName", e.visibility, e.source,
+                select e.id, e.kind, e.occurred_on as "occurredOn",
+                       -- A transfer from an account the person can't see shows what arrived in theirs.
+                       case when a.id is null then coalesce(e.to_amount_minor, e.amount_minor) else e.amount_minor end as "amountMinor", case when a.id is null then t.currency else e.currency end as currency,
+                       e.account_id as "accountId", coalesce(a.name, t.name) as "accountName", e.visibility, e.source,
                        e.created_by as "createdBy", u.display_name as "createdByName",
                        (d.entry_id is not null) as "hasDetails", d.payee_text as payee, cat.name as category
                 from app.entries e
-                join app.accounts a on a.id = e.account_id
+                left join app.accounts a on a.id = e.account_id
+                left join app.accounts t on t.id = e.to_account_id
                 left join app.users u on u.id = e.created_by
                 left join app.entry_details d on d.entry_id = e.id
                 left join app.categories cat on cat.id = d.category_id

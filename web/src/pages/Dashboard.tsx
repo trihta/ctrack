@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
 import { CommunityCards } from "../CommunityCards";
 import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
-import { dueUntil, sumDue } from "../planned";
+import { dueUntil, in30Days, sumDue, sumOwn } from "../planned";
 import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
 
 /** Backups fail in silence on a computer nobody looks at, so the first page says it. */
@@ -28,6 +28,7 @@ export function Dashboard() {
   const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
 
   const month = flow.data?.at(-1);
+  const rest = plans.data && sumOwn(dueUntil(plans.data, addDays(`${shiftMonth(thisMonth(), 1)}-01`, -1)));
   const rate = month && month.incomeMinor > 0 ? Math.round(((month.incomeMinor - month.expenseMinor) / month.incomeMinor) * 100) : null;
   const max = Math.max(1, ...(flow.data ?? []).flatMap((m) => [m.incomeMinor, m.expenseMinor]));
 
@@ -42,11 +43,15 @@ export function Dashboard() {
         <Stat label="Available liquid assets" value={worth.data ? money(worth.data.liquidMinor, worth.data.currency) : "…"} />
         <Stat label="Income (this month)" value={money(month?.incomeMinor ?? 0)} good />
         <Stat label="Actual expenses (this month)" value={money(month?.expenseMinor ?? 0)} />
-        <Stat label="Planned expenses (rest of month)" value={plans.data ? sumDue(dueUntil(plans.data, addDays(`${shiftMonth(thisMonth(), 1)}-01`, -1))) : "…"} />
+        <Stat label="Planned expenses (rest of month)" value={rest ? money(rest.minor) : "…"} />
         <Stat label="Savings rate" value={rate === null ? "—" : `${rate} %`} />
       </div>
       {worth.data && worth.data.others.length > 0 && (
-        <p className="muted small">Not included, because there is no exchange rate for them: {worth.data.others.map((o) => money(o.netWorthMinor, o.currency)).join(", ")}.</p>
+        <p className="muted small">Not included, because there is no exchange rate for them: {worth.data.others.map((o) => (o.netWorthMinor ? money(o.netWorthMinor, o.currency) : `${money(o.assetsMinor || o.liquidMinor, o.currency)} and as much owed`)).join(", ")}.</p>
+      )}
+      {rest && rest.converted.length > 0 && <p className="muted small">Planned expenses in {rest.converted.join(", ")} are converted at the newest rate.</p>}
+      {rest && (rest.unpriced > 0 || rest.leftOut.length > 0) && (
+        <p className="muted small">Not in the planned expenses: {[rest.unpriced > 0 && `${rest.unpriced} without an amount`, rest.leftOut.length > 0 && `what is in ${rest.leftOut.join(", ")}, which has no exchange rate`].filter(Boolean).join(", ")}.</p>
       )}
       {worth.data && worth.data.converted.length > 0 && (
         <p className="muted small">
@@ -130,7 +135,7 @@ export function Dashboard() {
 /** The next payments, overdue ones first. */
 function ComingUp() {
   const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
-  const due = dueUntil(plans.data ?? [], addDays(today(), 30));
+  const due = dueUntil(plans.data ?? [], in30Days());
   if (!due.length) return null;
   return (
     <Section title="Coming up" actions={<Link to="/planned">All planned</Link>}>

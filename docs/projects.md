@@ -2,7 +2,7 @@
 Summary: Estimating what something bigger will cost before the money is spent (a renovation, a wedding, a holiday): sections, lines, offers to compare, a reserve and a budget. An estimate never changes an account.
 Code: db/migrations/0016_projects.sql, 0017_project_links.sql, src/Ctrack.Api/ProjectEndpoints.cs, web/src/pages/Projects.tsx, web/src/pages/ProjectPage.tsx, web/src/ProjectSelect.tsx
 Related: planned.md, sharing.md, superpowers/specs/2026-12-22-projects-design.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Data
 
@@ -23,7 +23,7 @@ Only the views `project_line_totals` and `project_totals` add up; the app shows 
 
 - Estimate: as chosen, cheapest, most expensive.
 - Forecast of a line: the real spending once it is bought; before that the larger of estimate and spending so far. The project's forecast adds spending that belongs to no line.
-- The reserve is counted only on what is still open, so it shrinks as the project goes on.
+- The reserve is counted only on what is still open, so it shrinks as the project goes on. Money that came back doesn't make more open than the estimate.
 - Left of the budget: budget minus forecast with reserve.
 
 ## Rules

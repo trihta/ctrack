@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "../api";
-import { parseMoney } from "../format";
+import { amountProblem, minorToInput, parseMoney } from "../format";
 import { CurrencySelect } from "../CurrencySelect";
 import { communityOf, createIn, settle, startHome } from "../home";
 import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
@@ -31,6 +31,7 @@ export function Accounts() {
                   {a.communityId && <span className="muted">Belongs to: {home(a)}</span>}
                   <Attached kind="account" id={a.id} community={a.communityId} />
                   {(a.role === "owner" || a.role === "manager") && <Sharing account={a} />}
+                  {a.role === "owner" && <Opening account={a} />}
                 </div>
               ))}
             </div>
@@ -48,6 +49,7 @@ function NewAccount() {
   const defaults = useDefaults();
   const [currency, setCurrency] = useState(defaults.defaultCurrency);
   const [opening, setOpening] = useState("");
+  const [wrong, setWrong] = useState("");
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
   const create = useAction((b: object) => createIn("account", "/api/accounts", b, community), [["accounts"], ["networth"]]);
   return (
@@ -56,8 +58,11 @@ function NewAccount() {
         className="fields"
         onSubmit={(e) => {
           e.preventDefault();
+          const openingMinor = opening.trim() ? parseMoney(opening) : 0;
+          if (openingMinor === null) return setWrong(amountProblem(opening));
+          setWrong("");
           create.mutate(
-            { name, type, currency, openingMinor: parseMoney(opening) ?? 0 },
+            { name, type, currency, openingMinor },
             { onSuccess: () => { setName(""); setOpening(""); } },
           );
         }}
@@ -73,8 +78,35 @@ function NewAccount() {
         <ShareSelect value={community} onChange={setCommunity} />
         <button className="primary" disabled={create.isPending}>Create</button>
       </form>
+      {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={create.error} />
     </Section>
+  );
+}
+
+/** To correct what was entered when the account was made. */
+function Opening({ account }: { account: Account }) {
+  const [opening, setOpening] = useState(minorToInput(account.openingMinor));
+  const [wrong, setWrong] = useState("");
+  const save = useAction((openingMinor: number) => api.put(`/api/accounts/${account.id}/opening`, { openingMinor }), [["accounts"], ["entries"], ["networth"], ["forecasts"]]);
+  return (
+    <details>
+      <summary className="muted">Opening balance</summary>
+      <form className="fields" style={{ marginTop: 10 }} onSubmit={(e) => {
+        e.preventDefault();
+        const minor = parseMoney(opening);
+        if (minor === null) return setWrong(amountProblem(opening));
+        setWrong("");
+        save.mutate(minor);
+      }}>
+        <Field label="Balance before the first entry"><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
+        <button className="small" disabled={save.isPending}>Save</button>
+      </form>
+      <p className="muted small">Every balance of this account changes by the same amount.</p>
+      {wrong && <p className="error">{wrong}</p>}
+      <ErrorText error={save.error} />
+      {save.isSuccess && !wrong && <p className="muted">Saved.</p>}
+    </details>
   );
 }
 

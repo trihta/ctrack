@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase" on an attached cost says which bill was the purchase.
+- Receipts: say once that a piece is 250 g or 1 l, and stock and price per kilogram are right from then on. A discount lowers the price of the item above it and no longer stops the receipt. 1.5% milk is not taken for 3.5% any more.
+- Deleting an entry also deletes the stock and prices that came from its receipt. Before, a private purchase could become visible to others that way.
+- Amounts can be written as 1,234.56, 1.234,56 or 1'234.56. An amount that can't be read is said, never saved as zero. "1.234" is asked about, because it can mean two things.
+- The opening balance of an account can be corrected, under Accounts.
+- Planned costs: the next 30 days and 12 months no longer count one payment too many, and bills of the 31st show on the right day. The Overview adds them up in your currency.
+- "Today" is your day, not the server's, also shortly after midnight.
+- Consumables say when something has expired, instead of "Today". Amounts in forints and yen show their decimals when there are any.
 - Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.
 - Documents: write pages in cTrack, with headings, lists and tables. Every save is a version, and nobody overwrites a newer one without knowing.
 - Keep the photo of a receipt as a document of its entry. Kept receipts have their own list and don't fill the main one.

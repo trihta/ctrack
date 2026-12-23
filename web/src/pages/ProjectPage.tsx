@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, type Account, type Offer, type Project, type ProjectDetail, type ProjectLine, type ProjectSpending, type ShoppingList } from "../api";
 import { ContactInput } from "../ContactInput";
-import { date, decimal, minorToInput, money, parseMoney, today } from "../format";
+import { amountProblem, date, decimal, minorToInput, money, parseMoney, parseQuantity as quantity, today } from "../format";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
 import { ErrorText, Field, Loading, useAction } from "../ui";
@@ -13,10 +13,6 @@ import { ProjectForm, statusChips, statusNames } from "./Projects";
 const states = { idea: "Idea", decided: "Decided", bought: "Bought" };
 type Section = ProjectDetail["sections"][number];
 
-const quantity = (text: string): number | null => {
-  const n = parseFloat(text.replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
 const lineBody = (l: ProjectLine) => ({ sectionId: l.sectionId, text: l.text, qty: l.qty, unit: l.unit, unitPriceMinor: l.unitPriceMinor, contact: l.contact, link: l.link, note: l.note, state: l.state });
 
 export function ProjectPage() {
@@ -160,7 +156,7 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
         <form className="fields" aria-label={`Add to ${section.name}`} onSubmit={(e) => {
           e.preventDefault();
           const unitPriceMinor = price.trim() ? parseMoney(price) : null;
-          if (price.trim() && unitPriceMinor === null) return setWrong("Enter the price as an amount, e.g. 12,50");
+          if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, "Enter the price as an amount, e.g. 12,50"));
           if (qty.trim() && quantity(qty) === null) return setWrong("Enter a quantity above zero");
           setWrong("");
           add.mutate({ sectionId: section.id, text, qty: quantity(qty) ?? 1, unitPriceMinor }, { onSuccess: () => { setText(""); setQty(""); setPrice(""); } });
@@ -202,11 +198,11 @@ function LineForm({ line, project, sections, onClose }: { line: ProjectLine; pro
     <form className="card panel" aria-label="Edit line" onSubmit={(e) => {
       e.preventDefault();
       const unitPriceMinor = price.trim() ? parseMoney(price) : null;
-      if (price.trim() && unitPriceMinor === null) return setWrong("Enter the price as an amount, e.g. 12,50");
+      if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, "Enter the price as an amount, e.g. 12,50"));
       const count = quantity(qty);
       if (count === null) return setWrong("Enter a quantity above zero");
       const list = offers.map((o) => ({ name: o.name.trim(), unitPriceMinor: parseMoney(o.price), link: o.link.trim() || null, chosen: o.chosen }));
-      if (list.some((o) => !o.name || o.unitPriceMinor === null)) return setWrong("Every offer needs a name and a price");
+      if (list.some((o) => !o.name || o.unitPriceMinor === null)) return setWrong(amountProblem(offers.find((o) => o.price.trim() && parseMoney(o.price) === null)?.price ?? "", "Every offer needs a name and a price"));
       setWrong("");
       save.mutate({ body: { sectionId: section, text, qty: count, unit: unit || null, unitPriceMinor, contact: contact || null, link: link.trim() || null, note: note || null, state: line.state }, list: list as Offer[] }, { onSuccess: onClose });
     }}>
@@ -275,7 +271,7 @@ function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }
           </select></Field>
           <button type="button" disabled={plan.isPending || !due} onClick={() => {
             const amountMinor = parseMoney(amount);
-            if (!amountMinor || amountMinor <= 0) return setWrong("Enter an amount above zero");
+            if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, "Enter an amount above zero"));
             setWrong("");
             plan.mutate({ dueOn: due, amountMinor, accountId: account || null }, { onSuccess: () => setAmount("") });
           }}>Add to planned costs</button>

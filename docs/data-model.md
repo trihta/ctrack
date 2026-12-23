@@ -30,10 +30,14 @@ Last updated: 2026-12-22
 
 ## Money
 
-- Always `bigint` minor units (cents). Never floats.
+- Always `bigint` minor units (cents). Never floats. At most 1,000,000,000,000.00 (checks `*_minor_limit`, 0026; rows from before are not checked), so that sums always fit.
 - Balance = `opening_minor` + income − expenses − transfers out + transfers in (`coalesce(to_amount_minor, amount_minor)`). Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
 - Stock quantities are `numeric(12,3)` in the product's unit; price comparison converts g/ml to kg/l (`app.base_factor`).
 - Each account has one currency. Totals across currencies are converted when they are shown, never stored: exchange-rates.md.
+
+## Days
+
+`current_date` is the person's day: the app sends its time zone (`X-Time-Zone`), `TimeZoneMiddleware` accepts it when PostgreSQL knows it, and `Db.AsUserAsync` sets it for the transaction. In C# use `Sql.TodayAsync`, never `UtcNow`, for "today". Without the header (agents, downloads) it is UTC.
 
 ## Encryption-ready columns
 

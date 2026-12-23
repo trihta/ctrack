@@ -8,9 +8,10 @@ namespace Ctrack.Api;
 
 public sealed record MeDto(Guid Id, string Name, string Email);
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
-    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole);
+    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole, long OpeningMinor);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
+public sealed record OpeningBody(long OpeningMinor);
 public sealed record NewMember(string Email, string Role);
 public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
 /// <summary>Details is null when the viewer may only see the amount.</summary>
@@ -74,7 +75,7 @@ public static class Endpoints
                        + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
                                    from app.entries e where e.account_id = a.id), 0)
                        + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id), 0),
-                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role
+                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role, a.opening_minor
                 from app.accounts a
                 where not a.archived
                 order by a.kind, a.name
@@ -84,7 +85,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13)));
             return Results.Ok(list);
         })));
 
@@ -122,6 +123,21 @@ public static class Endpoints
             }));
         });
 
+        // A mistake when the account was made: every balance of it moves with the opening one, so only its owner.
+        api.MapPut("/accounts/{id:guid}/opening", (Guid id, OpeningBody body, HttpContext ctx, Db db) =>
+        {
+            var me = ctx.User.UserId();
+            return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
+            {
+                await using var cmd = new NpgsqlCommand("update app.accounts set opening_minor = @opening where id = @id and app.member_role(id) = 'owner'", conn, tx);
+                cmd.Parameters.AddWithValue("opening", body.OpeningMinor);
+                cmd.Parameters.AddWithValue("id", id);
+                if (await cmd.ExecuteNonQueryAsync() == 0) return Results.NotFound();
+                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "account.opening", id.ToString());
+                return Results.NoContent();
+            }));
+        });
+
         api.MapPost("/accounts/{id:guid}/members", (Guid id, HttpContext ctx, Db db, NewMember body) =>
         {
             if (!AccountRoles.Assignable.Contains(body.Role)) return Task.FromResult(Results.BadRequest("Unknown role"));
@@ -148,11 +164,10 @@ public static class Endpoints
 
         api.MapGet("/accounts/{id:guid}/entries", (Guid id, string? month, HttpContext ctx, Db db) =>
         {
-            var from = month is { Length: 7 } && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var m)
-                ? m
-                : new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
             return Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
             {
+                var from = month is { Length: 7 } && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var m) ? m : await Sql.TodayAsync(conn, tx);
+                from = from.AddDays(1 - from.Day);
                 // entry_details rows the viewer may not see are filtered out by row-level security,
                 // so the left join yields nulls and the entry shows as "amount only".
                 await using var cmd = new NpgsqlCommand("""
@@ -288,6 +303,10 @@ public static class Endpoints
         catch (PostgresException e) when (e.SqlState == PgErrors.InsufficientPrivilege)
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+        catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_minor_limit", StringComparison.Ordinal) == true)
+        {
+            return Results.BadRequest("An amount is too large");
         }
         catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation or PgErrors.InvalidParameter)
         {

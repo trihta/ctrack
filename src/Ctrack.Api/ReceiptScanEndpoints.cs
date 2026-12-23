@@ -188,7 +188,10 @@ public static class ReceiptScanEndpoints
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "receipt.scan.apply", id.ToString());
                 var lines = await Cmd(c, t, """
                     select l.id, l.line_no as "lineNo", l.line_text as text, l.qty, l.total_minor as "totalMinor",
-                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched
+                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched, p.unit, l.pack_qty as "packQty",
+                           -- What the text says one piece is, in each unit, to start from when it is matched.
+                           json_build_object('g', app.pack_size(l.line_text, 'g', l.qty), 'kg', app.pack_size(l.line_text, 'kg', l.qty),
+                                             'ml', app.pack_size(l.line_text, 'ml', l.qty), 'l', app.pack_size(l.line_text, 'l', l.qty)) as packs
                     from app.receipt_lines l left join app.products p on p.id = l.product_id
                     where l.receipt_id = @id order by l.line_no
                     """).P("id", receiptId, NpgsqlDbType.Uuid).RowsAsync();

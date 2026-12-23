@@ -27,7 +27,9 @@ public sealed record StockBody(Guid ProductId, decimal Qty, long? TotalMinor, Da
 public sealed record QtyBody(decimal? Qty, string? Reason);
 public sealed record ReceiptLineBody(string Text, decimal? Qty, long TotalMinor);
 public sealed record ReceiptBody(string? Store, DateOnly PurchasedOn, long? TotalMinor, ReceiptLineBody[] Lines);
-public sealed record MatchBody(Guid ProductId, bool Learn = true);
+/// <param name="PackQty">How much of the product's unit one piece on the receipt is; left out, it is read from the line.</param>
+public sealed record MatchBody(Guid ProductId, bool Learn = true, decimal? PackQty = null);
+public sealed record PurchaseEntryBody(Guid? EntryId);
 
 /// <summary>
 /// Inventory: assets with attached costs, consumables and food stock, receipts, shopping list, reports.
@@ -43,8 +45,6 @@ public static partial class InventoryEndpoints
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
-
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
     public static void MapInventoryEndpoints(this WebApplication app)
     {
@@ -167,14 +167,19 @@ public static partial class InventoryEndpoints
                 with recursive tree as (
                     select id from app.items where id = @id
                     union select i.id from app.items i join tree on i.parent_id = tree.id)
-                select e.id as "entryId", e.occurred_on as "occurredOn", coalesce(l.share_minor, e.amount_minor) as "amountMinor", e.currency,
-                       d.payee_text as payee, cat.name as category, it.name as item
+                select e.id as "entryId", e.occurred_on as "occurredOn", e.currency,
+                       least(coalesce(l.share_minor, e.amount_minor), e.amount_minor) * case e.kind when 'income' then -1 else 1 end as "amountMinor",
+                       d.payee_text as payee, cat.name as category, it.name as item, it.id as "itemId",
+                       -- Counted through the price or the sale typed on the asset, not again here.
+                       (it.purchase_minor is not null and e.kind = 'expense' and it.purchase_entry_id is not distinct from e.id) as "isPurchase",
+                       (it.sold_minor is not null and e.kind = 'income' and it.sold_entry_id is not distinct from e.id) as "isSale",
+                       (it.purchase_minor is not null and e.kind = 'expense' and app.can_edit_shared(it.owner_id, it.shared_account_id, it.community_id)) is true as "canBePurchase"
                 from app.entry_item_links l
                 join app.entries e on e.id = l.entry_id
                 join app.items it on it.id = l.item_id
                 left join app.entry_details d on d.entry_id = e.id
                 left join app.categories cat on cat.id = d.category_id
-                where l.item_id in (select id from tree)
+                where l.item_id in (select id from tree) and e.kind in ('expense', 'income')
                 order by e.occurred_on desc
                 limit 200
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
@@ -229,6 +234,17 @@ public static partial class InventoryEndpoints
                 .P("status", b.Status == "disposed" ? "disposed" : "sold", NpgsqlDbType.Text)
                 .P("on", b.SoldOn, NpgsqlDbType.Date).P("amount", b.SoldMinor, NpgsqlDbType.Bigint)
                 .P("entry", b.SoldEntryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // Which attached entry is the purchase itself, so that it doesn't count beside the typed price; none takes it back.
+        api.MapPut("/items/{id:guid}/purchase-entry", (Guid id, PurchaseEntryBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, """
+                update app.items set purchase_entry_id = @entry
+                where id = @id and (@entry is null or exists (select 1 from app.entry_item_links l join app.entries e on e.id = l.entry_id
+                                                              where l.item_id = @id and l.entry_id = @entry and e.kind = 'expense'))
+                """).P("entry", b.EntryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
@@ -407,7 +423,7 @@ public static partial class InventoryEndpoints
             {
                 var id = await Cmd(c, t, "select app.add_stock(@p, @q, @total, @on, @best, @loc, @store)")
                     .P("p", b.ProductId, NpgsqlDbType.Uuid).P("q", b.Qty, NpgsqlDbType.Numeric)
-                    .P("total", b.TotalMinor, NpgsqlDbType.Bigint).P("on", b.PurchasedOn ?? Today, NpgsqlDbType.Date)
+                    .P("total", b.TotalMinor, NpgsqlDbType.Bigint).P("on", b.PurchasedOn ?? await TodayAsync(c, t), NpgsqlDbType.Date)
                     .P("best", b.BestBefore, NpgsqlDbType.Date).P("loc", b.LocationId, NpgsqlDbType.Uuid)
                     .P("store", b.Store, NpgsqlDbType.Text).ExecuteScalarAsync();
                 return Results.Created($"/api/stock/{id}", new { id });
@@ -440,21 +456,26 @@ public static partial class InventoryEndpoints
         api.MapGet("/receipts/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             await ReceiptAsync(c, t, id) is { } receipt ? Results.Ok(receipt) : Results.NotFound()));
 
-        api.MapPost("/receipt-lines/{lineId:long}/match", (long lineId, MatchBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        api.MapPost("/receipt-lines/{lineId:long}/match", (long lineId, MatchBody b, HttpContext ctx, Db db) =>
         {
-            await Cmd(c, t, "select app.match_receipt_line(@l, @p, @learn)")
-                .P("l", lineId, NpgsqlDbType.Bigint).P("p", b.ProductId, NpgsqlDbType.Uuid).P("learn", b.Learn, NpgsqlDbType.Boolean)
-                .ExecuteNonQueryAsync();
-            return Results.NoContent();
-        }));
+            if (b.PackQty is < 0.001m or > 1_000_000m) return Task.FromResult(Results.BadRequest("Enter how much one piece is, above zero"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                await Cmd(c, t, "select app.match_receipt_line(@l, @p, @learn, @pack)")
+                    .P("l", lineId, NpgsqlDbType.Bigint).P("p", b.ProductId, NpgsqlDbType.Uuid).P("learn", b.Learn, NpgsqlDbType.Boolean).P("pack", b.PackQty, NpgsqlDbType.Numeric)
+                    .ExecuteNonQueryAsync();
+                return Results.NoContent();
+            });
+        });
 
         // ---------- reports ----------
         api.MapGet("/reports/waste", (DateOnly? from, DateOnly? to, HttpContext ctx, Db db) =>
         {
-            var start = from ?? new DateOnly(Today.Year, Today.Month, 1);
-            var end = to ?? start.AddMonths(1);
             return Run(ctx, db, async (c, t) =>
             {
+                var today = await TodayAsync(c, t);
+                var start = from ?? today.AddDays(1 - today.Day);
+                var end = to ?? start.AddMonths(1);
                 var total = await Cmd(c, t, "select app.waste_minor(@f, @t)")
                     .P("f", start, NpgsqlDbType.Date).P("t", end, NpgsqlDbType.Date).ExecuteScalarAsync();
                 var top = await Cmd(c, t, """
@@ -481,10 +502,10 @@ public static partial class InventoryEndpoints
         api.MapGet("/reports/basket", (int? months, HttpContext ctx, Db db) =>
         {
             var m = Math.Clamp(months ?? 3, 1, 12);
-            var cmpTo = Today.AddDays(1);
-            var cmpFrom = cmpTo.AddMonths(-m);
             return Run(ctx, db, async (c, t) =>
             {
+                var cmpTo = (await TodayAsync(c, t)).AddDays(1);
+                var cmpFrom = cmpTo.AddMonths(-m);
                 var index = await Cmd(c, t, "select app.basket_index(@bf, @bt, @cf, @ct)")
                     .P("bf", cmpFrom.AddYears(-1), NpgsqlDbType.Date).P("bt", cmpTo.AddYears(-1), NpgsqlDbType.Date)
                     .P("cf", cmpFrom, NpgsqlDbType.Date).P("ct", cmpTo, NpgsqlDbType.Date).ExecuteScalarAsync();
@@ -502,7 +523,7 @@ public static partial class InventoryEndpoints
                        sp.price_per_base_minor as "pricePerBaseMinor"
                 from app.store_prices(@since) sp join app.products p on p.id = sp.product_id
                 order by p.name, sp.price_per_base_minor nulls last
-                """).P("since", since ?? Today.AddDays(-180), NpgsqlDbType.Date).RowsAsync())));
+                """).P("since", since ?? (await TodayAsync(c, t)).AddDays(-180), NpgsqlDbType.Date).RowsAsync())));
 
         api.MapGet("/reports/food-spending", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
@@ -511,11 +532,13 @@ public static partial class InventoryEndpoints
                        round(sum(app.convert(l.total_minor, r.currency::text, app.my_currency(), r.purchased_on)))::bigint as "totalMinor"
                 from app.receipt_lines l
                 join app.receipts r on r.id = l.receipt_id
-                left join app.products p on p.id = l.product_id
+                -- A discount belongs to what it was given for.
+                left join app.receipt_lines given on given.id = l.discount_of
+                left join app.products p on p.id = coalesce(given.product_id, l.product_id)
                 where r.purchased_on >= @from and (p.id is null or p.is_food)
                 group by 1, 2
                 order by 1, 2
-                """).P("from", Today.AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
+                """).P("from", (await TodayAsync(c, t)).AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
 
         // Net worth: account balances (loans are negative accounts) plus asset values, in the user's default currency.
         // Other currencies are converted at the newest rate; "converted" says which and from when. Those without a rate are listed apart.
@@ -539,20 +562,21 @@ public static partial class InventoryEndpoints
                 """).RowsAsync();
             var others = rows.Where(r => (string)r["currency"]! != currency).ToList();
             var rates = others.Count == 0 ? [] : (await Cmd(c, t, """
-                select x as currency, app.convert(1, x, @to, current_date) as rate, least(app.rate_day(x, current_date), app.rate_day(@to, current_date)) as on
+                select x as currency, app.convert(1, x, @to, current_date) as rate, least(app.rate_day(x, current_date), app.rate_day(@to, current_date)) as on, app.rate_is_old(x, @to, current_date) as old
                 from unnest(@from) x
                 """).P("to", currency, NpgsqlDbType.Text).P("from", others.Select(r => (string)r["currency"]!).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text).RowsAsync())
-                .Where(r => r["rate"] is decimal).ToDictionary(r => (string)r["currency"]!, r => (Rate: (decimal)r["rate"]!, On: (DateOnly?)r["on"]));
+                .Where(r => r["rate"] is decimal).ToDictionary(r => (string)r["currency"]!, r => (Rate: (decimal)r["rate"]!, On: (DateOnly?)r["on"], Old: r["old"] is true));
             // Added up first, rounded once.
             long Total(string key) => (long)Math.Round(rows.Sum(r => (long)r[key]! * ((string)r["currency"]! == currency ? 1 : rates.TryGetValue((string)r["currency"]!, out var x) ? x.Rate : 0)), MidpointRounding.AwayFromZero);
-            // The central bank publishes on working days; longer than ten days without a rate means that it has stopped.
-            var old = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10);
+            // Something and a debt that cancel out are still something the total doesn't contain.
+            static bool Any(Dictionary<string, object?> r) => r["netWorthMinor"] is not 0L || r["assetsMinor"] is not 0L || r["liquidMinor"] is not 0L;
             return Results.Ok(new
             {
                 currency, accountsMinor = Total("accountsMinor"), liquidMinor = Total("liquidMinor"), assetsMinor = Total("assetsMinor"), netWorthMinor = Total("netWorthMinor"),
-                converted = others.Where(r => rates.ContainsKey((string)r["currency"]!) && r["netWorthMinor"] is not 0L)
-                    .Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"], rateOn = rates[(string)r["currency"]!].On, old = rates[(string)r["currency"]!].On < old }),
-                others = others.Where(r => !rates.ContainsKey((string)r["currency"]!) && r["netWorthMinor"] is not 0L).Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"] }),
+                converted = others.Where(r => rates.ContainsKey((string)r["currency"]!) && Any(r))
+                    .Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"], rateOn = rates[(string)r["currency"]!].On, old = rates[(string)r["currency"]!].Old }),
+                others = others.Where(r => !rates.ContainsKey((string)r["currency"]!) && Any(r))
+                    .Select(r => new { currency = r["currency"], netWorthMinor = r["netWorthMinor"], liquidMinor = r["liquidMinor"], assetsMinor = r["assetsMinor"] }),
             });
         }));
     }
