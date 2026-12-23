@@ -79,7 +79,8 @@ begin
   select receipt_reader, receipt_agent_id into v_reader, v_agent from app.user_preferences
   where user_id = app.current_user_id();
   if v_reader = 'agent' then
-    if v_agent is not null and app.can_use_agent(v_agent) then
+    -- A paused agent keeps its receipts waiting: whoever shares it can't send other people's photos elsewhere by pausing.
+    if v_agent is not null and app.agent_serves_user(v_agent, app.current_user_id()) then
       update app.receipt_scans set agent_id = v_agent where id = p_scan;
       return 'agent';
     end if;
@@ -105,6 +106,9 @@ end
 $$;
 revoke execute on function app.leave_agent(uuid, uuid), app.agent_changed(), app.no_agent_text() from public;
 grant execute on function app.no_agent_text() to ctrack_app;
+-- A paused agent is no reason to refuse other settings.
+alter policy preferences_own on app.user_preferences
+  with check (user_id = app.current_user_id() and (receipt_agent_id is null or app.agent_serves_user(receipt_agent_id, app.current_user_id())));
 -- Those who are in this state already.
 select app.leave_agent(null, null);
 

@@ -29,7 +29,7 @@ export function Agents() {
                 value={prefs.data.receiptReader === "agent" ? prefs.data.receiptAgentId ?? "" : "server"}
                 onChange={(e) => setPrefs.mutate(e.target.value === "server" ? { receiptReader: "server" } : { receiptReader: "agent", receiptAgentId: e.target.value })}
               >
-                {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>Choose a reader</option>}
+                {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>{prefs.data.receiptAgentId ? "An agent that is paused" : "Choose a reader"}</option>}
                 <option value="server">The server (if configured)</option>
                 {usable.map((a) => <option key={a.id} value={a.id}>Agent: {a.name}{a.mine ? "" : ` (${a.owner})`}</option>)}
               </select>
@@ -143,7 +143,7 @@ function SettingsForm({ agent }: { agent: Agent }) {
         <Field label="Image size (px)"><input inputMode="numeric" value={side} onChange={(e) => setSide(e.target.value)} placeholder="1280" /></Field>
         <Field label="CPU threads"><input inputMode="numeric" value={threads} onChange={(e) => setThreads(e.target.value)} placeholder="auto" /></Field>
         <Field label="Context size"><input inputMode="numeric" value={ctx} onChange={(e) => setCtx(e.target.value)} placeholder="8192" /></Field>
-        <label className="check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Paused (new receipts go to the server)</label>
+        <label className="check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Paused (new receipts wait)</label>
         <button className="primary" disabled={save.isPending}>Save</button>
       </div>
       {save.isSuccess && <p className="muted">Saved. Version {agent.settingsVersion + 1} will be picked up at the next heartbeat.</p>}

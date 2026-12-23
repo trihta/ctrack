@@ -161,7 +161,7 @@ The owner can change these settings in the app; the agent pulls them at its next
 | `maxImageSide` | 640–4000 | long side of the image given to the model |
 | `threads` | 0–128 | CPU threads for the model (0 = automatic) |
 | `contextSize` | 2048–65536 | model context size |
-| `paused` | true/false | a paused agent gets no work; new uploads go to the server's reader |
+| `paused` | true/false | a paused agent gets no work; receipts wait for it |
 
 A setting left empty uses the value in `agent.json`. If the settings that arrive can't be read, the last good ones stay in effect, the agent shows it as its last error, and it looks again when they are changed. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*) or the model is started; settings that arrive then are applied right after that receipt, because applying them can restart the model.
 
