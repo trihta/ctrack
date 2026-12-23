@@ -36,8 +36,8 @@ export function Projects() {
               <span className="muted small">{p.endsOn ? `By ${date(p.endsOn)} · ` : ""}{home(p)}</span>
               <span className="facts">
                 <span><span className="muted">Budget</span><b className="num">{money(p.budgetMinor, p.currency)}</b></span>
-                <span><span className="muted">Forecast with reserve</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
-                <span><span className="muted">Spent</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
+                <span><span className="muted">Expected in the end</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
+                <span><span className="muted">Paid so far</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
                 <Left project={p} />
               </span>
               <BudgetBar project={p} />
