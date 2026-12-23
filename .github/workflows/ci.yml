@@ -115,11 +115,13 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: nightly backup
         run: bash deploy/backup.test.sh
       - name: settings a release adds
         run: bash deploy/ensure-settings.test.sh
+      - name: build numbers
+        run: bash deploy/build-number.test.sh
       - name: unpacking the web app
         # On the runner and on the server's Ubuntu version, whose tools sort differently.
         run: |

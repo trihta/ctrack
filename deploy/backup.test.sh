@@ -28,7 +28,7 @@ CTRACK_FILES_KEY=abc+/=
 X
 backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 [ -z "$(find . -name ran)" ] || fail "something from .env was run"
-[ "$(ls "$BACKUP_DIR" | wc -l)" = 4 ] || fail "expected both databases, the files and their key"
+[ "$(ls "$BACKUP_DIR" | wc -l)" = 5 ] || fail "expected both databases, the files, their key and the manifest"
 [ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = abc+/= ] || fail "the documents' key"
 [ "$(head -qn 1 "$BACKUP_DIR"/* | sort -u)" = "for age1test" ] || fail "the wrong key"
 grep -F ' offsite:bucket/ctrack --include' "$LOG" > /dev/null || fail "the wrong place"

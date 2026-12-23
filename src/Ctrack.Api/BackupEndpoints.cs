@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ctrack.Core;
+using Ctrack.Versions;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -37,7 +38,9 @@ public static class BackupEndpoints
         await using var cmd = data.CreateCommand("select r_agent, r_owner from app.backup_agent_authenticate(@h)");
         cmd.Parameters.Add(new NpgsqlParameter("h", NpgsqlDbType.Bytea) { Value = AgentEndpoints.Hash(header["Bearer ".Length..].Trim()) });
         await using var r = await cmd.ExecuteReaderAsync();
-        return await r.ReadAsync() ? (r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)) : null;
+        if (!await r.ReadAsync()) return null;
+        VersionEndpoints.SayBuild(ctx);
+        return (r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1));
     }
 
     private static async Task<(string State, Guid Id, string? Sha256, string? Error, int Missing)> PrepareAsync(NpgsqlDataSource data, Guid agent)
@@ -61,8 +64,8 @@ public static class BackupEndpoints
         var api = app.MapGroup("/api/backups").RequireAuthorization();
 
         // "late": the last good copy is older than the schedule allows, with two days of grace for a computer that was off.
-        api.MapGet("", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
+        api.MapGet("", (HttpContext ctx, Db db, Compatibility rules) => Run(ctx, db, async (c, t) =>
+            Results.Ok((await Cmd(c, t, """
                 select a.id, a.name, a.created_at as "createdAt", a.revoked_at as "revokedAt", a.folder, a.every, a.weekday, a.month_day as "monthDay",
                        to_char(a.at_time, 'HH24:MI') as at, a.keep_last as "keepLast", a.keep_months as "keepMonths", a.paused, a.requested_at as "requestedAt",
                        a.version, a.status, a.last_heartbeat_at as "lastHeartbeatAt", coalesce(a.last_heartbeat_at > now() - interval '5 minutes', false) as online,
@@ -74,7 +77,7 @@ public static class BackupEndpoints
                 from app.backup_agents a
                 left join lateral (select at, bytes, copies from app.backup_runs where agent_id = a.id and error is null order by id desc limit 1) ok on true
                 where a.revoked_at is null order by a.created_at
-                """).RowsAsync())));
+                """).RowsAsync()).WithFit(rules, Compatibility.BackupAgent))));
 
         api.MapPost("/pairing", (BackupPairingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
@@ -118,8 +121,9 @@ public static class BackupEndpoints
         // ---------- for the program (bearer token, no user session) ----------
         var agent = app.MapGroup("/agent/backup");
 
-        agent.MapPost("/pair", async (AgentPairBody b, NpgsqlDataSource data) =>
+        agent.MapPost("/pair", async (AgentPairBody b, HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
         {
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.BackupAgent) is { } tooOld) return tooOld; // before the code is used up
             var code = AgentEndpoints.NormalizeCode(b.Code ?? "");
             if (code.Length != 8) return Results.BadRequest("The pairing code has 8 characters, like ABCD-2345");
             var token = TokenPrefix + AgentEndpoints.Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -138,7 +142,7 @@ public static class BackupEndpoints
             }
         });
 
-        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data) =>
+        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
             var raw = status.GetRawText();
@@ -148,22 +152,26 @@ public static class BackupEndpoints
             cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Uuid) { Value = who.Agent });
             cmd.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = version.Length is > 0 and <= 40 ? version : DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Text) { Value = raw });
-            return await cmd.ExecuteScalarAsync() is string settings ? Results.Content(settings, "application/json") : Results.Unauthorized();
+            if (await cmd.ExecuteScalarAsync() is not string settings) return Results.Unauthorized();
+            // Written down first, so that its owner sees in the app that it is there and too old.
+            return VersionEndpoints.TooOld(ctx, rules, Compatibility.BackupAgent) ?? Results.Content(settings, "application/json");
         });
 
         // The server's copy takes a while: the program asks until it is ready. A user's own is made while it is downloaded.
-        agent.MapPost("/prepare", async (HttpContext ctx, NpgsqlDataSource data, IConfiguration config) =>
+        agent.MapPost("/prepare", async (HttpContext ctx, NpgsqlDataSource data, IConfiguration config, Compatibility rules) =>
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.BackupAgent) is { } tooOld) return tooOld;
             if (who.Owner is not null) return Results.Ok(new { state = "ready", error = (string?)null });
             var copy = await PrepareAsync(data, who.Agent);
             return Results.Ok(new { state = copy.State == "ready" && SystemFile(config, copy.Id) is null ? "waiting" : copy.State, error = copy.Error });
         });
 
         // The owner's full copy, built as the owner, so row-level security decides what is in it. The checksum lets the program verify the file.
-        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db, FileVault vault, IConfiguration config) =>
+        agent.MapGet("/download", async (HttpContext ctx, NpgsqlDataSource data, Db db, FileVault vault, IConfiguration config, Compatibility rules) =>
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.BackupAgent) is { } tooOld) return tooOld;
             ctx.Response.Headers.CacheControl = "private, no-store";
             if (who.Owner is not { } owner)
             {

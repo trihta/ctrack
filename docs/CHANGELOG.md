@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- The server and the programs for your computer have build numbers now, from 101 on: a higher number is newer. Settings shows which one each computer has and whether it is up to date, with a link when there is something better.
+- A program that is too old for the server says so. Receipts wait until it is replaced, nothing is lost. What is out there now keeps working.
+- Backups say which server they need, so that a copy isn't put back into one that is too old for it.
+- **If you run a server:** admin console › Versions shows the server's build, the database, and how many computers run which build of the agents. Going back to an earlier release takes its number, like 101. Publishing an agent is ticking a box; the number comes by itself (docs/versions.md).
 - **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
 - Assets: say how the value changes. It stays the same, loses value evenly over the years you use it, or changes by a percentage a year, up or down. If you know better, enter what it is worth. Assets can be changed now, too.
 - An asset's cost per month has the value it loses in it, and is divided by the months you have had it. What it gained since you bought it is shown apart.

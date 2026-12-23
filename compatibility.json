@@ -1,0 +1,22 @@
+{
+  "releases": "https://github.com/trihta/ctrack/releases",
+  "agents": {
+    "ocr-agent": {
+      "name": "Agent - OCR",
+      "oldestThatWorks": "0.1.0",
+      "recommended": "0.3.0",
+      "why": "reads PDF receipts and finds the receipt in a photo",
+      "needsServer": 0,
+      "before101": ["0.1.0", "0.2.0", "0.3.0"]
+    },
+    "backup-agent": {
+      "name": "Agent - Backup",
+      "oldestThatWorks": "0.1.0",
+      "recommended": "101",
+      "why": "keeps older copies when documents are missing",
+      "needsServer": 0,
+      "before101": ["0.1.0"]
+    }
+  },
+  "copies": { "format": 1 }
+}

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ctrack.Versions;
 
 namespace Ctrack.BackupAgent;
 
@@ -10,7 +11,8 @@ public sealed class TokenRefusedException() : Exception("The server refused this
 /// <summary>Talks to /agent/backup on the cTrack server. Only outgoing HTTPS; nothing listens on this computer.</summary>
 public sealed class BackupClient : IDisposable
 {
-    public static readonly string Version = typeof(BackupClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    /// <summary>The number of this build, like "106", or "dev" (docs/versions.md).</summary>
+    public static string Version => Build.Text;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
 
@@ -27,6 +29,9 @@ public sealed class BackupClient : IDisposable
         { BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"), Timeout = Timeout.InfiniteTimeSpan }, token);
 
     public void Dispose() => _http.Dispose();
+
+    /// <summary>The oldest server this program can talk to (compatibility.json; tests set another).</summary>
+    public int NeedsServer { get; init; } = Compatibility.Current.Agents[Compatibility.BackupAgent].NeedsServer;
 
     public async Task<string> PairAsync(string code, string name, CancellationToken ct)
     {
@@ -62,6 +67,8 @@ public sealed class BackupClient : IDisposable
         HttpResponseMessage response;
         try { response = await _http.SendAsync(request, headersOnly ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, stop.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("The server didn't answer in time."); }
+        try { await WrongBuildException.ThrowIfAsync(response, Compatibility.BackupAgent, paired: !refusedIsCode, NeedsServer, ct); }
+        catch { response.Dispose(); throw; }
         if (response.IsSuccessStatusCode) return response;
         using (response)
         {

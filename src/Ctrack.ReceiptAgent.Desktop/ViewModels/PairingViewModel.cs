@@ -80,6 +80,7 @@ public sealed class PairingViewModel : Observable
 
     private static string Explain(Exception ex) => ex switch
     {
+        Ctrack.Versions.WrongBuildException => ex.Message,
         InvalidOperationException => ex.Message, // the code: see CtrackClient.PairAsync
         HttpRequestException { StatusCode: null } or TaskCanceledException => "The server could not be reached. Check the address and your connection.",
         HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed } => NotCtrack,

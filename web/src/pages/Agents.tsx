@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BuildLine } from "../versions";
 import { api, type Agent, type AgentSettings, type Preferences } from "../api";
 import { ago, dateTime } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
@@ -93,9 +94,10 @@ function AgentCard({ agent }: { agent: Agent }) {
         <div><span className="muted small">Failed, 24 h</span><div className={`num${agent.stats.failed24h ? " neg" : ""}`}>{agent.stats.failed24h}</div></div>
         <div><span className="muted small">Avg. time, 7 d</span><div className="num">{agent.stats.avgSeconds7d !== null ? `${Math.round(agent.stats.avgSeconds7d)} s` : "—"}</div></div>
       </div>
+      {!agent.revokedAt && <BuildLine fit={agent.fit} />}
       {s && (
         <div className="muted small">
-          {s.model} · {s.cpuCount} CPUs, {Math.round(s.memoryTotalMb / 1024)} GB RAM · {s.os} · agent {s.version}
+          {s.model} · {s.cpuCount} CPUs, {Math.round(s.memoryTotalMb / 1024)} GB RAM · {s.os}
           {s.lastError && <div className="neg">Last error: {s.lastError}</div>}
         </div>
       )}

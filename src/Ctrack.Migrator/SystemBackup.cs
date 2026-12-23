@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Ctrack.Versions;
 using Npgsql;
 
 namespace Ctrack.Migrator;
@@ -122,6 +123,11 @@ public sealed partial class SystemBackup(string connectionString, string recipie
                     if (!await PipeAsync("set -o pipefail; printenv \"$1\" | age -r \"$2\" -o \"$3\"", FilesKey, key, ct)) return ("other", 0, null, 0);
                 }
             }
+            // What is needed to put it back. Encrypted like the rest: the backup program refuses a copy with any other part.
+            var manifest = Path.Combine(directory, $"{CopyManifest.FileName}.age");
+            parts.Add(manifest);
+            await using (var data = NpgsqlDataSource.Create(connectionString))
+                if (!await PipeAsync("set -o pipefail; printf '%s\\n' \"$1\" | age -r \"$2\" -o \"$3\"", CopyManifest.Of("server", await Migrations.NewestAsync(data, ct)).ToJson(), manifest, ct)) return ("other", 0, null, 0);
             await using (var tar = new TarWriter(new FileStream(finished + ".new", FileMode.Create, FileAccess.Write)))
                 foreach (var part in parts) await tar.WriteEntryAsync(part, Path.GetFileName(part), ct);
             string sha256;

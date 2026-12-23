@@ -14,6 +14,7 @@ Last updated: 2026-12-23
 | Set the system defaults (currency, visibility of details, ledger view, regional format) that users start with | See or change a user's own settings |
 | See how cTrack's own services are doing, read their logs and restart most of them | Reach Docker itself, other programs on the server, or anyone's data in a log |
 | See how big the database is and what it is doing, stop a stuck query, and look into six technical tables | Look into any other table, or write SQL |
+| See which build the server is and how many computers run which build of the agents | See whose computers those are |
 | Run server operations over SSH (backups, updates) | Decrypt backups on the server (the private key is offline) |
 
 This is enforced by the database: the `ctrack_admin` role has no grants on financial tables (tests prove it).
@@ -51,6 +52,8 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 **Look at the logs.** Admin console › Logs: what the services have written down, newest first. Choose a service, only warnings or errors, a time (UTC) or a word. *Refresh every 10 seconds* stops after 10 minutes, so that an open page doesn't keep you signed in for good. Anything that could be somebody's data shows as "(hidden)"; it is taken out before it reaches the console. At most the newest 5,000 lines of each service are looked through; for the past choose *From and to*.
 
 **Look at the database.** Admin console › Database: size, connections and what they are doing, the size of every table, and the contents of a few technical ones (migrations, jobs, server backups, system defaults, currencies, exchange rates). A connection that "waits for" another one can be stuck; *Stop* ends a query of the app or the background work that has run for more than 5 seconds. What it was changing is undone, and it is written to the audit log.
+
+**See which versions are in use.** Admin console › Versions: the server's build, the state of the database, how many computers run which build of the agents, and which builds work together (versions.md).
 
 **Back up the whole server** to a computer of yours: Backups (backups.md).
 

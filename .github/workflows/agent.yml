@@ -3,21 +3,20 @@ name: agent
 # Builds the all-in-one receipt agent bundles: the agent as a program for the command line and as a desktop app
 # (self-contained, single files), llama.cpp's llama-server, and the Qwen3-VL-2B model, for Linux and Windows. The Linux
 # bundle is smoke-tested by reading a sample receipt with the real model. Runs on pull requests that change the agent and
-# keeps both bundles there as artifacts for a week. Publishes a GitHub release for tags agent-v* (or when asked).
+# keeps both bundles there as artifacts for a week. Publishes a GitHub release when asked to; its number comes by itself (docs/versions.md).
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Version, e.g. 0.3.0
-        default: 0.3.0
       publish:
-        description: Publish a GitHub release with the bundles
+        description: Publish it. The number comes by itself.
         type: boolean
         default: false
-  push:
-    tags: ["agent-v*"]
+      to_try:
+        description: Only to try out (a pre-release). cTrack tells nobody to update to it.
+        type: boolean
+        default: false
   pull_request:
-    paths: ["agent/**", "src/Ctrack.AgentBase/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Build.props", "Directory.Packages.props", "global.json"]
+    paths: ["agent/**", "src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.ReceiptAgent/**", "src/Ctrack.ReceiptAgent.Core/**", "src/Ctrack.ReceiptAgent.Desktop/**", ".github/workflows/agent.yml", "Directory.Build.props", "Directory.Packages.props", "global.json"]
 
 permissions:
   contents: read
@@ -27,16 +26,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The number of this build (docs/versions.md), taken before building because it goes into the program. This job may write to the
+  # repository, for that one tag; it has no secrets and runs nothing but the script. A build to look at has no number: it says "dev".
+  number:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    outputs: { build: "${{ steps.take.outputs.build }}" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - id: take
+        run: |
+          BUILD=$(bash deploy/build-number.sh take ocr-agent)
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"; echo "ocr-agent $BUILD" >> "$GITHUB_STEP_SUMMARY"
+
   bundle:
+    needs: number
+    if: ${{ !cancelled() && needs.number.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
         rid: [linux-x64, win-x64]
     runs-on: ubuntu-latest   # never self-hosted: the repository is public
     timeout-minutes: 60       # usually about 5
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     env:
+      BUILD: ${{ needs.number.outputs.build || 'dev' }}
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}
     steps:
@@ -45,18 +60,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Version
-        id: version
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/agent-v* ]]; then V="${GITHUB_REF#refs/tags/agent-v}"; else V="${{ inputs.version || '0.3.0' }}"; fi
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-
       - name: Agent and desktop app
         run: |
-          dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
-          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:Version="$VERSION" -o bundle
+          dotnet publish src/Ctrack.ReceiptAgent -c Release -r "$RID" --self-contained -p:CtrackBuild="$BUILD" -o bundle
+          dotnet publish src/Ctrack.ReceiptAgent.Desktop -c Release -r "$RID" --self-contained -p:CtrackBuild="$BUILD" -o bundle
 
       - name: Model cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4
@@ -76,6 +83,12 @@ jobs:
           cp agent/README.txt bundle/README.txt
           cp agent/samples/receipt-sl.png bundle/sample-receipt.png
           echo "Model: $(jq -r .model.name agent/bundle.json), license $(jq -r .model.license agent/bundle.json) (Qwen). llama.cpp: MIT. Inside the agent program: OpenCvSharp and OpenCV (Apache-2.0) with the libraries it contains, zxing-cpp (Apache-2.0), PDFium (BSD-3-Clause and Apache-2.0) with the libraries it contains, as built by pdfium-binaries (MIT). Inside the desktop app: Avalonia (MIT), SkiaSharp (MIT) with Skia and HarfBuzz and the libraries they contain, ANGLE (BSD-3-Clause, Windows), Tmds.DBus and MicroCom (MIT), the fonts Inter and Space Grotesk (OFL-1.1)." > bundle/licenses/README.txt
+
+      - name: It knows its number
+        if: matrix.rid == 'linux-x64'
+        run: |
+          SAYS=$(bundle/ctrack-agent --version); echo "$SAYS"
+          [ "$SAYS" = "cTrack Agent - OCR, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
 
       - name: Smoke test (the real model reads the sample receipt)
         if: matrix.rid == 'linux-x64'
@@ -137,7 +150,7 @@ jobs:
           # Not agent.json either: unpacking a new version over an old one would overwrite the pairing.
           for f in agent.json status.json agent.lock app.lock logs; do [ ! -e "bundle/$f" ] || { echo "$f doesn't belong in the bundle"; exit 1; }; done
           ls -l bundle bundle/licenses
-          NAME="ctrack-agent-$VERSION-$RID"
+          NAME="ctrack-agent-$BUILD-$RID"
           mv bundle "$NAME"
           if [ "$RID" = win-x64 ]; then zip -r -1 -q "$NAME.zip" "$NAME"; F="$NAME.zip"; else tar czf "$NAME.tar.gz" "$NAME"; F="$NAME.tar.gz"; fi
           SIZE=$(wc -c < "$F" | tr -d ' ')
@@ -158,7 +171,7 @@ jobs:
   # without the Visual C++ files, which is how many computers are.
   windows:
     needs: bundle
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && needs.bundle.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: windows-latest   # never self-hosted: the repository is public
     timeout-minutes: 30       # usually about 5
     steps:
@@ -191,8 +204,8 @@ jobs:
 
   # The only job that may write to the repository. It gets the finished bundles and runs nothing from them.
   publish:
-    needs: [bundle, windows]
-    if: startsWith(github.ref, 'refs/tags/agent-v') || inputs.publish
+    needs: [number, bundle, windows]
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -208,13 +221,13 @@ jobs:
           path: bundles
       - name: Publish release
         env:
-          VERSION: ${{ needs.bundle.outputs.version }}
+          BUILD: ${{ needs.number.outputs.build }}
+          TO_TRY: ${{ inputs.to_try }}
         run: |
-          TAG="agent-v$VERSION"
+          TAG="ocr-agent-$BUILD"   # made by the first job
           LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
-          # A version like 0.3.0-rc1 is for trying: GitHub marks it and keeps the last full version as the latest.
-          PRE=(); [[ "$VERSION" != *-* ]] || PRE=(--prerelease)
-          # The tag goes on the commit that was built, which needn't be on main yet.
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --target "$GITHUB_SHA" --title "cTrack receipt agent $VERSION" \
+          # To try out: GitHub marks it and keeps the last full one as the latest.
+          PRE=(); [ "$TO_TRY" != true ] || PRE=(--prerelease)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --verify-tag --title "cTrack Agent - OCR, build $BUILD" \
             --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
           gh release upload "$TAG" bundles/* --clobber

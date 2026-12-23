@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BuildLine } from "../versions";
 import { api, type Backup, type BackupError } from "../api";
 import { ago, dateTime } from "../format";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
@@ -87,6 +88,7 @@ function BackupCard({ backup: b }: { backup: Backup }) {
       <span className="muted">
         {b.lastGoodAt ? `Last copy ${dateTime(b.lastGoodAt)}, ${size(b.lastGoodBytes)}${b.copies ? ` · ${b.copies} copies kept` : ""}` : "No copy yet"} · last heard {ago(b.lastHeartbeatAt)}
       </span>
+      <BuildLine fit={b.fit} />
       {failed && <p className="neg">The backup of {dateTime(b.runs[0].at)} failed: {reasons[failed]}.</p>}
       {b.missingFiles > 0 && <p className="neg">The newest copy lacks {b.missingFiles === 1 ? "one file" : `${b.missingFiles} files`} of your documents, because the server could not read them. Older copies are kept. Tell whoever runs the server.</p>}
       {b.late && !failed && <p className="neg">The newest copy is older than your schedule allows. Is the computer on, and the program running?</p>}

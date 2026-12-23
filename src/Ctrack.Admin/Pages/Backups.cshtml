@@ -19,7 +19,9 @@
     <p class="muted">
         Last copy: @(a.LastGoodAt is { } at ? $"{at:yyyy-MM-dd HH:mm} UTC, {a.LastGoodBytes / 1_000_000.0:0.0} MB" : "none yet")
         · Last heard: @(a.LastHeartbeatAt is { } heard ? $"{heard:yyyy-MM-dd HH:mm} UTC" : "never")
+        · Program: @Ctrack.Versions.Build.Name(a.Version)
     </p>
+    @if (BackupsModel.Hint(a) is { } hint) { <p>@hint <a href="@Ctrack.Versions.Compatibility.Current.Releases" target="_blank" rel="noreferrer">Download</a></p> }
     <form method="post" asp-page-handler="Save" asp-route-id="@a.Id" class="settings" aria-label="Settings of @a.Name">
         <label for="name-@a.Id"><b>Name</b></label>
         <input id="name-@a.Id" name="Name" value="@a.Name" maxlength="100" required />

@@ -8,6 +8,13 @@ namespace Ctrack.Migrator;
 /// </summary>
 public static class Migrations
 {
+    /// <summary>The newest migration a database has.</summary>
+    public static async Task<string?> NewestAsync(NpgsqlDataSource data, CancellationToken ct)
+    {
+        await using var cmd = data.CreateCommand("select max(name collate \"C\") from public.schema_migrations");
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
     public static async Task<IReadOnlyList<string>> ApplyAsync(
         string connectionString, string directory, TextWriter? log = null, CancellationToken ct = default)
     {
@@ -46,6 +53,9 @@ public static class Migrations
         }
 
         if (applied.Count == 0) log?.WriteLine("database is up to date");
+        // After going back to an earlier release. That one still works (docs/deployment.md), so this is no reason to stop.
+        if (files.Select(f => Path.GetFileName(f)).LastOrDefault() is { } last && done.Max(StringComparer.Ordinal) is { } newest && string.CompareOrdinal(newest, last) > 0)
+            log?.WriteLine($"the database is newer ({newest}) than this server knows ({last})");
         return applied;
     }
 }

@@ -5,6 +5,7 @@ import { api, type Me } from "./api";
 import { Icon, Logo, type IconName } from "./icons";
 import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
+import { ServerBuild } from "./versions";
 
 interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
 
@@ -63,6 +64,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
           <AccountMenu me={me} />
         </header>
         {children}
+        {pathname.startsWith("/settings") && <ServerBuild />}
       </div>
     </div>
   );
