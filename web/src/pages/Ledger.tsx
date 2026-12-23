@@ -8,7 +8,7 @@ import { assign, noProject, ProjectSelect, type ProjectChoice } from "../Project
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
-import { date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
+import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
 import { Empty, ErrorText, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
 
 export function Ledger() {
@@ -125,7 +125,8 @@ export function Ledger() {
       </div>
 
       <div className="stats">
-        <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b></div>
+        <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b>
+          {chosen.some((a) => a.laterMinor !== null) && <span className="muted">{total(chosen.map((a) => ({ currency: a.currency, minor: a.laterMinor ?? a.balanceMinor })))} after entries dated ahead</span>}</div>
         <div><span>In during the month</span><b className="pos">{sumRows(rows, (n) => Math.max(n, 0))}</b></div>
         <div><span>Out during the month</span><b>{sumRows(rows, (n) => Math.max(-n, 0))}</b></div>
         <div><span>Balance at month end</span><b>{closings.every((q) => q.data) ? total(chosen.map((a, i) => ({ currency: a.currency, minor: closings[i].data!.closingMinor }))) : "—"}</b></div>
@@ -158,10 +159,11 @@ export function Ledger() {
                 <tbody>
                   {shown.map(({ e, signed, between, balance }) => (
                     <tr key={e.id} className={panel === e.id ? "selected" : undefined}>
-                      <td className="nowrap">{date(e.occurredOn)}</td>
+                      <td className="nowrap">{date(e.occurredOn)}{e.occurredOn > today() && <div className="warn small">Dated ahead</div>}</td>
                       <td>
                         {e.details ? <b>{e.details.payee || (e.kind === "transfer" ? "Transfer" : "—")}</b> : <i className="muted">Private entry</i>}
                         {e.source !== "manual" && <span className="muted small"> {e.source}</span>}
+                        {e.refund && <span className="chip"> Refund</span>}
                         {e.details?.note && <div className="muted small">{e.details.note}</div>}
                       </td>
                       {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && ` to ${accountName(e.toAccountId)}`}</td>}
@@ -198,7 +200,13 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"]];
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"],
+  // An entry takes its receipt and stock with it, and counts for the assets it is attached to.
+  ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"], ["loan"], ["planned"]];
+
+function Refund({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return <label className="check wide"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />Refund: money back for something I bought. It lowers spending instead of counting as income.</label>;
+}
 
 function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
@@ -209,6 +217,8 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   const [payee, setPayee] = useState(entry.details?.payee ?? "");
   const [categoryId, setCategoryId] = useState(entry.details?.categoryId ?? "");
   const [note, setNote] = useState(entry.details?.note ?? "");
+  const [refund, setRefund] = useState(entry.refund);
+  const ofKind = refund ? "expense" : entry.kind; // a refund belongs to what was bought
   const [visibility, setVisibility] = useState<Visibility>(entry.visibility);
   const [formError, setFormError] = useState("");
   // Which project it is in is asked for separately; until it is known, saving leaves it alone.
@@ -223,11 +233,11 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
     <form className="card panel" aria-label="Edit entry" onSubmit={(e) => {
       e.preventDefault();
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
-      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${arrivedIn}`);
+      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${arrivedIn}`));
       setFormError("");
-      save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null }, { onSuccess: onClose });
+      save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
     }}>
       <h3>Edit entry</h3>
       <div className="fields">
@@ -239,10 +249,11 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
           <Field label="Category">
             <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
               <option value="">None</option>
-              {categories.filter((c) => c.kind === entry.kind).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
+              {categories.filter((c) => c.kind === ofKind || (c.id === categoryId && refund === entry.refund)).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
             </select>
           </Field>
         )}
+        {entry.kind === "income" && <Refund value={refund} onChange={(r) => { setRefund(r); setCategoryId(""); }} />}
         {inProject.data && <ProjectSelect value={project ?? inProject.data} onChange={setProject} currency={entry.currency} />}
         <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label="Who sees the details">
@@ -257,7 +268,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         <button className="primary" type="submit" disabled={save.isPending}>Save changes</button>
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="button" className="danger" disabled={remove.isPending} onClick={() => {
-          if (window.confirm("Delete this entry? The balance changes, and a receipt attached to it is deleted too.")) remove.mutate(undefined, { onSuccess: onClose });
+          if (window.confirm(entry.loanPart ? "Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again." : "Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose });
         }}>Delete</button>
       </div>
       <Attached kind="entry" id={entry.id} />
@@ -281,6 +292,9 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const [note, setNote] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(defaults.defaultVisibility ?? first.defaultVisibility);
   const [toAccount, setToAccount] = useState("");
+  const [back, setBack] = useState(false);
+  const refund = kind === "income" && back;
+  const ofKind = kind === "income" && !refund ? "income" : "expense"; // a refund belongs to what was bought
   const [project, setProject] = useState<ProjectChoice>(noProject);
   const [formError, setFormError] = useState("");
   // One id per entry: pressing Save again after a lost connection finds the first one instead of adding another.
@@ -303,17 +317,17 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
     const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
-    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${other}`);
+    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, `Enter how much arrived in ${other}`));
     setFormError("");
     save.mutate(
       {
         id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
-        payee: payee || null, note: note || null,
+        payee: payee || null, note: note || null, refund,
       },
       { onSuccess: () => onAdded(account.id, on) },
     );
@@ -324,7 +338,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
       <div className="head"><h3>New entry</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>
         <div className="seg" role="group" aria-label="Kind">
           {(["expense", "income", "transfer"] as const).map((k) => (
-            <button type="button" key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k[0].toUpperCase() + k.slice(1)}</button>
+            <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k[0].toUpperCase() + k.slice(1)}</button>
           ))}
         </div>
       <div className="fields">
@@ -351,16 +365,17 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           <>
             <Field label={kind === "income" ? "Received from" : "Paid to"}>
               <ContactInput value={payee} onChange={setPayee} placeholder="Search or type a name"
-                onPick={(c) => { if (!categoryId && categories.some((x) => x.id === c.defaultCategoryId && x.kind === kind)) setCategoryId(c.defaultCategoryId!); }} />
+                onPick={(c) => { if (!categoryId && categories.some((x) => x.id === c.defaultCategoryId && x.kind === ofKind)) setCategoryId(c.defaultCategoryId!); }} />
             </Field>
             <Field label="Category">
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 <option value="">None</option>
-                {categories.filter((c) => c.kind === (kind === "income" ? "income" : "expense")).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
+                {categories.filter((c) => c.kind === ofKind).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
               </select>
             </Field>
           </>
         )}
+        {kind === "income" && <Refund value={back} onChange={(r) => { setBack(r); setCategoryId(""); }} />}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
         {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (

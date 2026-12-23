@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = BodyLimit.Default); // uploads say how much they take
 
 // Resolved lazily so configuration added by hosts and tests is honoured.
 builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
@@ -100,6 +101,8 @@ app.UseMiddleware<ActiveUserMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseMiddleware<BodyLimitMiddleware>();
+app.UseMiddleware<TimeZoneMiddleware>();
 
 app.MapCtrackEndpoints();
 

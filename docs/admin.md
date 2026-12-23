@@ -1,8 +1,8 @@
 # Administration
 Summary: The admin console is a separate app with its own database of admin accounts (password + required authenticator), reachable only over the VPN. Admins manage people and watch the service; they cannot read anyone's finances. This page covers access, everyday tasks, and server-side operations.
-Code: src/Ctrack.Admin/, deploy/
+Code: src/Ctrack.Admin/, src/Ctrack.DockerGate/, deploy/
 Related: install.md, operations.md, security-privacy.md, server-hardening.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## What an admin can and cannot do
 
@@ -12,7 +12,9 @@ Last updated: 2026-12-22
 | Disable and re-enable users | Sign in as a user or reset their Google/Entra login |
 | See job queue and integration health (never credentials) | Read bank tokens or receipt photos |
 | Set the system defaults (currency, visibility of details, ledger view, regional format) that users start with | See or change a user's own settings |
-| Run server operations (backups, updates, logs) | Decrypt backups on the server (the private key is offline) |
+| See how cTrack's own services are doing, read their logs and restart most of them | Reach Docker itself, other programs on the server, or anyone's data in a log |
+| See how big the database is and what it is doing, stop a stuck query, and look into six technical tables | Look into any other table, or write SQL |
+| Run server operations over SSH (backups, updates) | Decrypt backups on the server (the private key is offline) |
 
 This is enforced by the database: the `ctrack_admin` role has no grants on financial tables (tests prove it).
 
@@ -44,6 +46,12 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **Disable a user.** Overview › Users › *Disable*. Sign-in is refused from then on; an open session is refused within 30 seconds, and their receipt agents stop at once. Their data is kept and nobody else gains access to it. *Enable* restores access. Every change is in the audit log.
 
+**See whether everything runs, restart a service.** Admin console › Services: state, since when, how often it had to be started again, version. *Restart* asks first and is written to the audit log with your name. The web server can't be restarted from here (it is the way in), nor the Docker gate itself. When you restart the console, the page opens again by itself and you stay signed in. If the database doesn't answer, nothing can be restarted from the console, because the audit log can't be written; use SSH (operations.md).
+
+**Look at the logs.** Admin console › Logs: what the services have written down, newest first. Choose a service, only warnings or errors, a time (UTC) or a word. *Refresh every 10 seconds* stops after 10 minutes, so that an open page doesn't keep you signed in for good. Anything that could be somebody's data shows as "(hidden)"; it is taken out before it reaches the console. At most the newest 5,000 lines of each service are looked through; for the past choose *From and to*.
+
+**Look at the database.** Admin console › Database: size, connections and what they are doing, the size of every table, and the contents of a few technical ones (migrations, jobs, server backups, system defaults, currencies, exchange rates). A connection that "waits for" another one can be stuck; *Stop* ends a query of the app or the background work that has run for more than 5 seconds. What it was changing is undone, and it is written to the audit log.
+
 **Back up the whole server** to a computer of yours: Backups (backups.md).
 
 **Delete a user's data** (on request, GDPR): there is no button yet. Coordinate with the people they share accounts with, then remove the user in the database; shared accounts stay with their other members. Ask before doing this and keep a backup.
@@ -58,4 +66,4 @@ Logs, updates, rollback, backups and restores, rotating secrets and incident han
 
 ## Planned
 
-Passkeys for admin sign-in, an audit-log viewer and backup status in the console, retry/cancel for failed jobs.
+Passkeys for admin sign-in, an audit-log viewer in the console, retry/cancel for failed jobs.

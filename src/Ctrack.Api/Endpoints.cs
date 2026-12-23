@@ -7,21 +7,26 @@ using NpgsqlTypes;
 namespace Ctrack.Api;
 
 public sealed record MeDto(Guid Id, string Name, string Email);
+/// <param name="BalanceMinor">Today.</param>
+/// <param name="LaterMinor">With the entries dated ahead; null when there are none.</param>
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
-    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole);
+    string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole, long OpeningMinor,
+    long? LaterMinor);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
+public sealed record OpeningBody(long OpeningMinor);
 public sealed record NewMember(string Email, string Role);
 public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
 /// <summary>Details is null when the viewer may only see the amount.</summary>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
     Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details,
-    long? ToAmountMinor);
+    long? ToAmountMinor, bool Refund, bool LoanPart);
 /// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
+/// <param name="Refund">Income only: money that came back, which lowers the spending instead of counting as income.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
-    string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null);
+    string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null, bool Refund = false);
 
 public static class Endpoints
 {
@@ -39,6 +44,7 @@ public static class Endpoints
         app.MapProjectEndpoints();
         app.MapDocumentEndpoints();
         app.MapForecastEndpoints();
+        app.MapLoanEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
@@ -51,8 +57,7 @@ public static class Endpoints
         {
             if (provider is not ("google" or "entra") || await schemes.GetSchemeAsync(provider) is null)
                 return Results.NotFound();
-            var target = returnUrl is { Length: > 0 } && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") ? returnUrl : "/";
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [provider]);
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = SignIn.LocalAddress(returnUrl) }, [provider]);
         });
 
         var api = app.MapGroup("/api").RequireAuthorization();
@@ -70,12 +75,15 @@ public static class Endpoints
         {
             const string sql = """
                 select a.id, a.name, a.kind, a.type, a.currency, a.parent_id, app.member_role(a.id), a.default_visibility,
-                       a.opening_minor
-                       + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
-                                   from app.entries e where e.account_id = a.id), 0)
-                       + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id), 0),
-                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role
-                from app.accounts a
+                       a.opening_minor + b.today,
+                       a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role, a.opening_minor,
+                       case when b.ahead then a.opening_minor + b.every end
+                from app.accounts a cross join lateral (
+                    select coalesce(sum(x.minor) filter (where x.occurred_on <= current_date), 0) as today, coalesce(sum(x.minor), 0) as every,
+                           coalesce(bool_or(x.occurred_on > current_date), false) as ahead
+                    from (select e.occurred_on, case e.kind when 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e where e.account_id = a.id
+                          union all
+                          select e.occurred_on, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e where e.to_account_id = a.id) x) b
                 where not a.archived
                 order by a.kind, a.name
                 """;
@@ -84,7 +92,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14)));
             return Results.Ok(list);
         })));
 
@@ -122,6 +130,21 @@ public static class Endpoints
             }));
         });
 
+        // A mistake when the account was made: every balance of it moves with the opening one, so only its owner.
+        api.MapPut("/accounts/{id:guid}/opening", (Guid id, OpeningBody body, HttpContext ctx, Db db) =>
+        {
+            var me = ctx.User.UserId();
+            return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
+            {
+                await using var cmd = new NpgsqlCommand("update app.accounts set opening_minor = @opening where id = @id and app.member_role(id) = 'owner'", conn, tx);
+                cmd.Parameters.AddWithValue("opening", body.OpeningMinor);
+                cmd.Parameters.AddWithValue("id", id);
+                if (await cmd.ExecuteNonQueryAsync() == 0) return Results.NotFound();
+                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "account.opening", id.ToString());
+                return Results.NoContent();
+            }));
+        });
+
         api.MapPost("/accounts/{id:guid}/members", (Guid id, HttpContext ctx, Db db, NewMember body) =>
         {
             if (!AccountRoles.Assignable.Contains(body.Role)) return Task.FromResult(Results.BadRequest("Unknown role"));
@@ -148,17 +171,18 @@ public static class Endpoints
 
         api.MapGet("/accounts/{id:guid}/entries", (Guid id, string? month, HttpContext ctx, Db db) =>
         {
-            var from = month is { Length: 7 } && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var m)
-                ? m
-                : new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
             return Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
             {
+                var from = month is { Length: 7 } && DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", out var m) ? m : await Sql.TodayAsync(conn, tx);
+                from = from.AddDays(1 - from.Day);
                 // entry_details rows the viewer may not see are filtered out by row-level security,
                 // so the left join yields nulls and the entry shows as "amount only".
                 await using var cmd = new NpgsqlCommand("""
                     select e.id, e.kind, e.occurred_on, e.amount_minor, e.currency, e.account_id, e.to_account_id,
                            e.created_by, e.visibility, e.source,
-                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor
+                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund,
+                           -- Half of a loan's instalment: the other half goes with it. Said only to who sees the details.
+                           d.entry_id is not null and exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id)
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)
@@ -183,7 +207,7 @@ public static class Endpoints
                     list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
                         r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
                         r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details,
-                        r.IsDBNull(16) ? null : r.GetInt64(16)));
+                        r.IsDBNull(16) ? null : r.GetInt64(16), r.GetBoolean(17), r.GetBoolean(18)));
                 }
                 return Results.Ok(list);
             }));
@@ -197,13 +221,14 @@ public static class Endpoints
                 return Task.FromResult(Results.BadRequest("Transfers need toAccountId; other entries must not have it"));
             if (body.Visibility is not null && !Visibility.All.Contains(body.Visibility))
                 return Task.FromResult(Results.BadRequest("Unknown visibility"));
+            if (body.Refund && body.Kind != EntryKinds.Income) return Task.FromResult(Results.BadRequest("Only income can be a refund"));
 
             var me = ctx.User.UserId();
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
                 await using var cmd = new NpgsqlCommand("""
-                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility)
-                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, @arrived, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility)
+                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility, refund)
+                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, @arrived, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility), @refund
                     from app.accounts a where a.id = @a
                     on conflict (id) do nothing
                     returning id
@@ -215,6 +240,7 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("kind", body.Kind);
                 cmd.Parameters.AddWithValue("on", body.OccurredOn);
                 cmd.Parameters.AddWithValue("amount", body.AmountMinor);
+                cmd.Parameters.AddWithValue("refund", body.Refund);
                 cmd.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
                 cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
                 cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
@@ -223,22 +249,32 @@ public static class Endpoints
                     // Saved already, by the same person: the answer got lost, so give it again. Another entry under the same id is
                     // a mistake that must be heard of, or it would be lost.
                     await using var saved = new NpgsqlCommand("""
-                        select account_id = @a and kind = @kind and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
+                        select account_id = @a and kind = @kind and refund = @refund and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
                                and coalesce(to_amount_minor, amount_minor) = coalesce(@arrived, amount_minor)
-                        from app.entries where id = @id and created_by = @me
+                               and visibility = coalesce(@vis, visibility)
+                               and d.category_id is not distinct from @cat and d.card_id is not distinct from @card
+                               and d.payee_text is not distinct from @payee and d.note is not distinct from @note and d.tags is not distinct from @tags
+                        from app.entries e join app.entry_details d on d.entry_id = e.id where e.id = @id and e.created_by = @me
                         """, conn, tx);
                     saved.Parameters.AddWithValue("a", body.AccountId);
                     saved.Parameters.AddWithValue("kind", body.Kind);
+                    saved.Parameters.AddWithValue("refund", body.Refund);
                     saved.Parameters.AddWithValue("on", body.OccurredOn);
                     saved.Parameters.AddWithValue("amount", body.AmountMinor);
                     saved.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
                     saved.Parameters.AddWithValue("me", me);
+                    saved.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
                     return await saved.ExecuteScalarAsync() switch
                     {
                         true => Results.Ok(new { id = body.Id }),
-                        false => Results.Conflict("This entry was already saved with other values. Reload the page."),
+                        false => Results.Conflict("This entry was already saved, but with other values. Reload the page and change the saved one."),
                         _ => Results.NotFound("Account not found"),
                     };
                 }
@@ -288,6 +324,14 @@ public static class Endpoints
         catch (PostgresException e) when (e.SqlState == PgErrors.InsufficientPrivilege)
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+        catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_minor_limit", StringComparison.Ordinal) == true)
+        {
+            return Results.BadRequest("An amount is too large");
+        }
+        catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_length", StringComparison.Ordinal) == true)
+        {
+            return Results.BadRequest("A text is too long");
         }
         catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation or PgErrors.InvalidParameter)
         {

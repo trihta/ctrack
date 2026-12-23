@@ -2,7 +2,7 @@
 
 cTrack is a self-hosted personal and household budget tracker: a general ledger with real and virtual accounts, debit and credit cards, categories, budgets and cost splitting between people, plus an inventory of assets, consumables and food with costs attached. People share through communities (households) with per-entry privacy. Several people can share accounts, and each entry can hide its details from others while its amount still counts. The name is written cTrack wherever people read it; technical names stay `ctrack`.
 
-It runs as four .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, and a **migrator**. Caddy serves the frontend and terminates TLS. Optionally, users run a **local receipt agent** on their own computer.
+It runs as five .NET 10 services and PostgreSQL on one small VM: a public **API**, a separate **admin console** reachable only over a VPN, a **worker** for integrations and background jobs, a **migrator**, and a small **Docker gate** through which the console sees and restarts the others. Caddy serves the frontend and terminates TLS. Optionally, users run a **local receipt agent** on their own computer.
 
 Non-negotiable rules:
 - **PostgreSQL row-level security is the final guard** on who sees what. API checks are a convenience, never the only check.
@@ -30,6 +30,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [exchange-rates.md](exchange-rates.md) | ECB rates, converting totals, transfers between currencies | Anything that adds up amounts of several accounts | `db/migrations/0021_exchange_rates.sql`, `src/Ctrack.Worker/ExchangeRates.cs` |
 | [forecasts.md](forecasts.md) | Income, spending and savings planned for a period by category, compared with the ledger | Forecasts, budgets | `db/migrations/0022_forecasts.sql`, `src/Ctrack.Api/ForecastEndpoints.cs`, `web/src/forecast.ts` |
 | [planned.md](planned.md) | Planned and repeating costs, bills from payment slips (UPN QR), loan instalments, paying them | Anything about due dates, bills, payment slips or loans | `db/migrations/0010_planned_costs.sql`, `src/Ctrack.Api/PlannedEndpoints.cs`, `web/src/pages/Planned.tsx`, `web/src/bill.ts` |
+| [loans.md](loans.md) | Interest, instalments, the plan, paying and repaying a loan | Anything about loans | `db/migrations/0028_assets_and_loans.sql`, `src/Ctrack.Api/LoanEndpoints.cs`, `web/src/loans.tsx` |
 | [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, desktop app, pairing, sharing, status and metrics, settings pulled from the server, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent.Core/`, `src/Ctrack.ReceiptAgent/`, `src/Ctrack.ReceiptAgent.Desktop/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |

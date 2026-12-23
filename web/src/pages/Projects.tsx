@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Project } from "../api";
 import { CurrencySelect } from "../CurrencySelect";
-import { date, minorToInput, money, parseMoney } from "../format";
+import { amountProblem, date, minorToInput, money, parseMoney } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
@@ -66,7 +66,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
       e.preventDefault();
       const budgetMinor = budget.trim() ? parseMoney(budget) : null;
       const reservePercent = parseFloat(reserve.replace(",", ".") || "0");
-      if (budget.trim() && (budgetMinor === null || budgetMinor < 0)) return setWrong("Enter the budget as an amount, e.g. 5000");
+      if (budget.trim() && (budgetMinor === null || budgetMinor < 0)) return setWrong(amountProblem(budget, "Enter the budget as an amount, e.g. 5000"));
       if (!(reservePercent >= 0 && reservePercent <= 100)) return setWrong("The reserve is between 0 and 100 %");
       setWrong("");
       save.mutate({ name, budgetMinor, currency, reservePercent, startsOn: starts || null, endsOn: ends || null, note: note || null, status: project?.status ?? "planning" }, { onSuccess: onSaved });

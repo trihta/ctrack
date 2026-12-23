@@ -146,7 +146,7 @@ public class ApiHttpTests
 
         // A monthly instalment is a transfer to the loan and moves to the next month.
         var instalment = (await a.PostJsonAsync("/api/planned", new { name = "Instalment", nextDue = "2027-01-31", expectedMinor = 51200, intervalUnit = "month", toAccountId = loan, accountId = card })).Id();
-        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2027-01-30", amountMinor = 51200 };
+        var pay = new { dueOn = "2027-01-31", accountId = card, paidOn = "2026-12-01", amountMinor = 51200 };
         Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{instalment}/pay", pay)).StatusCode);
         Assert.Equal("2027-02-28", (await Only()).GetProperty("nextDue").GetString());
         // The same click again, or a partner's: refused, nothing booked twice.
@@ -516,6 +516,10 @@ public class ApiHttpTests
         var file = await servers.GetAsync("/agent/backup/download");
         Assert.Equal("encrypted", await file.Content.ReadAsStringAsync());
         Assert.Equal("abc", file.Headers.GetValues("X-Content-SHA256").Single());
+        // Documents that are missing on the server: the program is told, and keeps its older copies.
+        Assert.False(file.Headers.Contains("X-Missing-Files"));
+        await Q.Exec(super, null, "update app.system_backups set missing_files = 2");
+        Assert.Equal("2", (await servers.GetAsync("/agent/backup/download")).Headers.GetValues("X-Missing-Files").Single());
 
         // A user's program still gets that user's own data, never the server's file.
         Assert.Equal("application/zip", (await users.GetAsync("/agent/backup/download")).Content.Headers.ContentType!.MediaType);

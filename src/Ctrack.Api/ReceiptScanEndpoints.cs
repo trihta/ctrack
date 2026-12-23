@@ -75,7 +75,8 @@ public static class ReceiptScanEndpoints
         api.MapPut("/payees/{id:guid}", (Guid id, PayeeBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await Cmd(c, t, """
-                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item, shared_account_id = @shared,
+                update app.payees set name = @name, default_category_id = @cat, default_item_id = @item,
+                    shared_account_id = case when owner_id = app.current_user_id() then @shared else shared_account_id end,
                     community_id = @community
                 where id = @id
                 """)
@@ -120,7 +121,7 @@ public static class ReceiptScanEndpoints
                 return Results.Accepted($"/api/receipts/scans/{id}", new { id, status = "pending", reader = routedTo });
             });
         }).DisableAntiforgery() // CSRF is covered by the X-Ctrack-Csrf header requirement for all /api writes
-          .RequireRateLimiting(UploadPolicy);
+          .RequireRateLimiting(UploadPolicy).WithMetadata(new BodyLimit(MaxImageBytes + (1 << 20)));
 
         // The uploader deletes a scan: the photo and what was read from it. A receipt and entry already
         // created from it stay (they belong to the ledger now).
@@ -128,6 +129,16 @@ public static class ReceiptScanEndpoints
         {
             var n = await Cmd(c, t, "delete from app.receipt_scans where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // Once more, by whoever reads the person's receipts now: after a failure, or when no reader was set up.
+        api.MapPost("/receipts/scans/{id:guid}/retry", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.receipt_scans set status = 'pending', error = null, reader = null, agent_id = null where id = @id and status = 'failed' and image is not null")
+                .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n == 0) return Results.Conflict("Only a photo that could not be read can be read again");
+            await Cmd(c, t, "select app.route_scan(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            return Results.NoContent();
         }));
 
         api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
@@ -188,7 +199,10 @@ public static class ReceiptScanEndpoints
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "receipt.scan.apply", id.ToString());
                 var lines = await Cmd(c, t, """
                     select l.id, l.line_no as "lineNo", l.line_text as text, l.qty, l.total_minor as "totalMinor",
-                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched
+                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched, p.unit, l.pack_qty as "packQty",
+                           -- What the text says one piece is, in each unit, to start from when it is matched.
+                           json_build_object('g', app.pack_size(l.line_text, 'g', l.qty), 'kg', app.pack_size(l.line_text, 'kg', l.qty),
+                                             'ml', app.pack_size(l.line_text, 'ml', l.qty), 'l', app.pack_size(l.line_text, 'l', l.qty)) as packs
                     from app.receipt_lines l left join app.products p on p.id = l.product_id
                     where l.receipt_id = @id order by l.line_no
                     """).P("id", receiptId, NpgsqlDbType.Uuid).RowsAsync();

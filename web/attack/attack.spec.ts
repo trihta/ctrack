@@ -1,3 +1,4 @@
+import http from "node:http";
 import { expect, test } from "@playwright/test";
 import { actor, anonymous, call, leaksNothing, marker, ok, PNG, READ_ENDPOINTS, refused, today, upload, type Actor } from "./helpers";
 
@@ -326,6 +327,25 @@ test("hostile input is stored as text and never breaks the server", async ({ bro
     const r = await call(p, method, url, body, raw !== undefined ? { raw } : {});
     expect(r.status, `${method} ${url} ${(raw ?? "").slice(0, 20)} -> ${r.status} ${r.text.slice(0, 200)}`).toBeLessThan(500);
   }
+});
+
+test("a request that is too large is refused, said or not", async ({ browser }) => {
+  const mallory = await actor(browser, "mallory");
+  const name = "x".repeat(1 << 20);
+  expect((await call(mallory.page, "POST", "/api/payees", { name })).status).toBe(413);
+  // Sent in pieces, without saying how long it is.
+  const { cookies } = await mallory.page.context().storageState();
+  const sent = await new Promise<number>((done, fail) => {
+    const to = new URL(process.env.CTRACK_API ?? "http://localhost:5080");
+    const req = http.request({ host: to.hostname, port: to.port, path: "/api/payees", method: "POST", headers: {
+      "Content-Type": "application/json", "Transfer-Encoding": "chunked", "X-Ctrack-Csrf": "1", Cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") } },
+    (res) => { res.resume(); done(res.statusCode ?? 0); });
+    req.on("error", fail);
+    req.write('{"name":"');
+    for (let k = 0; k < 20; k++) req.write("x".repeat(1 << 16));
+    req.end('"}');
+  });
+  expect(sent).toBe(413);
 });
 
 test("uploads are checked by content, and photos are served only as images", async ({ browser }) => {

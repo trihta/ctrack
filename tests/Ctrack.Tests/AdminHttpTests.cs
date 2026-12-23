@@ -4,6 +4,7 @@ using Ctrack.Admin;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -13,7 +14,7 @@ namespace Ctrack.Tests;
 /// <summary>The admin console over HTTP: nothing without sign-in, password alone is never enough.</summary>
 public partial class AdminHttpTests
 {
-    private sealed class AdminFactory(TestDatabase db, string identityConnectionString) : WebApplicationFactory<AdminData>
+    private sealed class AdminFactory(TestDatabase db, string identityConnectionString, Func<HttpMessageHandler>? gate) : WebApplicationFactory<AdminData>
     {
         public TestDatabase Db => db;
 
@@ -24,20 +25,22 @@ public partial class AdminHttpTests
             {
                 ["ConnectionStrings:AdminIdentity"] = identityConnectionString,
                 ["ConnectionStrings:AppDirectory"] = db.ConnectionString("ctrack_admin"),
+                ["Docker:Gate"] = gate is null ? "" : "http://docker-gate:8080",
             }));
+            if (gate is not null) builder.ConfigureTestServices(s => s.AddHttpClient(DockerClient.ClientName).ConfigurePrimaryHttpMessageHandler(gate));
         }
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex TokenPattern();
 
-    private static async Task<(AdminFactory Factory, HttpClient Client)> StartAsync()
+    private static async Task<(AdminFactory Factory, HttpClient Client)> StartAsync(Func<HttpMessageHandler>? gate = null)
     {
         var db = await TestDatabase.CreateAsync();
         // Admin accounts live in a database of their own; EnsureCreated makes it on first start.
         var identity = new NpgsqlConnectionStringBuilder(TestDatabase.SuperConnectionString!)
             { Database = db.Name + "_admin", Pooling = false }.ConnectionString;
-        var factory = new AdminFactory(db, identity);
+        var factory = new AdminFactory(db, identity, gate);
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
         return (factory, client);
     }
@@ -64,6 +67,15 @@ public partial class AdminHttpTests
     }
 
     [Fact]
+    public async Task A_removed_admin_or_a_new_password_ends_sessions_within_a_minute()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, _) = await StartAsync();
+        Assert.True(factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityStampValidatorOptions>>().Value.ValidationInterval <= TimeSpan.FromMinutes(1));
+        await factory.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Pages_require_sign_in()
     {
         if (TestDatabase.SuperConnectionString is null) return;
@@ -74,6 +86,10 @@ public partial class AdminHttpTests
         var index = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.Redirect, index.StatusCode);
         Assert.StartsWith("/Login", index.Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
+        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs" })
+            Assert.StartsWith("/Login", (await client.GetAsync(page)).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
+        foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel" })
+            Assert.StartsWith("/Login", (await client.PostAsync(action, new FormUrlEncodedContent([]))).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -147,5 +163,161 @@ public partial class AdminHttpTests
         Assert.Contains("value=\"/srv/backups\"", await (await client.GetAsync("/Backups")).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Backups?handler=Revoke&id={agent}", [])).StatusCode);
         Assert.DoesNotContain("/srv/backups", await (await client.GetAsync("/Backups")).Content.ReadAsStringAsync());
+    }
+
+    private sealed class GateFactory(FakeDocker docker) : WebApplicationFactory<Ctrack.DockerGate.DockerApi>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Gate:Socket"] = docker.Socket, ["Gate:Project"] = "ctrack" }));
+        }
+    }
+
+    private static async Task SignInAsync(AdminFactory factory, HttpClient client)
+    {
+        const string password = "correct horse battery staple 42";
+        var key = await CreateAdminAsync(factory, "root", password, withAuthenticator: true);
+        await PostFormAsync(client, "/Login", new() { ["UserName"] = "root", ["Password"] = password });
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, "/LoginWith2fa", new() { ["Code"] = Totp.Code(key) })).StatusCode);
+    }
+
+    private static async Task<string> PageAsync(HttpClient client, string page)
+    {
+        var response = await client.GetAsync(page);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    private static Task<long> AuditedAsync(AdminFactory factory, string action, string target) => Q.Scalar<long>(factory.Db.ConnectionString("super"), null,
+        $"select count(*) from app.audit_log where action = '{action}' and target = '{target}' and actor = 'root' and actor_kind = 'admin'");
+
+    [Fact]
+    public async Task Without_the_gate_the_console_says_so_and_works()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, client) = await StartAsync();
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("the Docker gate is missing", await PageAsync(client, page));
+        Assert.Contains("User database: reachable", await PageAsync(client, "/"));
+        Assert.Contains("Applied migrations", await PageAsync(client, "/Database"));
+
+        // Set up, but not answering.
+        var (broken, other) = await StartAsync(() => new NoAnswer());
+        await using var __ = broken;
+        await SignInAsync(broken, other);
+        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("The Docker gate doesn't answer", await PageAsync(other, page));
+    }
+
+    private sealed class NoAnswer : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => throw new HttpRequestException("refused");
+    }
+
+    [Fact]
+    public async Task Services_and_logs_through_the_gate()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        FakeDocker.Container api = new(FakeDocker.Id('a'), "api"), caddy = new(FakeDocker.Id('b'), "caddy"), admin = new(FakeDocker.Id('c'), "admin");
+        await using var docker = await FakeDocker.StartAsync(api, caddy, admin, new FakeDocker.Container(FakeDocker.Id('d'), "stranger", Project: "other"));
+        docker.Logs[api.Id] = FakeDocker.Lines("fail: Some.Category[0]", "      <script>alert(1)</script> /api/entries?search=Lekarna");
+        await using var gate = new GateFactory(docker);
+        var (factory, client) = await StartAsync(() => gate.Server.CreateHandler());
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+
+        var services = await PageAsync(client, "/Services");
+        foreach (var expected in new[] { "running, healthy", "ctrack-api:1a2b3c", "ask=api" }) Assert.Contains(expected, services);
+        foreach (var never in new[] { "stranger", FakeDocker.Password, "ask=caddy" }) Assert.DoesNotContain(never, services);
+
+        // Encoded, and without what somebody searched for.
+        var logs = await (await client.GetAsync("/Logs?Service=api&Range=15m&Level=error")).Content.ReadAsStringAsync();
+        Assert.Contains("&lt;script&gt;alert(1)", logs);
+        Assert.DoesNotContain("<script", logs);
+        Assert.DoesNotContain("Lekarna", logs);
+        Assert.Contains("Enter from when to when", await PageAsync(client, "/Logs?Range=custom"));
+        // Refreshing by itself comes to an end, or it would keep the console signed in.
+        Assert.DoesNotContain("http-equiv", logs);
+        Assert.Contains("Left=59", await PageAsync(client, "/Logs?Auto=true"));
+        Assert.DoesNotContain("http-equiv", await PageAsync(client, "/Logs?Auto=true&Left=0"));
+
+        // Asking doesn't restart, nor does a request without the form's token.
+        Assert.Contains("Restart App?", await PageAsync(client, "/Services?ask=api"));
+        Assert.DoesNotContain("Confirm the restart", await PageAsync(client, "/Services?ask=caddy"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/Services?handler=Restart", new FormUrlEncodedContent(new Dictionary<string, string> { ["service"] = "api" }))).StatusCode);
+        foreach (var service in new[] { "caddy", "stranger", "../containers/json", "" })
+            Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, "/Services?handler=Restart", new() { ["service"] = service })).StatusCode);
+        Assert.False(docker.Asked("POST"));
+        Assert.Equal(0, await Q.Scalar<long>(factory.Db.ConnectionString("super"), null, "select count(*) from app.audit_log where action like 'service.%'"));
+
+        var restarted = await PostFormAsync(client, "/Services?handler=Restart", new() { ["service"] = "api" });
+        Assert.Equal(HttpStatusCode.Redirect, restarted.StatusCode);
+        Assert.Contains("App has been restarted", await PageAsync(client, restarted.Headers.Location!.OriginalString));
+        Assert.True(docker.Asked($"POST /containers/{api.Id}/restart"));
+        Assert.Equal(1, await AuditedAsync(factory, "service.restart", "api"));
+
+        // The console itself answers first.
+        var self = await PostFormAsync(client, "/Services?handler=Restart", new() { ["service"] = "admin" });
+        Assert.Contains("The console is restarting", await self.Content.ReadAsStringAsync());
+        Assert.Equal(1, await AuditedAsync(factory, "service.restart", "admin"));
+    }
+
+    [Fact]
+    public async Task Database_page_shows_technical_tables_and_no_contents()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, client) = await StartAsync();
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+        await Q.Exec(factory.Db.ConnectionString("super"), null, """
+            insert into app.jobs (kind, payload, last_error) select 'ping', '{"note": "Lekarna"}', 'Lekarna' from generate_series(1, 60)
+            """);
+
+        // Somebody's long query, with a value in its text.
+        var stuck = Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select pg_sleep(60), 'Lekarna Kranj', 424242");
+        var html = "";
+        Match found = Match.Empty;
+        for (var i = 0; i < 40 && !found.Success; i++)
+        {
+            await Task.Delay(500);
+            html = await PageAsync(client, "/Database");
+            found = Regex.Match(html, "name=\"pid\" value=\"(\\d+)\"><input type=\"hidden\" name=\"started\" value=\"(\\d+)\"");
+        }
+        Assert.True(found.Success, "The query can't be stopped");
+        Assert.Contains("select pg_sleep(?), ?", html);
+        Assert.DoesNotContain("Lekarna", html);
+        Assert.DoesNotContain("424242", html);
+        Assert.Contains("entry_details", html);     // its size only
+
+        var (pid, started) = (found.Groups[1].Value, found.Groups[2].Value);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/Database?handler=Cancel&pid={pid}&started={started}", new FormUrlEncodedContent([]))).StatusCode);
+        // Another query than the one that was seen: nothing happens, nothing is written.
+        var over = await PostFormAsync(client, "/Database?handler=Cancel", new() { ["pid"] = pid, ["started"] = "1" });
+        Assert.Contains("result=over", over.Headers.Location!.OriginalString);
+        Assert.False(stuck.IsCompleted);
+        Assert.Equal(0, await AuditedAsync(factory, "database.cancel_query", pid));
+        var stopped = await PostFormAsync(client, "/Database?handler=Cancel", new() { ["pid"] = pid, ["started"] = started });
+        Assert.Contains("result=stopped", stopped.Headers.Location!.OriginalString);
+        Assert.Equal("57014", (await Assert.ThrowsAsync<PostgresException>(() => stuck)).SqlState);
+        Assert.Equal(1, await AuditedAsync(factory, "database.cancel_query", pid));
+
+        // The list of tables and columns is closed. A new one is a decision: change it here too.
+        Assert.Equal(["public.schema_migrations", "app.jobs", "app.system_backups", "app.system_settings", "app.currencies", "app.exchange_rates"], AdminData.TechnicalTables.Select(t => t.From));
+        Assert.Equal(["Number", "Kind", "Status", "Runs at (UTC)", "Attempts", "Created (UTC)", "Finished (UTC)"], AdminData.TechnicalTables[1].Columns.Select(c => c.Heading));
+        Assert.DoesNotContain(AdminData.TechnicalTables.SelectMany(t => t.Columns), c => Regex.IsMatch(c.Sql, "payload|last_error|sha256|locked"));
+        foreach (var table in AdminData.TechnicalTables) Assert.Contains(table.Name, await PageAsync(client, $"/Database/{table.Id}"));
+        Assert.Contains("0025_admin_operations.sql", await PageAsync(client, "/Database/migrations"));
+        foreach (var other in new[] { "users", "entries", "app.jobs", "audit_log", "jobs;select" })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/Database/{other}")).StatusCode);
+
+        var first = await PageAsync(client, "/Database/jobs");
+        Assert.Contains("<td>60</td>", first);
+        Assert.Contains("number=2", first);
+        Assert.DoesNotContain("Lekarna", first);
+        var second = await PageAsync(client, "/Database/jobs?number=2");
+        Assert.Contains("<td>10</td>", second);
+        Assert.DoesNotContain("<td>11</td>", second);
+        Assert.DoesNotContain("number=3", second);
     }
 }

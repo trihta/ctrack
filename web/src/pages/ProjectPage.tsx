@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, type Account, type Offer, type Project, type ProjectDetail, type ProjectLine, type ProjectSpending, type ShoppingList } from "../api";
 import { ContactInput } from "../ContactInput";
-import { date, decimal, minorToInput, money, parseMoney, today } from "../format";
+import { amountProblem, date, decimal, minorToInput, money, parseMoney, parseQuantity as quantity, today } from "../format";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
 import { ErrorText, Field, Loading, useAction } from "../ui";
@@ -13,11 +13,6 @@ import { ProjectForm, statusChips, statusNames } from "./Projects";
 const states = { idea: "Idea", decided: "Decided", bought: "Bought" };
 type Section = ProjectDetail["sections"][number];
 
-const quantity = (text: string): number | null => {
-  const n = parseFloat(text.replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
-const lineBody = (l: ProjectLine) => ({ sectionId: l.sectionId, text: l.text, qty: l.qty, unit: l.unit, unitPriceMinor: l.unitPriceMinor, contact: l.contact, link: l.link, note: l.note, state: l.state });
 
 export function ProjectPage() {
   const { id } = useParams();
@@ -27,10 +22,7 @@ export function ProjectPage() {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [section, setSection] = useState("");
-  const status = useAction((s: Project["status"]) => {
-    const p = detail.data!.project;
-    return api.put(`/api/projects/${p.id}`, { name: p.name, note: p.note, currency: p.currency, budgetMinor: p.budgetMinor, reservePercent: p.reservePercent, startsOn: p.startsOn, endsOn: p.endsOn, communityId: p.communityId, status: s });
-  }, keys);
+  const status = useAction((state: Project["status"]) => api.put(`/api/projects/${id}/status`, { state }), keys);
   const remove = useAction(() => api.del(`/api/projects/${id}`), []);
   const addSection = useAction((name: string) => api.post(`/api/projects/${id}/sections`, { name }), keys);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${id}/sections/order`, { ids }), keys);
@@ -61,7 +53,8 @@ export function ProjectPage() {
       <div className="stats">
         <div><span>Budget</span><b>{money(p.budgetMinor, p.currency)}</b></div>
         <div><span>Estimate, as chosen</span><b>{money(p.chosenMinor, p.currency)}</b></div>
-        <div><span>Spent so far</span><b>{money(p.spentMinor, p.currency)}</b></div>
+        <div><span>Spent so far</span><b>{money(p.spentMinor, p.currency)}</b>
+          {p.aheadMinor !== 0 && <span className="muted">{money(p.spentMinor + p.aheadMinor, p.currency)} after entries dated ahead</span>}</div>
         <div><span>Forecast</span><b>{money(p.forecastMinor, p.currency)}</b></div>
         <div><span>Forecast with {decimal(p.reservePercent)} % reserve</span><b>{money(p.withReserveMinor, p.currency)}</b></div>
         <div><span>{left !== null && left < 0 ? "Over budget" : "Left of the budget"}</span><b className={left !== null && left < 0 ? "neg" : undefined}>{left === null ? "—" : money(Math.abs(left), p.currency)}</b></div>
@@ -109,7 +102,7 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
   const add = useAction((b: object) => api.post(`/api/projects/${p.id}/lines`, b), keys);
   const rename = useAction((name: string) => api.put(`/api/project-sections/${section.id}`, { name }), keys);
   const remove = useAction(() => api.del(`/api/project-sections/${section.id}`), keys);
-  const state = useAction(({ line, state }: { line: ProjectLine; state: string }) => api.put(`/api/project-lines/${line.id}`, { ...lineBody(line), state }), keys);
+  const state = useAction(({ line, state }: { line: ProjectLine; state: string }) => api.put(`/api/project-lines/${line.id}/state`, { state }), keys);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${p.id}/lines/order`, { ids }), keys);
   const sort = useSortable(lines, (ids) => order.mutate(ids));
   const total = lines.reduce((t, l) => t + (l.totalMinor ?? 0), 0);
@@ -151,6 +144,7 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
               <span className="num total">
                 <b>{l.totalMinor === null ? <span className="warn">No price</span> : money(l.totalMinor, p.currency)}</b>
                 {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>Spent {money(l.spentMinor, p.currency)}</span>}
+                {l.aheadMinor !== 0 && <span className="small muted">{money(l.aheadMinor, p.currency)} dated ahead</span>}
               </span>
             </li>
           ))}
@@ -160,7 +154,7 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
         <form className="fields" aria-label={`Add to ${section.name}`} onSubmit={(e) => {
           e.preventDefault();
           const unitPriceMinor = price.trim() ? parseMoney(price) : null;
-          if (price.trim() && unitPriceMinor === null) return setWrong("Enter the price as an amount, e.g. 12,50");
+          if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, "Enter the price as an amount, e.g. 12,50"));
           if (qty.trim() && quantity(qty) === null) return setWrong("Enter a quantity above zero");
           setWrong("");
           add.mutate({ sectionId: section.id, text, qty: quantity(qty) ?? 1, unitPriceMinor }, { onSuccess: () => { setText(""); setQty(""); setPrice(""); } });
@@ -202,11 +196,11 @@ function LineForm({ line, project, sections, onClose }: { line: ProjectLine; pro
     <form className="card panel" aria-label="Edit line" onSubmit={(e) => {
       e.preventDefault();
       const unitPriceMinor = price.trim() ? parseMoney(price) : null;
-      if (price.trim() && unitPriceMinor === null) return setWrong("Enter the price as an amount, e.g. 12,50");
+      if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, "Enter the price as an amount, e.g. 12,50"));
       const count = quantity(qty);
       if (count === null) return setWrong("Enter a quantity above zero");
       const list = offers.map((o) => ({ name: o.name.trim(), unitPriceMinor: parseMoney(o.price), link: o.link.trim() || null, chosen: o.chosen }));
-      if (list.some((o) => !o.name || o.unitPriceMinor === null)) return setWrong("Every offer needs a name and a price");
+      if (list.some((o) => !o.name || o.unitPriceMinor === null)) return setWrong(amountProblem(offers.find((o) => o.price.trim() && parseMoney(o.price) === null)?.price ?? "", "Every offer needs a name and a price"));
       setWrong("");
       save.mutate({ body: { sectionId: section, text, qty: count, unit: unit || null, unitPriceMinor, contact: contact || null, link: link.trim() || null, note: note || null, state: line.state }, list: list as Offer[] }, { onSuccess: onClose });
     }}>
@@ -252,7 +246,7 @@ function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const lists = useQuery({ queryKey: ["shopping", "lists"], queryFn: () => api.get<ShoppingList[]>("/api/shopping-lists") });
   const planned = line.planned.reduce((t, x) => t + (x.minor ?? 0), 0);
-  const open = Math.max(0, (line.totalMinor ?? 0) - line.spentMinor - planned);
+  const open = Math.max(0, (line.totalMinor ?? 0) - line.spentMinor - line.aheadMinor - planned);
   const [due, setDue] = useState(p.startsOn && p.startsOn > today() ? p.startsOn : today());
   const [amount, setAmount] = useState(open ? minorToInput(open) : "");
   const [account, setAccount] = useState("");
@@ -275,7 +269,7 @@ function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }
           </select></Field>
           <button type="button" disabled={plan.isPending || !due} onClick={() => {
             const amountMinor = parseMoney(amount);
-            if (!amountMinor || amountMinor <= 0) return setWrong("Enter an amount above zero");
+            if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, "Enter an amount above zero"));
             setWrong("");
             plan.mutate({ dueOn: due, amountMinor, accountId: account || null }, { onSuccess: () => setAmount("") });
           }}>Add to planned costs</button>
@@ -320,7 +314,7 @@ function Spending({ project: p, lines, spending, canEdit }: { project: Project; 
             <tbody>
               {spending.map((s) => (
                 <tr key={s.entryId}>
-                  <td className="nowrap">{date(s.occurredOn)}</td>
+                  <td className="nowrap">{date(s.occurredOn)}{s.occurredOn > today() && <div className="warn small">Dated ahead</div>}</td>
                   <td>{s.detailsHidden ? <i className="muted">Private entry by {s.recordedBy}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
                   <td>{canEdit && s.mine ? (
                     <select aria-label={`What ${s.contact ?? "the entry"} of ${date(s.occurredOn)} was for`} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>

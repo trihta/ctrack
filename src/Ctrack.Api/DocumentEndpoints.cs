@@ -83,29 +83,20 @@ public static class DocumentEndpoints
         }));
 
         // Words inside the files. In the body, not the address. The texts are opened one by one here; the database can't read them.
-        api.MapPost("/documents/search", (SearchBody b, HttpContext ctx, Db db, FileVault vault) =>
+        api.MapPost("/documents/search", async (SearchBody b, HttpContext ctx, Db db, FileVault vault, IConfiguration config) =>
         {
             var words = Fold(b.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().Take(10).ToArray();
-            if (words.Length == 0 || b.Text!.Length > 200 || !vault.Ready) return Task.FromResult(Results.Ok(Array.Empty<object>()));
-            return Run(ctx, db, async (c, t) =>
+            if (words.Length == 0 || b.Text!.Length > 200 || !vault.Ready) return Results.Ok(Array.Empty<object>());
+            // One at a time per person: opening the texts is work for the server.
+            var turn = Searches.GetOrAdd(ctx.User.UserId(), _ => new SemaphoreSlim(1));
+            if (!await turn.WaitAsync(TimeSpan.FromSeconds(10), ctx.RequestAborted))
+                return Results.Problem("Your last search is still running. Try again in a moment.", statusCode: StatusCodes.Status429TooManyRequests);
+            try
             {
-                var found = new List<object>();
-                await using var cmd = Cmd(c, t, """
-                    select d.id, v.storage_key, v.wrapped_key, v.text_sealed from app.documents d
-                    join lateral (select * from app.document_versions where document_id = d.id order by no desc limit 1) v on true
-                    where d.deleted_at is null and v.text_sealed is not null
-                    """);
-                await using var r = await cmd.ExecuteReaderAsync(ctx.RequestAborted);
-                while (await r.ReadAsync(ctx.RequestAborted))
-                {
-                    string text;
-                    try { text = vault.OpenText(r.GetGuid(1), r.GetFieldValue<byte[]>(2), r.GetFieldValue<byte[]>(3)); }
-                    catch (FileUnreadableException) { continue; }
-                    var folded = Fold(text);
-                    if (words.All(w => folded.Contains(w, StringComparison.Ordinal))) found.Add(new { id = r.GetGuid(0), around = Around(text, folded, words[0]) });
-                }
-                return Results.Ok(found);
-            });
+                return await SearchAsync(ctx, db, vault, words, (long)(config.GetValue("Files:SearchMegabytes", 50.0) * (1 << 20)),
+                    TimeSpan.FromSeconds(config.GetValue("Files:SearchSeconds", 5.0)));
+            }
+            finally { turn.Release(); }
         }).RequireRateLimiting(SearchPolicy);
 
         // The browser took the text out of a PDF. Only once, and only from someone who may change the document.
@@ -123,7 +114,7 @@ public static class DocumentEndpoints
                 return await Cmd(c, t, "select app.set_version_text(@id, @text)").P("id", id, NpgsqlDbType.Uuid).P("text", sealed_, NpgsqlDbType.Bytea).ExecuteScalarAsync() is true
                     ? Results.NoContent() : Results.NotFound();
             });
-        });
+        }).WithMetadata(new BodyLimit(MaxText * 2 * 4)); // a character is up to 4 bytes
 
         // A receipt's photo, kept as a document of its entry. It is the caller's own, like the scan.
         api.MapPost("/receipts/scans/{id:guid}/keep", async (Guid id, HttpContext ctx, Db db, FileVault vault) =>
@@ -162,9 +153,9 @@ public static class DocumentEndpoints
             });
         }).RequireRateLimiting(UploadPolicy);
 
-        // The file is the whole body, so it is encrypted while it arrives and never lies readable in a temporary file.
-        api.MapPost("/documents", (HttpContext ctx, Db db, FileVault vault) => ReceiveAsync(ctx, db, vault, null)).RequireRateLimiting(UploadPolicy);
-        api.MapPost("/documents/{id:guid}/versions", (Guid id, HttpContext ctx, Db db, FileVault vault) => ReceiveAsync(ctx, db, vault, id)).RequireRateLimiting(UploadPolicy);
+        // The limit is a setting, applied before the first byte is read. The file is the whole body, so it is encrypted while it arrives and never lies readable in a temporary file.
+        api.MapPost("/documents", (HttpContext ctx, Db db, FileVault vault) => ReceiveAsync(ctx, db, vault, null)).RequireRateLimiting(UploadPolicy).WithMetadata(new BodyLimit(null));
+        api.MapPost("/documents/{id:guid}/versions", (Guid id, HttpContext ctx, Db db, FileVault vault) => ReceiveAsync(ctx, db, vault, id)).RequireRateLimiting(UploadPolicy).WithMetadata(new BodyLimit(null));
 
         api.MapPut("/documents/{id:guid}", (Guid id, DocumentBody b, HttpContext ctx, Db db) =>
         {
@@ -237,6 +228,62 @@ public static class DocumentEndpoints
             }
             return Results.Empty;
         });
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Searches = new();
+    /// <summary>In the answer to a search: not every text was looked at, because there are too many for one search.</summary>
+    public const string IncompleteHeader = "X-Search-Incomplete";
+
+    /// <summary>
+    /// The newest documents first, a few at a time, so that no connection to the database waits while texts are opened. Ends early when it
+    /// has opened a certain amount or taken too long, and says so.
+    /// </summary>
+    private static async Task<IResult> SearchAsync(HttpContext ctx, Db db, FileVault vault, string[] words, long most, TimeSpan longest)
+    {
+        var ct = ctx.RequestAborted;
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        List<Dictionary<string, object?>> all = [];
+        var listed = await Run(ctx, db, async (c, t) =>
+        {
+            all = await Cmd(c, t, """
+                select d.id, v.id as version, octet_length(v.text_sealed)::bigint as size from app.documents d
+                join lateral (select * from app.document_versions where document_id = d.id order by no desc limit 1) v on true
+                where d.deleted_at is null and v.text_sealed is not null order by d.changed_at desc, d.id
+                """).RowsAsync();
+            return Results.Empty;
+        });
+        if (listed is not Microsoft.AspNetCore.Http.HttpResults.EmptyHttpResult) return listed;
+
+        var found = new List<object>();
+        var (at, opened) = (0, 0L);
+        bool Enough() => opened >= most || started.Elapsed > longest;
+        while (at < all.Count && !Enough())
+        {
+            var take = new List<Guid>();
+            for (var bytes = 0L; at + take.Count < all.Count && take.Count < 50 && bytes < 4 << 20; bytes += (long)all[at + take.Count - 1]["size"]!)
+                take.Add((Guid)all[at + take.Count]["version"]!);
+            // Read again under the person's own rules: what was taken away meanwhile isn't there any more.
+            var texts = await db.AsUserAsync(ctx.User.UserId(), (c, t) => Cmd(c, t, """
+                select v.id, v.document_id, v.storage_key, v.wrapped_key, v.text_sealed from app.document_versions v where v.id = any (@ids) and v.text_sealed is not null
+                """).P("ids", take.ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Uuid).RowsAsync());
+            var byVersion = texts.ToDictionary(x => (Guid)x["id"]!);
+            foreach (var version in take)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (Enough()) break;
+                at++;
+                if (!byVersion.TryGetValue(version, out var v)) continue;
+                string text;
+                try { text = vault.OpenText((Guid)v["storage_key"]!, (byte[])v["wrapped_key"]!, (byte[])v["text_sealed"]!); }
+                catch (FileUnreadableException) { continue; }
+                opened += text.Length; // as opened: stored it is packed, and a little can become a lot
+                var folded = Fold(text);
+                if (words.All(w => folded.Contains(w, StringComparison.Ordinal))) found.Add(new { id = (Guid)v["document_id"]!, around = Around(text, folded, words[0]) });
+            }
+        }
+        // In a header, so that the answer stays the list that open tabs expect.
+        if (at < all.Count) ctx.Response.Headers[IncompleteHeader] = "true";
+        return Results.Ok(found);
     }
 
     /// <summary>Takes a file as a new document, or as the next version of one.</summary>

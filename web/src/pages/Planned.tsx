@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, type Account, type Category, type Payee, type Planned as Plan } from "../api";
 import type { Bill } from "../bill";
-import { addDays, date, minorToInput, money, parseMoney, today } from "../format";
+import { amountProblem, date, minorToInput, money, parseMoney, today } from "../format";
 import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
 import { Icon } from "../icons";
-import { dueUntil, repeats, sumDue } from "../planned";
+import { PayPlanned } from "../loans";
+import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
 import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const keys = [["planned"]];
@@ -38,11 +39,11 @@ export function Planned() {
   const list = plans.data ?? [];
   const chosen = panel && "id" in panel ? list.find((p) => p.id === panel.id) : undefined;
   const loans = (accounts.data ?? []).filter((a) => a.type === "loan");
-  const until = addDays(today(), 30);
   const overdue = list.filter((p) => p.nextDue < today());
   const close = () => setPanel(null);
   const name = (id: string | null) => accounts.data?.find((a) => a.id === id)?.name;
-  const belongs = (p: Plan) => name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
+  const owed = Object.entries(loans.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + Math.max(-a.balanceMinor, 0) }), {}));
+  const belongs = (p: Plan) => p.series ? p.itemName ?? "" : name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
 
   return (
     <main className="page">
@@ -51,11 +52,13 @@ export function Planned() {
         <button type="button" className="primary" onClick={() => { setBills([]); setPanel({ kind: "new" }); }}><Icon name="plus" size={16} />New planned cost</button>
       </div>
       <div className="stats">
-        <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue })))}</b></div>
-        <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, until).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, addDays(today(), 365)).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Loans outstanding</span><b>{loans.length ? loans.map((a) => money(Math.max(-a.balanceMinor, 0), a.currency)).join(" + ") : "—"}</b></div>
+        <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
+        <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>Loans outstanding</span><b>{owed.length ? owed.map(([currency, minor]) => money(minor, currency)).join(" + ") : "—"}</b></div>
       </div>
+
+      {list.some((p) => p.expectedMinor === null) && <p className="muted small">Without those that have no amount: {list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", ")}.</p>}
 
       <div className="split">
         <div className="main stack">
@@ -67,7 +70,7 @@ export function Planned() {
                   {list.map((p) => (
                     <tr key={p.id} className={chosen?.id === p.id ? "selected" : undefined}>
                       <td className="nowrap">{date(p.nextDue)}{p.daysLeft < 0 && <div className="neg small">{-p.daysLeft} {p.daysLeft === -1 ? "day" : "days"} late</div>}{p.daysLeft === 0 && <div className="warn small">Today</div>}</td>
-                      <td><b>{p.name}</b>{p.note && <div className="muted small">{p.note}</div>}</td>
+                      <td><b>{p.name}</b>{p.interestMinor !== undefined && p.interestMinor !== null && <div className="muted small">{money(p.interestMinor, p.currency)} of it interest</div>}{p.note && <div className="muted small">{p.note}</div>}</td>
                       <td className="hide-sm muted">{repeats(p)}</td>
                       <td className="hide-sm muted">{belongs(p)}</td>
                       <td className="hide-sm muted">{home(p)}</td>
@@ -75,7 +78,7 @@ export function Planned() {
                       <td className="right actions">
                         {p.canEdit && <>
                           <button type="button" className="small" aria-label={`Pay ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>Pay</button>
-                          <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>
+                          {!p.series && <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>}
                         </>}
                       </td>
                     </tr>
@@ -93,7 +96,7 @@ export function Planned() {
                   <tbody>
                     {loans.map((a) => {
                       const next = list.find((p) => p.toAccountId === a.id);
-                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">Add the instalment as a planned cost</span>}</td></tr>;
+                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">Add its interest and instalments under Accounts</span>}</td></tr>;
                     })}
                   </tbody>
                 </table>
@@ -106,6 +109,7 @@ export function Planned() {
           <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []}
             onNext={() => setBills(bills.slice(1))} />
         ) : panel?.kind === "new" ? <PlanForm accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
+          : chosen?.series ? <div className="panel"><PayPlanned key={chosen.id + chosen.nextDue} plan={chosen} onClose={close} /></div>
           : chosen && panel?.kind === "edit" ? <PlanForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
           : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null}
       </div>
@@ -146,6 +150,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [name, setName] = useState(plan?.name ?? "");
   const [amount, setAmount] = useState(minorToInput(plan?.expectedMinor));
   const [due, setDue] = useState(plan?.nextDue ?? today());
+  const [seenDue] = useState(plan?.nextDue); // when this was opened: someone may pay it before it is saved
   const [every, setEvery] = useState(plan?.intervalUnit ?? "");
   const [count, setCount] = useState(String(plan?.intervalCount ?? 1));
   const [categoryId, setCategoryId] = useState(plan?.categoryId ?? "");
@@ -154,7 +159,9 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [note, setNote] = useState(plan?.note ?? "");
   const [community, setCommunity] = useState(startHome(plan, defaults.defaultCommunityId));
   const [formError, setFormError] = useState("");
-  const loans = accounts.filter((a) => a.type === "loan");
+  const planned = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Plan[]>("/api/planned") });
+  // The instalments of a loan with a plan are here already.
+  const loans = accounts.filter((a) => a.type === "loan" && (a.id === plan?.toAccountId || !planned.data?.some((p) => p.series && p.id === a.id)));
   const [chosenCurrency, setCurrency] = useState(plan?.currency ?? defaults.defaultCurrency);
   const loanCurrency = accounts.find((a) => a.id === loanId)?.currency;
   const currency = loanCurrency ?? chosenCurrency;
@@ -164,11 +171,11 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
     <form className="card panel" aria-label={plan ? "Edit planned cost" : "New planned cost"} onSubmit={(e) => {
       e.preventDefault();
       const minor = amount.trim() ? parseMoney(amount) : null;
-      if (amount.trim() && (!minor || minor <= 0)) return setFormError("Enter an amount above zero, e.g. 12,50, or leave it empty");
+      if (amount.trim() && (!minor || minor <= 0)) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50, or leave it empty"));
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
-        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency,
+        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency, seenDue,
       }, { onSuccess: onClose });
     }}>
       <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
@@ -224,9 +231,9 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
     <form className="card panel" aria-label={`Pay ${plan.name}`} onSubmit={(e) => {
       e.preventDefault();
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = toLoan ? parseMoney(arrived) : null;
-      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${toLoan.currency}`);
+      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${toLoan.currency}`));
       setFormError("");
       pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, toAmountMinor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
@@ -302,9 +309,9 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
 
   const submit = (allowDuplicate: boolean) => {
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
     if (paid && !accountId && from.length !== 1) return setFormError("Choose the account it was paid from");
-    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(`Enter how much left the account in ${paying?.currency}`);
+    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(amountProblem(left, `Enter how much left the account in ${paying?.currency}`));
     setFormError("");
     save.mutate(allowDuplicate, { onSuccess: onNext });
   };

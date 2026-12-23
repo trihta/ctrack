@@ -3,29 +3,33 @@ import { useState } from "react";
 import { api } from "../api";
 import { Logo } from "../icons";
 
-export function Login() {
+/** resume: the session ended while the app was open. Signing in happens in another tab, so that this one keeps what was typed. */
+export function Login({ resume }: { resume?: boolean }) {
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api.get<string[]>("/auth/providers") });
   const [email, setEmail] = useState("");
-  const returnUrl = encodeURIComponent(window.location.pathname);
+  const returnUrl = encodeURIComponent(resume ? "/" : window.location.pathname);
+  const tab = resume ? { target: "_blank", rel: "noopener" } : {};
   const signinError = new URLSearchParams(window.location.search).get("signin_error");
 
   return (
     <main className="login">
       <div className="card">
         <h1 className="brand"><Logo size={36} />cTrack</h1>
-        <p className="muted">Your money, your household, your server.</p>
+        {resume ? <p role="status">You were signed out. Sign in in a new tab, then come back here: what you typed is still here.</p>
+          : <p className="muted">Your money, your household, your server.</p>}
         {providers.data?.includes("google") && (
-          <a className="btn primary" href={`/auth/login/google?returnUrl=${returnUrl}`}>Sign in with Google</a>
+          <a className="btn primary" href={`/auth/login/google?returnUrl=${returnUrl}`} {...tab}>Sign in with Google</a>
         )}
         {providers.data?.includes("entra") && (
-          <a className="btn" href={`/auth/login/entra?returnUrl=${returnUrl}`}>Sign in with Microsoft</a>
+          <a className="btn" href={`/auth/login/entra?returnUrl=${returnUrl}`} {...tab}>Sign in with Microsoft</a>
         )}
         {providers.data?.includes("dev") && (
           <form
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              window.location.href = `/auth/dev?email=${encodeURIComponent(email)}&returnUrl=${returnUrl}`;
+              const url = `/auth/dev?email=${encodeURIComponent(email)}&returnUrl=${returnUrl}`;
+              if (resume) window.open(url, "_blank", "noopener"); else window.location.href = url;
             }}
           >
             <p className="muted small">Development sign-in (not available in production)</p>

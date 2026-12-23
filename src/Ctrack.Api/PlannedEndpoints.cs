@@ -8,10 +8,11 @@ namespace Ctrack.Api;
 /// <param name="IntervalUnit">day, week, month or year; null for a one-off.</param>
 /// <param name="ToAccountId">A loan account: paying is then a transfer to it.</param>
 /// <param name="Currency">Of the amount; a loan's instalment is always in the loan's.</param>
+/// <param name="SeenDue">When changing: the due date the form was opened with. Refused when someone has paid it since, or the old date would come back.</param>
 /// <param name="AllowDuplicate">Save even if the same bill (IBAN, reference, amount) is already there.</param>
 public sealed record PlannedBody(string Name, DateOnly NextDue, long? ExpectedMinor, string? IntervalUnit, int? IntervalCount,
     Guid? CategoryId, Guid? AccountId, Guid? ToAccountId, string? Note, string? Iban, string? Reference, Guid? CommunityId,
-    bool AllowDuplicate = false, string? Currency = null);
+    bool AllowDuplicate = false, string? Currency = null, DateOnly? SeenDue = null);
 
 /// <param name="ToAmountMinor">What arrived at a loan in another currency.</param>
 /// <param name="DueOn">The due date the person saw: stops the same instalment being paid twice.</param>
@@ -30,9 +31,11 @@ public static class PlannedEndpoints
         var api = app.MapGroup("/api/planned").RequireAuthorization();
 
         api.MapGet("", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
+        {
+            var plans = await Cmd(c, t, """
                 select r.id, r.name, r.next_due as "nextDue", (r.next_due - current_date) as "daysLeft", r.expected_minor as "expectedMinor",
-                       r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.category_id as "categoryId",
+                       r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.due_day as "dueDay",
+                       round(app.convert(1, r.currency::text, app.my_currency(), current_date), 12) as rate, r.category_id as "categoryId",
                        r.account_id as "accountId", r.to_account_id as "toAccountId", r.note, r.iban, r.reference,
                        r.item_id as "itemId", i.name as "itemName", r.community_id as "communityId", (r.owner_id is null) as "communityOwned", (r.owner_id = app.current_user_id()) is true as mine,
                        app.can_edit_shared(r.owner_id, r.shared_account_id, r.community_id) as "canEdit"
@@ -40,7 +43,24 @@ public static class PlannedEndpoints
                 left join app.items i on i.id = r.item_id
                 where r.active and r.kind = 'cost'
                 order by r.next_due, r.name
-                """).RowsAsync())));
+                """).RowsAsync();
+            // The instalments of loans, made from their plan: paid on this page too, but changed only with the loan. "series" has the amounts
+            // of the next year, because they are not all the same.
+            plans.AddRange(await Cmd(c, t, """
+                select a.id, a.name, s.due as "nextDue", (s.due - current_date) as "daysLeft", s.minor as "expectedMinor", s.interest as "interestMinor",
+                       a.currency, false as "forProject", 'month' as "intervalUnit", 1 as "intervalCount", t.due_day as "dueDay",
+                       round(app.convert(1, a.currency::text, app.my_currency(), current_date), 12) as rate, null::uuid as "categoryId",
+                       case when app.member_role(t.pay_account_id) is not null then t.pay_account_id end as "accountId", a.id as "toAccountId", null::text as note, null::text as iban, null::text as reference,
+                       i.id as "itemId", i.name as "itemName", a.community_id as "communityId", (a.owner_id is null) as "communityOwned", (a.owner_id = app.current_user_id()) is true as mine,
+                       app.member_role(a.id) in ('owner', 'manager', 'contributor') as "canEdit", s.series
+                from app.loan_terms t join app.accounts a on a.id = t.account_id left join app.items i on i.id = t.item_id
+                cross join lateral (select min(r_due) as due, (array_agg(r_instalment order by r_due))[1] as minor, (array_agg(r_interest order by r_due))[1] as interest,
+                                           json_agg(json_build_object('on', r_due, 'minor', r_instalment) order by r_due) filter (where r_due < current_date + interval '13 months') as series
+                                    from app.loan_plan(a.id)) s
+                where not a.archived and s.due is not null
+                """).RowsAsync());
+            return Results.Ok(plans.OrderBy(p => (DateOnly)p["nextDue"]!).ThenBy(p => (string)p["name"]!, StringComparer.OrdinalIgnoreCase));
+        }));
 
         api.MapPost("", (PlannedBody b, HttpContext ctx, Db db) =>
         {
@@ -63,6 +83,8 @@ public static class PlannedEndpoints
                         return Results.Conflict(same["paid_on"] is null
                             ? "This bill is already in Planned." : "This bill was already paid.");
                 }
+                if (b.ToAccountId is not null && await Cmd(c, t, "select 1 from app.loan_terms where account_id = @id").P("id", b.ToAccountId, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
+                    return Results.BadRequest("The instalments of this loan are planned already");
                 var id = await Values(Cmd(c, t, """
                     insert into app.recurring_costs (owner_id, community_id, name, kind, interval_unit, interval_count, next_due, expected_minor,
                         category_id, account_id, to_account_id, note, iban, reference, currency)
@@ -84,8 +106,10 @@ public static class PlannedEndpoints
                     update app.recurring_costs set community_id = @community, name = @name, interval_unit = @unit, interval_count = @count,
                         next_due = @due, expected_minor = @expected, category_id = @category, account_id = @account, to_account_id = @to,
                         note = @note, iban = @iban, reference = @ref, currency = coalesce((select a.currency from app.accounts a where a.id = @to), @currency, currency)
-                    where id = @id and active and kind = 'cost'
-                    """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                    where id = @id and active and kind = 'cost' and (@seen is null or next_due = @seen)
+                    """), b).P("id", id, NpgsqlDbType.Uuid).P("seen", b.SeenDue, NpgsqlDbType.Date).ExecuteNonQueryAsync();
+                if (n == 0 && await Cmd(c, t, "select 1 from app.recurring_costs where id = @id and kind = 'cost'").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
+                    return Results.Conflict("Someone has paid or changed this meanwhile. Reload the page, then change it.");
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { api, type Category, type Location, type LocationType, type Payee, type Product } from "../api";
+import { parseQuantity } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { Suggestions } from "../Suggestions";
@@ -151,6 +152,7 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "pcs");
   const [mode, setMode] = useState<string>(product?.trackMode ?? "stock");
+  const [wrong, setWrong] = useState("");
   const [min, setMin] = useState(product?.minQty?.toString() ?? "");
   const [keeps, setKeeps] = useState(product?.keepsOpenedDays?.toString() ?? "");
   const [food, setFood] = useState(product?.isFood ?? true);
@@ -162,12 +164,17 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
   return (
     <Form
       title={product ? "Edit item" : "New item"} onClose={onClose} pending={save.isPending} error={save.error ?? archive.error}
-      onSubmit={() => save.mutate({
-        name, unit, trackMode: mode, isFood: food, minQty: min ? parseFloat(min.replace(",", ".")) : null, keepsOpenedDays: keeps ? parseInt(keeps, 10) : null,
+      onSubmit={() => {
+        const least = min.trim() ? (/^0+([.,]0*)?$/.test(min.trim()) ? 0 : parseQuantity(min)) : null;
+        if (min.trim() && least === null) return setWrong("The minimum is a quantity, e.g. 1,5");
+        setWrong("");
+        save.mutate({
+        name, unit, trackMode: mode, isFood: food, minQty: least, keepsOpenedDays: keeps ? parseInt(keeps, 10) : null,
         defaultLocationId: place || null,
-        // Kept as they are: this form doesn't show them.
-        brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.sharedAccountId ?? null,
-      }, { onSuccess: onClose })}
+        // Kept as they are: this form doesn't show them. The account it is shared on is only its owner's to say.
+        brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.mine ? product.sharedAccountId : null,
+        }, { onSuccess: onClose });
+      }}
       extra={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? "Bring back" : "Archive"}</button>}
     >
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Milk 3.5%, 1 l" /></Field>
@@ -183,6 +190,7 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={product} />
       <label className="check"><input type="checkbox" checked={food} onChange={(e) => setFood(e.target.checked)} /> Food</label>
+      {wrong && <p className="error wide">{wrong}</p>}
     </Form>
   );
 }
@@ -290,7 +298,7 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
       title={payee ? "Edit contact" : "New contact"} onClose={onClose} pending={save.isPending} error={save.error}
       onSubmit={() => save.mutate({
         name, defaultCategoryId: category || null,
-        defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.sharedAccountId ?? null,
+        defaultItemId: payee?.defaultItemId ?? null, sharedAccountId: payee?.mine ? payee.sharedAccountId : null,
       }, { onSuccess: onClose })}
     >
       <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Trgovina Lipa" /></Field>

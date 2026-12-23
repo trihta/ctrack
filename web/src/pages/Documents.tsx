@@ -42,7 +42,7 @@ export function Documents({ view }: { view: View }) {
   const every = documents.data ?? none;
   // Receipts have their own list. One with an end date, like a warranty, still shows among what expires.
   const all = useMemo(() => every.filter((d) => view === "bin" || view === "expiring" || (view === "receipts") === (d.source === "receipt")), [every, view]);
-  const inside = useInside(text, view !== "bin");
+  const { inside, complete } = useInside(text, view !== "bin");
   useIndex(every, status.data?.closed === null);
   const types = useMemo(() => [...new Set(all.map((d) => d.type).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b)), [all]);
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -111,6 +111,7 @@ export function Documents({ view }: { view: View }) {
             : view === "receipts" ? "No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo."
             : view === "expiring" ? "No document has an end date. Give a contract, an insurance or a warranty one, and it appears here."
             : canAdd ? "No documents yet. Drop files here, or choose Add files." : "No documents yet."}</Empty>}
+          {!complete && <p className="muted small">Not every file was looked into: there is too much text for one search. The newest came first. Titles, tags and the other party were all searched.</p>}
           {alsoReceipts > 0 && <p><Link to="/documents/receipts">{alsoReceipts === 1 ? "One receipt also matches" : `${alsoReceipts} receipts also match`}</Link></p>}
           {canAdd && <p className="muted small">New files are {goesTo ? <>shared with <b>{goesTo.name}</b></> : <><b>only for you</b></>}. You can change that for each document{(communities.data?.length ?? 0) > 0 && ", or choose under Belongs to before you add them"}.</p>}
           {view === "all" && status.data && <p className="muted small">You use {size(status.data.usedBytes)} of {size(status.data.quotaBytes)}. A file can have up to {size(status.data.maxFileBytes)}.</p>}
@@ -122,14 +123,16 @@ export function Documents({ view }: { view: View }) {
 }
 
 /** Which documents have the words inside, with the words around them. Asked when typing pauses. */
-function useInside(text: string, on: boolean): Map<string, string> {
+function useInside(text: string, on: boolean): { inside: Map<string, string>; complete: boolean } {
   const [asked, setAsked] = useState("");
   useEffect(() => { const wait = setTimeout(() => setAsked(text.trim()), 350); return () => clearTimeout(wait); }, [text]);
   const { data } = useQuery({
     queryKey: ["documents", "inside", asked], enabled: on && asked.length >= 2, gcTime: 60_000,
-    queryFn: () => api.post<{ id: string; around: string }[]>("/api/documents/search", { text: asked }),
+    queryFn: () => api.searchDocuments(asked),
   });
-  return useMemo(() => new Map(asked.length >= 2 && asked === text.trim() ? data?.map((x) => [x.id, x.around]) : []), [data, asked, text]);
+  const now = asked.length >= 2 && asked === text.trim() ? data : undefined;
+  const inside = useMemo(() => new Map(now?.found.map((x) => [x.id, x.around])), [now]);
+  return { inside, complete: now?.complete ?? true };
 }
 
 /** PDFs stored before, or from elsewhere, get their words read while this page is open: one after the other, each once. */

@@ -30,6 +30,8 @@
 
 	handle {
 		root * /srv
+		# Asked for again every time (cheap when unchanged): an old page would load scripts that a release has removed.
+		header Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}
@@ -38,7 +40,8 @@
 # Admin console over HTTPS on port 8443, only for the public IPs in CTRACK_ADMIN_ALLOW (space-separated
 # addresses or CIDR ranges). Everyone else has the connection dropped. With a VPN instead, leave the list at
 # its default (127.0.0.1/32: nobody) and reach the console at ADMIN_BIND:8081. docs/server-hardening.md
-{$CTRACK_DOMAIN}:8443 {
+# CTRACK_ADMIN_HOST is the app's own name unless .env gives the console another one.
+{$CTRACK_ADMIN_HOST}:8443 {
 	@allowed remote_ip {$CTRACK_ADMIN_ALLOW}
 	handle @allowed {
 		reverse_proxy admin:8080

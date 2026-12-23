@@ -1,6 +1,41 @@
 # Changelog
 
 ## Unreleased
+- **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
+- Assets: say how the value changes. It stays the same, loses value evenly over the years you use it, or changes by a percentage a year, up or down. If you know better, enter what it is worth. Assets can be changed now, too.
+- An asset's cost per month has the value it loses in it, and is divided by the months you have had it. What it gained since you bought it is shown apart.
+- Loans with interest: enter the rate and how long it runs, or the instalment. cTrack shows the next instalment, the interest still to come and the whole plan. New rates and extra repayments change it.
+- The instalment stands under Planned. Paying it once enters what pays off the loan and the interest. If the bank's letter says something else, correct the interest.
+- An asset with a loan shows what is owed on it and what is yours.
+- Sharing is stricter: only the owner of a record or an account decides who it is shared with. Whoever leaves a community or an account takes along what they shared there, and details shown to chosen people end when they no longer see the entry.
+- A private purchase tells others nothing about your money: the shop's name for an item is remembered only for you. A line on a shared list is still ticked off, so that nobody buys it twice; the others see only that it was bought.
+- Texts and requests have a limit, far above what anyone types. The words found inside files count as space.
+- Searching inside files stops after a while with very many files, and says so.
+- Pages that are extremely long or nested are shown without formatting.
+- **If you run a server:** the admin console and the services that face the internet are on separate networks now. A release can also go back to an earlier version by itself (docs/operations.md, Rollback).
+- Admin console › Services and Logs: see how cTrack's parts are doing, restart one that is stuck, and read what they have written down. People's data is taken out of the logs first, and only a small service of its own can reach Docker.
+- Admin console › Database: size, what is running and what is stuck, a button to stop one query, and a look into technical tables. Never into what people have stored.
+- **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.
+- What you have now is what you have today. Entries dated ahead are marked in the ledger and no longer change the balance, the Overview, the costs of an asset or what a project has spent before their day. Where there are some, a small figure says what the balance will be after them.
+- Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.
+- Loan payments are shown beside the planned expenses on the Overview, not among them.
+- A new loan asks how much you owe. A loan that is shown as money you have can be turned around with one button, under Accounts.
+- Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase" on an attached cost says which bill was the purchase.
+- Receipts: say once that a piece is 250 g or 1 l, and stock and price per kilogram are right from then on. A discount lowers the price of the item above it and no longer stops the receipt. 1.5% milk is not taken for 3.5% any more.
+- Deleting an entry also deletes the stock and prices that came from its receipt. Before, a private purchase could become visible to others that way.
+- Amounts can be written as 1,234.56, 1.234,56 or 1'234.56. An amount that can't be read is said, never saved as zero. "1.234" is asked about, because it can mean two things.
+- The opening balance of an account can be corrected, under Accounts.
+- Planned costs: the next 30 days and 12 months no longer count one payment too many, and bills of the 31st show on the right day. The Overview adds them up in your currency.
+- "Today" is your day, not the server's, also shortly after midnight.
+- Consumables say when something has expired, instead of "Today". Amounts in forints and yen show their decimals when there are any.
+- Deleting a community no longer deletes members' own planned costs, list lines and forecast rows about its things.
+- When the server can't be reached or you were signed out, what you typed stays. Sign in in a new tab and go on.
+- After a release, tabs that are still open keep working. If a part can't be loaded, there is a Reload button instead of a white page.
+- Two people at once: changing a planned cost no longer undoes a payment, and ticking a purchase line no longer undoes someone's change. Done on an asset's cost counts once, also when tapped twice.
+- Pages in Documents: the second save no longer says that someone else saved, and a new page starts empty.
+- Disconnecting a receipt agent no longer blocks the default settings, and photos never go to the server's reader without asking: they stop until you choose a reader. A photo that could not be read can be read again.
+- A project's currency can't change once something has a price.
+- The Overview, purchase lists and contact names load much faster with many entries.
 - Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.
 - Documents: write pages in cTrack, with headings, lists and tables. Every save is a version, and nobody overwrites a newer one without knowing.
 - Keep the photo of a receipt as a document of its entry. Kept receipts have their own list and don't fill the main one.

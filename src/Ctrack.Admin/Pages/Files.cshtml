@@ -3,7 +3,7 @@
 @{ ViewData["Title"] = "Documents"; }
 <h1>Documents</h1>
 <p class="muted" style="margin:0 0 24px">Limits for the files people store. This console shows how much is stored, never whose it is or what it is called.</p>
-@if (!Model.KeySet) { <p class="warn" role="alert">No key for files is set, so none can be stored. Set CTRACK_FILES_KEY on the server and keep a copy in your password manager (docs/documents.md).</p> }
+@if (!Model.KeySet) { <p class="warn" role="alert">No key for files is set, so none can be stored. The next release makes one by itself (docs/documents.md).</p> }
 else if (!Model.Settings.Open) { <p class="warn" role="alert">Files can't be stored yet: no backup of the server has included them. Make one under <a asp-page="/Backups">Backups</a>, or allow it without one below.</p> }
 @if (Model.Saved) { <p class="ok" role="status">The settings have been saved.</p> }
 @if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }

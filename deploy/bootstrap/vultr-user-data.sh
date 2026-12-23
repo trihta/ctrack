@@ -327,7 +327,10 @@ if ask "Set up encrypted offsite backups now?"; then
   read -r -p "healthchecks.io ping URL to alert on missed backups (Enter to skip): " hc
   line="0 3 * * * /opt/ctrack/backup.sh >> /opt/ctrack/backup.log 2>&1"
   [ -n "$hc" ] && line="$line && curl -fsS -m 10 --retry 3 $hc > /dev/null"
-  ( sudo -u deploy crontab -l 2>/dev/null | grep -v 'backup.sh' ; echo "$line" ) | sudo -u deploy crontab -
+  # What else is in the crontab stays. "|| true": there may be none yet, or nothing but the old backup line.
+  other=$(sudo -u deploy crontab -l 2>/dev/null | grep -v 'backup.sh' || true)
+  printf '%s\n' ${other:+"$other"} "$line" | sudo -u deploy crontab -
+  sudo -u deploy crontab -l | grep -F '/opt/ctrack/backup.sh' > /dev/null || { echo "ERROR: the nightly backup could not be added to the crontab of deploy."; exit 1; }
   echo "Nightly backup at 03:00 installed. Run /opt/ctrack/backup.sh once after the first deploy."
 fi
 

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
-import { date, dateTime, minorToInput, money, monthYear, parseMoney, receiptDateWarning, today } from "../format";
+import { amountProblem, date, dateTime, decimal, minorToInput, money, monthYear, parseMoney, parseQuantity, receiptDateWarning, today } from "../format";
 import type { Bill } from "../bill";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
@@ -145,12 +145,13 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
     setOn(r.purchasedOn ?? today());
     setTotal(minorToInput(r.totalMinor));
     setCurrency(r.currency ?? "");
-    setLines(r.lines.map((l: ScanLine) => ({ text: l.text, qty: String(l.qty), total: minorToInput(l.totalMinor) })));
+    setLines(r.lines.map((l: ScanLine) => ({ text: l.text, qty: String(Math.abs(l.qty)), total: minorToInput(l.totalMinor) })));
   }, [scan.data?.result]);
 
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
   const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
   const keeping = useAction(() => api.post(`/api/receipts/scans/${id}/keep`), [["scan", id], ["documents"]]);
+  const retry = useAction(() => api.post(`/api/receipts/scans/${id}/retry`), [["scan", id], ["scans"]]);
   const apply = useAction(
     async (b: object) => {
       const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
@@ -167,10 +168,15 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 
   if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
   const s = scan.data;
-  const sum = lines.reduce((t, l) => t + (parseMoney(l.total) ?? 0), 0);
+  const named = lines.filter((l) => l.text.trim());
+  const sum = named.reduce((t, l) => t + (parseMoney(l.total) ?? 0), 0);
+  // Nothing that can't be read is saved as zero.
+  const bad = named.find((l) => parseMoney(l.total) === null || parseQuantity(l.qty) === null);
+  const unreadable = total.trim() && parseMoney(total) === null ? `Total: ${amountProblem(total)}`
+    : bad ? `${bad.text}: ${parseMoney(bad.total) === null ? amountProblem(bad.total) : "enter a quantity above zero"}` : null;
   const result = () => ({
     store, purchasedOn: on, totalMinor: parseMoney(total), currency: currency || null,
-    lines: lines.filter((l) => l.text.trim()).map((l) => ({ text: l.text, qty: parseFloat(l.qty.replace(",", ".")) || 1, totalMinor: parseMoney(l.total) ?? 0 })),
+    lines: named.map((l) => ({ text: l.text, qty: parseQuantity(l.qty)!, totalMinor: parseMoney(l.total)! })),
   });
 
   return (
@@ -195,6 +201,8 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
+      {s.status === "failed" && !s.imagePurgedAt && <div className="row"><button type="button" className="small" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>Read again</button></div>}
+      <ErrorText error={retry.error} />
       {(s.status === "read" || s.status === "applied") && !applied && (
         <>
           <div className="fields">
@@ -219,12 +227,13 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
               </tbody>
             </table>
           </div>
+          {s.status === "read" && unreadable && <p className="error">{unreadable}</p>}
           <p className={parseMoney(total) === sum ? "muted" : "warn"}>Items add up to {money(sum, currency || undefined)}{parseMoney(total) !== sum ? " — check the total or the items" : ""}</p>
           {s.status === "read" && (
             <>
               <div className="row">
                 <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>Add item</button>
-                <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending}>Save corrections</button>
+                <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending || !!unreadable}>Save corrections</button>
               </div>
               {suggestion.needed && <p className="muted small">The receipt is in {currency}, {paying?.name} in {paying?.currency}. {suggestion.hint} Enter what really left the account.</p>}
               <div className="fields">
@@ -250,7 +259,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                 <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Keep the photo in Documents</label>
                 <button
                   className="primary"
-                  disabled={!accountId || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
+                  disabled={!accountId || !!unreadable || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
                   onClick={async () => {
                     await save.mutateAsync(result());
                     const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null, paidMinor: suggestion.needed ? parseMoney(left) : null });
@@ -290,22 +299,47 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const [state, setState] = useState(lines);
-  const match = useAction((b: { lineId: number; productId: string }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true }), [["stock"], ["products"], ["shopping"]]);
+  // An item counted by weight or volume: one piece on the receipt can be 250 g of it.
+  const [asked, setAsked] = useState<{ id: number; productId: string; unit: string; size: string } | null>(null);
+  const [wrong, setWrong] = useState("");
+  const match = useAction((b: { lineId: number; productId: string; packQty?: number }) => api.post(`/api/receipt-lines/${b.lineId}/match`, { productId: b.productId, learn: true, packQty: b.packQty ?? null }), [["stock"], ["products"], ["shopping"]]);
+  const items = state.filter((l) => l.totalMinor > 0); // discounts and returned deposits aren't
+  const save = (id: number, productId: string, packQty?: number) => match.mutate({ lineId: id, productId, packQty }, {
+    onSuccess: () => {
+      setAsked(null);
+      const p = products.data?.find((x) => x.id === productId);
+      setState(state.map((x) => (x.id === id ? { ...x, matched: true, productName: p?.name ?? "", unit: p?.unit ?? null, packQty: packQty ?? null } : x)));
+    },
+  });
   return (
     <div className="stack">
-      <p className="pos"><b>Added to the ledger.</b> {state.filter((l) => l.matched).length} of {state.length} items recognised.</p>
+      <p className="pos"><b>Added to the ledger.</b> {items.filter((l) => l.matched).length} of {items.length} items recognised.</p>
       <div className="list">
         {state.map((l) => (
           <div key={l.id}>
             <span>{l.text} <span className="muted">{money(l.totalMinor, currency || undefined)}</span></span>
-            {l.matched ? <span className="chip green">{l.productName}</span> : (
+            {l.matched ? <span className="chip green">{l.productName}{l.packQty !== null && l.packQty !== 1 && `, ${decimal(l.packQty)} ${l.unit} each`}</span>
+              : l.totalMinor <= 0 ? <span className="muted small">{l.totalMinor < 0 ? "Discount or return" : "Free"}</span>
+              : asked?.id === l.id ? (
+              <form className="row" onSubmit={(e) => {
+                e.preventDefault();
+                const size = parseQuantity(asked.size);
+                if (size === null) return setWrong(`Enter how much one piece is in ${asked.unit}`);
+                setWrong("");
+                save(l.id, asked.productId, size);
+              }}>
+                <label className="row small">One piece on the receipt is <input inputMode="decimal" value={asked.size} onChange={(e) => setAsked({ ...asked, size: e.target.value })} style={{ width: 80 }} autoFocus required /> {asked.unit}</label>
+                <button className="small primary" disabled={match.isPending}>Save</button>
+                <button type="button" className="small" onClick={() => setAsked(null)}>Cancel</button>
+              </form>
+            ) : (
               <select aria-label={`Product for ${l.text}`} defaultValue="" style={{ width: "auto" }}
                 onChange={(e) => {
                   const productId = e.target.value;
                   if (!productId) return;
-                  match.mutate({ lineId: l.id, productId }, {
-                    onSuccess: () => setState(state.map((x) => (x.id === l.id ? { ...x, matched: true, productName: products.data?.find((p) => p.id === productId)?.name ?? "" } : x))),
-                  });
+                  const unit = products.data?.find((p) => p.id === productId)?.unit ?? "pcs";
+                  if (unit === "pcs") return save(l.id, productId);
+                  setAsked({ id: l.id, productId, unit, size: decimal(l.packs[unit] ?? null) });
                 }}>
                 <option value="">Match to item…</option>
                 {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -314,6 +348,7 @@ function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }
           </div>
         ))}
       </div>
+      {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={match.error} />
     </div>
   );

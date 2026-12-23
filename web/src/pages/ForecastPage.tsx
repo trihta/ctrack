@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type ForecastDetail, type ForecastKind, type ForecastRow } from "../api";
 import { byPart, changes, dueBy, partNames, passed, sum, totals } from "../forecast";
-import { minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
+import { amountProblem, minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
 import { Icon } from "../icons";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName } from "../ui";
 import { EditForecast, periodOf, type Skipped } from "./Forecasts";
@@ -56,7 +56,7 @@ export function ForecastPage() {
         <div className="stats">
           {(["income", "expense", "saving"] as const).map((k) => {
             const due = dueBy(of[k].comparable, share);
-            const real = sum(of[k].actual);
+            const real = Math.round(sum(of[k].actual));
             const good = k === "expense" ? real <= due : real >= due;
             return (
               <div key={k}><span>{kindNames[k]} up to today</span><b>{show(real)}</b>
@@ -70,7 +70,7 @@ export function ForecastPage() {
       {d.leftOut.length > 0 && <p className="warn">Without entries in {d.leftOut.join(", ")}: there is no exchange rate for them.</p>}
 
       {d.oldRates.length > 0 && <p className="muted">{d.oldRates.join(", ")} is converted at an old rate, because no newer one is published.</p>}
-      {d.rows.some((r) => r.kind === "saving" && !r.balances) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
+      {d.rows.some((r) => r.kind === "saving" && !r.balances && !r.gone) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
       {skipped && <p className="card" role="status">Not in this plan, but in the period before: {[skipped.incomeMinor !== 0 && `income of ${show(skipped.incomeMinor)}`, skipped.expenseMinor !== 0 && `expenses of ${show(skipped.expenseMinor)}`, skipped.currencies.length > 0 && `everything in ${skipped.currencies.join(", ")}, which has no exchange rate`].filter(Boolean).join(", ")}. These entries have no category, an archived one{f.communityId ? ", or details that not everyone may see" : ""}.</p>}
 
       <div className="split">
@@ -93,7 +93,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
     <td key={n} className="num">{planned && show(planned[i])}{share[i] > 0 && <div className="muted small">{real ? show(real[i]) : "—"}</div>}</td>
   ));
   const ends = (kind: ForecastKind, planned: number[] | null, real: number[] | null) => {
-    const [plan, is] = [planned ? sum(planned) : 0, real ? sum(real) : 0];
+    const [plan, is] = [planned ? sum(planned) : 0, real ? Math.round(sum(real)) : 0];
     const left = plan - is;
     return (
       <>
@@ -127,7 +127,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
                 return line(r.id, kind, (
                   <>
                     {f.canEdit ? <button type="button" className="linklike" aria-label={`Change ${name}`} onClick={() => onOpen({ row: r })}>{name}</button> : name}
-                    {r.group && <span className="muted small"> all of the group</span>}
+                    {r.group && <span className="muted small"> all of the group</span>}{r.gone && <span className="muted small"> deleted</span>}
                     {goal !== undefined && <div className="muted small">{show(r.balances![r.balances!.length - 1])} of {show(goal)}</div>}
                   </>
                 ), r.amounts, real, open !== null && "row" in open && open.row.id === r.id);
@@ -170,7 +170,7 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
   // Spread so that the parts add up to exactly the total: the cents that don't divide go to the first parts.
   const spread = () => {
     const minor = parseMoney(total);
-    if (minor === null || (minor < 0 && kind !== "saving")) return setWrong("Enter the total as an amount, e.g. 5400");
+    if (minor === null || (minor < 0 && kind !== "saving")) return setWrong(amountProblem(total, "Enter the total as an amount, e.g. 5400"));
     setWrong("");
     const [each, over] = [Math.trunc(minor / names.length), Math.abs(minor % names.length)];
     setAmounts(names.map((_, i) => minorToInput(each + (i < over ? Math.sign(minor) : 0))));
@@ -182,7 +182,7 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
       e.preventDefault();
       const minor = amounts.map((a) => (a.trim() ? parseMoney(a) : 0));
       const bad = minor.findIndex((m) => m === null || (m < 0 && kind !== "saving"));
-      if (bad >= 0) return setWrong(`${names[bad]}: enter an amount, e.g. 450`);
+      if (bad >= 0) return setWrong(`${names[bad]}: ${amountProblem(amounts[bad], "enter an amount, e.g. 450")}`);
       if (!row && !what) return setWrong(kind === "saving" ? "Choose the account" : "Choose a category or a group");
       setWrong("");
       save.mutate({ amounts: minor as number[] }, { onSuccess: onClose });
@@ -214,7 +214,7 @@ function RowForm({ d, open, onClose }: { d: ForecastDetail; open: Exclude<Open, 
           </div>
         ))}
       </div>
-      <p className="muted">In all {money(sum(amounts.map((a) => parseMoney(a) ?? 0)), f.currency)}</p>
+      <p className="muted">In all {amounts.some((a) => a.trim() && parseMoney(a) === null) ? "—" : money(sum(amounts.map((a) => parseMoney(a) ?? 0)), f.currency)}</p>
       <div className="row">
         <button className="primary" disabled={save.isPending}>Save</button>
         {row && <button type="button" className="danger" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: onClose })}>Remove row</button>}
