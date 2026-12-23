@@ -5,6 +5,10 @@
 - Projects: every line has its buttons. To list puts it on your purchase list with one click. Bought enters it in the ledger, counts it in the project and marks it, in one step; or it takes an entry you have already, or only marks it.
 - Projects: the arrow before a line opens its offers right there, with price, difference to the cheapest, a note and files. Files can be attached to lines, too.
 - **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
+- Adding and editing work the same way everywhere: the button is in the top right corner of the page, and the form opens beside the list. Escape or Cancel closes it.
+- The panel with the form is wider on big screens. Drag its left edge to change the width; cTrack remembers it in this browser. A double-click on the edge gives the usual width back.
+- Long lists have pages of 25, 50 or 100 rows. Search, filters and sums still cover everything. All your scanned receipts can be reached now, not only the newest 50.
+- Settings: "Receipt reading" is now "Agent - OCR" and "Backups" is "Agent - Backup". An agent or computer that was revoked can be deleted from the list; receipts and copies stay.
 - Assets: say how the value changes. It stays the same, loses value evenly over the years you use it, or changes by a percentage a year, up or down. If you know better, enter what it is worth. Assets can be changed now, too.
 - An asset's cost per month has the value it loses in it, and is divided by the months you have had it. What it gained since you bought it is shown apart.
 - Loans with interest: enter the rate and how long it runs, or the instalment. cTrack shows the next instalment, the interest still to come and the whole plan. New rates and extra repayments change it.

@@ -30,10 +30,13 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await signIn(page, "alice");
 
   await page.goto("/accounts");
-  const create = page.locator("section", { has: page.getByRole("heading", { name: "New account" }) });
+  await page.getByRole("button", { name: "New account" }).click();
+  const create = page.getByRole("form", { name: "New account" });
+  await expect(create.getByLabel("Name")).toBeVisible();
   await create.getByLabel("Name").fill("Everyday");
   await create.getByLabel("Opening balance").fill("100,00");
-  await create.getByRole("button", { name: "Create" }).click();
+  await create.getByRole("button", { name: "Save" }).click();
+  await expect(create).toHaveCount(0);
   await expect(page.getByText("Everyday").first()).toBeVisible();
 
   await shot(page, "accounts");
@@ -80,10 +83,12 @@ test("consumables and shopping list", async ({ page }) => {
 
   await page.goto("/pantry"); // the old address still works
   await expect(page).toHaveURL(/\/consumables$/);
-  const add = page.locator("section", { has: page.getByRole("heading", { name: "Add stock" }) });
+  await page.getByRole("button", { name: "Add stock" }).click();
+  const add = page.getByRole("form", { name: "Add stock" });
   await add.getByLabel("Item").selectOption({ label: "Milk 1 l" });
   await add.getByRole("button", { name: "Add", exact: true }).click();
   const stock = page.locator("section", { has: page.getByRole("heading", { name: "In stock" }) });
+  await expect(add).toHaveCount(0);
   await expect(stock.getByText("Milk 1 l")).toBeVisible();
   await shot(page, "consumables");
 
@@ -136,21 +141,25 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await signIn(page, "carol");
 
   await page.goto("/inventory");
-  await page.getByText("Add an item").click();
-  await page.getByLabel("Name").fill("Apartment");
-  await page.getByLabel("Price").fill("150000");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "New asset" }).click();
+  const asset = page.getByRole("form", { name: "New asset" });
+  await asset.getByLabel("Name").fill("Apartment");
+  await asset.getByLabel("Price").fill("150000");
+  await asset.getByRole("button", { name: "Save" }).click();
+  await expect(asset).toHaveCount(0);
   await page.getByRole("cell", { name: /Apartment/ }).click();
   await expect(page.getByRole("heading", { name: "Attached costs" })).toBeVisible();
   await shot(page, "inventory");
 
   await page.goto("/communities");
-  await page.getByLabel("Name").fill("Home");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("button", { name: "New community" }).click();
+  await page.getByRole("form", { name: "New community" }).getByLabel("Name").fill("Home");
+  await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Open Home" }).click();
   await expect(page.getByRole("heading", { name: /^Home/ })).toBeVisible();
-  await page.getByLabel("Invite by email").fill("dave@example.test");
-  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  await page.getByRole("form", { name: "Invite someone" }).getByLabel("Email").fill("dave@example.test");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(page.getByText(/Waiting: dave@example.test/)).toBeVisible();
   await shot(page, "communities");
 
@@ -163,7 +172,7 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.goto("/communities");
   await page.getByRole("link", { name: "Open Home" }).click();
   await expect(page.getByRole("row", { name: "Assets 1 0" })).toBeVisible();
-  await page.getByText("Delete Home").click();
+  await page.getByRole("button", { name: "Delete Home" }).click();
   await expect(page.getByText("1 asset", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete for good" })).toBeDisabled();
   await shot(page, "community-owned");
@@ -176,6 +185,8 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await shot(page, "receipts");
 
   await page.goto("/agents");
+  await expect(page.getByRole("heading", { name: "Agent - OCR" })).toBeVisible();
+  await page.getByRole("button", { name: "New agent" }).click();
   await page.getByLabel("Name for this computer").fill("Home PC");
   await page.getByRole("button", { name: "Get pairing code" }).click();
   await expect(page.locator("pre.cmd")).toContainText("ctrack-agent pair");
@@ -219,7 +230,7 @@ test("a receipt with an older date is flagged and can be found in the ledger", a
   const edit = page.getByRole("form", { name: "Edit entry" });
   const now = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
   await edit.getByLabel("Date").fill(now);
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toHaveCount(0);
   await page.goto("/ledger");
   await expect(page.getByRole("row", { name: /Old shop/ })).toBeVisible();
@@ -452,6 +463,7 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await expect(form.getByLabel("From account").locator("option:checked")).toHaveText("Wallet");
   await expect(form.getByLabel("Who sees the details")).toHaveValue("amount_only");
   await page.goto("/accounts");
+  await page.getByRole("button", { name: "New account" }).click();
   await expect(page.getByLabel("Currency")).toHaveValue("USD");
 });
 
@@ -511,6 +523,81 @@ test("being signed out in the middle of a form loses nothing", async ({ page }) 
   await expect(form).toBeVisible({ timeout: 15_000 });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Typed before/ })).toBeVisible();
+});
+
+test("the panel: focus, Escape, its width, and lists with pages", async ({ page }) => {
+  test.skip(test.info().project.name === "phone", "on phones the panel is the whole screen");
+  await signIn(page, "rok");
+  for (let i = 0; i < 28; i++) await ok(page, "POST", "/api/payees", { name: `Contact ${String(i).padStart(2, "0")}` });
+  await page.goto("/settings/lists?list=payees");
+  const open = page.getByRole("button", { name: "New contact" });
+  const form = page.getByRole("form", { name: "New contact" });
+  await open.click();
+  await expect(form.getByLabel("Name")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // What was typed is not lost by a stray key.
+  await open.click();
+  await form.getByLabel("Name").fill("Half typed");
+  page.once("dialog", (d) => d.dismiss());
+  await page.keyboard.press("Escape");
+  await expect(form.getByLabel("Name")).toHaveValue("Half typed");
+
+  // Wider with the arrow keys, and as wide on another page.
+  const panel = page.locator(".panel");
+  const width = async () => Math.round((await panel.boundingBox())!.width);
+  const usual = await width();
+  await page.getByRole("separator", { name: "Width of the panel" }).press("ArrowLeft");
+  await page.getByRole("separator", { name: "Width of the panel" }).press("ArrowLeft");
+  expect(await width()).toBe(usual + 40);
+  await page.goto("/accounts");
+  await page.getByRole("button", { name: "New account" }).click();
+  expect(await width()).toBe(usual + 40);
+  await page.getByRole("separator", { name: "Width of the panel" }).dblclick();
+  expect(await width()).toBe(usual);
+
+  // Pages: shown when there is more than one, kept while a row is edited.
+  await page.goto("/settings/lists?list=payees");
+  await expect(page.locator("tbody tr")).toHaveCount(28);
+  const pages = page.getByRole("navigation", { name: "Pages of the list" });
+  await expect(pages).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("ctrack.pageSize", "25"));
+  await page.reload();
+  await expect(pages).toContainText("1-25 of 28");
+  await pages.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await page.getByRole("button", { name: "Edit Contact 27" }).click();
+  await page.getByRole("form", { name: "Edit contact" }).getByLabel("Name").fill("Contact 27, changed");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Contact 27, changed/ })).toBeVisible();
+  await expect(pages).toContainText("26-28 of 28");
+});
+
+test("agents and backup computers: paired, revoked, deleted", async ({ page }) => {
+  await signIn(page, "tone");
+  const agent = await ok(page, "POST", "/agent/pair", { code: (await ok(page, "POST", "/api/agents/pairing", { name: "Reader" })).code });
+  await ok(page, "POST", "/agent/backup/pair", { code: (await ok(page, "POST", "/api/backups/pairing", { name: "Keeper" })).code });
+  expect(agent.agentId).toBeTruthy();
+  for (const [path, title, name] of [["/settings/receipts", "Agent - OCR", "Reader"], ["/settings/backups", "Agent - Backup", "Keeper"]]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const card = page.getByRole("group", { name });
+    await card.getByRole("button", { name: "Settings" }).click();
+    const form = page.getByRole("form", { name: `Settings, ${name}` });
+    await form.getByLabel("Paused").check();
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    page.on("dialog", (d) => void d.accept());
+    await card.getByRole("button", { name: "Revoke" }).click();
+    await expect(card).toContainText("revoked");
+    await shot(page, `revoked-${name}`);
+    await card.getByRole("button", { name: "Delete" }).click();
+    await expect(card).toHaveCount(0);
+    page.removeAllListeners("dialog");
+  }
 });
 
 test("the menu names the modules", async ({ page }) => {

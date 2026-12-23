@@ -132,7 +132,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .show-sm { display: none; }
 .wide-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .card.selected { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
-.row.between { justify-content: space-between; }
+.row.between { flex-wrap: nowrap; justify-content: space-between; }
 .row.bottom { margin-top: auto; }
 .steps { padding-left: 20px; margin: 0; }
 @container main (max-width: 760px) { .hide-sm { display: none; } .show-sm { display: block; } }
@@ -142,6 +142,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .pager select { width: auto; min-height: 36px; }
 .scroll, .list, .lines, .cards { scroll-margin-top: 73px; }
 .page-head { min-height: 44px; }
+.page-head > h1 { flex-basis: auto; }
 .stepper { display: flex; border: 1px solid var(--edge); border-radius: 6px; }
 .stepper button, .stepper input { border: 0; background: transparent; }
 .stepper button { width: 44px; padding: 0; }
