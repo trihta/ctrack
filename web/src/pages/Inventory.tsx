@@ -6,6 +6,7 @@ import { amountProblem, date, money, parseMoney, today } from "../format";
 import { createIn, startHome } from "../home";
 import { ItemForm } from "../ItemForm";
 import { Pager, usePages, useServerPages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, GiveTo, Loading, Money, useAction, useHomeName } from "../ui";
 
@@ -22,15 +23,16 @@ export function Inventory() {
     items.data?.filter((i) => i.parentId === parent).forEach((i) => { ordered.push({ item: i, depth }); add(i.id, depth + 1); });
   add(null, 0);
   const { shown, pages } = usePages(ordered);
+  const io = useImportExport()({ list: "assets", ids: ordered.map((o) => o.item.id) });
   const selected = open && "id" in open ? open.id : null;
 
   return (
     <main className="page">
-      <PageHead title="Assets"><NewButton onClick={() => setOpen({ what: "new" })}>New asset</NewButton></PageHead>
-      <Split id={open ? `${open.what}:${selected}` : ""} onClose={close} panel={
+      <PageHead title="Assets">{io.button}<NewButton onClick={() => setOpen({ what: "new" })}>New asset</NewButton></PageHead>
+      <Split {...io.split({ id: open ? `${open.what}:${selected}` : "", onClose: close, panel:
         !open ? null : open.what === "new" ? <ItemForm items={items.data ?? []} onClose={close} />
           : <ItemPanel id={open.id} what={open.what} items={items.data ?? []} onOpen={(what) => setOpen({ what, id: open.id })} onClose={close} />
-      }>
+      })}>
         {items.isLoading ? <Loading /> : shown.length ? (
           <div className="section">
             <div className="scroll">

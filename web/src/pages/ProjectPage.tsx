@@ -7,6 +7,7 @@ import { Attached } from "../documents";
 import { date, decimal, money, today } from "../format";
 import { Icon } from "../icons";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { PageHead, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction } from "../ui";
 import { BuyForm, LineForm, seenHint, useAssign } from "./ProjectForms";
@@ -26,12 +27,14 @@ export function ProjectPage() {
   const status = useAction((state: Project["status"]) => api.put(`/api/projects/${id}/status`, { state }), keys);
   const remove = useAction(() => api.del(`/api/projects/${id}`), []);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${id}/sections/order`, { ids }), keys);
+  const importExport = useImportExport();
 
   if (detail.isLoading) return <main className="page"><Loading /></main>;
   if (!detail.data) return <main className="page"><h1>Project not found</h1><p><Link to="/projects">All projects</Link></p></main>;
   const { project: p, sections, lines, spending, lastList } = detail.data;
   const canEdit = p.canEdit && p.status !== "done";
   const chosen = open && "line" in open ? lines.find((l) => l.id === open.line) : undefined;
+  const io = importExport({ list: "project-lines", ids: lines.map((l) => l.id), into: p.id, canImport: canEdit });
   const panel = () => {
     if (!open || !canEdit) return null;
     if (open.form === "project") return <ProjectForm project={p} onClose={close} onSaved={close} />;
@@ -45,12 +48,13 @@ export function ProjectPage() {
       <p className="small"><Link to="/projects">Projects</Link></p>
       <PageHead title={<>{p.name} <span className={statusChips[p.status]}>{statusNames[p.status]}</span></>}>
         {p.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${p.name} with its estimate? This can't be undone.`) && remove.mutate(undefined, { onSuccess: () => go("/projects") })}>Delete</button>}
+        {io.button}
         {canEdit && <button type="button" onClick={() => setOpen({ form: "project" })}>Edit</button>}
         {p.canEdit && p.status === "planning" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>Start</button>}
         {p.canEdit && p.status === "active" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("done")}>Finish</button>}
         {p.canEdit && p.status === "done" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>Open again</button>}
       </PageHead>
-      <Split id={open ? `${open.form} ${chosen?.id ?? ""}` : ""} onClose={close} panel={panel()}>
+      <Split {...io.split({ id: open ? `${open.form} ${chosen?.id ?? ""}` : "", onClose: close, panel: panel() })}>
         {(p.startsOn || p.endsOn || p.note) && <p className="muted">{[p.startsOn && `From ${date(p.startsOn)}`, p.endsOn && `by ${date(p.endsOn)}`].filter(Boolean).join(", ")}{(p.startsOn || p.endsOn) && p.note ? ". " : ""}{p.note}</p>}
         <ErrorText error={status.error ?? remove.error ?? order.error} />
         <Figures project={p} onBudget={canEdit ? () => setOpen({ form: "project" }) : undefined} />

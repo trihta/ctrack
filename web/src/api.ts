@@ -13,7 +13,7 @@ const plain: Record<number, string> = {
 };
 const noText = (status: number) => plain[status] ?? (status >= 500 ? "The server can't answer now. Try again in a moment." : `That didn't work (${status}).`);
 
-async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>, onHeaders?: (h: Headers) => void): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>, onHeaders?: (h: Headers) => void, blob?: boolean): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   let payload: BodyInit | undefined;
   if (method !== "GET") headers["X-Ctrack-Csrf"] = "1";
@@ -36,6 +36,7 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
     throw new ApiError(res.status, message || noText(res.status));
   }
   onHeaders?.(res.headers);
+  if (blob) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("json") ? await res.json() : await res.text()) as T;
@@ -60,6 +61,16 @@ export const api = {
   /** One file as the whole body. Its name goes in a header, because addresses end up in logs. */
   upload: <T = unknown>(url: string, file: File, baseVersion?: string) =>
     request<T>("POST", url, file, { "X-File-Name": encodeURIComponent(file.name), ...(baseVersion && { "X-Base-Version": baseVersion }) }),
+  /** A file to import, with what the person chose about it. Nothing is saved by this. */
+  read: <T>(url: string, file: File, options: object) => request<T>("POST", url, file, { "X-Import": encodeURIComponent(JSON.stringify(options)) }),
+  /** A file made by the server, handed to the browser's downloads. */
+  download: async (url: string, body: unknown) => {
+    let name = "ctrack";
+    const file = await request<Blob>("POST", url, body, undefined, (h) => { name = /filename="?([^";]+)/.exec(h.get("Content-Disposition") ?? "")?.[1] ?? name; }, true);
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  },
   del: <T = unknown>(url: string) => request<T>("DELETE", url),
 };
 
@@ -243,3 +254,21 @@ export interface Preferences {
   defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
   own: DefaultSettings; system: DefaultSettings;
 }
+
+// ---------- import and export ----------
+export interface ImportField { key: string; title: string; type: "text" | "date" | "money" | "number" | "yesno" | "choice"; required: boolean; words: Record<string, string> | null }
+export interface ImportChoice { columns: Record<string, number>; dates: string; decimal: string }
+export interface ImportQuestion { kind: "dates" | "decimal"; example: string; answers: [string, string][] }
+/** What a file would do. Lists have values by field; the ledger has rows of its own kind. */
+export interface ImportPreview<Row> {
+  format: string; fields: ImportField[] | null; headings: [string, string][] | null; choice: ImportChoice | null; questions: ImportQuestion[]; layout: string | null; rows: Row[];
+  account?: string; guessed?: boolean; statement?: string | null; statements?: { account: string; currency: string | null; rows: number }[] | null;
+  balance?: { on: string; statementMinor: number; oursMinor: number } | null;
+}
+export interface ListRow { n: number; status: "new" | "there" | "problem"; problem: string | null; hint: string | null; values: Record<string, string | number | boolean> }
+export interface LedgerRow {
+  n: number; status: "new" | "there" | "deleted" | "same" | "other-side" | "problem"; clear: boolean; problem: string | null; hint: string | null; account: string; ref: string; on: string; minor: number;
+  payee: string | null; note: string | null; category: string | null; other: string | null; otherMinor: number | null; refund: boolean; tags: string[];
+  entry: string | null; entryOn: string | null; entryName: string | null; entryAccount: string | null;
+}
+export interface PastImport { id: string; list: string; format: string; made: number; linked: number; createdAt: string; undoneAt: string | null; kept: number | null; account: string | null }

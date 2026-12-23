@@ -17,6 +17,9 @@ export function money(minor: number | null | undefined, currency = defaultCurren
     ? new Intl.NumberFormat(locale, { style: "currency", currency, useGrouping: "always", minimumFractionDigits: 2 }) : format).format(cents / 100);
 }
 
+/** Does the person write 12,50? Then their spreadsheet expects semicolons between the columns of a CSV. */
+export const decimalComma = () => new Intl.NumberFormat(locale).format(1.5).includes(",");
+
 /** The largest amount the server keeps. */
 const largest = 100_000_000_000_000;
 

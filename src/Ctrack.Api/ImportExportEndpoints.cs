@@ -14,8 +14,9 @@ namespace Ctrack.Api;
 /// <param name="Comma">The person writes 12,50: then a CSV has semicolons between the columns.</param>
 /// <param name="Into">The project or forecast the rows belong to.</param>
 /// <param name="Accounts">The accounts the ledger shows.</param>
+/// <param name="Year">For the ledger without ids: all of this year.</param>
 /// <param name="Template">Only the headings.</param>
-public sealed record ExportListBody(Guid[]? Ids, string? Format, bool Comma = false, Guid? Into = null, Guid[]? Accounts = null, bool Template = false);
+public sealed record ExportListBody(Guid[]? Ids, string? Format, bool Comma = false, Guid? Into = null, Guid[]? Accounts = null, bool Template = false, int? Year = null);
 
 /// <summary>What the person has chosen about a file; travels in a header, because the body is the file.</summary>
 /// <param name="Account">Where the entries go when the file doesn't say.</param>
@@ -56,6 +57,7 @@ public static partial class ImportExportEndpoints
         {
             if (b.Format is not ("xlsx" or "csv" or "ofx") || b.Format == "ofx" && list != "ledger") return Task.FromResult(Results.BadRequest("Choose Excel or CSV"));
             if (b.Ids?.Length > ImportLimits.Rows) return Task.FromResult(Results.BadRequest("Up to 20 000 rows can be exported at once. Choose a shorter period."));
+            if (b.Year is < 1970 or > 2200) return Task.FromResult(Results.BadRequest("Choose a year"));
             return Run(ctx, db, async (c, t) =>
             {
                 var today = await TodayAsync(c, t);
@@ -185,7 +187,8 @@ public static partial class ImportExportEndpoints
         if (list == "ledger")
         {
             (name, columns) = ("Ledger", [.. ListDefinition.LedgerWritten.Select(k => ListDefinition.Ledger.First(f => f.Key == k))]);
-            rows = b.Template ? [] : await Cmd(c, t, ListDefinition.LedgerSql).P("ids", b.Ids ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("accounts", b.Accounts ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid).RowsAsync();
+            rows = b.Template ? [] : await Cmd(c, t, ListDefinition.LedgerSql).P("ids", b.Year is null ? b.Ids ?? [] : null, NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("accounts", b.Accounts ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+                .P("from", new DateOnly(b.Year ?? 2000, 1, 1), NpgsqlDbType.Date).P("to", new DateOnly(b.Year ?? 2000, 12, 31), NpgsqlDbType.Date).RowsAsync();
         }
         else
         {
@@ -207,7 +210,8 @@ public static partial class ImportExportEndpoints
 
     private static async Task<byte[]> OfxAsync(NpgsqlConnection c, NpgsqlTransaction t, ExportListBody b, DateOnly today)
     {
-        var rows = await Cmd(c, t, ListDefinition.OfxSql).P("ids", b.Ids ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("accounts", b.Accounts ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid).RowsAsync();
+        var rows = await Cmd(c, t, ListDefinition.OfxSql).P("ids", b.Year is null ? b.Ids ?? [] : null, NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("accounts", b.Accounts ?? [], NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+                .P("from", new DateOnly(b.Year ?? 2000, 1, 1), NpgsqlDbType.Date).P("to", new DateOnly(b.Year ?? 2000, 12, 31), NpgsqlDbType.Date).RowsAsync();
         var ibans = (await LedgerImport.IbansAsync(c, t)).GroupBy(i => i.Value).ToDictionary(g => g.Key, g => g.First().Key);
         return BankFile.WriteOfx(rows.GroupBy(r => (Guid)r["account"]!).Select(g =>
         {

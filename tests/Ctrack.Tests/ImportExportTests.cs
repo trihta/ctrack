@@ -71,7 +71,8 @@ public class ImportExportTests
         Assert.True(p.GetProperty("guessed").GetBoolean());
         await SaveAsync(c, p);
         p = await ReadAsync(c, "ledger", U($":20:X\n:25:{Own}EUR\n:28C:1\n:60F:C261130EUR0,00\n:61:2612021202D35,20NTRFX//OTHER\n:86:Elektro\n:62F:C261205EUR248,40\n"));
-        Assert.Equal((["same"], true), (States(p), p.GetProperty("rows")[0].GetProperty("clear").GetBoolean()));
+        Assert.Equal(["same"], States(p));
+        Assert.True(p.GetProperty("rows")[0].GetProperty("clear").GetBoolean());
 
         // Deleted here: it doesn't come back by itself, but it can.
         var kino = (await EntriesAsync(c, main)).Single(e => e["amountMinor"].GetInt64() == 400)["id"].GetGuid();
@@ -104,7 +105,8 @@ public class ImportExportTests
         // The first statement can't know the other account yet; the second says whose number that is.
         await SaveAsync(c, await ReadAsync(c, "ledger", gone, new { account = main, sure = true }));
         var p = await ReadAsync(c, "ledger", came, new { account = savings, sure = true });
-        Assert.Equal((["other-side"], true, "Main"), (States(p), p.GetProperty("rows")[0].GetProperty("clear").GetBoolean(), p.GetProperty("rows")[0].GetProperty("entryAccount").GetString()));
+        Assert.Equal(["other-side"], States(p));
+        Assert.Equal((true, "Main"), (p.GetProperty("rows")[0].GetProperty("clear").GetBoolean(), p.GetProperty("rows")[0].GetProperty("entryAccount").GetString()));
         await SaveAsync(c, p);
         Assert.Equal((-30_000, 30_000), (await BalanceAsync(c, main), await BalanceAsync(c, savings)));
         Assert.Equal("transfer", Assert.Single(await EntriesAsync(c, main))["kind"].GetString());

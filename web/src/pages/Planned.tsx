@@ -9,6 +9,7 @@ import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { PayPlanned } from "../loans";
 import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
@@ -44,21 +45,22 @@ export function Planned() {
   const close = () => setPanel(null);
   const nextBill = () => setBills(bills.slice(1));
   const { shown, pages } = usePages(list);
+  const io = useImportExport()({ list: "planned", ids: list.filter((p) => !p.series).map((p) => p.id) }); // a loan's instalments come from its plan
   const name = (id: string | null) => accounts.data?.find((a) => a.id === id)?.name;
   const owed = Object.entries(loans.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + Math.max(-a.balanceMinor, 0) }), {}));
   const belongs = (p: Plan) => p.series ? p.itemName ?? "" : name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
 
   return (
     <main className="page">
-      <PageHead title="Planned"><NewButton onClick={() => { setBills([]); setPanel({ kind: "new" }); }}>New planned cost</NewButton></PageHead>
-      <Split id={bills.length ? `bill:${bills.length}` : panel ? `${panel.kind}:${"id" in panel ? panel.id : ""}` : ""} onClose={bills.length ? nextBill : close} panel={
+      <PageHead title="Planned">{io.button}<NewButton onClick={() => { setBills([]); setPanel({ kind: "new" }); }}>New planned cost</NewButton></PageHead>
+      <Split {...io.split({ id: bills.length ? `bill:${bills.length}` : panel ? `${panel.kind}:${"id" in panel ? panel.id : ""}` : "", onClose: bills.length ? nextBill : close, panel:
         bills.length > 0 ? (
           <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []} onNext={nextBill} />
         ) : panel?.kind === "new" ? <PlanForm accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
           : chosen?.series ? <PayPlanned key={chosen.id + chosen.nextDue} plan={chosen} onClose={close} />
           : chosen && panel?.kind === "edit" ? <PlanForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
           : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null
-      }>
+      })}>
       <div className="stats">
         <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
         <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>

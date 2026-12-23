@@ -214,14 +214,15 @@ public sealed record ListDefinition(string Key, string Name, Field[] Fields, str
         from app.entries e join lateral (select e.account_id = any (@accounts) as away) s on true
         left join app.accounts a on a.id = e.account_id left join app.accounts t on t.id = e.to_account_id
         left join app.entry_details d on d.entry_id = e.id left join app.categories c on c.id = d.category_id
-        where e.id = any (@ids) and (e.account_id = any (@accounts) or e.to_account_id = any (@accounts)) order by array_position(@ids, e.id)
+        where (e.id = any (@ids) or @ids::uuid[] is null and e.occurred_on between @from and @to) and (e.account_id = any (@accounts) or e.to_account_id = any (@accounts))
+        order by array_position(@ids, e.id), e.occurred_on desc, e.created_at desc, e.id
         """;
 
     /// <summary>The same for OFX: every account on its own, so a transfer between two of them is in both.</summary>
     public const string OfxSql = """
         select x.account, a.name, a.currency::text as currency, a.type, app.balance_before(a.id, (max(x.on) over (partition by x.account)) + 1) as closing, x.id, x.on, x.minor, d.payee_text as payee, d.note
-        from (select e.id, e.occurred_on as on, e.account_id as account, case when e.kind = 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e where e.id = any (@ids) and e.account_id = any (@accounts)
-              union all select e.id, e.occurred_on, e.to_account_id, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e where e.id = any (@ids) and e.to_account_id = any (@accounts)) x
+        from (select e.id, e.occurred_on as on, e.account_id as account, case when e.kind = 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e where (e.id = any (@ids) or @ids::uuid[] is null and e.occurred_on between @from and @to) and e.account_id = any (@accounts)
+              union all select e.id, e.occurred_on, e.to_account_id, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e where (e.id = any (@ids) or @ids::uuid[] is null and e.occurred_on between @from and @to) and e.to_account_id = any (@accounts)) x
         join app.accounts a on a.id = x.account left join app.entry_details d on d.entry_id = x.id order by a.name, x.account, x.on, x.id
         """;
 }
