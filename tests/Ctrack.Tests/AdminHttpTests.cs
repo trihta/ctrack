@@ -136,6 +136,16 @@ public partial class AdminHttpTests
         Assert.Contains("User database: reachable", html);
         Assert.Contains("ana@example.com", html);
 
+        // The directory has pages of 50: the oldest user is on the first one only.
+        await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null,
+            "select app.resolve_user('google', 'p' || n, 'p' || n || '@example.com', 'P', true) from generate_series(1, 50) n");
+        var first = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
+        Assert.Contains("1-50 of 51", first);
+        Assert.Contains("ana@example.com", first);
+        var second = await (await client.GetAsync("/?number=2")).Content.ReadAsStringAsync();
+        Assert.Contains("51-51 of 51", second);
+        Assert.DoesNotContain("ana@example.com", second);
+
         // System defaults: a value outside the lists is refused, a valid one is saved and audited.
         var bad = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "QQQ", ["Visibility"] = "account", ["LedgerShowsAll"] = "false", ["Locale"] = "sl-SI" });
         Assert.Contains("Choose a value from each list", await bad.Content.ReadAsStringAsync());

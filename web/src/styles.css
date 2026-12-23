@@ -106,7 +106,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .split:has(> .panel) > .main { container: main / inline-size; }
 .split > .panel { position: sticky; top: 73px; flex: none; width: clamp(320px, min(228px + 16.1vw, 40%), 640px); }
 .split > .panel:focus { outline: none; }
-.panel > .inside { max-height: calc(100vh - 89px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.panel > .inside { container: panel / inline-size; max-height: calc(100vh - 89px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .panel > .inside > .card { border: 0; }
 .grab { position: absolute; z-index: 1; left: -18px; top: 0; bottom: 0; width: 18px; cursor: col-resize; touch-action: none; }
 .grab::after { content: ""; position: absolute; left: 7px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--edge); }
@@ -135,6 +135,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .row.between { flex-wrap: nowrap; justify-content: space-between; }
 .row.bottom { margin-top: auto; }
 .steps { padding-left: 20px; margin: 0; }
+@container panel (max-width: 520px) { .hide-sm { display: none; } }
 @container main (max-width: 760px) { .hide-sm { display: none; } .show-sm { display: block; } }
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pager .icon:not(:disabled) { color: var(--ink); }
@@ -178,7 +179,7 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 input, select, textarea { font: inherit; font-size: 15px; color: var(--ink); min-height: 44px; border: 1px solid var(--edge); border-radius: 6px; padding: 0 12px; background: #fff; width: 100%; }
 textarea { padding: 10px 12px; min-height: 80px; }
 input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; accent-color: var(--green); }
-input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--edge); background: #fff; color: var(--ink); cursor: pointer; }
 button.primary, .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
 button.primary:hover, .btn.primary:hover { background: var(--green-dark); }
@@ -289,6 +290,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 .btn { text-decoration: none; width: 100%; }
+@media (min-width: 801px) { .row > .btn { width: auto; } }
 /* the real file input lies invisibly over its label, so it keeps focus, keyboard and screen reader support */
 .filebtn { position: relative; width: auto; cursor: pointer; overflow: hidden; }
 .menu .filebtn { width: 100%; }
