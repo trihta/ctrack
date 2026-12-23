@@ -292,7 +292,7 @@ public class SignInTests
             $"insert into app.sign_in_links (token_hash, kind, email, user_id) values (sha256('x'), 'reset', 'ana@example.com', '{ana}')",
             $"insert into app.sessions (token_hash, user_id, method) values (sha256('x'), '{ana}', 'x')", $"update app.users set email_verified = true",
             $"select app.resolve_user('google', 'x', 'x', 'x', true)", $"select app.password_set('{ana}', 'x', null)", $"select app.totp_off('{ana}', null)", $"select app.session_start('{ana}', sha256('x'), 'x', 'x')",
-            $"select app.identity_connect('{ana}', '{ana}', 'google', 'evil', '', false)", "select app.link_accept(sha256('x'), 'x', 'x', '{}')", "select * from app.local_find('ana@example.com', null)", "select app.link_find(sha256('x'))",
+            $"select app.identity_connect('{ana}', '{ana}', 'google', 'evil', '', false, 'x')", "select app.link_accept(sha256('x'), 'x', 'x', '{}')", "select * from app.local_find('ana@example.com', null)", "select app.link_find(sha256('x'))",
             "update app.sign_in_methods set tested_at = now()",
         })
         {
@@ -962,7 +962,7 @@ public class SignInTests
         foreach (var what in new[] { "connect", "confirm" })
         {
             var asked = Read((await bor.PostJsonAsync($"/api/sign-in/{what}/google", new { })).GetProperty("url").GetString()!);
-            Assert.Equal("/profile?signin=failed", await Bring(bor, asked, t => new() { ["id_token"] = t }));
+            Assert.Equal("/?signin_error=failed", await Bring(bor, asked, t => new() { ["id_token"] = t }));
         }
         Assert.Equal(0L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.user_identities where provider = 'google' and subject <> 'g-1'"));
     }
