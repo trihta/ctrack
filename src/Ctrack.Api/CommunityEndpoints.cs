@@ -184,13 +184,14 @@ public static class CommunityEndpoints
         }));
 
         // ---------- share an account with a community ----------
+        // Only its owner, like every record; for an account a community owns, that community's owner and admins set the role.
         api.MapPut("/accounts/{id:guid}/community", (Guid id, AccountCommunityBody b, HttpContext ctx, Db db) =>
         {
             var role = b.Role ?? "contributor";
             if (!AccountCommunityRoles.Contains(role)) return Task.FromResult(Results.BadRequest("Role must be manager, contributor or viewer"));
             return Run(ctx, db, async (c, t) =>
             {
-                var n = await Cmd(c, t, "update app.accounts set community_id = @c, community_role = @r where id = @id")
+                var n = await Cmd(c, t, "update app.accounts set community_id = @c, community_role = @r where id = @id and app.member_role(id) = 'owner'")
                     .P("c", b.CommunityId, NpgsqlDbType.Uuid).P("r", role, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid)
                     .ExecuteNonQueryAsync();
                 if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "account.community", id.ToString(), new { b.CommunityId, role });

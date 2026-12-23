@@ -69,5 +69,5 @@ public sealed partial class BarcodeLookupJob(NpgsqlDataSource data, HttpClient h
     }
 
     private static string? Text(JsonElement e, string property) =>
-        e.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+        e.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s.Length > 300 ? s[..300] : s : null;
 }

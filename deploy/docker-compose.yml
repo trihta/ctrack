@@ -25,7 +25,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       retries: 20
-    networks: [backend]
+    networks: [backend, admindb]
     shm_size: 128mb
 
   migrator:
@@ -112,7 +112,8 @@ services:
       - "${ADMIN_BIND:-127.0.0.1}:8081:8080"
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, adminnet, gatenet]
+    # Not on "backend": the API and the worker, which face the internet, must not reach the console.
+    networks: [admindb, adminnet, gatenet]
 
   # The only service that can reach Docker, which is as good as root on this server. It lets the admin console, and nobody else,
   # list this project's containers, read their logs and restart some of them (docs/security-privacy.md, "The Docker gate").
@@ -139,6 +140,7 @@ services:
     restart: unless-stopped
     environment:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
+      CTRACK_ADMIN_HOST: ${CTRACK_ADMIN_HOST:-${CTRACK_DOMAIN}}
       CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
       CTRACK_ADMIN_ALLOW: ${CTRACK_ADMIN_ALLOW:-127.0.0.1/32}
     ports:
@@ -157,6 +159,8 @@ services:
 networks:
   backend:
     internal: true   # Postgres is unreachable from outside and has no internet access
+  admindb:
+    internal: true   # only the admin console and Postgres
   edge: {}
   adminnet: {}
   gatenet:

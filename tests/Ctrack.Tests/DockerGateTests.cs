@@ -200,6 +200,24 @@ public class DockerGateTests
     }
 
     [Theory]
+    [InlineData("GET /api/barcodes/3838800012345 failed", "GET /api/barcodes/(hidden) failed")]
+    [InlineData("GET https://world.openfoodfacts.org/api/v2/product/3838800012345.json", "GET https://world.openfoodfacts.org/api/v2/product/(hidden).json")]
+    [InlineData("no user ana.novak+x@example.co.uk here", "no user (hidden) here")]
+    [InlineData("/x/ana%40example.com/y", "/x/(hidden)/y")]
+    [InlineData("paid to SI56192001234567892.", "paid to (hidden).")]
+    [InlineData("paid to SI56 1920 0123 4567 892 today", "paid to (hidden) today")]
+    [InlineData("sent ctra_Ab-1_x and ctrb_9Zz", "sent (hidden) and (hidden)")]
+    [InlineData("GET https://ana:pa/ss@w@host.example/path", "GET https://(hidden)@host.example/path")]
+    [InlineData("read tcp 172.18.0.7:443->203.0.113.9:5555: i/o timeout", "read tcp 172.18.0.7:443->(hidden):5555: i/o timeout")]
+    [InlineData("from 2001:db8::7 to ::1 and [fd00::2]:80", "from (hidden) to ::1 and [fd00::2]:80")]
+    // What an admin needs stays.
+    [InlineData("dial tcp 172.18.0.5:8080: connect: connection refused", "dial tcp 172.18.0.5:8080: connect: connection refused")]
+    [InlineData("at 10:20:30 on 2026-12-23, entry 6b1f0c1e-1111-4222-8333-123456789012, Npgsql 10.0.1", "at 10:20:30 on 2026-12-23, entry 6b1f0c1e-1111-4222-8333-123456789012, Npgsql 10.0.1")]
+    [InlineData("Now listening on: http://[::]:8080", "Now listening on: http://[::]:8080")]
+    [InlineData("GET /api/entries/12345678-1111-4222-8333-123456789012", "GET /api/entries/12345678-1111-4222-8333-123456789012")]
+    public void Who_someone_is_and_what_they_buy_is_hidden(string raw, string clean) => Assert.Equal(clean, LogText.Secrets(raw));
+
+    [Theory]
     [InlineData("\u001b[31mred\u001b[0m", "red")]
     [InlineData("\u001b]0;title\u0007text\u001b(B", "text")]
     [InlineData("\u001b]8;;https://x\u001b\\link", "link")]

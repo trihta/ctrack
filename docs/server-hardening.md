@@ -46,6 +46,7 @@ Instead of a VPN, the admin console can be served by Caddy at `https://<domain>:
 - The console's login page is one firewall rule away from the internet instead of behind a VPN key. Add a **Vultr firewall group** rule allowing TCP 8443 only from the same IPs, so unlisted traffic never reaches the server.
 - A home connection's public IP can change. Then you are locked out of the console (not out of SSH): update `CTRACK_ADMIN_ALLOW` in `/opt/ctrack/.env` and run `docker compose up -d caddy admin`.
 - `security-live` checks from GitHub's machines that port 8443 drops them.
+- **A name of its own for the console** (optional, better): browsers keep cookies per name, not per port, so under the app's name the console's cookie is also sent to the app. Make a DNS record such as `console.example.com` for the same server, put `CTRACK_ADMIN_HOST=console.example.com` into `/opt/ctrack/.env`, run `docker compose up -d caddy`, and open `https://console.example.com:8443` from then on. Caddy gets the certificate by itself. The name appears in public certificate lists, so it is no secret; the allowlist protects it.
 
 ## Updates
 

@@ -81,6 +81,7 @@ public static class SignIn
 
         var email = p.FindFirst("email")?.Value ?? p.FindFirst("preferred_username")?.Value ?? "";
         var name = p.FindFirst("name")?.Value ?? "";
+        if (name.Length > 300) name = name[..300]; // as much as the database takes
         var emailVerified = SignInPolicy.EmailVerified(scheme, p.FindFirst("email_verified")?.Value, p.FindFirst("tid")?.Value, config);
 
         var data = ctx.HttpContext.RequestServices.GetRequiredService<NpgsqlDataSource>();
@@ -116,6 +117,13 @@ public static class SignIn
             ctx.Fail("Account disabled");
         }
     }
+
+    /// <summary>
+    /// Where to go after signing in: only a path on this site, otherwise the start page. Browsers read a backslash as a slash and leave
+    /// out tabs and line breaks, so an address with any of them is refused as a whole.
+    /// </summary>
+    public static string LocalAddress(string? address) =>
+        address is ['/', ..] && address is not ['/', '/', ..] && address.Length <= 2000 && !address.Any(ch => ch == '\\' || char.IsControl(ch)) ? address : "/";
 
     internal static List<string> Split(string? value) =>
         (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();

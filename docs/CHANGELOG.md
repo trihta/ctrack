@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Sharing is stricter: only the owner of a record or an account decides who it is shared with. Whoever leaves a community or an account takes along what they shared there, and details shown to chosen people end when they no longer see the entry.
+- A private purchase leaves no trace on shared things: the shop's name for an item is remembered only for you, and a line on a shared list is ticked off by a receipt only when the others see the entry too.
+- Texts and requests have a limit, far above what anyone types. The words found inside files count as space.
+- Searching inside files stops after a while with very many files, and says so.
+- Pages that are extremely long or nested are shown without formatting.
+- **If you run a server:** the admin console and the services that face the internet are on separate networks now. A release can also go back to an earlier version by itself (docs/operations.md, Rollback).
 - Admin console › Services and Logs: see how cTrack's parts are doing, restart one that is stuck, and read what they have written down. People's data is taken out of the logs first, and only a small service of its own can reach Docker.
 - Admin console › Database: size, what is running and what is stuck, a button to stop one query, and a look into technical tables. Never into what people have stored.
 - **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.

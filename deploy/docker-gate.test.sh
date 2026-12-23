@@ -45,7 +45,18 @@ from gatenet --post-data '' http://docker-gate:8080/services/postgres/restart ||
 [ "$before" != "$(docker inspect -f '{{.State.StartedAt}}' ctrack-postgres-1)" ] || fail "postgres was not restarted"
 
 # Nobody else: not the network of the database, not the internet's side; and it can't get out itself.
-from backend "http://docker-gate:8080/health" > /dev/null 2>&1 && fail "reachable from the backend network"
+for network in backend admindb; do
+  from "$network" "http://docker-gate:8080/health" > /dev/null 2>&1 && fail "reachable from the network $network"
+done
+# The services that face the internet share no network with the console or the gate; the console still has one with the database.
+docker compose config --format json | python3 -c '
+import json, sys
+n = {name: set(s["networks"]) for name, s in json.load(sys.stdin)["services"].items()}
+assert not n["api"] & (n["admin"] | n["docker-gate"]), "api"
+assert not n["worker"] & (n["admin"] | n["docker-gate"]), "worker"
+assert not n["caddy"] & n["docker-gate"] and n["admin"] & n["docker-gate"] == {"gatenet"}, "gate"
+assert n["admin"] & n["postgres"] == {"admindb"}, "admin"
+' || fail "the networks are not apart"
 [ -z "$(docker port ctrack-docker-gate-1)" ] || fail "it has a published port"
 [ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.Privileged}}' ctrack-docker-gate-1)" = "true [ALL] false" ] || fail "it has more rights than it should"
 docker compose config | grep -c docker.sock | grep -qx 2 || fail "the socket belongs in one service only"   # source and target

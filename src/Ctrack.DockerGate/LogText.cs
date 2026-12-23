@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -203,6 +204,38 @@ public static partial class LogText
     [GeneratedRegex(@"\b(password|pwd|secret|token|api[-_]?key|authorization|cookie|set-cookie)\b(""?\s*[:=]\s*""?)(?:(?:Bearer|Basic)\s+)?[^\s,""']+", RegexOptions.IgnoreCase)]
     private static partial Regex Secret();
 
+    // "https://name:password@host". The password can have an @ or a slash in it, so up to the last @ of the word.
+    [GeneratedRegex(@"://[^\s/:@]*:[^\s""'<>]*@")]
+    private static partial Regex UserInAddress();
+
+    [GeneratedRegex(@"\bctr[ab]_[A-Za-z0-9_-]+")]
+    private static partial Regex Token();
+
+    [GeneratedRegex(@"[\p{L}\p{N}._%+-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+", RegexOptions.IgnoreCase)]
+    private static partial Regex Email();
+
+    // Capitals, together or in groups of four, as banks write it.
+    [GeneratedRegex(@"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b")]
+    private static partial Regex Iban();
+
+    // A number as a part of an address: a barcode says what someone buys.
+    [GeneratedRegex(@"(?<=/)\d{8,14}(?![\w-])")]
+    private static partial Regex Barcode();
+
+    [GeneratedRegex(@"(?<![\w.:-]|Version=)(?:\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)|(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:]|\.\d))")]
+    private static partial Regex Address();
+
+    /// <summary>A visitor's address goes. The server's own networks stay: they say which service didn't answer.</summary>
+    private static string HideVisitor(Match m)
+    {
+        if (!IPAddress.TryParse(m.Value, out var ip)) return m.Value;   // a time, for example
+        var b = ip.GetAddressBytes();
+        var own = IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)
+            || (b.Length == 4 ? b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and < 32) || (b[0] == 192 && b[1] == 168)
+                              : ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal);
+        return own ? m.Value : Hidden;
+    }
+
     /// <summary>
     /// Hides quoted values, but not the names of tables, columns and constraints. A value can have quotes in it as well, so
     /// everything from the first one to the last quote of the line goes.
@@ -231,6 +264,12 @@ public static partial class LogText
         }
     }
 
-    /// <summary>What comes after the "?" of an address (a search, a sign-in code), passwords and tokens.</summary>
-    public static string Secrets(string text) => Secret().Replace(QueryString().Replace(text, "?" + Hidden), "$1$2" + Hidden);
+    /// <summary>What comes after the "?" of an address (a search, a sign-in code), passwords, tokens, and what tells who someone is or what they buy.</summary>
+    public static string Secrets(string text)
+    {
+        text = UserInAddress().Replace(QueryString().Replace(text, "?" + Hidden), "://" + Hidden + "@");
+        text = Token().Replace(Secret().Replace(text, "$1$2" + Hidden), Hidden);
+        text = Iban().Replace(Email().Replace(text, Hidden), Hidden);
+        return Address().Replace(Barcode().Replace(text, Hidden), HideVisitor);
+    }
 }

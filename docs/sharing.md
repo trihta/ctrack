@@ -1,15 +1,15 @@
 # Sharing and communities
 Summary: People share through communities (a household, a family, a building, a club) or directly on one account. A community can also own accounts, assets and lists itself. Per-entry privacy applies on top.
-Code: db/migrations/0006_communities.sql, 0013_community_ownership.sql, src/Ctrack.Api/CommunityEndpoints.cs, web/src/home.ts, web/src/pages/CommunityPage.tsx
+Code: db/migrations/0006_communities.sql, 0013_community_ownership.sql, 0029_security_fixes.sql, src/Ctrack.Api/CommunityEndpoints.cs, web/src/home.ts, web/src/pages/CommunityPage.tsx
 Related: security-privacy.md (how it is enforced), inventory.md, receipt-agent.md
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Communities
 
 - Anyone can create a community and becomes its **owner**.
 - Owners and **admins** invite people by email (`POST /api/communities/{id}/invites`). The invitee sees the invitation after signing in with that email (`GET /api/invitations`) and accepts or declines. Invitations expire after 14 days.
 - Roles: **owner** (one, cannot be removed; can pass the community on to another member and becomes an admin), **admin** (manages members and invitations), **member** (uses and edits shared things), **viewer** (read-only).
-- Members can leave at any time; admins can remove members. Leaving removes access to everything of the community immediately, and what they shared with it (their own accounts, lists, receipt agent) leaves with them.
+- Members can leave at any time; admins can remove members. Leaving removes access to everything of the community immediately, and what they shared with it (their own accounts, lists, receipt agent, and records shared on single accounts there) leaves with them. The same goes for leaving a single account.
 - Only the owner deletes a community. What it owns is deleted with it, entries included, so the app lists it first and asks (`DELETE /api/communities/{id}` answers 409 until `?withEverything=true`). What members shared stays theirs, and so do their own planned costs, purchase lines and forecast rows about something that is deleted: they lose the link, and a forecast row keeps the name (`forecast_rows.label`, 0027). A transfer between a personal account and a deleted one becomes an expense or income on the personal account, so its balance does not change.
 - A person can be in several communities (e.g. "Home" and "Holiday house").
 
@@ -32,15 +32,15 @@ Accounts, categories, payees, locations and their types, assets, items (products
 
 | Thing | Shared with | Field |
 |---|---|---|
-| Account | individual people (`account_members`, roles owner/manager/contributor/viewer) and/or one community (`accounts.community_id` + `community_role`) | `PUT /api/accounts/{id}/community` |
-| Categories, payees, locations, items (assets), products, recurring costs, shopping list | the members of one account (`shared_account_id`) or one community (`community_id`), or nobody (personal) | `communityId` in the create/update body |
+| Account | individual people (`account_members`, roles owner/manager/contributor/viewer) and/or one community (`accounts.community_id` + `community_role`) | `PUT /api/accounts/{id}/community`, only by the account's owner; managers add and remove people |
+| Categories, payees, locations, items (assets), products, recurring costs, shopping list | the members of one account (`shared_account_id`) or one community (`community_id`), or nobody (personal) | `communityId`, `sharedAccountId` in the create/update body. Only the owner changes them; from others `sharedAccountId` is ignored. What a community owns has no `sharedAccountId` |
 | Receipt agent | its owner, plus one community | `PUT /api/agents/{id}` |
 
 On an account shared with a community, members get the account's `community_role` (default *contributor*); community viewers are never more than viewer. On a personal account, a direct membership overrides the community role; on one the community owns, the community role decides and direct membership is for people outside it (e.g. an accountant).
 
 ## Per-entry privacy
 
-Whoever adds an entry chooses who sees its details: everyone on the account, *amount only* (others see "Private entry" and the amount), or specific people. This applies to community members exactly as to direct members, and also hides what the entry is attached to (items, receipt, stock).
+Whoever adds an entry chooses who sees its details: everyone on the account, *amount only* (others see "Private entry" and the amount), or specific people. This applies to community members exactly as to direct members, and also hides what the entry is attached to (items, receipt, stock). A purchase others can't see, also one from an account that isn't shared, doesn't tick off lines on a shared purchase list: tick them by hand.
 
 One exception: on an account the community owns, its owner and admins see the details of every entry made since it became the community's, because they answer for that money. Entries hidden before the hand-over stay hidden. The community page says so.
 

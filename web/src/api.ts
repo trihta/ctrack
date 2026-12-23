@@ -13,7 +13,7 @@ const plain: Record<number, string> = {
 };
 const noText = (status: number) => plain[status] ?? (status >= 500 ? "The server can't answer now. Try again in a moment." : `That didn't work (${status}).`);
 
-async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>, onHeaders?: (h: Headers) => void): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   let payload: BodyInit | undefined;
   if (method !== "GET") headers["X-Ctrack-Csrf"] = "1";
@@ -35,6 +35,7 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
     }
     throw new ApiError(res.status, message || noText(res.status));
   }
+  onHeaders?.(res.headers);
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("json") ? await res.json() : await res.text()) as T;
@@ -43,6 +44,12 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
 export const api = {
   get: <T>(url: string) => request<T>("GET", url),
   post: <T = unknown>(url: string, body: unknown = {}) => request<T>("POST", url, body),
+  /** Words inside documents. Complete is false when there is more text than one search looks at. */
+  searchDocuments: async (text: string) => {
+    let complete = true;
+    const found = await request<{ id: string; around: string }[]>("POST", "/api/documents/search", { text }, undefined, (h) => { complete = !h.has("X-Search-Incomplete"); });
+    return { found, complete };
+  },
   put: <T = unknown>(url: string, body: unknown) => request<T>("PUT", url, body),
   /** One file as the whole body. Its name goes in a header, because addresses end up in logs. */
   upload: <T = unknown>(url: string, file: File, baseVersion?: string) =>

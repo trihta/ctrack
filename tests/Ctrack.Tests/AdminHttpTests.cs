@@ -67,6 +67,15 @@ public partial class AdminHttpTests
     }
 
     [Fact]
+    public async Task A_removed_admin_or_a_new_password_ends_sessions_within_a_minute()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, _) = await StartAsync();
+        Assert.True(factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityStampValidatorOptions>>().Value.ValidationInterval <= TimeSpan.FromMinutes(1));
+        await factory.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Pages_require_sign_in()
     {
         if (TestDatabase.SuperConnectionString is null) return;

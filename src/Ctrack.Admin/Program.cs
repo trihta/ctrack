@@ -27,6 +27,9 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
     .AddEntityFrameworkStores<AdminIdentityDb>()
     .AddDefaultTokenProviders();
 
+// A changed password or a removed admin ends the sessions there are within a minute, not after half an hour.
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "ctrack_admin";

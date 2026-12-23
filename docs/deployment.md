@@ -10,14 +10,14 @@ Last updated: 2026-12-23
 
 | Service | Image | Networks | Published |
 |---|---|---|---|
-| postgres | `postgres:17` | backend (internal, no internet) | nothing |
+| postgres | `postgres:17` | backend, admindb (internal, no internet) | nothing |
 | migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits |
 | backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | `ctrack-api` | backend, edge | through Caddy only |
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
-| admin | `ctrack-admin` | backend, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
+| admin | `ctrack-admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
 | docker-gate | `ctrack-docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
-| caddy | `caddy:2` | edge | 80, 443/tcp, 443/udp |
+| caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
@@ -31,11 +31,13 @@ All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 |---|---|---|
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax. **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker-gate**: the Docker gate with the real stack file and Docker: what it gives out and refuses, who reaches it, and that PostgreSQL logs no contents (`deploy/docker-gate.test.sh`). **docker**: builds all five images. |
 | `backup-agent.yml` | pull requests that change it; by hand; tag `backup-v*` | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
-| `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR; then, after approval in the `production` environment: builds the web app, copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. |
+| `release.yml` | by hand, or a tag `v*` | Builds and pushes the images tagged with the commit SHA and `latest` to GHCR, and builds the web app in a job without secrets; then, after approval in the `production` environment, a job that has the server's key and runs nothing it downloaded copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. With a `version` it goes back to that release instead of building one (operations.md, Rollback). |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens, updates or closes an issue labelled `security`. Needs the repository variable `CTRACK_DOMAIN`. |
 | `agent.yml` | pull requests touching the agent, tags `agent-v*`, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model; before a release also the Windows one. Pull requests keep both as artifacts for 7 days; tags (or *publish*) make a GitHub release (receipt-agent.md). |
 | `agent-windows.yml` | pull requests changing the agent | The agent's own tests on Windows, and a PDF opened by the published programs. |
 | `receipt-reading.yml` | pushes changing how receipts are read or the pinned model programs, by hand | Measures how well the real model reads made-up receipts (testing.md). |
+
+Every action is pinned to a commit, with its version in a comment; Dependabot raises both. Secrets belong only into steps of a job that runs no package of others.
 
 Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Take patch and minor updates; hold major versions (.NET 11, Npgsql 11, OpenCvSharp 5) for a deliberate upgrade. The three OpenCvSharp packages must have the same version.
 

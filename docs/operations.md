@@ -56,8 +56,9 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 ### Rollback
 
 1. Find the previous good commit SHA (GitHub › Actions › release runs, or `git log`).
-2. `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
-   Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, so name the services: `docker compose up -d api worker backup admin caddy`.
+2. GitHub › Actions › **release** › Run workflow, put the full SHA under *version*, and approve `production`. It builds no images, but takes that version's stack files along, so also a version with other services than today's (before the Docker gate, for example) starts as it did then.
+   Without GitHub, on the server: `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=<sha>/' .env && docker compose up -d`
+   Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, and the server still has today's stack file, so name the services: `docker compose up -d api worker backup admin caddy`.
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
 
