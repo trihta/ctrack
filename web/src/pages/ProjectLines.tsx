@@ -177,6 +177,7 @@ function ToList({ line, last, pending, onPick }: { line: ProjectLine; last: Proj
 /** The offers of a line, compared in place. The chosen one gives the line its price. */
 function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: Project; canEdit: boolean }) {
   const [editing, setEditing] = useState<string | null>(null); // an offer's id, or "new"
+  const [picked, setPicked] = useState<string | null>(null); // answers the click at once; the server follows
   const choose = useAction((id: string) => api.put(`/api/project-offers/${id}/chosen`, {}), keys);
   const total = (o: Offer) => Math.round(l.qty * o.unitPriceMinor);
   const cheapest = Math.min(...l.offers.map(total));
@@ -189,7 +190,7 @@ function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: 
           <tbody>
             {l.offers.map((o) => (
               <tr key={o.id}>
-                <td><input type="radio" name={`offer-${l.id}`} checked={o.chosen} disabled={!canEdit || choose.isPending} onChange={() => choose.mutate(o.id)} aria-label={`Choose ${o.name}`} /></td>
+                <td><input type="radio" name={`offer-${l.id}`} checked={picked ? picked === o.id : o.chosen} disabled={!canEdit || choose.isPending} onChange={() => { setPicked(o.id); choose.mutate(o.id, { onSettled: () => setPicked(null) }); }} aria-label={`Choose ${o.name}`} /></td>
                 <td>
                   <b>{o.name}</b>{o.link && <> <a className="small" href={o.link} target="_blank" rel="noopener noreferrer">Link</a></>}
                   {o.note && <div className="muted small note">{o.note}</div>}

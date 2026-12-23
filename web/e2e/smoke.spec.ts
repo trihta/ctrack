@@ -698,7 +698,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(pay).toHaveCount(0);
   await page.goto("/projects");
   await page.getByRole("link", { name: "Open Kitchen" }).click();
-  await expect(stat("Committed")).toContainText(/400[.,]00 .* paid so far/);
+  await expect(stat("Committed")).toContainText(/400[.,]00\D*paid so far/);
   await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Paid .*400[.,]00/);
 
   // On a purchase list; ticked there, bought here.
@@ -720,7 +720,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await page.goto("/projects");
   await page.getByRole("link", { name: "Open Kitchen" }).click();
   await expect(page.getByRole("button", { name: "Tiles: Bought. Change" })).toBeVisible();
-  await expect(stat("Committed")).toContainText(/495[.,]00 .* paid so far/);
+  await expect(stat("Committed")).toContainText(/495[.,]00\D*paid so far/);
   await expect(page.getByRole("row", { name: /Tile shop/ })).toBeVisible();
   // Tiles are bought for 95 instead of 100; windows are still expected at 900.
   await page.getByText("More figures").click();
