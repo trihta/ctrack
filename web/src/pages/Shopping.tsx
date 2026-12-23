@@ -6,6 +6,8 @@ import { decimal, money, parseQuantity } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
@@ -19,29 +21,31 @@ export function Shopping() {
   const [form, setForm] = useState<"new" | "edit" | null>(null);
   const open = lists.data?.find((l) => l.id === params.get("list")) ?? null;
   const show = (id: string | null) => { setForm(null); setParams(id ? { list: id } : {}, { replace: true }); };
+  const close = () => setForm(null);
   const left = (id: string | null) => items.data?.filter((i) => i.listId === id && !i.done).length ?? 0;
 
   if (items.isLoading || lists.isLoading) return <main className="page"><Loading /></main>;
   return (
     <main className="page">
-      <div className="head"><h1>Purchase lists</h1><button className="primary" onClick={() => setForm("new")}><Icon name="plus" size={18} />New list</button></div>
-      <ErrorText error={items.error ?? lists.error} />
-      {form === "new" && <ListForm list={null} onClose={() => setForm(null)} onSaved={show} />}
-      <div className="split">
-        <nav className="listnav" aria-label="Purchase lists">
-          {[{ id: null, name: "General" }, ...(lists.data ?? [])].map((l) => (
-            <button key={l.id ?? "general"} type="button" aria-current={(open?.id ?? null) === l.id ? "true" : undefined} onClick={() => show(l.id)}>
-              <span>{l.name}</span><span className="chip">{left(l.id)}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="main">
-          {form === "edit" && open
-            ? <ListForm key={open.id} list={open} onClose={() => setForm(null)} onSaved={() => setForm(null)} />
-            : <Lines key={open?.id ?? "general"} list={open} lists={lists.data ?? []} items={(items.data ?? []).filter((i) => i.listId === (open?.id ?? null))} onEdit={() => setForm("edit")} onDeleted={() => show(null)} />}
+      <PageHead title="Purchase lists"><NewButton onClick={() => setForm("new")}>New list</NewButton></PageHead>
+      <Split id={form === "edit" ? `${open?.id}` : "new"} onClose={close} panel={
+        form === "new" ? <ListForm list={null} onClose={close} onSaved={show} /> : form === "edit" && open && <ListForm key={open.id} list={open} onClose={close} onSaved={close} />
+      }>
+        <ErrorText error={items.error ?? lists.error} />
+        <div className="lists">
+          <nav className="listnav" aria-label="Purchase lists">
+            {[{ id: null, name: "General" }, ...(lists.data ?? [])].map((l) => (
+              <button key={l.id ?? "general"} type="button" aria-current={(open?.id ?? null) === l.id ? "true" : undefined} onClick={() => show(l.id)}>
+                <span>{l.name}</span><span className="chip">{left(l.id)}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="open">
+            <Lines key={open?.id ?? "general"} list={open} lists={lists.data ?? []} items={(items.data ?? []).filter((i) => i.listId === (open?.id ?? null))} onEdit={() => setForm("edit")} onDeleted={() => show(null)} />
+          </div>
         </div>
-      </div>
       <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks off known items and adds them to your consumables.</p>
+      </Split>
     </main>
   );
 }
@@ -51,14 +55,12 @@ function ListForm({ list, onClose, onSaved }: { list: ShoppingList | null; onClo
   const [community, setCommunity] = useState(startHome(list, useDefaults().defaultCommunityId));
   const save = useAction((b: object) => (list ? saveIn("shopping-list", `/api/shopping-lists/${list.id}`, list.id, b, community, list) : createIn("shopping-list", "/api/shopping-lists", b, community)), keys);
   return (
-    <form className="card" aria-label={list ? "Edit list" : "New list"} onSubmit={(e) => { e.preventDefault(); save.mutate({ name }, { onSuccess: (id) => onSaved(id) }); }}>
+    <PanelForm title={list ? "Edit list" : "New list"} onClose={onClose} pending={save.isPending} error={save.error} onSubmit={() => save.mutate({ name }, { onSuccess: (id) => onSaved(id) })}>
       <div className="fields">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Weekend, Hardware store…" /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={list} />
       </div>
-      <div className="row"><button className="primary" disabled={save.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -84,6 +86,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
     // The error is shown through save.error.
     save.mutateAsync({ item: i, done }).catch(() => undefined).finally(() => setTicks(({ [i.id]: _, ...rest }) => rest));
   };
+  const { shown, pages } = usePages(sort.rows);
   const ticked = items.filter((i) => isDone(i) && i.canEdit);
 
   return (
@@ -92,7 +95,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
         <div><h2>{list?.name ?? "General"}</h2><p className="muted small">{list ? `Belongs to: ${home(list)}` : "Consumables below their minimum are added here automatically. Ticked lines disappear after a week."}</p></div>
         <span className="row">
           {ticked.length > 0 && <button className="small" disabled={remove.isPending} onClick={() => remove.mutate(ticked.map((i) => i.id))}>Delete ticked</button>}
-          {list?.canEdit && <button className="small" onClick={onEdit}>Edit list</button>}
+          {list?.canEdit && <button type="button" className="small" onClick={onEdit}>Edit list</button>}
           {list?.canDelete && <button className="small danger" disabled={drop.isPending} onClick={() => {
             if (window.confirm(items.length ? `Delete ${list.name} and its ${items.length} ${items.length === 1 ? "line" : "lines"}?` : `Delete ${list.name}?`)) drop.mutate(list.id, { onSuccess: onDeleted });
           }}>Delete list</button>}
@@ -115,9 +118,9 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
       )}
       {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={add.error ?? save.error ?? remove.error ?? order.error ?? drop.error} />
-      {items.length === 0 ? <Empty>Nothing on this list.</Empty> : (
+      {items.length === 0 ? <Empty>Nothing on this list yet. Type what to buy above.</Empty> : (<>
         <ul className="lines">
-          {sort.rows.map((i) => (
+          {shown.map((i) => (
             <li key={i.id} data-sort={i.id} className={`${isDone(i) ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
               {i.canEdit && items.length > 1
                 ? <button type="button" className="icon grip" aria-label={`Move ${i.text}`} title="Drag, or press the arrow keys" {...sort.handle(i.id)}><Icon name="grip" size={18} /></button>
@@ -149,6 +152,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
             </li>
           ))}
         </ul>
+        <Pager pages={pages} of="lines" /></>
       )}
     </>
   );

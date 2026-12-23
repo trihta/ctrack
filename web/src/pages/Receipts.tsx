@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Account, type AppliedLine, type Category, type Product, type Scan, type ScanLine } from "../api";
@@ -9,6 +9,8 @@ import { CurrencySelect } from "../CurrencySelect";
 import { ContactInput } from "../ContactInput";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { Icon } from "../icons";
+import { Pager, useServerPages } from "../paging";
+import { PageHead, PanelCard, Split } from "../panel";
 import { takeShared } from "../shared";
 import { sendReceipts, type Upload } from "../scans";
 import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
@@ -16,11 +18,8 @@ import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDe
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
 
 export function Receipts() {
-  const scans = useQuery({
-    queryKey: ["scans"],
-    queryFn: () => api.get<Scan[]>("/api/receipts/scans"),
-    refetchInterval: (q) => (q.state.data?.some((s) => s.status === "pending" || s.status === "reading") ? 4000 : false),
-  });
+  const { query: scans, rows, pages } = useServerPages<Scan>(["scans"], "/api/receipts/scans", (r) => (r?.some((s) => s.status === "pending" || s.status === "reading") ? 4000 : false));
+  const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const [shareError, setShareError] = useState("");
@@ -47,25 +46,26 @@ export function Receipts() {
     setParams({}, { replace: true });
   }, [params, setParams]);
 
+  const close = () => setSelected(null);
   const upload = async (files: File[]) => {
     if (!files.length) return;
     const { sent, bills } = await sendReceipts(files, setUploads);
     setBills((b) => [...b, ...bills]);
-    if (sent.length) {
-      setLastReader(sent[0].reader);
-      setSelected(sent[0].id);
-    }
-    await scans.refetch();
+    if (sent.length) setLastReader(sent[0].reader);
+    // One is reviewed at once. With several the list and what became of each file come first.
+    if (files.length === 1 && sent.length === 1) setSelected(sent[0].id);
+    pages.go(0); // the newest are there
+    await qc.invalidateQueries({ queryKey: ["scans"] });
   };
 
   return (
     <main className="page">
-      <h1>Receipts</h1>
-      <div className="card">
-        <div className="row">
-          <Link to="/scan" className="btn primary only-sm"><Icon name="camera" size={18} />Scan</Link>
-          <FileButton label="Add files" disabled={uploading} onFiles={upload} />
-        </div>
+      <PageHead title="Receipts">
+        <Link to="/scan" className="btn primary only-sm"><Icon name="camera" size={18} />Scan</Link>
+        <FileButton label="Add files" primary disabled={uploading} onFiles={upload} />
+      </PageHead>
+      <Split id={selected ?? ""} onClose={close} panel={selected && <Review id={selected} onClose={close} />}>
+      <div className="section">
         <p className="muted">Choose as many files as you like, one receipt or payment slip each: JPEG, PNG or PDF, up to 10 MB. A receipt agent reads PDFs of up to 5 pages from version 0.3.0 on; older ones can't read PDFs. Photos: flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger unless you keep them in Documents, and unused scans after 90 days (the server's admin can change these).</p>
         <ErrorText error={shareError} />
         {offered.length > 0 && (
@@ -89,17 +89,17 @@ export function Receipts() {
           </div>
         )}
       </div>
-      <div className="grid">
-        <Section title="Scans">
-          {scans.isLoading ? <Loading /> : scans.data?.length ? (
+      <Section title="Scans">
+        {scans.isLoading ? <Loading /> : rows.length ? (
+          <>
             <div className="scroll">
               <table>
-                <thead><tr><th>Uploaded</th><th>Merchant</th><th className="num">Total</th><th>Status</th></tr></thead>
+                <thead><tr><th>Merchant</th><th className="hide-sm">Uploaded</th><th className="num">Total</th><th>Status</th></tr></thead>
                 <tbody>
-                  {scans.data.map((s) => (
+                  {rows.map((s) => (
                     <tr key={s.id} className={`clickable${selected === s.id ? " selected" : ""}`} onClick={() => setSelected(s.id)}>
-                      <td>{dateTime(s.createdAt)}</td>
-                      <td>{s.store ?? "—"}</td>
+                      <td><button type="button" className="linklike"><b>{s.store ?? "Not read yet"}</b></button><div className="show-sm small muted">{dateTime(s.createdAt)}</div></td>
+                      <td className="hide-sm muted nowrap">{dateTime(s.createdAt)}</td>
                       <td className="num">{money(s.totalMinor ?? null, s.currency ?? undefined)}</td>
                       <td><span className={statusChip[s.status]}>{s.status}</span></td>
                     </tr>
@@ -107,15 +107,17 @@ export function Receipts() {
                 </tbody>
               </table>
             </div>
-          ) : <Empty>No receipts scanned yet.</Empty>}
-        </Section>
-        {selected ? <Review id={selected} key={selected} onDeleted={() => setSelected(null)} /> : <Section title="Review"><p className="muted">Choose a scan to review it.</p></Section>}
-      </div>
+            <Pager pages={pages} of="scans" />
+          </>
+        ) : <Empty>No receipts scanned yet.</Empty>}
+        <ErrorText error={scans.error} />
+      </Section>
+      </Split>
     </main>
   );
 }
 
-function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+function Review({ id, onClose }: { id: string; onClose: () => void }) {
   const scan = useQuery({
     queryKey: ["scan", id],
     queryFn: () => api.get<Scan>(`/api/receipts/scans/${id}`),
@@ -166,7 +168,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const suggestion = useSuggestion(parseMoney(total), currency || undefined, paying?.currency, on);
   const left = typed ?? suggestion.text;
 
-  if (scan.isLoading || !scan.data) return <Section title="Review"><Loading /></Section>;
+  if (!scan.data) return <PanelCard title="Review" label="Review" onClose={onClose}>{scan.isLoading ? <Loading /> : <ErrorText error={scan.error} />}</PanelCard>;
   const s = scan.data;
   const named = lines.filter((l) => l.text.trim());
   const sum = named.reduce((t, l) => t + (parseMoney(l.total) ?? 0), 0);
@@ -180,24 +182,13 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   });
 
   return (
-    <Section
-      title="Review"
-      actions={
-        <span className="row">
-          <span className={statusChip[s.status]}>{s.status}</span>
-          <button
-            type="button"
-            className="small danger"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm("Delete this scan and its photo? An entry already added to the ledger stays.")) remove.mutate(undefined, { onSuccess: onDeleted });
-            }}
-          >
-            Delete
-          </button>
-        </span>
-      }
-    >
+    <PanelCard title="Review" label="Review" onClose={onClose}>
+      <div className="row between">
+        <span className={statusChip[s.status]}>{s.status}</span>
+        <button type="button" className="small danger" disabled={remove.isPending} onClick={() => {
+          if (window.confirm("Delete this scan and its photo? An entry already added to the ledger stays.")) remove.mutate(undefined, { onSuccess: onClose });
+        }}>Delete</button>
+      </div>
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
@@ -291,7 +282,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         : s.contentType === "application/pdf"
           ? <p><a href={`/api/receipts/scans/${id}/image`} target="_blank" rel="noopener">Open the PDF</a></p> // the browser's own viewer, not inside this page
           : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt="Receipt photo" />}
-    </Section>
+    </PanelCard>
   );
 }
 

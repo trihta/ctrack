@@ -7,9 +7,11 @@ import { ContactInput } from "../ContactInput";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
+import { Pager, usePaging } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
-import { Empty, ErrorText, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
+import { Empty, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
 
 export function Ledger() {
   const [params, setParams] = useSearchParams();
@@ -52,9 +54,11 @@ export function Ledger() {
     next.delete("new");
     setParams(next, { replace: true });
   }, [params, setParams]);
+  const close = () => setPanel(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [kind, setKind] = useState("");
+  const paging = usePaging([month, chosen.map((a) => a.id).join(), search, category, kind].join("|"));
   const edited = list.find((e) => e.id === panel);
   const counts = new Map<string, number>();
   for (const m of months.flatMap((q) => q.data ?? [])) counts.set(m.month, (counts.get(m.month) ?? 0) + m.count);
@@ -71,7 +75,7 @@ export function Ledger() {
   };
 
   if (accounts.isLoading) return <main className="page"><Loading /></main>;
-  if (!accounts.data?.length) return <main className="page"><h1>Ledger</h1><Empty>Create an account first, under <Link to="/accounts">Accounts</Link>.</Empty></main>;
+  if (!accounts.data?.length) return <main className="page"><PageHead title="Ledger" /><Empty>Create an account first, under <Link to="/accounts">Accounts</Link>.</Empty></main>;
 
   const has = (id: string | null) => chosen.some((a) => a.id === id);
   const oneCurrency = currencies.length === 1;
@@ -101,6 +105,7 @@ export function Ledger() {
     && (!category || e.details?.categoryId === category)
     && (!kind || e.kind === kind));
   const filtered = shown.length !== rows.length;
+  const page = paging(shown); // only what is drawn: sums and balances count everything
   const writable = accounts.data.filter((a) => a.role !== "viewer");
   const canAdd = writable.length > 0;
   // Show the account and month the new entry went to, so it never seems to vanish.
@@ -114,16 +119,18 @@ export function Ledger() {
 
   return (
     <main className="page">
-      <div className="head">
-        <h1>{!several ? chosen[0].name : chosen.length === everyAccount.length ? "All accounts" : `${chosen.length} accounts`}</h1>
+      <PageHead title={!several ? chosen[0].name : chosen.length === everyAccount.length ? "All accounts" : `${chosen.length} accounts`}>
         <div className="stepper">
           <button type="button" aria-label="Previous month" onClick={() => set("month", shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
           <input type="month" aria-label="Month" value={month} onChange={(e) => set("month", e.target.value || thisMonth())} />
           <button type="button" aria-label="Next month" onClick={() => set("month", shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
-        {canAdd && <button type="button" className="primary" onClick={() => setPanel("new")}><Icon name="plus" size={16} />New entry</button>}
-      </div>
-
+        {canAdd && <NewButton onClick={() => setPanel("new")}>New entry</NewButton>}
+      </PageHead>
+      <Split id={panel ?? ""} onClose={close} panel={
+        panel === "new" && canAdd ? <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={close} />
+          : edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={close} />
+      }>
       <div className="stats">
         <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b>
           {chosen.some((a) => a.laterMinor !== null) && <span className="muted">{total(chosen.map((a) => ({ currency: a.currency, minor: a.laterMinor ?? a.balanceMinor })))} after entries dated ahead</span>}</div>
@@ -132,8 +139,6 @@ export function Ledger() {
         <div><span>Balance at month end</span><b>{closings.every((q) => q.data) ? total(chosen.map((a, i) => ({ currency: a.currency, minor: closings[i].data!.closingMinor }))) : "—"}</b></div>
       </div>
 
-      <div className="split">
-        <div className="stack main">
           <div className="fields">
             <Field label="Account">
               <AccountPicker accounts={everyAccount} chosen={chosen.map((a) => a.id)}
@@ -152,12 +157,12 @@ export function Ledger() {
               </select>
             </Field>
           </div>
-          {loading ? <Loading /> : shown.length ? (
+          {loading ? <Loading /> : shown.length ? (<div className="section">
             <div className="scroll">
               <table>
                 <thead><tr><th>Date</th><th>Contact</th>{several && <th className="hide-sm">Account</th>}<th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th>{oneCurrency && <th className="num hide-sm">Balance</th>}<th aria-label="Actions" /></tr></thead>
                 <tbody>
-                  {shown.map(({ e, signed, between, balance }) => (
+                  {page.shown.map(({ e, signed, between, balance }) => (
                     <tr key={e.id} className={panel === e.id ? "selected" : undefined}>
                       <td className="nowrap">{date(e.occurredOn)}{e.occurredOn > today() && <div className="warn small">Dated ahead</div>}</td>
                       <td>
@@ -183,7 +188,8 @@ export function Ledger() {
                 </tfoot>
               </table>
             </div>
-          ) : <Empty>{rows.length ? "No entry matches these filters." : "No entries in this month."}</Empty>}
+            <Pager pages={page.pages} of="entries" />
+          </div>) : <Empty>{rows.length ? "No entry matches these filters." : "No entries in this month."}</Empty>}
           {otherMonths.length > 0 && (
             <div className="row">
               <span className="muted">Also in {several ? "these accounts" : "this account"}:</span>
@@ -192,10 +198,7 @@ export function Ledger() {
               ))}
             </div>
           )}
-        </div>
-        {panel === "new" && canAdd && <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={() => setPanel(null)} />}
-        {edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={() => setPanel(null)} />}
-      </div>
+      </Split>
     </main>
   );
 }
@@ -230,8 +233,8 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   }, entryKeys);
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
   return (
-    <form className="card panel" aria-label="Edit entry" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title="Edit entry" onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending} after={<Attached kind="entry" id={entry.id} />}
+      onDelete={() => { if (window.confirm(entry.loanPart ? "Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again." : "Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose }); }} onSubmit={() => {
       const minor = parseMoney(amount);
       if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
@@ -239,7 +242,6 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
       setFormError("");
       save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
     }}>
-      <h3>Edit entry</h3>
       <div className="fields">
         <Field label={arrivedIn ? `Left in ${entry.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         {arrivedIn && <Field label={`Arrived in ${arrivedIn}`}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
@@ -264,17 +266,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
           </select>
         </Field>
       </div>
-      <div className="row">
-        <button className="primary" type="submit" disabled={save.isPending}>Save changes</button>
-        <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" className="danger" disabled={remove.isPending} onClick={() => {
-          if (window.confirm(entry.loanPart ? "Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again." : "Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose });
-        }}>Delete</button>
-      </div>
-      <Attached kind="entry" id={entry.id} />
-      {formError && <p className="error">{formError}</p>}
-      <ErrorText error={save.error ?? remove.error} />
-    </form>
+    </PanelForm>
   );
 }
 
@@ -314,8 +306,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     entryKeys,
   );
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     const minor = parseMoney(amount);
     if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
@@ -334,8 +325,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   };
 
   return (
-    <form className="card panel" onSubmit={submit} aria-label="New entry">
-      <div className="head"><h3>New entry</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>
+    <PanelForm title="New entry" onSubmit={submit} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error}>
         <div className="seg" role="group" aria-label="Kind">
           {(["expense", "income", "transfer"] as const).map((k) => (
             <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k[0].toUpperCase() + k.slice(1)}</button>
@@ -390,10 +380,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             <option value="amount_only">Amount only</option>
           </select>
         </Field>
-        <button className="primary" type="submit" disabled={save.isPending}>Save</button>
       </div>
-      {formError && <p className="error">{formError}</p>}
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }

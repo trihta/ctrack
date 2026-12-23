@@ -41,6 +41,7 @@
             <td class="@(u.Status == "active" ? "ok" : "warn")">@u.Status</td>
             <td>
                 <form method="post" asp-page-handler="Status">
+                    <input type="hidden" name="number" value="@Model.Number">
                     <input type="hidden" name="id" value="@u.Id">
                     <input type="hidden" name="status" value="@(u.Status == "active" ? "disabled" : "active")">
                     <button type="submit">@(u.Status == "active" ? "Disable" : "Enable")</button>
@@ -50,3 +51,12 @@
     }
     </tbody>
 </table></div>
+@if (Model.UserCount > AdminData.UsersPerPage)
+{
+    var from = (Model.Number - 1) * AdminData.UsersPerPage;
+    <nav aria-label="Pages of users" style="display:flex;gap:8px;align-items:center;margin-top:12px">
+        <span class="muted">@(from + 1)-@Math.Min(from + AdminData.UsersPerPage, Model.UserCount) of @Model.UserCount</span>
+        @if (Model.Number > 1) { <a class="button" asp-page="/Index" asp-route-number="@(Model.Number - 1)">Previous</a> }
+        @if (from + AdminData.UsersPerPage < Model.UserCount) { <a class="button" asp-page="/Index" asp-route-number="@(Model.Number + 1)">Next</a> }
+    </nav>
+}

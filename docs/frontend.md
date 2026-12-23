@@ -1,5 +1,5 @@
 # Frontend
-Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, receipt reading).
+Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
 Related: auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
 Last updated: 2026-12-23
@@ -33,8 +33,20 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
 - Defaults have two levels, system (admin console) and user: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
 - `src/home.ts`: whose a record is ("Belongs to"); create and save through `createIn`/`saveIn`, which also hand over. `ShareSelect`, `GiveTo` and `useHomeName` in `ui.tsx` show it.
-- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (receipt reading), Profile.
+- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (Agent - OCR), Backups (Agent - Backup), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
+
+## Every page the same way
+
+New pages follow this; the parts are in `src/panel.tsx` and `src/paging.tsx`.
+
+- **Head**: `PageHead` with the title on the left and the buttons on the right, the main one last, in the corner. For adding it is `NewButton` ("New account"). Other buttons stand left of it.
+- **Content**: everything else is inside `Split`, directly below the head. Its `panel` is the one form or the details that are open, beside the content; on phones it is the whole screen. No form stands on a page by itself or above a list. Exception: one line that is typed again and again, like a line on a purchase list.
+- **Panel**: `PanelForm` for forms, `PanelCard` for details. Buttons: the main one ("Save", or what it does: "Mark as paid"), Cancel, others, and Delete last, which asks first. The first field has the focus, Escape closes (and asks when something was typed), then the focus goes back to where it was. A form closes when it has saved.
+- **Width**: as wide as the screen suggests (320 to 640 px), or as dragged by its left edge, arrow keys on the edge, double-click for the usual one. One width for all pages, in `localStorage` (`ctrack.panelWidth`), nothing else about it. Fields in it (`.fields`) have one or two columns; `wide` takes the whole row.
+- **Between 801 and 1080 px** the panel lies over the right side. Beside an open panel tables leave out the columns marked `hide-sm` when room gets short; `show-sm` marks the line that then says it instead.
+- **Lists**: rows of the same kind are a table; things with several figures or buttons of their own (accounts, projects, agents) are cards. An empty list says what belongs there, in `Empty`.
+- **Pages of a list**: `usePages(rows, reset)` for lists that are loaded as a whole: filter, sort and add up first, page last. `reset` is everything that starts again at page 1. `useServerPages` for those that can get too long; the endpoint answers with `Sql.PageAsync` (`offset`, `limit` up to 100, total in `X-Total-Count`) and needs an order without ties. `Pager` stands below the list and is not there when everything fits. The number of rows is one choice for all lists (`ctrack.pageSize`).
 
 ## Deploying
 

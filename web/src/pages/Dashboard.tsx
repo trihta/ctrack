@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
 import { CommunityCards } from "../CommunityCards";
+import { PageHead } from "../panel";
 import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
 import { dueUntil, in30Days, sumDue, sumOwn } from "../planned";
 import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
@@ -10,7 +11,7 @@ import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "
 /** Backups fail in silence on a computer nobody looks at, so the first page says it. */
 function BackupNotice() {
   const backups = useQuery({ queryKey: ["backups"], queryFn: () => api.get<Backup[]>("/api/backups") });
-  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error || b.missingFiles > 0)) ?? [];
+  const bad = backups.data?.filter((b) => !b.revokedAt && !b.paused && (b.late || b.runs[0]?.error || b.missingFiles > 0)) ?? [];
   return bad.length === 0 ? null : (
     <p className="card neg" role="status">
       {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : bad.some((b) => b.runs[0]?.error) ? "the last backup failed" : "the newest backup lacks some documents"}. <Link to="/settings/backups">Look at it</Link>
@@ -40,7 +41,7 @@ export function Dashboard() {
 
   return (
     <main className="page">
-      <h1>Overview</h1>
+      <PageHead title="Overview" />
       <BackupNotice />
       <DocumentNotice />
       <div className="stats">

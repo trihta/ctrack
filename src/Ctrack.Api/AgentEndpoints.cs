@@ -116,6 +116,14 @@ public static class AgentEndpoints
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
+        // A revoked one goes from the list, with its statistics. What it read stays: receipts only forget who read them.
+        api.MapDelete("/agents/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "delete from app.ocr_agents where id = @id and revoked_at is not null").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n > 0) await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "agent.delete", id.ToString());
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
         // What applies (the user's own choice, else the system's), and both levels apart for the settings page.
         api.MapGet("/preferences", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {

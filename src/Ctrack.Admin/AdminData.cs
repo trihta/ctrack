@@ -35,20 +35,26 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         }
     }
 
-    public async Task<List<UserRow>> UsersAsync()
+    /// <param name="page">From 1.</param>
+    public async Task<(List<UserRow> Rows, long Total)> UsersAsync(int page)
     {
         await using var cmd = data.CreateCommand("""
             select u.id, u.email, u.display_name, u.status, u.created_at, u.last_seen_at,
                    coalesce((select string_agg(distinct i.provider, ', ') from app.user_identities i where i.user_id = u.id), '')
-            from app.users u order by u.created_at
+            from app.users u order by u.created_at, u.id limit @n offset @o
             """);
+        cmd.Parameters.AddWithValue("n", UsersPerPage);
+        cmd.Parameters.AddWithValue("o", (long)(page - 1) * UsersPerPage);
         await using var r = await cmd.ExecuteReaderAsync();
         var list = new List<UserRow>();
         while (await r.ReadAsync())
             list.Add(new UserRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
                 r.GetDateTime(4), r.IsDBNull(5) ? null : r.GetDateTime(5), r.GetString(6)));
-        return list;
+        await using var count = data.CreateCommand("select count(id) from app.users");
+        return (list, (long)(await count.ExecuteScalarAsync())!);
     }
+
+    public const int UsersPerPage = 50;
 
     public async Task<List<CountRow>> JobCountsAsync()
     {

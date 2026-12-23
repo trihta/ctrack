@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type Community, type Doc, type Forecast, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type Project, type ShoppingList } from "../api";
 import { date } from "../format";
+import { NewButton, PageHead, PanelForm, PanelHead, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Money, Section, useAction, useCommunities } from "../ui";
 
 /** Everything that changes when a community's people or possessions do. */
@@ -13,19 +14,29 @@ export function CommunityPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
   const communities = useCommunities();
   const community = communities.data?.find((c) => c.id === id);
+  const [open, setOpen] = useState<"invite" | "pass" | "delete" | null>(null);
+  const close = () => setOpen(null);
 
   if (communities.isLoading) return <main className="page"><Loading /></main>;
   if (!community) return <main className="page"><h1>Community not found</h1><p><Link to="/communities">All communities</Link></p></main>;
   return (
     <main className="page">
       <p className="small"><Link to="/communities">Communities</Link></p>
-      <h1>{community.name} <span className="chip green">you: {community.myRole}</span></h1>
-      <div className="grid">
-        <Finances community={community} />
-        <Things community={community} />
-        <People key={community.id} community={community} meId={me.data?.id} />
-        <Leaving community={community} meId={me.data?.id} />
-      </div>
+      <PageHead title={<>{community.name} <span className="chip green">you: {community.myRole}</span></>}>
+        {(community.myRole === "owner" || community.myRole === "admin") && <NewButton onClick={() => setOpen("invite")}>Invite someone</NewButton>}
+      </PageHead>
+      <Split id={`${community.id}:${open}`} onClose={close} panel={
+        open === "invite" ? <Invite community={community} onClose={close} />
+          : open === "pass" ? <PassOn community={community} meId={me.data?.id} onClose={close} />
+          : open === "delete" && <DeleteCommunity community={community} onClose={close} />
+      }>
+        <div className="grid">
+          <Finances community={community} />
+          <Things community={community} />
+          <People key={community.id} community={community} meId={me.data?.id} />
+          <Leaving community={community} meId={me.data?.id} onOpen={setOpen} />
+        </div>
+      </Split>
     </main>
   );
 }
@@ -100,9 +111,6 @@ function Things({ community }: { community: Community }) {
 
 function People({ community, meId }: { community: Community; meId?: string }) {
   const admin = community.myRole === "owner" || community.myRole === "admin";
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("member");
-  const invite = useAction((b: object) => api.post(`/api/communities/${community.id}/invites`, b), [["invites", community.id]]);
   const remove = useAction((userId: string) => api.del(`/api/communities/${community.id}/members/${userId}`), everything);
   const setMemberRole = useAction((b: { userId: string; role: string }) => api.put(`/api/communities/${community.id}/members/${b.userId}`, { role: b.role }), [["communities"]]);
   const invites = useQuery({
@@ -131,21 +139,27 @@ function People({ community, meId }: { community: Community; meId?: string }) {
           </div>
         ))}
       </div>
-      {admin && (
-        <>
-          <form className="fields" onSubmit={(e) => { e.preventDefault(); invite.mutate({ email, role }, { onSuccess: () => setEmail("") }); }}>
-            <Field label="Invite by email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-            <Field label="As">
-              <select value={role} onChange={(e) => setRole(e.target.value)}><option value="member">member</option><option value="admin">admin</option><option value="viewer">viewer</option></select>
-            </Field>
-            <button disabled={invite.isPending}>Invite</button>
-          </form>
-          {pending.length > 0 && <p className="muted">Waiting: {pending.map((i) => `${i.email} (${i.role})`).join(", ")}. They see the invitation after signing in with that email.</p>}
-        </>
-      )}
+      {pending.length > 0 && <p className="muted">Waiting: {pending.map((i) => `${i.email} (${i.role})`).join(", ")}. They see the invitation after signing in with that email.</p>}
       <p className="muted small">The owner and admins run {community.name} and see every detail on accounts it owns, from the day it owns them. Members add and edit. Viewers only look.</p>
-      <ErrorText error={invite.error ?? remove.error ?? setMemberRole.error} />
+      <ErrorText error={remove.error ?? setMemberRole.error} />
     </Section>
+  );
+}
+
+function Invite({ community, onClose }: { community: Community; onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("member");
+  const invite = useAction((b: object) => api.post(`/api/communities/${community.id}/invites`, b), [["invites", community.id]]);
+  return (
+    <PanelForm title="Invite someone" submit="Invite" onClose={onClose} pending={invite.isPending} error={invite.error} onSubmit={() => invite.mutate({ email, role }, { onSuccess: onClose })}>
+      <div className="fields">
+        <Field label="Email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="As" wide>
+          <select value={role} onChange={(e) => setRole(e.target.value)}><option value="member">member</option><option value="admin">admin</option><option value="viewer">viewer</option></select>
+        </Field>
+      </div>
+      <p className="muted small">They see the invitation after signing in with that email.</p>
+    </PanelForm>
   );
 }
 
@@ -154,49 +168,67 @@ const words: Record<string, [string, string]> = {
   assets: ["asset", "assets"], items: ["item", "items"], projects: ["project", "projects"], documents: ["document", "documents"], forecasts: ["forecast", "forecasts"], lists: ["list entry", "list entries"],
 };
 
-function Leaving({ community, meId }: { community: Community; meId?: string }) {
+function Leaving({ community, meId, onOpen }: { community: Community; meId?: string; onOpen: (what: "pass" | "delete") => void }) {
   const navigate = useNavigate();
-  const isOwner = community.myRole === "owner";
-  const [heir, setHeir] = useState("");
-  const [typed, setTyped] = useState("");
-  const owned = useQuery({ queryKey: ["owned", community.id], queryFn: () => api.get<Record<string, number>>(`/api/communities/${community.id}/owned`), enabled: isOwner, staleTime: 0 });
-  const passOn = useAction((userId: string) => api.put(`/api/communities/${community.id}/owner`, { userId }), [["communities"]]);
   const leave = useAction(() => api.del(`/api/communities/${community.id}/members/${meId}`), everything);
-  const remove = useAction(() => api.del(`/api/communities/${community.id}?withEverything=true`), everything);
-  const others = community.members.filter((m) => m.userId !== meId);
-  const goes = Object.entries(owned.data ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${words[k]?.[n === 1 ? 0 : 1] ?? k}`);
-  const gone = { onSuccess: () => navigate("/communities") };
 
-  if (!isOwner) return (
+  if (community.myRole !== "owner") return (
     <Section title={`Leave ${community.name}`}>
       <p className="muted">What you shared leaves with you. What {community.name} owns stays, and so do the entries you made on its accounts.</p>
-      <div className="row"><button className="danger" disabled={!meId || leave.isPending} onClick={() => window.confirm(`Leave ${community.name}?`) && leave.mutate(undefined, gone)}>Leave</button></div>
+      <div className="row"><button className="danger" disabled={!meId || leave.isPending} onClick={() => window.confirm(`Leave ${community.name}?`) && leave.mutate(undefined, { onSuccess: () => navigate("/communities") })}>Leave</button></div>
       <ErrorText error={leave.error} />
     </Section>
   );
+  const others = community.members.some((m) => m.userId !== meId);
   return (
     <Section title="Pass on or delete">
-      {others.length > 0 ? (
-        <form className="fields" onSubmit={(e) => { e.preventDefault(); const m = others.find((o) => o.userId === heir); if (m && window.confirm(`Make ${m.name || m.email} the owner of ${community.name}? You become an admin.`)) passOn.mutate(heir); }}>
-          <Field label="New owner" wide>
-            <select value={heir} onChange={(e) => setHeir(e.target.value)} required>
-              <option value="">Choose…</option>
-              {others.map((m) => <option key={m.userId} value={m.userId}>{m.name || m.email}</option>)}
-            </select>
-          </Field>
-          <button disabled={passOn.isPending}>Pass on</button>
-        </form>
-      ) : <p className="muted">To leave, first invite someone who can take over, or delete it.</p>}
-      <ErrorText error={passOn.error} />
-      <details>
-        <summary className="muted">Delete {community.name}</summary>
-        <form className="fields" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); remove.mutate(undefined, gone); }}>
-          <p>{owned.isSuccess ? (goes.length ? <>This also deletes what it owns: <b>{goes.join(", ")}</b>. </> : "It owns nothing itself. ") : ""}What members shared stays with them, and so do their own planned costs, list lines and forecasts, also those about something that is deleted. This can't be undone.</p>
-          <Field label={`Type ${community.name} to confirm`} wide><input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></Field>
-          <button className="danger" disabled={typed.trim() !== community.name.trim() || !owned.isSuccess || remove.isPending}>Delete for good</button>
-        </form>
-        <ErrorText error={owned.error ?? remove.error} />
-      </details>
+      <p className="muted">{others ? "To leave, first pass it on to another member, or delete it." : "To leave, first invite someone who can take over, or delete it."}</p>
+      <div className="row">
+        {others && <button type="button" onClick={() => onOpen("pass")}>Pass on</button>}
+        <button type="button" className="danger" onClick={() => onOpen("delete")}>Delete {community.name}</button>
+      </div>
     </Section>
+  );
+}
+
+function PassOn({ community, meId, onClose }: { community: Community; meId?: string; onClose: () => void }) {
+  const [heir, setHeir] = useState("");
+  const others = community.members.filter((m) => m.userId !== meId);
+  const passOn = useAction((userId: string) => api.put(`/api/communities/${community.id}/owner`, { userId }), [["communities"]]);
+  return (
+    <PanelForm title={`Pass on ${community.name}`} submit="Pass on" onClose={onClose} pending={passOn.isPending} error={passOn.error} onSubmit={() => {
+      const m = others.find((o) => o.userId === heir);
+      if (m && window.confirm(`Make ${m.name || m.email} the owner of ${community.name}? You become an admin.`)) passOn.mutate(heir, { onSuccess: onClose });
+    }}>
+      <div className="fields">
+        <Field label="New owner" wide>
+          <select value={heir} onChange={(e) => setHeir(e.target.value)} required>
+            <option value="">Choose…</option>
+            {others.map((m) => <option key={m.userId} value={m.userId}>{m.name || m.email}</option>)}
+          </select>
+        </Field>
+      </div>
+      <p className="muted small">You stay as an admin, and can leave afterwards.</p>
+    </PanelForm>
+  );
+}
+
+function DeleteCommunity({ community, onClose }: { community: Community; onClose: () => void }) {
+  const navigate = useNavigate();
+  const [typed, setTyped] = useState("");
+  const owned = useQuery({ queryKey: ["owned", community.id], queryFn: () => api.get<Record<string, number>>(`/api/communities/${community.id}/owned`), staleTime: 0 });
+  const remove = useAction(() => api.del(`/api/communities/${community.id}?withEverything=true`), everything);
+  const goes = Object.entries(owned.data ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${words[k]?.[n === 1 ? 0 : 1] ?? k}`);
+  return (
+    <form className="card" aria-label={`Delete ${community.name}`} onSubmit={(e) => { e.preventDefault(); remove.mutate(undefined, { onSuccess: () => navigate("/communities") }); }}>
+      <PanelHead title={`Delete ${community.name}`} onClose={onClose} />
+      <p>{owned.isSuccess ? (goes.length ? <>This also deletes what it owns: <b>{goes.join(", ")}</b>. </> : "It owns nothing itself. ") : ""}What members shared stays with them, and so do their own planned costs, list lines and forecasts, also those about something that is deleted. This can't be undone.</p>
+      <div className="fields"><Field label={`Type ${community.name} to confirm`} wide><input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></Field></div>
+      <ErrorText error={owned.error ?? remove.error} />
+      <div className="row">
+        <button className="danger" disabled={typed.trim() !== community.name.trim() || !owned.isSuccess || remove.isPending}>Delete for good</button>
+        <button type="button" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
   );
 }

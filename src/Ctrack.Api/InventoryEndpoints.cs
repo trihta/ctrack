@@ -51,6 +51,27 @@ public static partial class InventoryEndpoints
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
 
+    // What was paid for an asset and its parts. Only links the viewer may see; hidden (amount-only) costs of others are not listed.
+    private const string AttachedCostsSql = """
+        with recursive tree as (
+            select id from app.items where id = @id
+            union select i.id from app.items i join tree on i.parent_id = tree.id)
+        select e.id as "entryId", e.occurred_on as "occurredOn", e.currency,
+               least(coalesce(l.share_minor, e.amount_minor), e.amount_minor) * case e.kind when 'income' then -1 else 1 end as "amountMinor",
+               d.payee_text as payee, cat.name as category, it.name as item, it.id as "itemId",
+               -- Counted through the price or the sale typed on the asset, not again here.
+               (it.purchase_minor is not null and e.kind = 'expense' and e.id is not distinct from app.purchase_entry(it.id)) as "isPurchase",
+               (it.sold_minor is not null and e.kind = 'income' and it.sold_entry_id is not distinct from e.id) as "isSale",
+               (it.purchase_minor is not null and e.kind = 'expense' and e.created_by = app.current_user_id()) as "canBePurchase"
+        from app.entry_item_links l
+        join app.entries e on e.id = l.entry_id
+        join app.items it on it.id = l.item_id
+        left join app.entry_details d on d.entry_id = e.id
+        left join app.categories cat on cat.id = d.category_id
+        where l.item_id in (select id from tree) and e.kind in ('expense', 'income')
+        order by e.occurred_on desc, e.created_at desc, e.id, it.id
+        """;
+
     public static void MapInventoryEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
@@ -169,27 +190,8 @@ public static partial class InventoryEndpoints
             var children = await Cmd(c, t, "select id, name, status from app.items where parent_id = @id order by name")
                 .P("id", id, NpgsqlDbType.Uuid).RowsAsync();
 
-            // Only links the viewer may see; hidden (amount-only) costs of others are not listed.
-            var attachedCosts = await Cmd(c, t, """
-                with recursive tree as (
-                    select id from app.items where id = @id
-                    union select i.id from app.items i join tree on i.parent_id = tree.id)
-                select e.id as "entryId", e.occurred_on as "occurredOn", e.currency,
-                       least(coalesce(l.share_minor, e.amount_minor), e.amount_minor) * case e.kind when 'income' then -1 else 1 end as "amountMinor",
-                       d.payee_text as payee, cat.name as category, it.name as item, it.id as "itemId",
-                       -- Counted through the price or the sale typed on the asset, not again here.
-                       (it.purchase_minor is not null and e.kind = 'expense' and e.id is not distinct from app.purchase_entry(it.id)) as "isPurchase",
-                       (it.sold_minor is not null and e.kind = 'income' and it.sold_entry_id is not distinct from e.id) as "isSale",
-                       (it.purchase_minor is not null and e.kind = 'expense' and e.created_by = app.current_user_id()) as "canBePurchase"
-                from app.entry_item_links l
-                join app.entries e on e.id = l.entry_id
-                join app.items it on it.id = l.item_id
-                left join app.entry_details d on d.entry_id = e.id
-                left join app.categories cat on cat.id = d.category_id
-                where l.item_id in (select id from tree) and e.kind in ('expense', 'income')
-                order by e.occurred_on desc
-                limit 200
-                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+            // For tabs opened before the costs had pages; the app asks /costs.
+            var attachedCosts = await Cmd(c, t, AttachedCostsSql + " limit 200").P("id", id, NpgsqlDbType.Uuid).RowsAsync();
 
             var recurring = await Cmd(c, t, """
                 select id, name, kind, interval_unit as "intervalUnit", interval_count as "intervalCount",
@@ -212,6 +214,9 @@ public static partial class InventoryEndpoints
 
             return Results.Ok(new { item, costs, children, attachedCosts, recurring, loans, yoursMinor = yours });
         }));
+
+        api.MapGet("/items/{id:guid}/costs", (Guid id, int? offset, int? limit, HttpContext ctx, Db db) => Run(ctx, db, (c, t) =>
+            PageAsync(ctx, sql => Cmd(c, t, sql).P("id", id, NpgsqlDbType.Uuid), AttachedCostsSql, offset, limit)));
 
         api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
