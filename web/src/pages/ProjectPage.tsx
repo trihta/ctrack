@@ -17,7 +17,6 @@ const quantity = (text: string): number | null => {
   const n = parseFloat(text.replace(",", "."));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-const lineBody = (l: ProjectLine) => ({ sectionId: l.sectionId, text: l.text, qty: l.qty, unit: l.unit, unitPriceMinor: l.unitPriceMinor, contact: l.contact, link: l.link, note: l.note, state: l.state });
 
 export function ProjectPage() {
   const { id } = useParams();
@@ -27,10 +26,7 @@ export function ProjectPage() {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [section, setSection] = useState("");
-  const status = useAction((s: Project["status"]) => {
-    const p = detail.data!.project;
-    return api.put(`/api/projects/${p.id}`, { name: p.name, note: p.note, currency: p.currency, budgetMinor: p.budgetMinor, reservePercent: p.reservePercent, startsOn: p.startsOn, endsOn: p.endsOn, communityId: p.communityId, status: s });
-  }, keys);
+  const status = useAction((state: Project["status"]) => api.put(`/api/projects/${id}/status`, { state }), keys);
   const remove = useAction(() => api.del(`/api/projects/${id}`), []);
   const addSection = useAction((name: string) => api.post(`/api/projects/${id}/sections`, { name }), keys);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${id}/sections/order`, { ids }), keys);
@@ -109,7 +105,7 @@ function SectionCard({ project: p, section, lines, canEdit, open, onOpen, only, 
   const add = useAction((b: object) => api.post(`/api/projects/${p.id}/lines`, b), keys);
   const rename = useAction((name: string) => api.put(`/api/project-sections/${section.id}`, { name }), keys);
   const remove = useAction(() => api.del(`/api/project-sections/${section.id}`), keys);
-  const state = useAction(({ line, state }: { line: ProjectLine; state: string }) => api.put(`/api/project-lines/${line.id}`, { ...lineBody(line), state }), keys);
+  const state = useAction(({ line, state }: { line: ProjectLine; state: string }) => api.put(`/api/project-lines/${line.id}/state`, { state }), keys);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${p.id}/lines/order`, { ids }), keys);
   const sort = useSortable(lines, (ids) => order.mutate(ids));
   const total = lines.reduce((t, l) => t + (l.totalMinor ?? 0), 0);

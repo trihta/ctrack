@@ -6,6 +6,13 @@ export class ApiError extends Error {
   }
 }
 
+/** For answers that say nothing themselves. The browser has no words for a status either: HTTP/2 doesn't send any. */
+const plain: Record<number, string> = {
+  401: "You are signed out. Sign in again.", 403: "You are not allowed to do that.", 404: "Not found. It may have been deleted meanwhile.",
+  413: "This is too large.", 429: "Too many requests. Wait a minute and try again.",
+};
+const noText = (status: number) => plain[status] ?? (status >= 500 ? "The server can't answer now. Try again in a moment." : `That didn't work (${status}).`);
+
 async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   let payload: BodyInit | undefined;
@@ -24,8 +31,7 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
     } catch {
       /* plain text */
     }
-    if (res.status === 403 && !message) message = "You are not allowed to do that.";
-    throw new ApiError(res.status, message || res.statusText);
+    throw new ApiError(res.status, message || noText(res.status));
   }
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
@@ -183,6 +189,7 @@ export interface Forecast extends Home {
 }
 export interface ForecastRow {
   id: string; kind: ForecastKind; categoryId: string | null; group: string | null; accountId: string | null; name: string | null; ofGroup: string | null; amounts: number[];
+  /** Its category or account was deleted; the name is what it was called. */ gone: boolean;
   /** Per month. */ actual: number[] | null;
   /** Savings: the balance before the period and after each month that has begun. */ balances?: number[];
 }

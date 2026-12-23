@@ -40,13 +40,13 @@ public static class BackupEndpoints
         return await r.ReadAsync() ? (r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)) : null;
     }
 
-    private static async Task<(string State, Guid Id, string? Sha256, string? Error)> PrepareAsync(NpgsqlDataSource data, Guid agent)
+    private static async Task<(string State, Guid Id, string? Sha256, string? Error, int Missing)> PrepareAsync(NpgsqlDataSource data, Guid agent)
     {
-        await using var cmd = data.CreateCommand("select r_state, r_id, r_sha256, r_error from app.system_backup_prepare(@a)");
+        await using var cmd = data.CreateCommand("select r_state, r_id, r_sha256, r_error, r_missing from app.system_backup_prepare(@a)");
         cmd.Parameters.AddWithValue("a", agent);
         await using var r = await cmd.ExecuteReaderAsync();
         await r.ReadAsync();
-        return (r.GetString(0), r.IsDBNull(1) ? Guid.Empty : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3));
+        return (r.GetString(0), r.IsDBNull(1) ? Guid.Empty : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetInt32(4));
     }
 
     /// <summary>The encrypted file on the volume that the backup service writes and this app only reads.</summary>
@@ -173,6 +173,8 @@ public static class BackupEndpoints
                 audit.Parameters.AddWithValue("t", who.Agent.ToString());
                 await audit.ExecuteNonQueryAsync();
                 ctx.Response.Headers["X-Content-SHA256"] = copy.Sha256;
+                // As for a user's own copy: the program keeps its older ones, which may still have those files.
+                if (copy.Missing > 0) ctx.Response.Headers["X-Missing-Files"] = copy.Missing.ToString(CultureInfo.InvariantCulture);
                 return Results.File(path, "application/x-tar", "ctrack-system-backup.tar", enableRangeProcessing: true);
             }
             FileStream file;

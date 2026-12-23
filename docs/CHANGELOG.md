@@ -3,6 +3,15 @@
 ## Unreleased
 - Admin console › Services and Logs: see how cTrack's parts are doing, restart one that is stuck, and read what they have written down. People's data is taken out of the logs first, and only a small service of its own can reach Docker.
 - Admin console › Database: size, what is running and what is stuck, a button to stop one query, and a look into technical tables. Never into what people have stored.
+- **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.
+- Deleting a community no longer deletes members' own planned costs, list lines and forecast rows about its things.
+- When the server can't be reached or you were signed out, what you typed stays. Sign in in a new tab and go on.
+- After a release, tabs that are still open keep working. If a part can't be loaded, there is a Reload button instead of a white page.
+- Two people at once: changing a planned cost no longer undoes a payment, and ticking a purchase line no longer undoes someone's change. Done on an asset's cost counts once, also when tapped twice.
+- Pages in Documents: the second save no longer says that someone else saved, and a new page starts empty.
+- Disconnecting a receipt agent no longer blocks the default settings, and photos never go to the server's reader without asking: they stop until you choose a reader. A photo that could not be read can be read again.
+- A project's currency can't change once something has a price.
+- The Overview, purchase lists and contact names load much faster with many entries.
 - Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.
 - Documents: write pages in cTrack, with headings, lists and tables. Every save is a version, and nobody overwrites a newer one without knowing.
 - Keep the photo of a receipt as a document of its entry. Kept receipts have their own list and don't fill the main one.

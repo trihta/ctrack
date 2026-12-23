@@ -18,7 +18,8 @@ public sealed record ItemLink(Guid ItemId, long? ShareMinor);
 public sealed record LinksBody(ItemLink[] Links);
 public sealed record RecurringBody(string Name, string? Kind, string IntervalUnit, int? IntervalCount, DateOnly NextDue,
     long? ExpectedMinor, Guid? ItemId, Guid? ProductId, Guid? CategoryId, string? PayeeText, Guid? SharedAccountId, Guid? CommunityId = null);
-public sealed record DoneBody(Guid? EntryId);
+/// <param name="DueOn">The due date the person saw: stops one instalment being ticked off twice.</param>
+public sealed record DoneBody(Guid? EntryId, DateOnly? DueOn = null);
 public sealed record ProductBody(string Name, string? Brand, string? Category, bool? IsFood, string? Unit, string? TrackMode,
     decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record ArchiveBody(bool Archived);
@@ -281,6 +282,9 @@ public static partial class InventoryEndpoints
         // Mark this occurrence done: optionally attach the paying entry to the item, then move to the next due date.
         api.MapPost("/recurring/{id:guid}/done", (Guid id, DoneBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            // The row lock makes two at the same moment take turns; the second sees the new date.
+            if (await Cmd(c, t, "select next_due from app.recurring_costs where id = @id for update").P("id", id, NpgsqlDbType.Uuid).RowAsync() is not { } plan) return Results.NotFound();
+            if (b.DueOn is { } due && (DateOnly)plan["next_due"]! != due) return Results.Conflict("This was already marked as done. Reload the page.");
             if (b.EntryId is { } entryId)
             {
                 await Cmd(c, t, """

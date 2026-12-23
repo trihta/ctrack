@@ -38,7 +38,7 @@ The panel shows the beginning, Open shows it all over the page. PDFs are drawn b
 ## Searching inside files
 
 - Searching also finds words in the newest version of PDFs with text, of text files and of pages, without minding capitals and marks (`ciscenje` finds `čiščenje`). A scanned paper is a picture and has no words to find.
-- The **browser** takes the text out of a PDF, right after adding it. For PDFs stored otherwise it happens while someone who may change them has Documents open. It is stored once per version (`app.set_version_text`), up to 500 000 characters.
+- The **browser** takes the text out of a PDF, right after adding it. For PDFs stored otherwise it happens while someone who may change them has Documents open. When the viewer can't be loaded, nothing is stored and it is tried again another time. It is stored once per version (`app.set_version_text`), up to 500 000 characters.
 - The text is as private as the file: compressed and encrypted with a key made from the file's own (`text_sealed`), so the database can't search it. The API opens the texts the person may see, one by one, for every search. That is fine for some thousands of documents; the search words travel in the request's body, never in the address.
 
 ## Pages

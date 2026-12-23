@@ -30,6 +30,8 @@
 
 	handle {
 		root * /srv
+		# Asked for again every time (cheap when unchanged): an old page would load scripts that a release has removed.
+		header Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}

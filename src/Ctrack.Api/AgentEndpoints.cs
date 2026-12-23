@@ -127,7 +127,7 @@ public static class AgentEndpoints
                 select p.default_currency::text as "defaultCurrency", p.default_visibility as "defaultVisibility", p.ledger_shows_all as "ledgerShowsAll", p.locale,
                        coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep,
                        case when app.member_role(p.default_account_id) is not null then p.default_account_id end as account,
-                       case when app.community_role(p.default_community_id) is not null then p.default_community_id end as community
+                       case when app.community_role(p.default_community_id) in ('owner', 'admin', 'member') then p.default_community_id end as community
                 from (select 1) one left join app.user_preferences p on p.user_id = app.current_user_id()
                 """).RowAsync())!;
             object? Applies(string key) => own[key] ?? system[key];
@@ -169,9 +169,9 @@ public static class AgentEndpoints
                 return Task.FromResult(Results.BadRequest("Format must look like sl-SI"));
             return Run(ctx, db, async (c, t) =>
             {
-                // Only accounts and communities the user belongs to.
+                // Only accounts the user belongs to, and communities they may add something to.
                 var known = await Cmd(c, t, """
-                    select (@account is null or app.member_role(@account) is not null) and (@community is null or app.community_role(@community) is not null)
+                    select (@account is null or app.member_role(@account) is not null) and (@community is null or coalesce(app.community_role(@community) in ('owner', 'admin', 'member'), false))
                     """).P("account", b.DefaultAccountId, NpgsqlDbType.Uuid).P("community", b.DefaultCommunityId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 if (known is not true) return Results.BadRequest("Choose one of your own accounts and communities");
                 if (currency is not null && await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", currency, NpgsqlDbType.Text).ExecuteScalarAsync() is null)

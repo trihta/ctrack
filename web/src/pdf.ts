@@ -20,7 +20,10 @@ export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
 
 const maxText = 500_000;
 
-/** The words in a PDF. Empty for a scan without a text layer, and for one that can't be read. */
+/**
+ * The words in a PDF. Empty for a scan without a text layer, and for one that is damaged or has a password. Anything else that goes
+ * wrong, like the viewer not loading, is an error: "no text" is stored for good, so it must be true.
+ */
 export async function textOf(data: ArrayBuffer): Promise<string> {
   let doc: PDFDocumentProxy | null = null;
   try {
@@ -33,5 +36,8 @@ export async function textOf(data: ArrayBuffer): Promise<string> {
       page.cleanup();
     }
     return text.normalize("NFC").replace(/\0/g, "").slice(0, maxText).trim();
-  } catch { return ""; } finally { void doc?.loadingTask.destroy(); }
+  } catch (e) {
+    if (["InvalidPDFException", "PasswordException"].includes((e as Error)?.name)) return "";
+    throw e;
+  } finally { void doc?.loadingTask.destroy(); }
 }

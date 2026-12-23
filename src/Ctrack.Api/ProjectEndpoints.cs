@@ -17,6 +17,7 @@ public sealed record PlanLineBody(DateOnly DueOn, long AmountMinor, Guid? Accoun
 public sealed record BuyLineBody(Guid? ListId);
 public sealed record EntryProjectBody(Guid? ProjectId, Guid? LineId);
 public sealed record OrderBody(Guid[] Ids);
+public sealed record StateBody(string? State);
 
 /// <summary>Projects: estimating what something bigger will cost, in sections, with offers to choose from.</summary>
 public static class ProjectEndpoints
@@ -97,6 +98,14 @@ public static class ProjectEndpoints
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });
+
+        // One value alone: what someone else changed meanwhile stays.
+        api.MapPut("/projects/{id:guid}/status", (Guid id, StateBody b, HttpContext ctx, Db db) =>
+            b.State is not ("planning" or "active" or "done") ? Task.FromResult(Results.BadRequest("Unknown status")) : Run(ctx, db, async (c, t) =>
+                Changed(await Cmd(c, t, "update app.projects set status = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
+        api.MapPut("/project-lines/{id:guid}/state", (Guid id, StateBody b, HttpContext ctx, Db db) =>
+            b.State is not ("idea" or "decided" or "bought") ? Task.FromResult(Results.BadRequest("Unknown state")) : Run(ctx, db, async (c, t) =>
+                Changed(await Cmd(c, t, "update app.project_lines set state = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
 
         api.MapDelete("/projects/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {

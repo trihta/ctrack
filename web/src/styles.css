@@ -150,6 +150,7 @@ form .seg { align-self: stretch; }
 form .seg button { flex: 1 1 auto; padding: 0 8px; }
 .seg button[aria-pressed="true"] { background: #fff; color: var(--green); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-weight: 600; }
 .error { color: var(--red); font-size: 14px; }
+.offline { position: fixed; z-index: 30; top: 8px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 16px)); margin: 0; padding: 10px 14px; }
 
 /* suggestions */
 .suggest { max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }

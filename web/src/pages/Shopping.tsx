@@ -74,8 +74,8 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
   const [qty, setQty] = useState("");
   const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
   const add = useAction((b: object) => createIn("shopping", "/api/shopping", { ...b, listId: list?.id ?? null }, list ? "" : community), keys);
-  const save = useAction(({ item, ...b }: { item: ShoppingItem } & Partial<ShoppingItem>) =>
-    api.put(`/api/shopping/${item.id}`, { text: item.text, qty: item.qty, done: item.done, listId: item.listId, ...b }), keys);
+  // Only what changes is sent: someone else may have ticked or changed the line meanwhile.
+  const save = useAction(({ item, ...change }: { item: ShoppingItem } & Partial<Pick<ShoppingItem, "qty" | "done" | "listId">>) => api.put(`/api/shopping/${item.id}`, change), keys);
   const remove = useAction((ids: string[]) => Promise.all(ids.map((id) => api.del(`/api/shopping/${id}`))), keys);
   const order = useAction((ids: string[]) => api.put("/api/shopping/order", { ids }), keys);
   const drop = useAction((id: string) => api.del(`/api/shopping-lists/${id}`), keys);

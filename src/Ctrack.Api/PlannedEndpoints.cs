@@ -8,10 +8,11 @@ namespace Ctrack.Api;
 /// <param name="IntervalUnit">day, week, month or year; null for a one-off.</param>
 /// <param name="ToAccountId">A loan account: paying is then a transfer to it.</param>
 /// <param name="Currency">Of the amount; a loan's instalment is always in the loan's.</param>
+/// <param name="SeenDue">When changing: the due date the form was opened with. Refused when someone has paid it since, or the old date would come back.</param>
 /// <param name="AllowDuplicate">Save even if the same bill (IBAN, reference, amount) is already there.</param>
 public sealed record PlannedBody(string Name, DateOnly NextDue, long? ExpectedMinor, string? IntervalUnit, int? IntervalCount,
     Guid? CategoryId, Guid? AccountId, Guid? ToAccountId, string? Note, string? Iban, string? Reference, Guid? CommunityId,
-    bool AllowDuplicate = false, string? Currency = null);
+    bool AllowDuplicate = false, string? Currency = null, DateOnly? SeenDue = null);
 
 /// <param name="ToAmountMinor">What arrived at a loan in another currency.</param>
 /// <param name="DueOn">The due date the person saw: stops the same instalment being paid twice.</param>
@@ -84,8 +85,10 @@ public static class PlannedEndpoints
                     update app.recurring_costs set community_id = @community, name = @name, interval_unit = @unit, interval_count = @count,
                         next_due = @due, expected_minor = @expected, category_id = @category, account_id = @account, to_account_id = @to,
                         note = @note, iban = @iban, reference = @ref, currency = coalesce((select a.currency from app.accounts a where a.id = @to), @currency, currency)
-                    where id = @id and active and kind = 'cost'
-                    """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                    where id = @id and active and kind = 'cost' and (@seen is null or next_due = @seen)
+                    """), b).P("id", id, NpgsqlDbType.Uuid).P("seen", b.SeenDue, NpgsqlDbType.Date).ExecuteNonQueryAsync();
+                if (n == 0 && await Cmd(c, t, "select 1 from app.recurring_costs where id = @id and kind = 'cost'").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
+                    return Results.Conflict("Someone has paid or changed this meanwhile. Reload the page, then change it.");
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });
