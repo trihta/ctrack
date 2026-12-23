@@ -21,7 +21,7 @@ public class ImportFileTests
     [Fact]
     public void A_table_of_a_Slovenian_bank_is_understood()
     {
-        var t = Table("\uFEFFRačun;SI56 0201 0001 2345 678\r\nObdobje;1. 12. 2026 - 31. 12. 2026\r\n\r\nDatum knjiženja;Prejemnik / plačnik;Znesek\r\n1. 12. 2026;\"Trgovina \"\"Lipa\"\"; Ljubljana\";-1.234,50\r\n2.12.2026;Čevljar;12,00\r\n");
+        var t = Table("\uFEFFRačun;SI27 0201 0001 2345 678\r\nObdobje;1. 12. 2026 - 31. 12. 2026\r\n\r\nDatum knjiženja;Prejemnik / plačnik;Znesek\r\n1. 12. 2026;\"Trgovina \"\"Lipa\"\"; Ljubljana\";-1.234,50\r\n2.12.2026;Čevljar;12,00\r\n");
         Assert.Empty(t.Questions);
         Assert.Equal([-1234.50m, 12.00m], Column(t, "amount"));
         Assert.Equal([new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 2)], Column(t, "on"));
@@ -179,7 +179,7 @@ public class ImportFileTests
     }
 
     // ---------- CAMT ----------
-    internal const string Own = "SI56020100012345678", Shop = "SI56192001234567892", Savings = "SI25610000012345610";
+    internal const string Own = "SI27020100012345678", Shop = "SI56192001234567892", Savings = "SI25610000012345610";
     internal static string Camt(string version, string entries, string closing = "1234.56", string own = Own) => $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.{version}"><BkToCstmrStmt><GrpHdr><MsgId>M1</MsgId></GrpHdr><Stmt><Id>S1</Id>
@@ -269,7 +269,7 @@ public class ImportFileTests
         var file = BankFile.Read(Encoding.Latin1.GetBytes($$"""
             {1:F01BANKSI2XAXXX0000000000}{2:I940BANKSI2XXXXN}{4:
             :20:940S261205
-            :25:SI56 0201 0001 2345 678
+            :25:SI27 0201 0001 2345 678
             :60F:D261130EUR10,00
             :61:261201D12,00NMSC
             :86:ELEKTRO LJUBLJANA D.D.

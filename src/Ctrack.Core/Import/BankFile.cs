@@ -415,7 +415,7 @@ public static partial class BankFile
             x.Append($"<{set}>");
             foreach (var a in kind)
             {
-                x.Append($"<{trn}><TRNUID>1</TRNUID>{fine}<{rs}><CURDEF>{a.Currency}</CURDEF><{from}>{(a.Card ? "" : "<BANKID>CTRACK</BANKID>")}<ACCTID>{E(a.Id, 22)}</ACCTID>{(a.Card ? "" : "<ACCTTYPE>CHECKING</ACCTTYPE>")}</{from}>");
+                x.Append($"<{trn}><TRNUID>1</TRNUID>{fine}<{rs}><CURDEF>{a.Currency}</CURDEF><{from}>{(a.Card ? "" : "<BANKID>CTRACK</BANKID>")}<ACCTID>{E(a.Id, 34)}</ACCTID>{(a.Card ? "" : "<ACCTTYPE>CHECKING</ACCTTYPE>")}</{from}>");
                 x.Append($"<BANKTRANLIST><DTSTART>{a.From:yyyyMMdd}</DTSTART><DTEND>{a.To:yyyyMMdd}</DTEND>");
                 foreach (var r in a.Rows)
                 {
