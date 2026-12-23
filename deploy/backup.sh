@@ -4,7 +4,7 @@
 set -euo pipefail # a dump that breaks off must not count as a backup
 cd "$(dirname "$0")"
 
-# Only the two values needed here. .env is written for docker compose, not for a shell: a value may hold spaces, $ or &.
+# Only the values needed here. .env is written for docker compose, not for a shell: a value may hold spaces, $ or &.
 setting() {
   local v
   v=$(sed -n "s/^$1=//p" .env | tail -n 1 | sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e "s/^\([\"']\)\(.*\)\1\$/\2/")
@@ -24,9 +24,13 @@ for db in ctrack ctrack_admin; do
   mv "$out/$db-$stamp.dump.age.new" "$out/$db-$stamp.dump.age"
 done
 
-# The documents, each encrypted already; their keys are in the dump above, CTRACK_FILES_KEY in your password manager.
+# The documents, each encrypted already; their keys are in the dump above, and the key to those is in files.key.age.
 docker compose exec -T api sh -c 'tar -C /data/files --exclude="*.part" -cf - . || [ $? = 1 ]' | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.tar.age.new"
 mv "$out/files-$stamp.tar.age.new" "$out/files-$stamp.tar.age"
+if key=$(setting CTRACK_FILES_KEY 2>/dev/null); then
+  printf '%s\n' "$key" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.key.age.new"
+  mv "$out/files-$stamp.key.age.new" "$out/files-$stamp.key.age"
+fi
 
 rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.*.age"
 find "$out" -name '*.age' -mtime +30 -delete

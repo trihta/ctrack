@@ -6,7 +6,7 @@ Last updated: 2026-12-23
 
 ## The stack on the server
 
-`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
+`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `ensure-settings.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
 
 | Service | Image | Networks | Published |
 |---|---|---|---|

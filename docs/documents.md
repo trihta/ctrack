@@ -10,7 +10,7 @@ Designs: superpowers/specs/2026-12-22-file-storage-design.md and 2026-12-22-comm
 
 Two things must be true before anyone can add a file; the app says which one is missing.
 
-1. **The server has a key**: `CTRACK_FILES_KEY` in `/opt/ctrack/.env`, 32 random bytes in base64. New servers get one from the first-boot script. On an existing one: `echo "CTRACK_FILES_KEY=$(openssl rand -base64 32)" >> /opt/ctrack/.env`, then `docker compose up -d`. **Copy it to your password manager.** Without it nobody can open the documents, not from a backup either. Never change it once files are stored.
+1. **The server has a key**: `CTRACK_FILES_KEY` in `/opt/ctrack/.env`, 32 random bytes in base64. New servers get one from the first-boot script, older ones from their next release (`deploy/ensure-settings.sh`). It is in every backup too, as `files.key.age`, readable only with the recovery key. Never change it once files are stored: without it nobody can open the documents. If it is missing although documents are stored, a release stops and says so instead of making a new one.
 2. **A backup of the server has included the files**: any successful one made since this version, even while there were no files yet (`system_backups.with_files`). Or an admin accepts the risk under Documents in the console.
 
 ## How it works
