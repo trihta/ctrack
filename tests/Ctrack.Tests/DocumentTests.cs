@@ -387,4 +387,145 @@ public sealed class DocumentTests : IDisposable
         Assert.DoesNotContain("wrapped_key", text);
         Assert.DoesNotContain("storage_key", text);
     }
+
+    // ---------- text inside files, pages, receipts ----------
+    [Fact]
+    public async Task Text_of_a_file_is_sealed_with_the_files_own_key()
+    {
+        var vault = new FileVault(new DiskFileStore(_dir), Key);
+        var (one, two) = (await vault.SaveAsync(new MemoryStream(Pdf), 1000, default), await vault.SaveAsync(new MemoryStream(Pdf), 1000, default));
+        var text = string.Concat(Enumerable.Repeat("Odpovedni rok je 60 dni, šteje od čiste vloge. ", 500));
+        var hidden = vault.SealText(one.Key, one.WrappedKey, text);
+        Assert.True(hidden.Length < text.Length / 10);
+        Assert.Equal(text, vault.OpenText(one.Key, one.WrappedKey, hidden));
+        Assert.Throws<FileUnreadableException>(() => vault.OpenText(two.Key, two.WrappedKey, hidden));
+        hidden[^1] ^= 1;
+        Assert.Throws<FileUnreadableException>(() => vault.OpenText(one.Key, one.WrappedKey, hidden));
+        Assert.Throws<FileUnreadableException>(() => vault.OpenText(one.Key, one.WrappedKey, [1, 2, 3]));
+    }
+
+    [Theory]
+    [InlineData("Čiščenje ŽLEBOV", "ciscenje zlebov")]
+    [InlineData("Đorđe\nMüller\u00A0é", "dorde muller e")]
+    [InlineData("😀 Ž", "😀 z")]
+    public void Searching_ignores_case_and_marks_and_keeps_places(string text, string folded)
+    {
+        Assert.Equal(folded, DocumentEndpoints.Fold(text));
+        Assert.Equal(text.Length, DocumentEndpoints.Fold(text).Length);
+    }
+
+    private static async Task<(Guid Id, string Around)[]> SearchAsync(HttpClient c, string text) =>
+        [.. (await c.PostJsonAsync("/api/documents/search", new { text })).EnumerateArray().Select(x => (x.Id(), x.GetProperty("around").GetString()!))];
+
+    [Fact]
+    public async Task Words_inside_files_are_found_by_those_who_may_read_them_only()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (a, b) = (api.As(await api.UserAsync("ana")), api.As(await api.UserAsync("bor")));
+        var made = await StoreAsync(a);
+        var (id, version) = (made.Id(), made.GetProperty("versionId").GetGuid());
+        Assert.True((await a.GetJsonAsync("/api/documents"))[0].GetProperty("textMissing").GetBoolean());
+
+        // Only who may change the document adds its text, and only once.
+        Assert.Equal(HttpStatusCode.NotFound, (await b.PutAsJsonAsync($"/api/document-versions/{version}/text", new { text = "false" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/document-versions/{version}/text", new { text = "Najemna pogodba.\nOdpovedni rok za čiščenje je SECRETWORD 60 dni." })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/document-versions/{version}/text", new { text = "other" })).StatusCode);
+        Assert.False((await a.GetJsonAsync("/api/documents"))[0].GetProperty("textMissing").GetBoolean());
+
+        var hit = Assert.Single(await SearchAsync(a, "ciscenje ODPOVEDNI"));
+        Assert.Equal(id, hit.Id);
+        Assert.Contains("čiščenje", hit.Around);
+        Assert.Empty(await SearchAsync(a, "ciscenje garage"));
+        Assert.Empty(await SearchAsync(a, "  "));
+        Assert.Empty(await SearchAsync(a, new string('x', 201)));
+        Assert.Empty(await SearchAsync(b, "ciscenje"));
+
+        // Unreadable in the database, and not in the copies: the file itself is there.
+        Assert.False(await Q.Scalar<bool>(api.Db.ConnectionString("super"), null, "select position('SECRETWORD'::bytea in text_sealed) > 0 from app.document_versions where text_sealed is not null"));
+        using var zip = new ZipArchive(new MemoryStream(await a.GetByteArrayAsync("/api/export")));
+        foreach (var entry in zip.Entries.Where(e => e.Name.StartsWith("document_versions")))
+        {
+            using var read = new StreamReader(entry.Open());
+            Assert.DoesNotContain("text_sealed", await read.ReadToEndAsync());
+        }
+
+        // The newest version counts, and what is in the bin doesn't.
+        await StoreAsync(a, $"/api/documents/{id}/versions", "Nova pogodba"u8.ToArray(), "new.txt");
+        Assert.Empty(await SearchAsync(a, "ciscenje"));
+        Assert.Single(await SearchAsync(a, "nova"));
+        await a.DeleteAsync($"/api/documents/{id}");
+        Assert.Empty(await SearchAsync(a, "nova"));
+    }
+
+    [Fact]
+    public async Task A_page_is_a_document_and_nobody_overwrites_a_newer_one_unknowingly()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var c = api.As(await api.UserAsync("ana"));
+        var made = await StoreAsync(c, content: Encoding.UTF8.GetBytes("# Hiša\n\nServis peči"), name: "Hiša.md");
+        var d = Assert.Single((await c.GetJsonAsync("/api/documents")).EnumerateArray());
+        Assert.Equal(("Hiša", "text/markdown", "user"), (d.GetProperty("title").GetString(), d.GetProperty("contentType").GetString(), d.GetProperty("source").GetString()));
+        Assert.Single(await SearchAsync(c, "peci"));
+
+        async Task<HttpResponseMessage> SaveAsync(string text, string? onTopOf)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/documents/{made.Id()}/versions") { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(text)) };
+            request.Headers.Add(DocumentEndpoints.NameHeader, "a.md");
+            if (onTopOf is not null) request.Headers.Add("X-Base-Version", onTopOf);
+            return await c.SendAsync(request);
+        }
+        var first = made.GetProperty("versionId").GetString();
+        Assert.Equal(HttpStatusCode.Created, (await SaveAsync("two", first)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync("three", first)).StatusCode);
+        Assert.Equal(2, Stored().Length);
+        Assert.Equal(HttpStatusCode.Created, (await SaveAsync("three, on purpose", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_receipts_photo_is_kept_as_a_document_of_its_entry_once()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync(open: false);
+        var ana = await api.UserAsync("ana");
+        var (a, b) = (api.As(ana), api.As(await api.UserAsync("bor")));
+        var super = api.Db.ConnectionString("super");
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Everyday", currency = "EUR", type = "checking" })).Id();
+        async Task<Guid> ScanAsync() => await Q.Scalar<Guid>(super, null, $$"""
+            insert into app.receipt_scans (created_by, content_type, image, status, result) values ('{{ana}}', 'image/jpeg', '\xffd8ffe000104a464946', 'read',
+              '{"store":"Corner / shop","purchasedOn":"2026-03-04","totalMinor":800,"currency":"EUR","lines":[]}') returning id
+            """);
+        var scan = await ScanAsync();
+        Task<HttpResponseMessage> KeepAsync(HttpClient c, Guid id) => c.PostAsync($"/api/receipts/scans/{id}/keep", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await KeepAsync(a, scan)).StatusCode); // not in the ledger yet
+        var entry = (await a.PostJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = account })).GetProperty("entryId").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await KeepAsync(a, scan)).StatusCode); // documents are not switched on
+        await Q.Exec(super, null, "update app.file_settings set accepted_without_backup = true");
+        Assert.Equal(HttpStatusCode.NotFound, (await KeepAsync(b, scan)).StatusCode);
+
+        Assert.True((await KeepAsync(a, scan)).IsSuccessStatusCode);
+        var d = Assert.Single((await a.GetJsonAsync("/api/documents")).EnumerateArray());
+        Assert.Equal(("receipt", "Receipt", "image/jpeg", true), (d.GetProperty("source").GetString(), d.GetProperty("type").GetString(), d.GetProperty("contentType").GetString(), d.GetProperty("mine").GetBoolean()));
+        Assert.Equal(entry, Assert.Single(d.GetProperty("links").EnumerateArray()).GetProperty("recordId").GetGuid());
+        Assert.Empty((await b.GetJsonAsync("/api/documents")).EnumerateArray());
+
+        // Again: the same document, no second file. It outlives the scan's own photo.
+        Assert.Equal(d.Id(), (await (await KeepAsync(a, scan)).JsonAsync()).Id());
+        Assert.Single(Stored());
+        Assert.Equal(d.Id(), (await a.GetJsonAsync($"/api/receipts/scans/{scan}")).GetProperty("documentId").GetGuid());
+        await Q.Exec(super, null, "update app.receipt_scans set image = null, image_purged_at = now()");
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync($"/api/document-versions/{d.GetProperty("versionId").GetGuid()}/file")).StatusCode);
+
+        var gone = await ScanAsync();
+        await a.PostJsonAsync($"/api/receipts/scans/{gone}/apply", new { accountId = account });
+        await Q.Exec(super, null, "update app.receipt_scans set image = null, image_purged_at = now()");
+        Assert.Equal(HttpStatusCode.Conflict, (await KeepAsync(a, gone)).StatusCode);
+
+        // The choice for the next ones.
+        Assert.False((await a.GetJsonAsync("/api/preferences")).GetProperty("keepReceipts").GetBoolean());
+        await Q.Exec(super, null, $"insert into app.user_preferences (user_id, keep_receipts) values ('{ana}', true) on conflict (user_id) do update set keep_receipts = true");
+        Assert.True((await a.GetJsonAsync("/api/preferences")).GetProperty("keepReceipts").GetBoolean());
+    }
 }

@@ -66,7 +66,7 @@ export function Receipts() {
           <Link to="/scan" className="btn primary only-sm"><Icon name="camera" size={18} />Scan</Link>
           <FileButton label="Add files" disabled={uploading} onFiles={upload} />
         </div>
-        <p className="muted">Choose as many files as you like, one receipt or payment slip each: JPEG, PNG or PDF, up to 10 MB. A receipt agent reads PDFs of up to 5 pages from version 0.3.0 on; older ones can't read PDFs. Photos: flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger, and unused scans after 90 days (the server's admin can change these).</p>
+        <p className="muted">Choose as many files as you like, one receipt or payment slip each: JPEG, PNG or PDF, up to 10 MB. A receipt agent reads PDFs of up to 5 pages from version 0.3.0 on; older ones can't read PDFs. Photos: flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger unless you keep them in Documents, and unused scans after 90 days (the server's admin can change these).</p>
         <ErrorText error={shareError} />
         {offered.length > 0 && (
           <div role="group" aria-label="Shared with cTrack" className="stack">
@@ -135,6 +135,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [categoryId, setCategoryId] = useState("");
   const [project, setProject] = useState<ProjectChoice>(noProject);
+  const [keep, setKeep] = useState(defaults.keepReceipts);
   const [applied, setApplied] = useState<AppliedLine[] | null>(null);
 
   useEffect(() => {
@@ -149,6 +150,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
   const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
+  const keeping = useAction(() => api.post(`/api/receipts/scans/${id}/keep`), [["scan", id], ["documents"]]);
   const apply = useAction(
     async (b: object) => {
       const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
@@ -245,6 +247,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                     <option value="">Account default</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>
                   </select>
                 </Field>
+                <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Keep the photo in Documents</label>
                 <button
                   className="primary"
                   disabled={!accountId || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
@@ -252,6 +255,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                     await save.mutateAsync(result());
                     const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null, paidMinor: suggestion.needed ? parseMoney(left) : null });
                     setApplied(r.lines);
+                    if (keep) keeping.mutate(undefined);
                   }}
                 >
                   Add to ledger
@@ -269,6 +273,10 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </p>
       )}
       {applied && <Matched lines={applied} currency={currency} />}
+      {s.status === "applied" && (s.documentId
+        ? <p><Link to={`/documents/receipts?open=${s.documentId}`}>The photo is kept in Documents</Link></p>
+        : !s.imagePurgedAt && <p><button type="button" className="small" disabled={keeping.isPending} onClick={() => keeping.mutate(undefined)}>Keep the photo in Documents</button></p>)}
+      <ErrorText error={keeping.error} />
       {s.imagePurgedAt
         ? <p className="muted">The photo was removed {date(s.imagePurgedAt)} after the receipt was added (photos are kept 30 days by default).</p>
         : s.contentType === "application/pdf"

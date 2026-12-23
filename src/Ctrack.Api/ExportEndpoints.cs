@@ -210,7 +210,7 @@ public static class ExportEndpoints
             await using var r = await Cmd(c, t, Expand(table == "entries"
                 // The bank's reference is not among what others may see of an entry.
                 ? $"select (to_jsonb(x) - case when x.created_by = @me then '' else 'source_ref' end)::text from app.entries x where {where}"
-                : $"select (to_jsonb(x) - 'image' - 'wrapped_key' - 'storage_key')::text from app.{table} x where {where}")).P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
+                : $"select (to_jsonb(x) - 'image' - 'wrapped_key' - 'storage_key' - 'text_sealed')::text from app.{table} x where {where}")).P("me", me, NpgsqlDbType.Uuid).ExecuteReaderAsync();
             while (await r.ReadAsync()) await w.WriteLineAsync(r.GetString(0));
         }
     }

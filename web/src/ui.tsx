@@ -63,7 +63,7 @@ export function useAction<TArgs, TResult = unknown>(fn: (args: TArgs) => Promise
 export function useDefaults(): Preferences {
   const { data } = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences") });
   return data ?? {
-    receiptReader: "server", receiptAgentId: null, defaultCurrency: "EUR", defaultVisibility: null,
+    receiptReader: "server", receiptAgentId: null, keepReceipts: false, defaultCurrency: "EUR", defaultVisibility: null,
     defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null,
     own: { defaultCurrency: null, defaultVisibility: null, ledgerShowsAll: null, locale: null },
     system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser" },

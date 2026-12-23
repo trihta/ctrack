@@ -10,6 +10,7 @@ namespace Ctrack.Api;
 
 /// <param name="NoticeDays">How many days before the end something has to be done, like cancelling a contract.</param>
 public sealed record DocumentBody(string Title, string? Type, string? Party, string? Note, string[]? Tags, DateOnly? ValidFrom, DateOnly? ValidUntil, int? NoticeDays, Guid? CommunityId = null);
+public sealed record SearchBody(string? Text);
 /// <param name="Kind">account, entry, planned, item or project.</param>
 public sealed record DocumentLinkBody(string Kind, Guid RecordId);
 
@@ -22,6 +23,8 @@ public static class DocumentEndpoints
     public const string UploadPolicy = "document-upload";
     /// <summary>The file's name, percent-encoded. Not in the address: names of documents don't belong into logs.</summary>
     public const string NameHeader = "X-File-Name";
+    public const string SearchPolicy = "document-search";
+    private const int MaxText = 500_000;
 
     private static readonly Dictionary<string, string> LinkColumns = new()
     {
@@ -34,7 +37,7 @@ public static class DocumentEndpoints
                d.community_id as "communityId", (d.owner_id is null) as "communityOwned", (d.owner_id = app.current_user_id()) is true as mine,
                (d.deleted_at is null and app.can_edit_shared(d.owner_id, d.shared_account_id, d.community_id)) is true as "canEdit",
                app.can_delete_document(d.owner_id, d.community_id) as "canDelete",
-               v.id as "versionId", v.no as "versionNo", v.file_name as "fileName", v.content_type as "contentType", v.bytes,
+               v.id as "versionId", v.no as "versionNo", v.file_name as "fileName", v.content_type as "contentType", v.bytes, d.source, (v.text_at is null) as "textMissing",
                coalesce((select json_agg(json_build_object('id', l.id, 'kind', case when l.account_id is not null then 'account' when l.entry_id is not null then 'entry'
                                                              when l.planned_id is not null then 'planned' when l.item_id is not null then 'item' else 'project' end,
                                                            'recordId', coalesce(l.account_id, l.entry_id, l.planned_id, l.item_id, l.project_id),
@@ -78,6 +81,86 @@ public static class DocumentEndpoints
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             return Results.Ok(new { document, versions });
         }));
+
+        // Words inside the files. In the body, not the address. The texts are opened one by one here; the database can't read them.
+        api.MapPost("/documents/search", (SearchBody b, HttpContext ctx, Db db, FileVault vault) =>
+        {
+            var words = Fold(b.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().Take(10).ToArray();
+            if (words.Length == 0 || b.Text!.Length > 200 || !vault.Ready) return Task.FromResult(Results.Ok(Array.Empty<object>()));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var found = new List<object>();
+                await using var cmd = Cmd(c, t, """
+                    select d.id, v.storage_key, v.wrapped_key, v.text_sealed from app.documents d
+                    join lateral (select * from app.document_versions where document_id = d.id order by no desc limit 1) v on true
+                    where d.deleted_at is null and v.text_sealed is not null
+                    """);
+                await using var r = await cmd.ExecuteReaderAsync(ctx.RequestAborted);
+                while (await r.ReadAsync(ctx.RequestAborted))
+                {
+                    string text;
+                    try { text = vault.OpenText(r.GetGuid(1), r.GetFieldValue<byte[]>(2), r.GetFieldValue<byte[]>(3)); }
+                    catch (FileUnreadableException) { continue; }
+                    var folded = Fold(text);
+                    if (words.All(w => folded.Contains(w, StringComparison.Ordinal))) found.Add(new { id = r.GetGuid(0), around = Around(text, folded, words[0]) });
+                }
+                return Results.Ok(found);
+            });
+        }).RequireRateLimiting(SearchPolicy);
+
+        // The browser took the text out of a PDF. Only once, and only from someone who may change the document.
+        api.MapPut("/document-versions/{id:guid}/text", (Guid id, SearchBody b, HttpContext ctx, Db db, FileVault vault) =>
+        {
+            if (b.Text is { Length: > MaxText * 2 }) return Task.FromResult(Results.BadRequest("The text is too long"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var v = await Cmd(c, t, "select storage_key, wrapped_key from app.document_versions where id = @id").P("id", id, NpgsqlDbType.Uuid).RowAsync();
+                if (v is null) return Results.NotFound();
+                var text = ForSearch(b.Text ?? "");
+                byte[]? sealed_;
+                try { sealed_ = text.Length == 0 ? null : vault.SealText((Guid)v["storage_key"]!, (byte[])v["wrapped_key"]!, text); }
+                catch (FileUnreadableException e) { return Results.Conflict(e.Message); }
+                return await Cmd(c, t, "select app.set_version_text(@id, @text)").P("id", id, NpgsqlDbType.Uuid).P("text", sealed_, NpgsqlDbType.Bytea).ExecuteScalarAsync() is true
+                    ? Results.NoContent() : Results.NotFound();
+            });
+        });
+
+        // A receipt's photo, kept as a document of its entry. It is the caller's own, like the scan.
+        api.MapPost("/receipts/scans/{id:guid}/keep", async (Guid id, HttpContext ctx, Db db, FileVault vault) =>
+        {
+            Dictionary<string, object?>? scan = null;
+            var refused = await Run(ctx, db, async (c, t) =>
+            {
+                scan = await Cmd(c, t, """
+                    select s.image, s.content_type, s.entry_id, s.document_id, coalesce(nullif(r.store, ''), 'Receipt') as store, r.purchased_on as on,
+                           fs.max_file_mb * 1048576::bigint as limit, fs.max_person_mb * 1048576::bigint - app.file_bytes() as left, app.files_open() as open
+                    from app.receipt_scans s join app.receipts r on r.id = s.receipt_id, app.file_settings fs where s.id = @id and s.status = 'applied'
+                    """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+                return scan is null ? Results.NotFound()
+                    : scan["document_id"] is Guid there ? Results.Ok(new { id = there })
+                    : scan["image"] is null ? Results.Conflict("The photo was already deleted.")
+                    : !vault.Ready || scan["open"] is not true ? Results.Conflict("Files can't be stored yet. See Documents.")
+                    : !vault.Store.HasRoom(((byte[])scan["image"]!).Length) ? Results.Problem("The server's disk is almost full, so no files can be stored now.", statusCode: StatusCodes.Status507InsufficientStorage)
+                    : Results.Empty;
+            });
+            if (refused is not Microsoft.AspNetCore.Http.HttpResults.EmptyHttpResult) return refused;
+            var image = (byte[])scan!["image"]!;
+            var on = (DateOnly)scan["on"]!;
+            var name = CleanName($"{scan["store"]} {on:yyyy-MM-dd}{((string)scan["content_type"]! switch { "application/pdf" => ".pdf", "image/png" => ".png", "image/webp" => ".webp", _ => ".jpg" })}");
+            if (FileKind.Of(image.AsSpan(0, Math.Min(image.Length, 4096)), name) is not { } type) return Results.Conflict("This photo can't be kept as a document.");
+            return await StoreAsync(ctx, db, vault, new MemoryStream(image), name, type, (long)scan["limit"]!, (long)scan["left"]!, null, async (c, t) =>
+            {
+                // Two clicks at the same moment: the second waits here and finds the document.
+                if (await Cmd(c, t, "select document_id from app.receipt_scans where id = @id for update").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is Guid)
+                    throw new PostgresException("Already kept", "ERROR", "ERROR", "23505");
+                var title = $"{scan["store"]}, {on.Day}. {on.Month}. {on.Year}";
+                var made = (Guid)(await Cmd(c, t, "insert into app.documents (owner_id, title, type, source) values (app.current_user_id(), @title, 'Receipt', 'receipt') returning id")
+                    .P("title", title.Length > 200 ? title[..200] : title, NpgsqlDbType.Text).ExecuteScalarAsync())!;
+                if (scan["entry_id"] is Guid entry) await LinkAsync(c, t, made, "entry", entry);
+                await Cmd(c, t, "update app.receipt_scans set document_id = @doc where id = @id").P("doc", made, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return made;
+            });
+        }).RequireRateLimiting(UploadPolicy);
 
         // The file is the whole body, so it is encrypted while it arrives and never lies readable in a temporary file.
         api.MapPost("/documents", (HttpContext ctx, Db db, FileVault vault) => ReceiveAsync(ctx, db, vault, null)).RequireRateLimiting(UploadPolicy);
@@ -177,6 +260,7 @@ public static class DocumentEndpoints
         catch (UriFormatException) { name = ""; }
         if (name.Length == 0) return Results.BadRequest("The file has no name");
         var (community, kind, record) = (GuidQuery(ctx, "community"), ctx.Request.Query["kind"].ToString(), GuidQuery(ctx, "record"));
+        var baseVersion = Guid.TryParse(ctx.Request.Headers["X-Base-Version"].ToString(), out var given) ? given : (Guid?)null;
         if (record is not null && !LinkColumns.ContainsKey(kind)) return Results.BadRequest("Unknown kind of record");
         if (!vault.Ready) return Results.Conflict("Files can't be stored yet: the server has no key for them.");
 
@@ -206,35 +290,55 @@ public static class DocumentEndpoints
         if (FileKind.Of(start.AsSpan(0, got), name) is not { } type)
             return Results.BadRequest("This kind of file can't be stored. Possible are PDF, pictures, Office files, text and ZIP.");
 
+        return await StoreAsync(ctx, db, vault, new Joined(start.AsMemory(0, got), ctx.Request.Body), name, type, limit, left, document, async (c, t) =>
+        {
+            var title = Path.GetFileNameWithoutExtension(name) is { Length: > 0 } x ? x : name;
+            var id = (Guid)(await Cmd(c, t, "insert into app.documents (owner_id, community_id, title) values (app.current_user_id(), @community, @title) returning id")
+                .P("community", community, NpgsqlDbType.Uuid).P("title", title.Length > 200 ? title[..200] : title, NpgsqlDbType.Text).ExecuteScalarAsync())!;
+            if (record is { } r) await LinkAsync(c, t, id, kind, r);
+            return id;
+        }, baseVersion);
+    }
+
+    /// <summary>Encrypts and stores a file, then writes its row: a version of the given document, or of the one <paramref name="create"/> makes.</summary>
+    private static async Task<IResult> StoreAsync(HttpContext ctx, Db db, FileVault vault, Stream content, string name, string type, long limit, long left,
+        Guid? document, Func<NpgsqlConnection, NpgsqlTransaction, Task<Guid>> create, Guid? baseVersion = null)
+    {
+        var ct = ctx.RequestAborted;
         StoredFile stored;
-        try { stored = await vault.SaveAsync(new Joined(start.AsMemory(0, got), ctx.Request.Body), Math.Min(limit, Math.Max(left, 0)), ct); }
+        try { stored = await vault.SaveAsync(content, Math.Min(limit, Math.Max(left, 0)), ct); }
         catch (FileTooLargeException) { return Fits(long.MaxValue, limit, Math.Max(left, 0))!; }
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge) { return Fits(long.MaxValue, limit, long.MaxValue)!; }
 
         var kept = false;
         try
         {
+            // What is text already can be searched at once. For PDF the browser sends the text: the server never takes one apart.
+            byte[]? text = null;
+            if (type.StartsWith("text/", StringComparison.Ordinal) && stored.Bytes <= 4 << 20)
+            {
+                using var plain = new MemoryStream();
+                await vault.ReadAsync(stored.Key, stored.WrappedKey, plain, ct);
+                text = vault.SealText(stored.Key, stored.WrappedKey, ForSearch(System.Text.Encoding.UTF8.GetString(plain.GetBuffer(), 0, (int)plain.Length)));
+            }
             var answer = await Run(ctx, db, async (c, t) =>
             {
-                // Again, now with the person's lock: other uploads may have arrived meanwhile.
+                // Again, now with the owner's lock: other uploads may have arrived meanwhile.
                 var room = (long)(await Cmd(c, t, "select max_person_mb * 1048576::bigint - app.file_bytes(@id, true) from app.file_settings").P("id", document, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
                 if (Fits(stored.Bytes, limit, room) is { } full) return full;
                 var id = document;
-                if (id is null)
-                {
-                    var title = Path.GetFileNameWithoutExtension(name) is { Length: > 0 } x ? x : name;
-                    id = (Guid)(await Cmd(c, t, "insert into app.documents (owner_id, community_id, title) values (app.current_user_id(), @community, @title) returning id")
-                        .P("community", community, NpgsqlDbType.Uuid).P("title", title.Length > 200 ? title[..200] : title, NpgsqlDbType.Text).ExecuteScalarAsync())!;
-                    if (record is { } r) await LinkAsync(c, t, id.Value, kind, r);
-                }
+                if (id is null) id = await create(c, t);
                 // The row lock keeps two new versions from getting the same number.
                 else if (await Cmd(c, t, "select 1 from app.documents where id = @id and app.can_edit_document(id) for update").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null)
                     return Results.NotFound();
+                if (baseVersion is not null && await Cmd(c, t, "select id from app.document_versions where document_id = @id order by no desc limit 1").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is Guid newest && newest != baseVersion)
+                    return Results.Conflict("Someone has saved a newer version meanwhile.");
                 var version = await Cmd(c, t, """
-                    insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by)
-                    values (@id, coalesce((select max(no) from app.document_versions where document_id = @id), 0) + 1, @name, @type, @bytes, @sha, @key, @wrapped, app.current_user_id()) returning id
+                    insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by, text_sealed, text_at)
+                    values (@id, coalesce((select max(no) from app.document_versions where document_id = @id), 0) + 1, @name, @type, @bytes, @sha, @key, @wrapped, app.current_user_id(), @text, case when @look then null else now() end) returning id
                     """).P("id", id, NpgsqlDbType.Uuid).P("name", name, NpgsqlDbType.Text).P("type", type, NpgsqlDbType.Text).P("bytes", stored.Bytes, NpgsqlDbType.Bigint)
-                    .P("sha", stored.Sha256, NpgsqlDbType.Text).P("key", stored.Key, NpgsqlDbType.Uuid).P("wrapped", stored.WrappedKey, NpgsqlDbType.Bytea).ExecuteScalarAsync();
+                    .P("sha", stored.Sha256, NpgsqlDbType.Text).P("key", stored.Key, NpgsqlDbType.Uuid).P("wrapped", stored.WrappedKey, NpgsqlDbType.Bytea)
+                    .P("text", text, NpgsqlDbType.Bytea).P("look", type == "application/pdf", NpgsqlDbType.Boolean).ExecuteScalarAsync();
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), document is null ? "document.create" : "document.version", id.ToString());
                 return Results.Created($"/api/documents/{id}", new { id, versionId = version });
             });
@@ -244,7 +348,7 @@ public static class DocumentEndpoints
         finally
         {
             // Refused after all: gone at once. If the connection to the database broke while it was saving, the row may exist, so the
-            // file stays; the nightly tidying removes it if nothing refers to it.
+            // database is asked first; the nightly tidying removes what this misses.
             if (!kept) await RemoveIfUnusedAsync(db, vault, stored.Key);
         }
     }
@@ -273,6 +377,36 @@ public static class DocumentEndpoints
         // The column's name comes from the list above. Twice the same: nothing to do.
         Cmd(c, t, $"insert into app.document_links (document_id, {LinkColumns[kind]}) values (@d, @r) on conflict do nothing")
             .P("d", document, NpgsqlDbType.Uuid).P("r", record, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+
+    private static string ForSearch(string text) => text.Length > MaxText ? text[..MaxText] : text;
+
+    // The letters from U+00C0 to U+017F without marks. A table, because the containers carry no Unicode data (InvariantGlobalization),
+    // and string.Normalize changes nothing there.
+    private const string Bare =
+        "aaaaaaæceeeeiiiidnooooo×ouuuuyþsaaaaaaæceeeeiiiidnooooo÷ouuuuyþy" +
+        "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiĳĳjjkkĸllllllŀ" +
+        "ŀllnnnnnnŉŋŋooooooœœrrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzſ";
+
+    /// <summary>Small letters without their marks, one for one, so a place in the folded text is the same place in the original.</summary>
+    public static string Fold(string text) => string.Create(text.Length, text, static (to, from) =>
+    {
+        for (var i = 0; i < to.Length; i++)
+        {
+            var ch = from[i];
+            if (char.IsWhiteSpace(ch)) { to[i] = ' '; continue; }
+            if (ch < 128) { to[i] = char.ToLowerInvariant(ch); continue; }
+            to[i] = ch is >= '\u00C0' and < '\u0180' ? Bare[ch - 0xC0] : char.ToLowerInvariant(ch);
+        }
+    });
+
+    private static string Around(string text, string folded, string word)
+    {
+        var at = Math.Max(0, folded.IndexOf(word, StringComparison.Ordinal));
+        var (from, to) = (Math.Max(0, at - 40), Math.Min(text.Length, at + word.Length + 60));
+        if (from > 0 && char.IsLowSurrogate(text[from])) from--;
+        if (to < text.Length && char.IsLowSurrogate(text[to])) to++;
+        return (from > 0 ? "…" : "") + string.Join(' ', text[from..to].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) + (to < text.Length ? "…" : "");
+    }
 
     private static Guid? GuidQuery(HttpContext ctx, string name) => Guid.TryParse(ctx.Request.Query[name].ToString(), out var id) ? id : null;
 

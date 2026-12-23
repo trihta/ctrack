@@ -1,6 +1,6 @@
 # Documents
 Summary: Files kept with what they are about: contracts, invoices, warranties. Row-level security decides who sees one; the files are encrypted outside the database, each with its own key.
-Code: db/migrations/0020_documents.sql, src/Ctrack.Core/FileVault.cs, src/Ctrack.Api/DocumentEndpoints.cs, src/Ctrack.Admin/Pages/Files.cshtml, web/src/documents.tsx, web/src/pages/Documents.tsx
+Code: db/migrations/0020_documents.sql, 0024_documents_more.sql, src/Ctrack.Core/FileVault.cs, src/Ctrack.Api/DocumentEndpoints.cs, src/Ctrack.Admin/Pages/Files.cshtml, web/src/documents.tsx, web/src/pages/Documents.tsx, PageEditor.tsx, web/src/Preview.tsx, pdf.ts, Markdown.tsx
 Related: security-privacy.md, sharing.md, backups.md, operations.md
 Last updated: 2026-12-23
 
@@ -21,7 +21,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 - **Bin**: deleting moves a document to the bin, visible only to its owner (or the community's owner and admins). After 30 days it is deleted.
 - **Dates**: Expiring sorts by the day something has to be done (end minus notice). The Overview tells 30 days ahead.
 - **Limits**: 25 MB per file and 2 GB per person, set in the console. They count for the document's owner, or for the community that owns it (each has the same space), with older versions and the bin. One upload at a time per person, and none when the disk would have less than 1 GB free (`Files:KeepFreeMegabytes`).
-- Types are recognised by the first bytes, not by the name: PDF, pictures, Office files, text, ZIP. Only PDF and pictures are shown by the browser; everything else is a download, so nothing in a file runs in the app.
+- Types are recognised by the first bytes, not by the name: PDF, pictures, Office files, text, ZIP. PDF, pictures, text and pages are shown in the app; everything else is a download. Nothing in a file runs in the app.
 
 ## Storing
 
@@ -31,6 +31,24 @@ Two things must be true before anyone can add a file; the app says which one is 
 - `IFileStore` is the only thing that knows where files lie. Today that is `DiskFileStore` on the volume `files`. S3-compatible or blob storage would be another implementation, with its name in `document_versions.store`.
 - Order: file first, then the row. `FileTidying` (in the API, daily) deletes files without a row that are older than a day, but none while a backup is being made, and logs how many documents have no file or were stored with another key.
 
+## Showing files
+
+The panel shows the beginning, Open shows it all over the page. PDFs are drawn by pdf.js as pictures: scripts, forms and links in them do nothing. Its decoders, fonts and character maps come from this server (`/pdfjs/`, copied by a plugin in `vite.config.ts`). Only pages near the screen are drawn, so long files don't fill a phone's memory. The server never takes a file apart.
+
+## Searching inside files
+
+- Searching also finds words in the newest version of PDFs with text, of text files and of pages, without minding capitals and marks (`ciscenje` finds `čiščenje`). A scanned paper is a picture and has no words to find.
+- The **browser** takes the text out of a PDF, right after adding it. For PDFs stored otherwise it happens while someone who may change them has Documents open. It is stored once per version (`app.set_version_text`), up to 500 000 characters.
+- The text is as private as the file: compressed and encrypted with a key made from the file's own (`text_sealed`), so the database can't search it. The API opens the texts the person may see, one by one, for every search. That is fine for some thousands of documents; the search words travel in the request's body, never in the address.
+
+## Pages
+
+Written in cTrack in Markdown and stored as a document `Title.md`, with sharing, links, bin and versions like any other. Every save is a version. A save names the version it was based on (`X-Base-Version`); if there is a newer one, it is refused and the person decides. HTML in a page is shown as text, and pictures from other servers become links, because loading them would tell that server who reads the page.
+
+## Receipts
+
+The photo of a receipt can be kept when it goes to the ledger, or from the scan as long as the photo exists (30 days). Settings > Defaults has the choice for all. It becomes a private document of its owner, attached to the entry, with `source = 'receipt'`. Those have a list of their own (Documents > Receipts); the main list leaves them out and only says when a search matches one. With an end date, like a warranty, they appear under Expiring too.
+
 ## Not built yet
 
-Pages written in cTrack, search inside PDFs, keeping a receipt photo as a document, other stores than the disk, moving files between stores.
+Reading the words in scanned papers, other stores than the disk, moving files between stores.

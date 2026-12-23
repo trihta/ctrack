@@ -58,6 +58,10 @@ builder.Services.AddRateLimiter(o =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = documentsPerHour, Window = TimeSpan.FromHours(1) }));
+    o.AddPolicy(DocumentEndpoints.SearchPolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
     // An export reads everything a user has, photos included.
     // A backup program is known by its token: several computers behind one router must not share the ten.
     o.AddPolicy(ExportEndpoints.RatePolicy, ctx =>
