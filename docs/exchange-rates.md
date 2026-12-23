@@ -14,7 +14,7 @@ Design: superpowers/specs/2026-12-22-exchange-rates-design.md
 
 ## Rules for totals
 
-- What there is now: the newest rate. Income and spending: the rate of each entry's day.
+- What there is now: the newest rate, entries up to today. Income and spending: the rate of each entry's day.
 - Convert, add up, then round once. Never store a converted amount. Where the page adds up (forecasts), the API sends fractions of a cent.
 - Null must not vanish in a sum: what has no rate is shown apart (`others`, `leftOut`). A rate that was more than ten days old on its day is named (`app.rate_is_old`); a day still to come uses the newest.
 - A page that shows single accounts or entries keeps their own currency. The ledger with accounts in several currencies shows a sum per currency.

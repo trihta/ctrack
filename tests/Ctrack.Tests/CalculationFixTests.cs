@@ -136,9 +136,9 @@ public class CalculationFixTests
 
     [Theory]
     [InlineData("MASLO 250G", "kg", 1, 0.25)]
-    [InlineData("PIVO 6X0,5L", "l", 1, 3)]
-    [InlineData("SOK 0.2L x 3", "ml", 1, 600)]
-    [InlineData("BANANE 1,254 KG", "kg", 1.254, 1)]
+    [InlineData("PIVO 6X0,5L", "l", 1, 3.0)]
+    [InlineData("SOK 0.2L x 3", "ml", 1, 600.0)]
+    [InlineData("BANANE 1,254 KG", "kg", 1.254, 1.0)]
     [InlineData("MLEKO 3,5%", "l", 1, null)]
     [InlineData("MLEKO 1L", "g", 1, null)]
     public async Task The_size_of_a_pack_is_read_from_the_line(string text, string unit, double qty, double? size)
@@ -257,5 +257,90 @@ public class CalculationFixTests
         await a.PostJsonAsync("/api/entries", new { accountId = own, toAccountId = joint, kind = "transfer", occurredOn = Day(0), amountMinor = 700 });
         var row = Assert.Single((await l.GetJsonAsync("/api/entries/recent")).EnumerateArray());
         Assert.Equal(("Joint", 700), (row.GetProperty("accountName").GetString(), row.GetProperty("amountMinor").GetInt64()));
+    }
+
+    [Fact]
+    public async Task What_there_is_now_stops_at_today()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var c = api.As(await api.UserAsync("ana"));
+        var (account, other) = (await AccountAsync(c), await AccountAsync(c, "Other", opening: 7));
+        var car = (await c.PostJsonAsync("/api/items", new { name = "Car", purchasedOn = Day(-10), purchaseMinor = 1_000 })).Id();
+        await c.PostJsonAsync("/api/items", new { name = "Bike", purchasedOn = Day(5), purchaseMinor = 500 });
+        await EntryAsync(c, account, "income", 100_000);
+        await AttachAsync(c, await EntryAsync(c, account, "expense", 60_000, day: 1), car);
+        await c.PostJsonAsync("/api/entries", new { accountId = account, toAccountId = other, kind = "transfer", occurredOn = Day(1), amountMinor = 300 });
+        var accounts = (await c.GetJsonAsync("/api/accounts")).EnumerateArray().ToDictionary(x => x.Id());
+        Assert.Equal((100_000, 39_700), (accounts[account].GetProperty("balanceMinor").GetInt64(), accounts[account].GetProperty("laterMinor").GetInt64()));
+        Assert.Equal((7, 307), (accounts[other].GetProperty("balanceMinor").GetInt64(), accounts[other].GetProperty("laterMinor").GetInt64()));
+        Assert.Equal(100_000 + 7 + 1_000, (await c.GetJsonAsync("/api/networth")).GetProperty("netWorthMinor").GetInt64());
+        var month = (await c.GetJsonAsync("/api/reports/cashflow?months=1")).EnumerateArray().Single();
+        Assert.Equal((100_000, 0), (month.GetProperty("incomeMinor").GetInt64(), month.GetProperty("expenseMinor").GetInt64()));
+        Assert.Equal(1_000, await CostAsync(c, car));
+        // The ledger still has it: at the end of tomorrow's month it is gone.
+        Assert.Equal(39_700, (await c.GetJsonAsync($"/api/accounts/{account}/balance?month={Today.AddDays(1):yyyy-MM}")).GetProperty("closingMinor").GetInt64());
+        // Nothing ahead: no second figure.
+        var plain = await AccountAsync(c, "Plain");
+        Assert.Equal(JsonValueKind.Null, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.Id() == plain).GetProperty("laterMinor").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_refund_lowers_the_spending_and_is_no_income()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var account = await AccountAsync(a);
+        await a.PostAsJsonAsync($"/api/accounts/{account}/members", new { email = "luka@example.com", role = "viewer" });
+        var clothes = (await a.PostJsonAsync("/api/categories", new { name = "Clothes" })).Id();
+        object Entry(string kind, long amount, bool refund, string visibility = "account") =>
+            new { accountId = account, kind, occurredOn = Day(0), amountMinor = amount, refund, visibility, categoryId = clothes, payee = "Shop" };
+        await a.PostJsonAsync("/api/entries", Entry("expense", 10_000, false));
+        await a.PostJsonAsync("/api/entries", new { accountId = account, kind = "income", occurredOn = Day(0), amountMinor = 100_000 });
+        var back = (await a.PostJsonAsync("/api/entries", Entry("income", 8_000, true, "amount_only"))).Id();
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/entries", Entry("expense", 1, true))).StatusCode);
+
+        // The same totals for everyone on the account, also for who may not see the details.
+        async Task CheckAsync(long income, long expense)
+        {
+            foreach (var c in new[] { a, l })
+            {
+                var month = (await c.GetJsonAsync("/api/reports/cashflow?months=1")).EnumerateArray().Single();
+                Assert.Equal((income, expense), (month.GetProperty("incomeMinor").GetInt64(), month.GetProperty("expenseMinor").GetInt64()));
+                Assert.Equal(102_000, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single().GetProperty("balanceMinor").GetInt64());
+            }
+        }
+        await CheckAsync(100_000, 2_000);
+        var seen = (await l.GetJsonAsync($"/api/accounts/{account}/entries?month={Today:yyyy-MM}")).EnumerateArray().Single(e => e.Id() == back);
+        Assert.True(seen.GetProperty("refund").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, seen.GetProperty("details").ValueKind);
+
+        // A forecast takes it off its category.
+        var forecast = (await a.PostJsonAsync("/api/forecasts", new { name = "F", currency = "EUR", start = Today.ToString("yyyy-MM"), months = 1, parts = 1, accountIds = new[] { account } })).Id();
+        await a.PostJsonAsync($"/api/forecasts/{forecast}/rows", new { kind = "expense", categoryId = clothes, amounts = new[] { 5_000 } });
+        var row = Assert.Single((await a.GetJsonAsync($"/api/forecasts/{forecast}")).GetProperty("rows").EnumerateArray());
+        Assert.Equal(2_000, row.GetProperty("actual")[0].GetInt64());
+
+        // Editing without a word about it keeps the mark; it can be taken off.
+        await a.PutAsJsonAsync($"/api/entries/{back}", new { occurredOn = Day(0), amountMinor = 8_000, categoryId = clothes });
+        await CheckAsync(100_000, 2_000);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/entries/{back}", new { occurredOn = Day(0), amountMinor = 8_000, refund = false })).StatusCode);
+        await CheckAsync(108_000, 10_000);
+    }
+
+    [Fact]
+    public async Task A_plan_from_a_period_with_more_refunds_than_spending_starts_at_zero()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var c = api.As(await api.UserAsync("ana"));
+        var account = await AccountAsync(c);
+        var clothes = (await c.PostJsonAsync("/api/categories", new { name = "Clothes" })).Id();
+        await c.PostJsonAsync("/api/entries", new { accountId = account, kind = "income", refund = true, occurredOn = Day(0), amountMinor = 900, categoryId = clothes });
+        var next = new DateOnly(Today.Year, Today.Month, 1).AddMonths(1);
+        var id = (await c.PostJsonAsync("/api/forecasts", new { name = "F", currency = "EUR", start = next.ToString("yyyy-MM"), months = 1, parts = 1, accountIds = new[] { account }, from = "actual" })).Id();
+        Assert.Equal(0, Assert.Single((await c.GetJsonAsync($"/api/forecasts/{id}")).GetProperty("rows").EnumerateArray()).GetProperty("amounts")[0].GetInt64());
     }
 }

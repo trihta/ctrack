@@ -21,7 +21,7 @@ Last updated: 2026-12-23
 ## Who sees what
 
 - Account rows, members, cards: members of the account.
-- Entry rows (amount, date, author, visibility): every member of the account (or of the transfer's target account). This keeps shared balances correct.
+- Entry rows (amount, date, author, visibility, whether income is a refund): every member of the account (or of the transfer's target account). This keeps shared balances correct.
 - Entry details: the author always; everyone on the account when `visibility = 'account'`; listed people when `custom`; nobody else when `amount_only`.
 - Writes: only as yourself (`created_by = current user`); contributors and up may add entries; owners/managers manage members but can never change the owner row.
 - Categories and payees: yours, or shared with an account you are on.

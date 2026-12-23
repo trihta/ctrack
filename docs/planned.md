@@ -18,6 +18,8 @@ Rows of `app.recurring_costs` with `kind = 'cost'`; `interval_unit` null means o
 
 A cost due on the 29th, 30th or 31st is due on the last day of shorter months and returns to its own day afterwards: `due_day` keeps the day, set by a trigger from the date someone enters (0018); the API sends it, and `web/src/planned.ts` counts on from it. A loan is paid from an account in its own currency.
 
+Paying off a loan is no expense: the Overview shows loan payments beside the planned expenses, not in them.
+
 "Next 30 days" starts today and has 30 days; "Next 12 months" ends the day before the same day next year. So a monthly cost due today counts once, or twelve times.
 
 ## Payment slips (UPN QR)

@@ -51,6 +51,7 @@ export interface Me { id: string; name: string; email: string }
 export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
   role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
+  /** balanceMinor is today's; this one is with the entries dated ahead, null when there are none. */ laterMinor: number | null;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {
@@ -59,6 +60,7 @@ export interface Entry {
   details: EntryDetails | null;
   /** Transfers between currencies: what arrived, in the other account's currency. */
   toAmountMinor: number | null;
+  /** Income that lowers the spending. */ refund: boolean;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;

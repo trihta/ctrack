@@ -541,7 +541,7 @@ public static partial class InventoryEndpoints
                 """).P("from", (await TodayAsync(c, t)).AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
 
         // Net worth: account balances (loans are negative accounts) plus asset values, in the user's default currency.
-        // Other currencies are converted at the newest rate; "converted" says which and from when. Those without a rate are listed apart.
+        // Today: nothing dated ahead. Other currencies are converted at the newest rate; "converted" says which and from when. Those without a rate are listed apart.
         api.MapGet("/networth", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var currency = (string)(await Cmd(c, t, DefaultCurrencySql).ExecuteScalarAsync())!;
@@ -549,13 +549,14 @@ public static partial class InventoryEndpoints
                 with balances as (
                   select a.currency::text as currency, a.type, a.opening_minor
                      + coalesce((select sum(case e.kind when 'income' then e.amount_minor else -e.amount_minor end)
-                                 from app.entries e where e.account_id = a.id), 0)
-                     + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id), 0) as minor
+                                 from app.entries e where e.account_id = a.id and e.occurred_on <= current_date), 0)
+                     + coalesce((select sum(coalesce(e.to_amount_minor, e.amount_minor)) from app.entries e where e.to_account_id = a.id and e.occurred_on <= current_date), 0) as minor
                   from app.accounts a where not a.archived),
                 parts as (
                   select currency, minor as accounts, case when type in ('checking', 'savings', 'cash') then minor else 0 end as liquid, 0::numeric as assets from balances
                   union all
-                  select i.currency::text, 0, 0, app.asset_value(i.id) from app.items i where i.status = 'active' and app.asset_value(i.id) is not null)
+                  select i.currency::text, 0, 0, app.asset_value(i.id) from app.items i where i.status = 'active' and app.asset_value(i.id) is not null
+                    and coalesce(i.purchased_on, current_date) <= current_date)
                 select currency, sum(accounts)::bigint as "accountsMinor", sum(liquid)::bigint as "liquidMinor", sum(assets)::bigint as "assetsMinor",
                        sum(accounts + assets)::bigint as "netWorthMinor"
                 from parts group by currency order by currency

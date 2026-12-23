@@ -18,6 +18,30 @@ begin
 end
 $$;
 
+-- ---------- refunds ----------
+-- Money that came back for something bought: income of the account, but in reports it lowers the spending. It is on the entry, not among
+-- its details: everyone who sees the entry adds up the same totals, and it tells no more than "income" and the amount already do.
+alter table app.entries add column refund boolean not null default false;
+alter table app.entries add constraint entries_refund_is_income check (not refund or kind = 'income');
+
+-- As in 0022, with refunds taken off the spending.
+create or replace function app.forecast_actuals(p_forecast uuid, p_from date, p_months int)
+returns table (r_kind text, r_category uuid, r_hidden boolean, r_open boolean, r_month int, r_currency text, r_old boolean, r_minor numeric)
+language sql stable as $$
+  select x.kind, x.category_id, x.hidden, x.open, x.month, x.currency, app.rate_is_old(x.currency, x.target, x.occurred_on), sum(app.convert(x.minor, x.currency, x.target, x.occurred_on))
+  from (
+    select k.kind, d.category_id, d.entry_id is null as hidden, e.visibility = 'account' as open, e.occurred_on, e.currency::text as currency, f.currency::text as target,
+           sum(case when e.refund then -e.amount_minor else e.amount_minor end) as minor,
+           ((extract(year from e.occurred_on) - extract(year from p_from)) * 12 + extract(month from e.occurred_on) - extract(month from p_from))::int + 1 as month
+    from app.forecasts f join app.forecast_accounts fa on fa.forecast_id = f.id join app.entries e on e.account_id = fa.account_id
+    cross join lateral (select case when e.refund then 'expense' else e.kind end as kind) k
+    left join app.entry_details d on d.entry_id = e.id
+    where f.id = p_forecast and e.kind in ('income', 'expense') and e.amount_minor is not null
+      and e.occurred_on >= p_from and e.occurred_on < p_from + make_interval(months => p_months) and e.occurred_on <= current_date
+    group by k.kind, d.category_id, d.entry_id is null, e.visibility, e.occurred_on, e.currency, f.currency) x
+  group by x.kind, x.category_id, x.hidden, x.open, x.month, x.currency, app.rate_is_old(x.currency, x.target, x.occurred_on), app.convert(1, x.currency, x.target, x.occurred_on) is null
+$$;
+
 -- ---------- exchange rates ----------
 -- A day still to come has the newest rate; that alone doesn't make the rate old.
 create or replace function app.rate_is_old(p_from text, p_to text, p_on date) returns boolean
@@ -51,7 +75,7 @@ update app.items i set purchase_entry_id = (
 where i.purchase_entry_id is null and i.purchase_minor > 0 and exists (select 1 from app.entry_item_links l where l.item_id = i.id);
 
 -- What a sale or a price typed on the asset already says is not counted again from its entry. Money that came back counts against the
--- costs. An entry on several parts of one asset counts once, and never with more than its amount.
+-- costs. An entry on several parts of one asset counts once, and never with more than its amount. Up to today, like every "now".
 create or replace function app.item_costs(p_item uuid)
 returns table (item_id uuid, purchase_minor bigint, attached_minor bigint, attached_12m_minor bigint,
                monthly_12m_minor bigint, sold_minor bigint, total_cost_minor bigint, value_minor bigint, left_out text[], old_rates text[])
@@ -83,7 +107,7 @@ language sql stable as $$
   ),
   converted as (
     select p.what, p.on_date, p.currency, app.convert(p.minor, p.currency, r.currency, p.on_date) as minor, app.rate_is_old(p.currency, r.currency, p.on_date) as old
-    from parts p, root r
+    from parts p, root r where p.on_date <= current_date
   ),
   sums as (
     select coalesce(sum(minor) filter (where what = 'purchase'), 0) as purchase,

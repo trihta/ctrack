@@ -36,7 +36,7 @@ public static class ExportEndpoints
             from app.accounts a left join app.accounts p on p.id = a.parent_id where own(a) order by a.name
             """),
         ("entries", """
-            select e.id, e.occurred_on as date, e.kind, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
+            select e.id, e.occurred_on as date, e.kind, e.refund, e.amount_minor * 0.01 as amount, e.currency::text as currency, a.name as account, t.name as "toAccount",
                    e.to_amount_minor * 0.01 as "arrivedAmount", case when e.to_amount_minor is not null then t.currency::text end as "arrivedCurrency",
                    d.payee_text as contact, c.name as category, d.note, array_to_string(d.tags, ', ') as tags,
                    e.visibility, d.entry_id is null as "detailsHidden", e.created_by = @me as "recordedByMe", e.source, e.created_at as "createdAt"

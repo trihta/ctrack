@@ -219,11 +219,13 @@ public static class ForecastEndpoints
         {
             var sums = new decimal[parts];
             foreach (var x in k) sums[(x.Month - 1) / (months / parts)] += x.Minor!.Value;
-            // Only categories that are still in use, and only for their own kind: a refund in a spending category is not a plan.
+            // More came back than was spent: there is nothing to plan.
+            var plan = sums.Select(x => Math.Max(x, 0)).ToArray();
+            // Only categories that are still in use, and only for their own kind: income in a spending category that isn't marked as a refund is not a plan.
             var n = await Cmd(c, t, """
                 insert into app.forecast_rows (forecast_id, kind, category_id, amounts)
                 select @id, k.kind, k.id, @amounts from app.categories k where k.id = @category and k.kind = @kind and not k.archived
-                """).P("id", id, NpgsqlDbType.Uuid).P("amounts", Rounded(sums), NpgsqlDbType.Array | NpgsqlDbType.Bigint).P("category", k.Key.Category, NpgsqlDbType.Uuid)
+                """).P("id", id, NpgsqlDbType.Uuid).P("amounts", Rounded(plan), NpgsqlDbType.Array | NpgsqlDbType.Bigint).P("category", k.Key.Category, NpgsqlDbType.Uuid)
                 .P("kind", k.Key.Kind, NpgsqlDbType.Text).ExecuteNonQueryAsync();
             if (n > 0) used[k.Key.Kind] += sums.Sum();
         }

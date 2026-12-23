@@ -14,7 +14,7 @@ Last updated: 2026-12-23
 
 - **Planned cost:** `POST /api/project-lines/{id}/plan` creates a planned cost with the project's currency and home; a line can have several (a deposit, the rest). Paying it in Planned assigns the entry to the line.
 - **Purchase list:** `POST /api/project-lines/{id}/purchase` puts the line on a list, once at a time. Ticking it there, by hand or by a receipt, marks the line as bought (a trigger, for whoever may edit the project). Planning or listing turns an idea into *decided*.
-- **Spending:** `project_entries` assigns an entry to one project at most, so money is never counted twice, and optionally to a line. Set with `PUT /api/entries/{id}/project`, when adding or editing an entry, when adding a receipt, or on the project page. Only one's own expenses and income in the project's currency; income (a refund) counts against the spending; transfers never count.
+- **Spending:** `project_entries` assigns an entry to one project at most, so money is never counted twice, and optionally to a line. Set with `PUT /api/entries/{id}/project`, when adding or editing an entry, when adding a receipt, or on the project page. Only one's own expenses and income in the project's currency; income counts against the spending, marked as a refund or not; transfers never count.
 - **Privacy:** everyone who sees the project sees date, amount and who recorded it (`app.project_spending`). Shop, category and account only for those who may see them anyway. The forms say so before assigning.
 
 ## Totals

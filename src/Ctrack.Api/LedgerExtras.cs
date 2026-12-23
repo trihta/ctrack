@@ -15,7 +15,7 @@ public sealed record CategoryBody(string Name, string? Kind, string? Group, stri
 public sealed record CategoryEditBody(string Name, string? Group, Guid? CommunityId, bool Archived = false);
 
 /// <summary>What can change on an entry. Its kind and accounts can't: delete it and add a new one.</summary>
-public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null);
+public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null, bool? Refund = null);
 
 /// <summary>Endpoints the web app needs besides the ledger basics: categories, recent entries, cash flow, sign-in options.</summary>
 public static class LedgerExtras
@@ -92,10 +92,10 @@ public static class LedgerExtras
             return Run(ctx, db, async (c, t) =>
             {
                 var n = await Cmd(c, t, """
-                    update app.entries set occurred_on = @on, amount_minor = @amount, to_amount_minor = @arrived, visibility = coalesce(@vis, visibility) where id = @id
+                    update app.entries set occurred_on = @on, amount_minor = @amount, to_amount_minor = @arrived, visibility = coalesce(@vis, visibility), refund = coalesce(@refund, refund and kind = 'income') where id = @id
                     """)
                     .P("on", b.OccurredOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("arrived", b.ToAmountMinor, NpgsqlDbType.Bigint)
-                    .P("vis", b.Visibility, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                    .P("vis", b.Visibility, NpgsqlDbType.Text).P("refund", b.Refund, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 if (n == 0) return Results.NotFound();
                 await Cmd(c, t, """
                     update app.entry_details set
@@ -188,7 +188,7 @@ public static class LedgerExtras
         });
 
         // Income and spending per month over the accounts the user can see (transfers excluded), in the default currency, each entry at
-        // the rate of its day. "leftOut" names the currencies without a rate, so a missing amount is never silent.
+        // the rate of its day, up to today. A refund lowers the spending. "leftOut" names the currencies without a rate, so a missing amount is never silent.
         api.MapGet("/reports/cashflow", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var currency = (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!;
@@ -204,11 +204,13 @@ public static class LedgerExtras
                        coalesce(array_agg(distinct e.currency) filter (where e.minor is not null and e.old), '{}') as "oldRates"
                 from m left join (
                   -- One conversion per day and currency, not per entry.
-                  select date_trunc('month', occurred_on)::date as month, kind, currency::text as currency, app.convert(sum(amount_minor), currency::text, @currency, occurred_on) as minor,
+                  select date_trunc('month', occurred_on)::date as month, case when refund then 'expense' else kind end as kind, currency::text as currency,
+                         app.convert(sum(case when refund then -amount_minor else amount_minor end), currency::text, @currency, occurred_on) as minor,
                          app.rate_is_old(currency::text, @currency, occurred_on) as old
                   from app.entries where kind in ('income', 'expense') and amount_minor is not null
                     and occurred_on >= date_trunc('month', current_date) - make_interval(months => @n - 1)
-                  group by occurred_on, kind, currency) e on e.month = m.month
+                    and occurred_on <= current_date
+                  group by occurred_on, kind, refund, currency) e on e.month = m.month
                 group by m.month order by m.month
                 """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("currency", currency, NpgsqlDbType.Text).RowsAsync());
         }));

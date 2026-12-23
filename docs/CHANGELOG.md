@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- What you have now is what you have today. Entries dated ahead are marked in the ledger and no longer change the balance, the Overview or the costs of an asset before their day. Where there are some, a small figure says what the balance will be after them.
+- Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.
+- Loan payments are shown beside the planned expenses on the Overview, not among them.
+- A new loan asks how much you owe. A loan that is shown as money you have can be turned around with one button, under Accounts.
 - Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase" on an attached cost says which bill was the purchase.
 - Receipts: say once that a piece is 250 g or 1 l, and stock and price per kilogram are right from then on. A discount lowers the price of the item above it and no longer stops the receipt. 1.5% milk is not taken for 3.5% any more.
 - Deleting an entry also deletes the stock and prices that came from its receipt. Before, a private purchase could become visible to others that way.

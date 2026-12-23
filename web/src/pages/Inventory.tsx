@@ -137,7 +137,7 @@ function ItemPanel({ id }: { id: string }) {
       {attachedCosts.length ? (
         <div className="list">
           {attachedCosts.map((c) => (
-            <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? " · the purchase, counted with the price" : c.isSale ? " · the sale, counted once" : ""}</span></span>
+            <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? " · the purchase, counted with the price" : c.isSale ? " · the sale, counted once" : c.occurredOn > today() ? " · dated ahead, not counted yet" : ""}</span></span>
               <span className="row">
                 {c.canBePurchase && <button type="button" className="small" disabled={purchase.isPending} onClick={() => purchase.mutate({ item: c.itemId, entryId: c.isPurchase ? null : c.entryId })}>{c.isPurchase ? "Not the purchase" : "This is the purchase"}</button>}
                 <span className={`num${c.isPurchase || c.isSale ? " muted" : ""}`}>{money(c.amountMinor, c.currency)}</span>
