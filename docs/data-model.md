@@ -12,9 +12,9 @@ Last updated: 2026-12-22
 - `cards`: debit or credit, linked to an account. A credit card posts to its own credit account; paying it off is a transfer.
 - `categories`, `payees`: personal (`shared_account_id` null) or shared with one account's members. Payees carry a default category (first step of auto-classification).
 - `entries`: kind expense/income/transfer, `occurred_on`, `amount_minor`, `currency`, `visibility`, `source` (manual/bank/receipt/import) and `source_ref` (unique per account and source, used to de-duplicate imports).
-  - Held by triggers (0018): an entry has its account's currency, a transfer connects accounts with the same one, and an account with entries keeps its currency.
+  - Held by triggers (0018): an entry has its account's currency, a transfer between currencies carries what arrived in `to_amount_minor` (0021; null within one currency), and an account with entries keeps its currency.
   - The app chooses the id of a new entry, so sending it again after a lost connection finds the first one (`POST /api/entries`).
-- `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates later. Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
+- `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates (`exchange_rates`, exchange-rates.md). Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
 - Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
 - Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
 - `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
@@ -30,9 +30,9 @@ Last updated: 2026-12-22
 ## Money
 
 - Always `bigint` minor units (cents). Never floats.
-- Balance = `opening_minor` + income − expenses − transfers out + transfers in. Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
+- Balance = `opening_minor` + income − expenses − transfers out + transfers in (`coalesce(to_amount_minor, amount_minor)`). Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
 - Stock quantities are `numeric(12,3)` in the product's unit; price comparison converts g/ml to kg/l (`app.base_factor`).
-- Each account has one currency. Cross-currency reporting (ECB rates job) is not built yet.
+- Each account has one currency. Totals across currencies are converted when they are shown, never stored: exchange-rates.md.
 
 ## Encryption-ready columns
 

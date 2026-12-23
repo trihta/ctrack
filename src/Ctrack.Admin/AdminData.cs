@@ -147,6 +147,13 @@ public sealed class AdminData(NpgsqlDataSource data)
         };
     }
 
+    /// <summary>The newest day with exchange rates, or null when none have been loaded.</summary>
+    public async Task<DateOnly?> RatesUntilAsync()
+    {
+        await using var cmd = data.CreateCommand("select max(on_date) from app.exchange_rates");
+        return await cmd.ExecuteScalarAsync() switch { DateOnly d => d, DateTime d => DateOnly.FromDateTime(d), _ => null };
+    }
+
     public async Task<FileSettings> FileSettingsAsync()
     {
         await using var cmd = data.CreateCommand("""
