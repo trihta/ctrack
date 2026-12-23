@@ -1,23 +1,6 @@
 -- Calculation fixes (review of 2026-12-23): what an asset costs, receipts with discounts and packs, prices, deleted purchases,
 -- rounding and limits. Nothing here changes an entry. What changes for data that is there already is said at each place.
 
--- ---------- amounts have a limit ----------
--- 1,000,000,000,000.00, like forecasts: sums of any number of them still fit. Rows from before are not checked.
-do $$
-declare
-  c record;
-begin
-  for c in select * from (values
-      ('accounts', 'opening_minor'), ('entries', 'amount_minor'), ('entries', 'to_amount_minor'), ('entry_item_links', 'share_minor'),
-      ('items', 'purchase_minor'), ('items', 'current_value_minor'), ('items', 'residual_minor'), ('items', 'sold_minor'),
-      ('recurring_costs', 'expected_minor'), ('stock_batches', 'total_minor'), ('receipts', 'total_minor'), ('receipt_lines', 'total_minor'),
-      ('projects', 'budget_minor'), ('project_lines', 'unit_price_minor'), ('project_offers', 'unit_price_minor')) v(tbl, col)
-  loop
-    execute format('alter table app.%I add constraint %I check (%I between -100000000000000 and 100000000000000) not valid', c.tbl, c.tbl || '_' || c.col || '_limit', c.col);
-  end loop;
-end
-$$;
-
 -- ---------- refunds ----------
 -- Money that came back for something bought: income of the account, but in reports it lowers the spending. It is on the entry, not among
 -- its details: everyone who sees the entry adds up the same totals, and it tells no more than "income" and the amount already do.
@@ -419,6 +402,24 @@ create or replace view app.project_line_totals with (security_invoker = true) as
                        from app.project_offers where line_id = l.id) o on true
     left join (select p.id as project_id, g.line_id, sum(g.minor) as minor from app.projects p cross join lateral app.project_spending(p.id) g group by 1, 2) s
       on s.project_id = l.project_id and s.line_id = l.id) x;
+
+-- ---------- amounts have a limit ----------
+-- 1,000,000,000,000.00, like forecasts: sums of any number of them still fit. Rows from before are not checked,
+-- and this comes last, because changing a row checks it.
+do $$
+declare
+  c record;
+begin
+  for c in select * from (values
+      ('accounts', 'opening_minor'), ('entries', 'amount_minor'), ('entries', 'to_amount_minor'), ('entry_item_links', 'share_minor'),
+      ('items', 'purchase_minor'), ('items', 'current_value_minor'), ('items', 'residual_minor'), ('items', 'sold_minor'),
+      ('recurring_costs', 'expected_minor'), ('stock_batches', 'total_minor'), ('receipts', 'total_minor'), ('receipt_lines', 'total_minor'),
+      ('projects', 'budget_minor'), ('project_lines', 'unit_price_minor'), ('project_offers', 'unit_price_minor')) v(tbl, col)
+  loop
+    execute format('alter table app.%I add constraint %I check (%I between -100000000000000 and 100000000000000) not valid', c.tbl, c.tbl || '_' || c.col || '_limit', c.col);
+  end loop;
+end
+$$;
 
 -- ---------- grants ----------
 revoke execute on function app.numbers_in(text), app.pack_size(text, text, numeric), app.match_alias(text, text), app.line_net(bigint),
