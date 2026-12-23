@@ -70,7 +70,7 @@ public static partial class BankFile
     internal static string? Clean(string? text)
     {
         if (text is null) return null;
-        var t = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var t = string.Concat(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Where(c => !char.IsControl(c)));
         return t.Length == 0 ? null : t.Length > 1000 ? t[..1000] : t;
     }
 

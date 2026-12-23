@@ -145,7 +145,7 @@ public static partial class TableReader
                     if (FileText.Key(value) == key || words.Any(w => FileText.Key(w) == key)) return value;
                 break;
             default:
-                if (cell.Text.Length <= f.Most) return cell.Text;
+                if (cell.Text.Length <= f.Most) return string.Concat(cell.Text.Where(c => !char.IsControl(c) || c is '\n' or '\t'));
                 problem ??= $"{f.Title} is too long";
                 return null;
         }
