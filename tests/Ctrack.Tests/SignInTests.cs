@@ -1128,6 +1128,6 @@ public class SignInTests
         await using var f = await SignInFactory.StartAsync();
         var logs = f.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
         Assert.False(logs.CreateLogger("Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectHandler").IsEnabled(Microsoft.Extensions.Logging.LogLevel.Critical));
-        Assert.True(logs.CreateLogger<OpenIdSignIn>().IsEnabled(Microsoft.Extensions.Logging.LogLevel.Warning));
+        Assert.True(logs.CreateLogger(typeof(OpenIdSignIn).FullName!).IsEnabled(Microsoft.Extensions.Logging.LogLevel.Warning));
     }
 }
