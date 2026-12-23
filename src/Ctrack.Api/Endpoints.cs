@@ -37,6 +37,7 @@ public static class Endpoints
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
+        app.MapVersionEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
         app.MapBackupEndpoints();

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Ctrack.BackupAgent;
 using Ctrack.ReceiptAgent;
+using Ctrack.Versions;
 
 // cTrack backup: saves copies of your cTrack data in a folder of this computer. Folder, schedule and how many copies are kept
 // are set in cTrack.
@@ -12,7 +13,10 @@ using Ctrack.ReceiptAgent;
 //   ctrack-backup service install [<folder>]                    run in the background without anyone signed in
 //   ctrack-backup service allow <folder>                        let the service write to another folder
 //   ctrack-backup service uninstall|start|stop|status
+//   ctrack-backup --version                                     the number of this build
 // "run --service" is how the installed service starts the program.
+
+if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - Backup, {Build.Name(Build.Text)}"); return 0; }
 
 var argList = args.ToList();
 string? name = null;
@@ -62,7 +66,7 @@ catch (OperationCanceledException) when (cts.IsCancellationRequested) { return 0
 catch (TokenRefusedException ex) { Console.Error.WriteLine(ex.Message); return 3; }
 catch (Exception ex) when (Expected(ex)) { Console.Error.WriteLine(ex.Message); return 1; }
 
-static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or BackupFailedException;
+static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or BackupFailedException or WrongBuildException;
 
 async Task<int> PairAsync()
 {
@@ -104,6 +108,7 @@ int AllowShare(string? share)
 
 async Task<int> StatusAsync()
 {
+    Console.WriteLine($"Program: {Build.Name(Build.Text)}");
     Console.WriteLine($"Server:  {(config.Paired ? config.ServerUrl : "(not paired)")}");
     if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) Console.WriteLine($"Service: {Manager(null).Query()}");
     if (!config.Paired) return 0;
@@ -194,7 +199,7 @@ async Task<int> RunAsync(CancellationToken ct)
         if (!config.Paired) { log.WriteLine("This computer is not paired yet. Get a code in cTrack, Backups, then: ctrack-backup pair https://your-ctrack-server <code>"); return 2; }
         using var instance = InstanceLock.TryAcquire(directory, "backup.lock");
         if (instance is null) { log.WriteLine("The backup program is already running in this folder."); return 4; }
-        log.WriteLine($"cTrack backup {BackupClient.Version} for {config.ServerUrl}");
+        log.WriteLine($"cTrack Agent - Backup, {Build.Name(Build.Text)}, for {config.ServerUrl}");
         using var client = BackupClient.For(config.ServerUrl, config.Token);
         await new BackupRunner(client, config, directory, log).RunAsync(ct);
         return 0;

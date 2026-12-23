@@ -83,8 +83,8 @@ public class PrivacyTests
                 select string_agg(relname, ', ' order by relname) from pg_class
                 where relnamespace = 'app'::regnamespace and relkind in ('r', 'v', 'm', 'p') and has_any_column_privilege('ctrack_admin', oid, 'select')
                 """));
-        // Nor through functions that run with the owner's rights.
-        Assert.Equal("cancel_query, database_activity, document_usage, files_open", await Scalar<string>(db.ConnectionString("super"), null, """
+        // Nor through functions that run with the owner's rights. (agent_builds: how many computers run which build, never whose; VersionTests.)
+        Assert.Equal("agent_builds, cancel_query, database_activity, document_usage, files_open", await Scalar<string>(db.ConnectionString("super"), null, """
             select string_agg(proname, ', ' order by proname) from pg_proc
             where pronamespace = 'app'::regnamespace and prosecdef and prorettype <> 'trigger'::regtype and has_function_privilege('ctrack_admin', oid, 'execute')
             """));

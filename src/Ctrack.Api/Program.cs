@@ -15,6 +15,7 @@ builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("App")
     ?? throw new InvalidOperationException("ConnectionStrings:App is not set")));
 builder.Services.AddSingleton<Db>();
+builder.Services.AddSingleton(Ctrack.Versions.Compatibility.Current);
 builder.Services.AddSingleton(sp =>
 {
     var files = sp.GetRequiredService<IConfiguration>().GetSection("Files");

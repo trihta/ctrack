@@ -30,6 +30,16 @@ mkdir "$work/open"; tar -xf "$work/copy.tar" -C "$work/open"
 # Everything in it is made with age: the backup program refuses anything else.
 for part in "$work"/open/*; do [ "$(head -c 21 "$part")" = age-encryption.org/v1 ] || { echo "$part is not encrypted with age"; exit 1; }; done
 [ "$(age -d -i "$work/key.txt" "$work/open/files.key.age")" = "$(sed -n 's/^CTRACK_FILES_KEY=//p' .env)" ] || { echo "The documents' key is not in the copy"; exit 1; }
+# The manifest: what a server needs to take this copy. The test's image is a build without a number.
+age -d -i "$work/key.txt" "$work/open/manifest.json.age" > "$work/manifest.json"; cat "$work/manifest.json"
+newest=$(db -d ctrack -c "select max(name collate \"C\") from public.schema_migrations")
+[ "$(jq -r '[.format, .kind, .serverBuild, .newestMigration] | join(" ")' "$work/manifest.json")" = "1 server dev $newest" ] || { echo "The manifest is wrong"; exit 1; }
+check() { docker compose run --rm --no-deps -T migrator check-copy; }
+check < "$work/manifest.json" | tee "$work/said"; grep -q "This server can take it" "$work/said"
+if jq '.newestMigration = "9999_later.sql" | .serverBuild = "107"' "$work/manifest.json" | check > "$work/said"; then echo "A copy from a newer server was accepted"; exit 1; fi
+cat "$work/said"; grep -q "It needs server build 107 or newer" "$work/said"
+# The same as deploy/backup.sh puts beside the nightly one.
+[ "$(docker compose run --rm --no-deps -T migrator manifest < /dev/null | jq -r .newestMigration)" = "$newest" ] || { echo "The nightly backup's manifest"; exit 1; }
 mkdir "$work/files"; age -d -i "$work/key.txt" "$work/open/files.tar.age" | tar -x -C "$work/files"
 [ "$(cat "$work/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
 [ "$(db -d ctrack -c "select app.files_open()")" = t ] || { echo "Files stay closed after a good backup"; exit 1; }

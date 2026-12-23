@@ -1,0 +1,81 @@
+{
+  "version": "0.1.0",
+  "userAgent": "ctrack-agent/0.1.0",
+  "from": "git show agent-v0.1.0:src/Ctrack.ReceiptAgent/CtrackClient.cs",
+  "steps": [
+    {
+      "call": "POST /agent/pair",
+      "body": {
+        "code": "{code}",
+        "name": "HOME-PC"
+      },
+      "status": 200,
+      "answer": {
+        "agentId": "guid",
+        "token": "text"
+      }
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": "Mercator",
+        "purchasedOn": "2026-12-20",
+        "totalMinor": 518,
+        "currency": "EUR",
+        "lines": [
+          {
+            "text": "KRUH BELI",
+            "qty": 1,
+            "totalMinor": 259
+          },
+          {
+            "text": "MLEKO 1L",
+            "qty": 2.0,
+            "totalMinor": 259
+          }
+        ]
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/error",
+      "body": {
+        "message": "The photo could not be opened"
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 204
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": null,
+        "purchasedOn": null,
+        "totalMinor": null,
+        "currency": null,
+        "lines": []
+      },
+      "status": 409
+    }
+  ]
+}

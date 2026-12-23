@@ -1,4 +1,5 @@
 using Ctrack.Core;
+using Ctrack.Versions;
 using Npgsql;
 
 namespace Ctrack.Admin;
@@ -10,7 +11,9 @@ public sealed record CurrencyRow(string Code, string Name);
 public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibility, bool LedgerShowsAll, string Locale);
 /// <summary>A computer that fetches the server's encrypted backup. Problem: null when all is well.</summary>
 public sealed record BackupAgentRow(Guid Id, string Name, string? Folder, string Every, string At, int KeepLast, int KeepMonths, bool Paused,
-    DateTime? LastHeartbeatAt, DateTime? LastGoodAt, long? LastGoodBytes, string? Problem);
+    DateTime? LastHeartbeatAt, DateTime? LastGoodAt, long? LastGoodBytes, string? Problem, string? Version);
+/// <summary>How many computers run this build of a program. Version: null when it gave no version anyone could know.</summary>
+public sealed record AgentBuildRow(string Agent, string? Version, long Computers);
 /// <summary>Limits for documents, and how much is stored in all. Never whose or what.</summary>
 public sealed record FileSettings(int MaxFileMb, int MaxPersonMb, bool AcceptedWithoutBackup, bool Open, long People, long Files, long Bytes);
 public sealed record IntegrationRow(string Provider, string Status, long Connections, DateTime? LastSync, string? LastError);
@@ -124,7 +127,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
                      when 'space' then 'not enough space' when 'server' then 'the server could not make the copy' when 'network' then 'the download was interrupted'
                      when 'checksum' then 'the file arrived damaged' else 'see the program''s log' end
                    when coalesce(ok.at, a.created_at) < now() - ('1 ' || a.every)::interval - interval '2 days' then 'the newest copy is too old'
-                   when ok.at is null then 'no copy yet' end
+                   when ok.at is null then 'no copy yet' end, a.version
             from app.backup_agents a
             left join lateral (select at, bytes from app.backup_runs where agent_id = a.id and error is null order by id desc limit 1) ok on true
             left join lateral (select error from app.backup_runs where agent_id = a.id order by id desc limit 1) last on true
@@ -135,8 +138,25 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         while (await r.ReadAsync())
             list.Add(new BackupAgentRow(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetInt32(6),
                 r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetDateTime(8), r.IsDBNull(9) ? null : r.GetDateTime(9), r.IsDBNull(10) ? null : r.GetInt64(10),
-                r.IsDBNull(11) ? null : r.GetString(11)));
+                r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12)));
+        // Too old for this server: that is the reason for whatever else is wrong.
+        return [.. list.Select(a => Compatibility.Current.Agents[Compatibility.BackupAgent].Judge(a.Version, null) == Fit.UpdateNeeded ? a with { Problem = "update the program there" } : a)];
+    }
+
+    /// <summary>Which builds of the programs for people's computers are in use: sums, never whose (0032).</summary>
+    public async Task<List<AgentBuildRow>> AgentBuildsAsync()
+    {
+        await using var cmd = data.CreateCommand("select r_agent, r_version, r_computers from app.agent_builds() order by r_agent, r_computers desc, r_version");
+        await using var r = await cmd.ExecuteReaderAsync();
+        var list = new List<AgentBuildRow>();
+        while (await r.ReadAsync()) list.Add(new AgentBuildRow(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetInt64(2)));
         return list;
+    }
+
+    public async Task<string?> NewestMigrationAsync()
+    {
+        await using var cmd = data.CreateCommand("select max(name collate \"C\") from public.schema_migrations");
+        return await cmd.ExecuteScalarAsync() as string;
     }
 
     /// <summary>Why the server's newest copy could not be made, or null.</summary>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The number of this build, and which builds work together (compatibility.json). In the server and in the programs for people's
+       computers. The numbers come from the publishing workflows (docs/versions.md); a build by hand says "dev". -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../compatibility.json" LogicalName="compatibility.json" />
+    <AssemblyMetadata Include="CtrackBuild" Value="$(CtrackBuild)" />
+    <AssemblyMetadata Include="CtrackBuildDate" Value="$(CtrackBuildDate)" Condition="'$(CtrackBuildDate)' != ''" />
+    <AssemblyMetadata Include="CtrackNewest.ocr-agent" Value="$(CtrackNewestOcrAgent)" Condition="'$(CtrackNewestOcrAgent)' != ''" />
+    <AssemblyMetadata Include="CtrackNewest.backup-agent" Value="$(CtrackNewestBackupAgent)" Condition="'$(CtrackNewestBackupAgent)' != ''" />
+  </ItemGroup>
+</Project>

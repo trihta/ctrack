@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../Ctrack.Versions/Ctrack.Versions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- So that every service knows the newest one (Schema.cs). -->
+    <EmbeddedResource Include="../../db/migrations/*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ctrack.Versions;
 
 namespace Ctrack.BackupAgent;
 
@@ -22,19 +23,26 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
     public async Task RunAsync(CancellationToken ct)
     {
         var (unreachable, refused) = (false, false);
+        string? wrong = null;
         while (true)
         {
             try
             {
                 await RoundAsync(ct);
                 if (unreachable) log.WriteLine("The server can be reached again.");
-                unreachable = false;
+                (unreachable, wrong) = (false, null);
             }
             // JsonException: something else answered, like the page of a hotel's network.
             catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
             {
                 if (!unreachable) log.WriteLine($"The server can't be reached now ({((ex as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : ex.GetType().Name)}). Trying again every minute.");
                 unreachable = true;
+            }
+            // This program or the server is too old for the other. No copy is made, so cTrack says after a while that the newest is too old.
+            catch (WrongBuildException ex)
+            {
+                if (wrong != ex.Message) log.WriteLine($"{ex.Message} No copies are made until then.");
+                wrong = ex.Message;
             }
             // Disconnected in cTrack, or the account is disabled, which can end again: a program that gave up would stay silent for good.
             catch (TokenRefusedException ex)

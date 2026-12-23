@@ -3,7 +3,6 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>ctrack-backup</AssemblyName>
     <RootNamespace>Ctrack.BackupAgent</RootNamespace>
-    <Version>0.1.0</Version>
     <!-- Released as one self-contained file per platform (see .github/workflows/backup-agent.yml). -->
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>

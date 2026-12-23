@@ -425,3 +425,4 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .markdown blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--edge); color: var(--muted); }
 .page-text { min-height: 55vh; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.6; }
 @media (max-width: 700px) { dialog.viewer { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; max-height: none; } .page-text { font-size: 16px; } }
+.server-build { padding-top: 0; padding-bottom: 32px; }

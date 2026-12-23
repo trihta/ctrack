@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Ctrack.ReceiptAgent;
+using Ctrack.Versions;
 
 // ctrack receipt agent: reads receipt photos for ctrack with a local model on this computer.
 //   ctrack-agent pair <server-url> <code> [--name "Home PC"]   link this agent to your ctrack account
@@ -8,10 +9,12 @@ using Ctrack.ReceiptAgent;
 //   ctrack-agent read <image or PDF>                         read one receipt and print the result (test)
 //   ctrack-agent status                                      show settings and check the server
 //   ctrack-agent service install|uninstall|start|stop|status run in the background without anyone signed in
+//   ctrack-agent --version                                   the number of this build
 // "run --service" is how the installed service starts the agent.
 // Options: --config <path to agent.json>
 
 if (PdfWorker.Run(args) is { } pdfExitCode) return pdfExitCode; // this start only opens a PDF
+if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - OCR, {Build.Name(Build.Text)}"); return 0; }
 
 var argList = args.ToList();
 string? configPath = null;
@@ -93,6 +96,7 @@ try
         }
         case "status":
         {
+            Console.WriteLine($"Program: {Build.Name(Build.Text)}");
             Console.WriteLine($"Config:  {config.Path}");
             Console.WriteLine($"Server:  {(config.ServerUrl.Length > 0 ? config.ServerUrl : "(not paired)")}");
             Console.WriteLine($"Paired:  {(config.Token.Length > 0 ? "yes" : "no")}");
@@ -132,7 +136,7 @@ catch (Exception ex) when (Expected(ex))
 }
 
 static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException
-    or TimeoutException or HttpRequestException or NotSupportedException;
+    or TimeoutException or HttpRequestException or NotSupportedException or WrongBuildException;
 
 async Task<int> RunAgentAsync(CancellationToken ct)
 {
@@ -161,7 +165,7 @@ async Task<int> RunAgentAsync(CancellationToken ct)
             return 4;
         }
         log ??= OpenLog();
-        log.WriteLine($"ctrack receipt agent {CtrackClient.Version} for {config.ServerUrl} (log: {log.LogDirectoryPath})");
+        log.WriteLine($"cTrack Agent - OCR, {Build.Name(Build.Text)}, for {config.ServerUrl} (log: {log.LogDirectoryPath})");
         await using var host = new LlamaModelHost(config, log);
         var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log, asService ? "service" : "cli");
         await runner.StartAndRunAsync(ct);
