@@ -6,7 +6,7 @@ makes outgoing connections to your cTrack server; nothing listens here.
 
 1. Unpack this folder where it can stay: %LOCALAPPDATA%\ctrack-backup on Windows, ~/ctrack-backup on Linux.
 
-2. Get a code in cTrack, Settings > Backups, and run here (Windows PowerShell: .\ctrack-backup, Linux: ./ctrack-backup):
+2. Get a code in cTrack, Settings > Agent - Backup, and run here (Windows PowerShell: .\ctrack-backup, Linux: ./ctrack-backup):
      ctrack-backup pair https://your-ctrack-server ABCD-2345
 
 3. In cTrack, choose the folder, how often, and how many copies are kept. The folder must exist.

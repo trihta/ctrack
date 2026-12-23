@@ -41,6 +41,21 @@ public static class Sql
     public static async Task<Dictionary<string, object?>?> RowAsync(this NpgsqlCommand cmd) =>
         (await cmd.RowsAsync()).FirstOrDefault();
 
+    public const string TotalHeader = "X-Total-Count";
+
+    /// <summary>
+    /// One page of a list, and in a header how many rows there are in all, so that the answer itself stays a list. <paramref name="sql"/> has to
+    /// put the rows in an order that never leaves two of them equal, or one could show on two pages.
+    /// </summary>
+    public static async Task<IResult> PageAsync(HttpContext ctx, Func<string, NpgsqlCommand> cmd, string sql, int? offset, int? limit)
+    {
+        await using (var count = cmd($"select count(*) from ({sql}\n) x"))
+            ctx.Response.Headers[TotalHeader] = ((long)(await count.ExecuteScalarAsync())!).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await using var page = cmd($"{sql}\nlimit @limit offset @offset")
+            .P("limit", Math.Clamp(limit ?? 50, 1, 100), NpgsqlDbType.Integer).P("offset", Math.Max(offset ?? 0, 0), NpgsqlDbType.Integer);
+        return Results.Ok(await page.RowsAsync());
+    }
+
     /// <summary>Today where the person is: the transaction has their time zone.</summary>
     public static async Task<DateOnly> TodayAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
     {

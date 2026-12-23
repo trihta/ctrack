@@ -141,12 +141,13 @@ public static class ReceiptScanEndpoints
             return Results.NoContent();
         }));
 
-        api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
+        // A page at a time, newest first.
+        api.MapGet("/receipts/scans", (int? offset, int? limit, HttpContext ctx, Db db) => Run(ctx, db, (c, t) =>
+            PageAsync(ctx, sql => Cmd(c, t, sql), """
                 select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor", result ->> 'currency' as currency,
                        created_at as "createdAt", receipt_id as "receiptId", error, image_purged_at as "imagePurgedAt"
-                from app.receipt_scans order by created_at desc limit 50
-                """).RowsAsync())));
+                from app.receipt_scans order by created_at desc, id
+                """, offset, limit)));
 
         api.MapGet("/receipts/scans/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {

@@ -1,16 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { ago, date } from "./format";
+import { PanelCard, Split } from "./panel";
 import { auth, outcome, type Factor, type MySignIn } from "./signIn";
 import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryCodes } from "./signInParts";
 import { ErrorText, Section, useAction } from "./ui";
 
-type Doing = { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
+type Doing = { what: "confirm" } | { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
 const key = ["my-sign-in"];
 
-/** How one signs in, the second factor, and where one is signed in. Changes only for some minutes after showing that it is oneself. */
-export function ProfileSignIn() {
+/**
+ * How one signs in, the second factor, and where one is signed in. Changes only for some minutes after showing that it is oneself.
+ * The rest of the profile comes along, because the forms stand in the panel beside all of it.
+ */
+export function ProfileSignIn({ before, children }: { before: ReactNode; children: ReactNode }) {
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: key, queryFn: auth.mine });
   const [params, setParams] = useSearchParams();
@@ -32,14 +36,27 @@ export function ProfileSignIn() {
   const refresh = () => qc.invalidateQueries({ queryKey: key });
 
   const d = mine.data;
-  if (!d) return <Section title="How I sign in"><ErrorText error={mine.error} /></Section>;
+  if (!d) return <>{before}<Section title="How I sign in"><ErrorText error={mine.error} /></Section>{children}</>;
   const fresh = until > Date.now();
   const ways = d.methods.filter((m) => m.connected).length + (d.account ? 1 : 0);
-  // The codes are shown whatever happens to the rest: there is no second look at them.
-  if (doing?.what === "codes") return <Section title="How I sign in"><div className="card"><RecoveryCodes codes={doing.codes} button="Done" onDone={() => { setDoing(null); void refresh(); }} /></div></Section>;
+  // There is no second look at the codes.
+  const close = () => {
+    if (doing?.what === "codes" && !window.confirm("The codes are not shown again. Have you kept them?")) return;
+    setDoing(null);
+    void refresh();
+  };
+  const panel = doing?.what === "codes" ? <PanelCard title="Recovery codes" label="Recovery codes" onClose={close}><RecoveryCodes codes={doing.codes} button="Done" inPanel onDone={() => { setDoing(null); void refresh(); }} /></PanelCard>
+    : doing?.what === "confirm" && !fresh ? <Confirm mine={d} close={close} go={(id) => go.mutate(() => auth.confirmWith(id))} done={() => { setSaid(outcome("confirmed")); setDoing(null); return refresh(); }} />
+    : doing?.what === "password" && fresh ? <NewPassword mine={d} close={close} done={(codes) => { setSaid({ good: true, text: "Your password is set. Everywhere else you are signed out." }); setDoing(codes ? { what: "codes", codes } : null); return refresh(); }} />
+    : doing?.what === "factor" && fresh ? (
+      <PanelCard title="Set up the second factor" label="Second factor" onClose={close}>
+        <FactorSetUp factor={doing.factor} onConfirm={async (code) => setDoing({ what: "codes", codes: (await auth.confirmFactor(code)).codes })} below={<button type="button" onClick={close}>Cancel</button>} />
+      </PanelCard>
+    ) : null;
 
   return (
-    <>
+    <Split panel={panel} id={doing?.what ?? ""} onClose={close}>
+      {before}
       <Section title="How I sign in">
         {d.account?.resetAt && (
           <div className="card notice" role="alert">
@@ -49,7 +66,7 @@ export function ProfileSignIn() {
         )}
         {said && <p className={said.good ? "empty" : "error"} role={said.good ? "status" : "alert"}>{said.text}</p>}
         <ErrorText error={go.error ?? change.error} />
-        {!fresh && <Confirm mine={d} go={(id) => go.mutate(() => auth.confirmWith(id))} done={() => { setSaid(outcome("confirmed")); return refresh(); }} />}
+        {!fresh && <div className="row"><span className="muted">To change something, show first that it is you.</span><button type="button" className="small" onClick={() => setDoing({ what: "confirm" })}>Make changes</button></div>}
         <div className="list">
           {d.methods.map((m) => (
             <div key={m.provider}>
@@ -85,13 +102,6 @@ export function ProfileSignIn() {
             </div>
           )}
         </div>
-        {fresh && doing?.what === "password" && <NewPassword mine={d} close={() => setDoing(null)} done={(codes) => { setSaid({ good: true, text: "Your password is set. Everywhere else you are signed out." }); setDoing(codes ? { what: "codes", codes } : null); return refresh(); }} />}
-        {fresh && doing?.what === "factor" && (
-          <div className="card">
-            <h3>Set up the second factor</h3>
-            <FactorSetUp factor={doing.factor} onConfirm={async (code) => setDoing({ what: "codes", codes: (await auth.confirmFactor(code)).codes })} below={<button type="button" onClick={() => setDoing(null)}>Cancel</button>} />
-          </div>
-        )}
       </Section>
       <Section title="Where I am signed in" actions={d.sessions.length > 1 && <button type="button" className="small" disabled={change.isPending} onClick={() => change.mutate(() => auth.endSessions(null))}>Sign out everywhere else</button>}>
         <div className="list">
@@ -104,42 +114,39 @@ export function ProfileSignIn() {
         </div>
         <p className="muted small">You are signed out after 8 hours without using cTrack, and after 30 days in any case.</p>
       </Section>
-    </>
+      {children}
+    </Split>
   );
 }
 
-function Confirm({ mine, go, done }: { mine: MySignIn; go: (id: string) => void; done: () => Promise<unknown> }) {
-  const [open, setOpen] = useState(false);
+function Confirm({ mine, go, done, close }: { mine: MySignIn; go: (id: string) => void; done: () => Promise<unknown>; close: () => void }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const others = mine.methods.filter((m) => m.connected && m.on);
-  if (!open) return <div className="row"><span className="muted">To change something, show first that it is you.</span><button type="button" className="small" onClick={() => setOpen(true)}>Make changes</button></div>;
   return (
-    <div className="card">
-      <h3>Is it you?</h3>
+    <PanelCard title="Is it you?" label="Confirm that it is you" onClose={close}>
       {mine.account && mine.password && (
         <AskForm button="Confirm" label="Confirm with your password" onSubmit={async () => { await auth.confirm(password, code); await done(); }}>
-          <input type="hidden" name="username" autoComplete="username" value={mine.account.email} readOnly />
+          <input type="text" name="username" autoComplete="username" value={mine.account.email} readOnly hidden />
           <PasswordField label="Password" value={password} onChange={setPassword} autoFocus />
           {mine.account.factorSince && <CodeField label="6-digit code, or a recovery code" recovery value={code} onChange={setCode} />}
         </AskForm>
       )}
       {others.map((m) => <button type="button" key={m.id} onClick={() => go(m.id)}>Confirm with {m.name}</button>)}
-      <button type="button" className="plain" onClick={() => setOpen(false)}>Cancel</button>
-    </div>
+      <button type="button" onClick={close}>Cancel</button>
+    </PanelCard>
   );
 }
 
 function NewPassword({ mine, close, done }: { mine: MySignIn; close: () => void; done: (codes: string[] | null) => Promise<unknown> }) {
   const [password, setPassword] = useState("");
   return (
-    <div className="card">
-      <h3>{mine.account ? "Change the password" : "Add a password"}</h3>
+    <PanelCard title={mine.account ? "Change the password" : "Add a password"} label="New password" onClose={close}>
       {!mine.account && <p className="muted">You can then also sign in with your address and this password. Everything else stays as it is.</p>}
       <AskForm button={mine.account ? "Change the password" : "Add the password"} label="New password" onSubmit={async () => done((await auth.setPassword(password)).codes)} below={<button type="button" onClick={close}>Cancel</button>}>
-        <input type="hidden" name="username" autoComplete="username" value={mine.account?.email ?? ""} readOnly />
+        <input type="text" name="username" autoComplete="username" value={mine.account?.email ?? ""} readOnly hidden />
         <PasswordField label="New password" fresh value={password} onChange={setPassword} hint={passwordHint} autoFocus />
       </AskForm>
-    </div>
+    </PanelCard>
   );
 }

@@ -6,6 +6,8 @@ import { AddFiles, closedText, indexText, fileUrl, size, standing, UploadErrors,
 import { addDays, date, dateTime } from "../format";
 import { saveIn, startHome } from "../home";
 import { Icon } from "../icons";
+import { Pager, usePages } from "../paging";
+import { PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { canPreview, isPage, OpenFile, Preview } from "../Preview";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
 
@@ -56,17 +58,19 @@ export function Documents({ view }: { view: View }) {
     .sort((a, b) => (view === "expiring" ? (a.actBy ?? "").localeCompare(b.actBy ?? "") : 0));
   const filtered = !!(text || type || whose || about);
   const selected = every.find((d) => d.id === open);
+  const close = () => set("open", null);
+  const { shown: page, pages } = usePages(shown, [view, text, type, whose, about].join("|"));
   const canAdd = view === "all" && status.data?.closed === null;
 
   return (
     <main className="page">
-      <div className="head">
-        <h1>{heads[view]}</h1>
-        {canAdd && <span className="row">
+      <PageHead title={heads[view]}>
+        {canAdd && <>
           <Link className="btn" to={`/documents/page/new${goesTo ? `?community=${goesTo.id}` : ""}`}><Icon name="page" size={18} />New page</Link>
           <AddFiles label={upload.sending || "Add files"} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />
-        </span>}
-      </div>
+        </>}
+      </PageHead>
+      <Split id={selected?.id ?? ""} onClose={close} panel={selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={close} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={close} />)}>
       {view === "all" && status.data?.closed && <p className="empty">{closedText[status.data.closed]}</p>}
       {view === "receipts" && <p className="muted">Photos of receipts you chose to keep. They stay out of the other list, but a search there tells when one matches.</p>}
       {view === "bin" && <p className="muted">Deleted documents stay here for 30 days. After that they are gone for good.</p>}
@@ -80,17 +84,16 @@ export function Documents({ view }: { view: View }) {
         )}
         <Field label="About"><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">Anything</option>{Object.entries(kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">Nothing yet</option></select></Field>
       </div>
-      <div className="split">
-        <div className={`main${over ? " drop" : ""}`}
+        <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
           onDrop={(e) => { setOver(false); if (canAdd) { e.preventDefault(); void add(Array.from(e.dataTransfer.files)); } }}>
-          {documents.isLoading ? <Loading /> : shown.length ? (
+          {documents.isLoading ? <Loading /> : shown.length ? (<>
             <div className="scroll">
               <table>
                 <thead><tr><th>Title</th><th className="hide-sm">Type</th><th className="hide-sm">Belongs to</th><th className="hide-sm">About</th><th>Valid until</th><th className="hide-sm">{view === "bin" ? "Deleted" : "Changed"}</th></tr></thead>
                 <tbody>
-                  {shown.map((d) => {
+                  {page.map((d) => {
                     const now = standing(d);
                     return (
                       <tr key={d.id} className={open === d.id ? "selected" : undefined}>
@@ -106,7 +109,8 @@ export function Documents({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <Empty>{filtered ? "No document matches these filters."
+            <Pager pages={pages} of="documents" />
+          </>) : <Empty>{filtered ? "No document matches these filters."
             : view === "bin" ? "The bin is empty."
             : view === "receipts" ? "No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo."
             : view === "expiring" ? "No document has an end date. Give a contract, an insurance or a warranty one, and it appears here."
@@ -116,8 +120,7 @@ export function Documents({ view }: { view: View }) {
           {canAdd && <p className="muted small">New files are {goesTo ? <>shared with <b>{goesTo.name}</b></> : <><b>only for you</b></>}. You can change that for each document{(communities.data?.length ?? 0) > 0 && ", or choose under Belongs to before you add them"}.</p>}
           {view === "all" && status.data && <p className="muted small">You use {size(status.data.usedBytes)} of {size(status.data.quotaBytes)}. A file can have up to {size(status.data.maxFileBytes)}.</p>}
         </div>
-        {selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={() => set("open", null)} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={() => set("open", null)} />)}
-      </div>
+      </Split>
     </main>
   );
 }
@@ -157,23 +160,18 @@ function useIndex(documents: Doc[], on: boolean) {
   }, [documents, on, qc]);
 }
 
-function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
-  return <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>;
-}
-
 function Binned({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const restore = useAction(() => api.post(`/api/documents/${doc.id}/restore`), keys);
   const remove = useAction(() => api.del(`/api/documents/${doc.id}?forGood=true`), keys);
   return (
-    <div className="card panel" role="group" aria-label={doc.title}>
-      <PanelHead title={doc.title} onClose={onClose} />
+    <PanelCard title={doc.title} label={doc.title} onClose={onClose}>
       <p className="muted">Deleted {date(doc.deletedAt)}. Gone for good on {date(addDays(doc.deletedAt!.slice(0, 10), 30))}.</p>
       <div className="row">
         <button className="primary" disabled={restore.isPending} onClick={() => restore.mutate(undefined, { onSuccess: onClose })}>Put back</button>
         <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${doc.title} with all its versions? This can't be undone.`) && remove.mutate(undefined, { onSuccess: onClose })}>Delete for good</button>
       </div>
       <ErrorText error={restore.error ?? remove.error} />
-    </div>
+    </PanelCard>
   );
 }
 
@@ -199,17 +197,41 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
   const file = { versionId: doc.versionId, contentType: doc.contentType, title: doc.title };
   const unlink = useAction((link: string) => api.del(`/api/documents/${doc.id}/links/${link}`), keys);
   const readOnly = !doc.canEdit;
+  const versions = usePages(detail.data?.versions ?? []);
+  const after = (
+    <>
+      <h3>About</h3>
+      {doc.links.map((l) => (
+        <div key={l.id} className="row"><span>{l.name} <span className="muted small">{kinds[l.kind]}{l.on ? `, ${date(l.on)}` : ""}</span></span>
+          {doc.canEdit && <button type="button" className="icon" aria-label={`Detach from ${l.name}`} disabled={unlink.isPending} onClick={() => unlink.mutate(l.id)}><Icon name="close" size={16} /></button>}</div>
+      ))}
+      {doc.canEdit && <LinkTo doc={doc} />}
+      <ErrorText error={unlink.error} />
+
+      {(detail.data?.versions.length ?? 0) > 1 && (
+        <>
+          <h3>Versions</h3>
+          <div className="list">
+            {versions.shown.map((v) => (
+              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><OpenFile file={{ versionId: v.id, contentType: v.contentType, title: `${doc.title}, version ${v.no}` }} /></div>
+            ))}
+          </div>
+          <Pager pages={versions.pages} of="versions" />
+        </>
+      )}
+      <p className="muted small">Added {date(doc.createdAt)} as {doc.fileName}, {size(doc.bytes)}</p>
+    </>
+  );
 
   return (
-    <form className="card panel" aria-label={doc.title} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={doc.title} submit={readOnly ? null : "Save"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? bin.error} deleting={bin.isPending} deleteLabel="Move to bin"
+      onDelete={doc.canDelete ? () => bin.mutate(undefined, { onSuccess: onClose }) : undefined} after={after} onSubmit={() => {
       const noticeDays = notice.trim() ? Number(notice) : null;
       if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong("The notice is a number of days, like 30");
       if (from && until && until < from) return setWrong("The end is before the start");
       setWrong("");
       save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: tags.split(","), validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
     }}>
-      <PanelHead title={doc.title} onClose={onClose} />
       {canPreview(doc.contentType) && <Preview file={file} brief />}
       <div className="row">
         {canPreview(doc.contentType) && <OpenFile file={file} />}
@@ -232,33 +254,7 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
         </div>
       </fieldset>
       <datalist id="document-types">{[...new Set([...types, ...suggestedTypes])].map((t) => <option key={t} value={t} />)}</datalist>
-      <div className="row">
-        {!readOnly && <button className="primary" disabled={save.isPending}>Save</button>}
-        {doc.canDelete && <button type="button" className="danger" disabled={bin.isPending} onClick={() => bin.mutate(undefined, { onSuccess: onClose })}>Move to bin</button>}
-      </div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error ?? bin.error} />
-
-      <h3>About</h3>
-      {doc.links.map((l) => (
-        <div key={l.id} className="row"><span>{l.name} <span className="muted small">{kinds[l.kind]}{l.on ? `, ${date(l.on)}` : ""}</span></span>
-          {doc.canEdit && <button type="button" className="icon" aria-label={`Detach from ${l.name}`} disabled={unlink.isPending} onClick={() => unlink.mutate(l.id)}><Icon name="close" size={16} /></button>}</div>
-      ))}
-      {doc.canEdit && <LinkTo doc={doc} />}
-      <ErrorText error={unlink.error} />
-
-      {(detail.data?.versions.length ?? 0) > 1 && (
-        <>
-          <h3>Versions</h3>
-          <div className="list">
-            {detail.data!.versions.map((v) => (
-              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><OpenFile file={{ versionId: v.id, contentType: v.contentType, title: `${doc.title}, version ${v.no}` }} /></div>
-            ))}
-          </div>
-        </>
-      )}
-      <p className="muted small">Added {date(doc.createdAt)} as {doc.fileName}, {size(doc.bytes)}</p>
-    </form>
+    </PanelForm>
   );
 }
 

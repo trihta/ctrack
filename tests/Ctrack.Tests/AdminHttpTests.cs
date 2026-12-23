@@ -25,6 +25,8 @@ public partial class AdminHttpTests
             {
                 ["ConnectionStrings:AdminIdentity"] = identityConnectionString,
                 ["ConnectionStrings:AppDirectory"] = db.ConnectionString("ctrack_admin"),
+                ["SignIn:PublicKey"] = SignInFactory.Pair.Public, ["SignIn:PasswordKeySet"] = "true", ["SignIn:Domain"] = "budget.example.com",
+                ["SignIn:Server:google:ClientId"] = "from-env", ["SignIn:Server:google:SecretSet"] = "true",
                 ["Docker:Gate"] = gate is null ? "" : "http://docker-gate:8080",
             }));
             if (gate is not null) builder.ConfigureTestServices(s => s.AddHttpClient(DockerClient.ClientName).ConfigurePrimaryHttpMessageHandler(gate));
@@ -86,9 +88,9 @@ public partial class AdminHttpTests
         var index = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.Redirect, index.StatusCode);
         Assert.StartsWith("/Login", index.Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
-        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs" })
+        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs", "/SignIn" })
             Assert.StartsWith("/Login", (await client.GetAsync(page)).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
-        foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel" })
+        foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel", "/SignIn?handler=Save", "/SignIn?handler=Invite" })
             Assert.StartsWith("/Login", (await client.PostAsync(action, new FormUrlEncodedContent([]))).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -135,6 +137,16 @@ public partial class AdminHttpTests
         Assert.Contains("cannot open anyone", html);
         Assert.Contains("User database: reachable", html);
         Assert.Contains("ana@example.com", html);
+
+        // The directory has pages of 50: the oldest user is on the first one only.
+        await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null,
+            "select app.resolve_user('google', 'p' || n, 'p' || n || '@example.com', 'P', true) from generate_series(1, 50) n");
+        var first = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
+        Assert.Contains("1-50 of 51", first);
+        Assert.Contains("ana@example.com", first);
+        var second = await (await client.GetAsync("/?number=2")).Content.ReadAsStringAsync();
+        Assert.Contains("51-51 of 51", second);
+        Assert.DoesNotContain("ana@example.com", second);
 
         // System defaults: a value outside the lists is refused, a valid one is saved and audited.
         var bad = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "QQQ", ["Visibility"] = "account", ["LedgerShowsAll"] = "false", ["Locale"] = "sl-SI" });
@@ -319,5 +331,58 @@ public partial class AdminHttpTests
         Assert.Contains("<td>10</td>", second);
         Assert.DoesNotContain("<td>11</td>", second);
         Assert.DoesNotContain("number=3", second);
+    }
+
+    [Fact]
+    public async Task Sign_in_methods_are_set_up_and_secrets_never_come_back()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, client) = await StartAsync();
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+        var super = factory.Db.ConnectionString("super");
+        var page = await PageAsync(client, "/SignIn");
+        foreach (var text in new[] { "On, from the server's settings", "from-env", "https://budget.example.com/auth/callback/google" }) Assert.Contains(text, page);
+        async Task<string> Post(string handler, Dictionary<string, string> fields)
+        {
+            var r = await PostFormAsync(client, "/SignIn?handler=" + handler, fields);
+            return r.StatusCode == HttpStatusCode.Redirect ? "to " + r.Headers.Location!.OriginalString : WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync());
+        }
+
+        // The last one stays on.
+        Assert.Contains("the last way to sign in", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        // Another provider: complete or not at all.
+        Dictionary<string, string> oidc = new() { ["key"] = "oidc", ["name"] = "Home", ["f_issuer"] = "http://home.example", ["f_clientId"] = "c", ["f_clientSecret"] = "very-secret-value" };
+        Assert.Contains("begins with https://", await Post("Save", new(oidc)));
+        oidc["f_issuer"] = "https://home.example";
+        Assert.Contains("Enter the client secret", await Post("Save", new(oidc) { ["f_clientSecret"] = "" }));
+        Assert.StartsWith("to ", await Post("Save", new(oidc) { ["on"] = "true" }));
+        page = await PageAsync(client, "/SignIn");
+        Assert.DoesNotContain("very-secret-value", page);
+        var id = await Q.Scalar<Guid>(super, null, "select id from app.sign_in_methods");
+        Assert.Contains($"/auth/callback/oidc-{id:N}", page);
+        // The issuer can't be changed, and another client needs its own secret.
+        Dictionary<string, string> change = new() { ["key"] = id.ToString(), ["name"] = "Home", ["f_issuer"] = "https://evil.example", ["f_clientId"] = "c" };
+        Assert.StartsWith("to ", await Post("Save", new(change)));
+        Assert.Equal("https://home.example", await Q.Scalar<string>(super, null, "select settings ->> 'issuer' from app.sign_in_methods"));
+        Assert.True(await Q.Scalar<bool>(super, null, "select has_secret from app.sign_in_methods"));
+        Assert.Contains("belongs to the client ID", await Post("Save", new(change) { ["f_clientId"] = "other" }));
+
+        // Somebody who has only Google: it is asked for first; when it is everybody, refused.
+        await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'Ana', true)");
+        Assert.Contains("Nobody could sign in any more", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('oidc:https://home.example', 'bor', 'bor@example.com', 'Bor', false)");
+        Assert.Contains("1 person can sign in only this way", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        Assert.StartsWith("to ", await Post("Switch", new() { ["key"] = "google", ["on"] = "false", ["sure"] = "true" }));
+        Assert.Equal("false from-env", await Q.Scalar<string>(super, null, "select enabled || ' ' || (settings ->> 'clientId') from app.sign_in_methods where kind = 'google'"));
+
+        // Invitations: only with passwords switched on; the link is shown once.
+        Assert.Contains("Switch on signing in with a password first", await Post("Invite", new() { ["email"] = "nina@example.com" }));
+        Assert.StartsWith("to ", await Post("Save", new() { ["key"] = "local", ["name"] = "Password", ["on"] = "true", ["f_secondFactor"] = "required" }));
+        Assert.Contains("https://budget.example.com/welcome#", await Post("Invite", new() { ["email"] = "nina@example.com", ["name"] = "Nina" }));
+        page = await PageAsync(client, "/SignIn");
+        Assert.DoesNotContain("/welcome#", page);
+        Assert.Contains("nina@example.com", page);
+        Assert.Equal(0L, await Q.Scalar<long>(super, null, "select count(*) from app.audit_log where action like 'sign_in.%' and (meta::text <> '{}' or target like '%@%' or target like '%secret%')"));
     }
 }

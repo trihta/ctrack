@@ -3,12 +3,13 @@ import type { Item, ItemDetail } from "./api";
 import { CurrencySelect } from "./CurrencySelect";
 import { amountProblem, decimal, minorToInput, parseMoney, parsePercent, parseQuantity, today } from "./format";
 import { createIn, saveIn, startHome } from "./home";
-import { ErrorText, Field, ShareSelect, useAction, useDefaults } from "./ui";
+import { PanelForm } from "./panel";
+import { Field, ShareSelect, useAction, useDefaults } from "./ui";
 
 type Change = "manual" | "linear" | "yearly" | "none";
 
 /** An asset, new or changed: what it cost and how its value changes. Everything else is behind More. */
-export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; items: Item[]; onClose?: () => void }) {
+export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; items: Item[]; onClose: () => void }) {
   const defaults = useDefaults();
   const months = item?.usefulLifeMonths ?? null;
   const empty = {
@@ -26,8 +27,7 @@ export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; 
   const optional = (text: string) => { if (!text.trim()) return null; const minor = parseMoney(text); return minor === null || minor < 0 ? undefined : minor; };
 
   return (
-    <form aria-label={item ? "Change asset" : "New asset"} className="stack" onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={item ? "Edit asset" : "New asset"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
       const [purchaseMinor, currentValueMinor, residualMinor] = [optional(f.price), optional(f.worth), f.change === "linear" ? optional(f.end) : null];
       if (purchaseMinor === undefined) return setWrong(amountProblem(f.price));
       if (currentValueMinor === undefined) return setWrong(`Worth: ${amountProblem(f.worth)}`);
@@ -46,7 +46,7 @@ export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; 
         // Kept as they are: this form doesn't show them.
         sharedAccountId: item?.sharedAccountId ?? null, locationId: item?.locationId ?? null, purchaseEntryId: item?.purchaseEntryId ?? null, warrantyUntil: item?.warrantyUntil ?? null,
         serial: item?.serial ?? null, loanAccountId: item?.loanAccountId ?? null, notes: item?.notes ?? null,
-      }, { onSuccess: () => { if (!item) setF(empty); onClose?.(); } });
+      }, { onSuccess: onClose });
     }}>
       <div className="fields">
         <Field label="Name" wide><input value={f.name} onChange={(e) => set({ name: e.target.value })} required placeholder="Apartment, Fridge…" /></Field>
@@ -76,9 +76,6 @@ export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; 
           <ShareSelect value={community} onChange={setCommunity} record={item} />
         </div>
       </details>
-      <div className="row"><button className="primary" disabled={save.isPending}>{item ? "Save" : "Add"}</button>{onClose && <button type="button" onClick={onClose}>Cancel</button>}</div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }

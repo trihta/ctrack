@@ -6,6 +6,8 @@ import { CurrencySelect } from "../CurrencySelect";
 import { amountProblem, date, minorToInput, money, parseMoney } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
+import { Pager, usePages } from "../paging";
+import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 export const statusNames = { planning: "Planning", active: "In progress", done: "Finished" };
@@ -17,15 +19,17 @@ export function Projects() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
   const [adding, setAdding] = useState(false);
   const home = useHomeName();
+  const { shown, pages } = usePages(projects.data ?? []);
+  const close = () => setAdding(false);
   return (
     <main className="page">
-      <div className="head"><h1>Projects</h1><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />New project</button></div>
+      <PageHead title="Projects"><NewButton onClick={() => setAdding(true)}>New project</NewButton></PageHead>
+      <Split id="new" onClose={close} panel={adding && <ProjectForm project={null} onClose={close} onSaved={(id) => go(`/projects/${id}`)} />}>
       <p className="muted">Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Then follow what is really spent. An estimate never changes your accounts.</p>
-      {adding && <ProjectForm project={null} onClose={() => setAdding(false)} onSaved={(id) => go(`/projects/${id}`)} />}
       <ErrorText error={projects.error} />
-      {projects.isLoading ? <Loading /> : projects.data?.length ? (
+      {projects.isLoading ? <Loading /> : shown.length ? (<>
         <div className="cards tiles">
-          {projects.data.map((p) => (
+          {shown.map((p) => (
             <Link key={p.id} to={`/projects/${p.id}`} className={`card${p.status === "done" ? " finished" : ""}`} aria-label={`Open ${p.name}`}>
               <span className="head"><b><Icon name="projects" />{p.name}</b><span className={statusChips[p.status]}>{statusNames[p.status]}</span></span>
               <span className="muted small">{p.endsOn ? `By ${date(p.endsOn)} · ` : ""}{home(p)}</span>
@@ -38,7 +42,9 @@ export function Projects() {
             </Link>
           ))}
         </div>
-      ) : !adding && <Empty>No projects yet.</Empty>}
+        <Pager pages={pages} of="projects" /></>
+      ) : <Empty>No projects yet. Add the first one, such as a renovation or a holiday.</Empty>}
+      </Split>
     </main>
   );
 }
@@ -62,8 +68,7 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
   const [wrong, setWrong] = useState("");
   const save = useAction((b: object) => (project ? saveIn("project", `/api/projects/${project.id}`, project.id, b, community, project) : createIn("project", "/api/projects", b, community)), [["projects"]]);
   return (
-    <form className="card" aria-label={project ? "Edit project" : "New project"} onSubmit={(e) => {
-      e.preventDefault();
+    <PanelForm title={project ? "Edit project" : "New project"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
       const budgetMinor = budget.trim() ? parseMoney(budget) : null;
       const reservePercent = parseFloat(reserve.replace(",", ".") || "0");
       if (budget.trim() && (budgetMinor === null || budgetMinor < 0)) return setWrong(amountProblem(budget, "Enter the budget as an amount, e.g. 5000"));
@@ -71,7 +76,6 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
       setWrong("");
       save.mutate({ name, budgetMinor, currency, reservePercent, startsOn: starts || null, endsOn: ends || null, note: note || null, status: project?.status ?? "planning" }, { onSuccess: onSaved });
     }}>
-      <h3>{project ? "Edit project" : "New project"}</h3>
       <div className="fields">
         <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Kitchen renovation" /></Field>
         <Field label="Budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Not set" /></Field>
@@ -82,9 +86,6 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
         <ShareSelect value={community} onChange={setCommunity} record={project} />
         <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
-      <div className="row"><button className="primary" disabled={save.isPending}>Save</button><button type="button" onClick={onClose}>Cancel</button></div>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={save.error} />
-    </form>
+    </PanelForm>
   );
 }

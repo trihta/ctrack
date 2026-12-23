@@ -85,7 +85,7 @@ export function FactorSetUp({ factor, onConfirm, below }: { factor: Factor; onCo
 }
 
 /** Shown once. Going on needs a tick, because there is no second look at them. */
-export function RecoveryCodes({ codes, onDone, button = "Continue" }: { codes: string[]; onDone: () => void; button?: string }) {
+export function RecoveryCodes({ codes, onDone, button = "Continue", inPanel }: { codes: string[]; onDone: () => void; button?: string; /** Which has a title of its own. */ inPanel?: boolean }) {
   const [kept, setKept] = useState(false);
   const [copied, setCopied] = useState(false);
   const text = `Recovery codes for cTrack (${window.location.host})\r\nEach works once.\r\n\r\n${codes.join("\r\n")}\r\n`;
@@ -97,7 +97,7 @@ export function RecoveryCodes({ codes, onDone, button = "Continue" }: { codes: s
   };
   return (
     <div className="stack" role="group" aria-label="Recovery codes">
-      <h2>Your recovery codes</h2>
+      {!inPanel && <h2>Your recovery codes</h2>}
       <p>Keep them outside your phone: on paper or in a password manager. One of them lets you in when you have lost your phone, or lets you set a new password when you have forgotten it. Each works once. Earlier codes don't work any more.</p>
       <ul className="codes">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
       <div className="row">
