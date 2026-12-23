@@ -20,10 +20,10 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 
 - `entry_item_links (entry_id, item_id, share_minor)`: an expense attached to one or more items; `share_minor` null = the whole amount. Set with `PUT /api/entries/{id}/items`.
 - Automatic: a payee's `default_item_id` attaches new entries from that payee (`app.auto_link_entry`, called by the API on entry creation and by the worker on import).
-- An attached expense that is exactly the price typed on the asset, in its currency and within 31 days of the purchase, becomes its `purchase_entry_id` by itself (trigger, 0026). The asset page can change that (`PUT /api/items/{id}/purchase-entry`).
+- An attached expense that is exactly the price typed on the asset, in its currency and within 31 days of the purchase, is taken for the purchase by itself (trigger, 0026). Its author can change that on the asset page (`PUT /api/items/{id}/purchase-entry`). It is kept on the link (`is_purchase`), so it is hidden together with the entry.
 - What counts: the purchase entry doesn't count beside the typed price, nor the sale's entry beside the typed sale. Attached income lowers the costs. What is dated ahead counts from its day on, like in net worth. Within one asset and its parts an entry counts once, never with more than its amount. Of several contacts with the same name one is used.
 - `app.item_costs(item)`: purchase, attached costs (all time and last 12 months), monthly average, sale, total cost of ownership, current value.
-- `recurring_costs`: per item, product or on its own, every N days/weeks/months/years or once (`interval_unit` null), with expected amount. Also holds bills and loan instalments: see [planned.md](planned.md). `kind = 'replace'` is for things replaced on a schedule (water filter). `POST /api/recurring/{id}/done` attaches the paying entry to the item and moves `next_due`.
+- `recurring_costs`: per item, product or on its own, every N days/weeks/months/years or once (`interval_unit` null), with expected amount. Also holds bills and loan instalments: see [planned.md](planned.md). `kind = 'replace'` is for things replaced on a schedule (water filter). `POST /api/recurring/{id}/done` attaches the paying entry to the item and moves `next_due`; with `dueOn`, the date the person saw, it is refused (409) when that instalment is done already.
 
 ## Products, stock and food
 
@@ -53,13 +53,14 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 3. `GET /api/receipts/scans/{id}` (+ `/image`) shows it; `PUT /api/receipts/scans/{id}` corrects the result.
 4. `POST /api/receipts/scans/{id}/apply` (`accountId`, optional `visibility`, `categoryId`, `cardId`) runs `app.apply_receipt_scan`: creates an expense with `source='receipt'` (or uses the scan's `entryId`), takes a known payee's name and default category when the store matches, attaches items by payee, then ingests the lines.
 
-5. `DELETE /api/receipts/scans/{id}`: the uploader deletes a scan (photo and read result); a receipt and entry already created from it stay.
+5. `POST /api/receipts/scans/{id}/retry`: a photo that could not be read goes to the reader the person has now.
+6. `DELETE /api/receipts/scans/{id}`: the uploader deletes a scan (photo and read result); a receipt and entry already created from it stay.
 
 Photo retention and limits (CODE_REVIEW.md F-04): the worker's `ReceiptRetention` service (every 6 hours, `app.purge_receipt_scans`) removes the photo of an applied scan after `Receipts:KeepAppliedPhotosDays` (default 30; the scan then has `imagePurgedAt`, `/image` answers 410) and deletes scans never applied after `Receipts:KeepUnappliedScansDays` (default 90). Uploads are limited per user to `Receipts:MaxStoredMegabytes` of kept photos (default 200, answer 413; the check holds a per-user advisory lock, so concurrent uploads can't overshoot it) and `Receipts:UploadsPerHour` (default 30, answer 429). Settings in `.env`: `RECEIPTS_*`.
 
 Matching is tolerant of OCR: store names are normalised (`app.normalize_store`: "MERCATOR, D.D." = "Mercator") and lines match an alias exactly or by trigram similarity ≥ 0.5 with the same numbers in both (`app.match_alias`, pg_trgm: 1L is not 0,5L), so "MLEKO 3.5% 1L" finds the product learned as "MLEKO 3,5% 1L".
 
-Purchase lists (`ShoppingEndpoints.cs`, 0015): `shopping_lists` are named lists, private, shared or owned by a community; a line (`shopping_items`) with a `list_id` always has its list's home, kept so by triggers. Lines without one are the built-in *General* list, where products below their minimum arrive. Ticked lines stay, crossed out, until deleted; on General they disappear after a week. `PUT /api/shopping/{id}` changes text, quantity, tick and list; `PUT /api/shopping/order` stores the order of the lines.
+Purchase lists (`ShoppingEndpoints.cs`, 0015): `shopping_lists` are named lists, private, shared or owned by a community; a line (`shopping_items`) with a `list_id` always has its list's home, kept so by triggers. Lines without one are the built-in *General* list, where products below their minimum arrive. Ticked lines stay, crossed out, until deleted; on General they disappear after a week. `PUT /api/shopping/{id}` changes text, quantity, tick and list, and only what is sent, so two people with the list open don't undo each other's changes; `PUT /api/shopping/order` stores the order of the lines.
 
 Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default category and default item.
 

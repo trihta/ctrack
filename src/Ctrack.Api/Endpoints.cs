@@ -249,7 +249,10 @@ public static class Endpoints
                     await using var saved = new NpgsqlCommand("""
                         select account_id = @a and kind = @kind and refund = @refund and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
                                and coalesce(to_amount_minor, amount_minor) = coalesce(@arrived, amount_minor)
-                        from app.entries where id = @id and created_by = @me
+                               and visibility = coalesce(@vis, visibility)
+                               and d.category_id is not distinct from @cat and d.card_id is not distinct from @card
+                               and d.payee_text is not distinct from @payee and d.note is not distinct from @note and d.tags is not distinct from @tags
+                        from app.entries e join app.entry_details d on d.entry_id = e.id where e.id = @id and e.created_by = @me
                         """, conn, tx);
                     saved.Parameters.AddWithValue("a", body.AccountId);
                     saved.Parameters.AddWithValue("kind", body.Kind);
@@ -260,10 +263,16 @@ public static class Endpoints
                     saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
                     saved.Parameters.AddWithValue("me", me);
+                    saved.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
+                    saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
                     return await saved.ExecuteScalarAsync() switch
                     {
                         true => Results.Ok(new { id = body.Id }),
-                        false => Results.Conflict("This entry was already saved with other values. Reload the page."),
+                        false => Results.Conflict("This entry was already saved, but with other values. Reload the page and change the saved one."),
                         _ => Results.NotFound("Account not found"),
                     };
                 }

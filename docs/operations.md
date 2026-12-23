@@ -2,7 +2,7 @@
 Summary: Running ctrack after installation: routine checks, logs, monitoring, updates and rollback, backups and restores, rotating secrets, and what to do when something goes wrong (server down, disk full, lost keys, suspected break-in).
 Code: deploy/ (docker-compose.yml, backup.sh, Caddyfile), .github/workflows/release.yml, .github/workflows/security-live.yml
 Related: install.md, deployment.md, server-hardening.md, tls-and-dns.md, admin.md
-Last updated: 2026-12-21
+Last updated: 2026-12-23
 
 All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 
@@ -56,16 +56,27 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 
 ### Postgres major upgrade
 
-1. Backup now: `./backup.sh`.
-2. `docker compose stop api worker admin`
-3. `docker compose exec -T postgres pg_dumpall -U postgres > /tmp/all.sql` (roles and both databases)
-4. Change the image to `postgres:18` in `docker-compose.yml` (in the repo, then release), remove the old volume: `docker compose down && docker volume rm ctrack_pgdata`
-5. `docker compose up -d postgres` (the first start creates the roles and empty databases again), then `docker compose exec -T postgres psql -U postgres < /tmp/all.sql`. Errors saying a role or database *already exists* are expected; anything else is not.
-6. `docker compose up -d`; check `/health`; delete `/tmp/all.sql`.
+**Not tried yet with 18: go through it on a test server first.** The data moves as a dump into a **new** volume; the old volume stays untouched as the way back.
+
+In one pull request, so that no release has only half of it:
+- `deploy/docker-compose.yml`: `postgres:18`, and a new volume `pgdata18` in place of `pgdata`, mounted at `/var/lib/postgresql`. From 18 on the image keeps its data in a folder per version below that and refuses to start with a volume at the old place, `/var/lib/postgresql/data`.
+- `Dockerfile`: `postgresql-client-18`. A dump made with the client of an older version is refused by the server, so the console's backup would fail.
+- `postgres:17` in CI and in the tests of `deploy/`.
+
+Then on the server:
+1. Backup now: `./backup.sh`, and check that it says *done*.
+2. `docker compose stop caddy api worker admin backup`. From here on nobody can change anything.
+3. `for d in ctrack ctrack_admin; do docker compose exec -T postgres pg_dump -U postgres -Fc $d > $d.dump; done; ls -l *.dump`
+4. Run the release. It starts with the empty new volume: roles from `.env`, empty databases. Stop everything but Postgres again (step 2).
+5. Put both dumps in, as under Real restore below, from "drop database" on. The documents stay where they are.
+6. `docker compose up -d`, check `/health`, sign in, compare a balance you know. Then delete the dumps.
+7. Going back: undo the pull request and release; the old volume `ctrack_pgdata` still has everything up to step 2. Delete it (`docker volume rm ctrack_pgdata`) only after some good days and a restore test of a new backup.
 
 ## Backups and restores
 
-What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
+Is the nightly backup installed? `crontab -l` as `deploy` must show a line with `backup.sh`; `tail backup.log` tells how it went. (`finish-setup.sh` from before 2026-12-23 could leave the crontab empty.)
+
+What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin` and the documents, encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
 
 Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep `.env` in your password manager: the passwords in it must match a restored database.
 
@@ -94,21 +105,41 @@ docker compose stop api worker admin backup   # backup too: it must not replace 
 age -d -i key.txt ctrack-<stamp>.dump.age > ctrack.dump        # decrypt on your computer, then scp the .dump over
 docker compose exec -T postgres psql -U postgres -c "drop database ctrack" -c "create database ctrack owner ctrack_owner"
 docker compose exec -T postgres pg_restore -U postgres -d ctrack < ctrack.dump
+# who may connect isn't in a dump
+docker compose exec -T postgres psql -U postgres -c "revoke all on database ctrack from public" -c "grant connect on database ctrack to ctrack_app, ctrack_worker, ctrack_admin"
 # the copy was made while it was being asked for; nobody waits for that any more
 docker compose exec -T postgres psql -U postgres -d ctrack -c "update app.system_backups set error = 'other', finished_at = now() where finished_at is null"
-# same for ctrack_admin (owner ctrack_admin_identity) if needed
+```
+
+The console's admin accounts are in a database of their own. Restore it too on a new server, or when they are what was lost:
+
+```bash
+docker compose exec -T postgres psql -U postgres -c "drop database ctrack_admin" -c "create database ctrack_admin owner ctrack_admin_identity"
+docker compose exec -T postgres pg_restore -U postgres -d ctrack_admin < ctrack_admin.dump
+docker compose exec -T postgres psql -U postgres -c "revoke all on database ctrack_admin from public"
 ```
 
 Then the documents, before anything is started. `CTRACK_FILES_KEY` in `.env` must be the one from before. The part is `files.tar.age` in the backup program's copy, `files-<stamp>.tar.age` from `deploy/backup.sh`; decrypt it on your computer like the dump and copy `files.tar` over.
 
 ```bash
 docker run --rm -v ctrack_files:/data/files -v "$PWD:/from:ro" ubuntu:26.04 sh -c "tar -xf /from/files.tar -C /data/files && chown -R 1654:1654 /data/files"
-docker compose up -d && rm ctrack.dump files.tar
+docker compose up -d && rm -f ctrack.dump ctrack_admin.dump files.tar
 ```
 
 If files are missing afterwards, the console says so under Backups after the next copy.
 
-On a new server (server lost): install.md steps 1–6 with the **same `.env`**, run the release once (creates the roles and an empty schema), then restore as above. Users' sessions and agents keep working if the domain is the same; receipt agents reconnect by themselves.
+### New server (the old one is lost)
+
+You need: the saved `.env`, the recovery key, and a copy (from the backup program's computer or the offsite storage).
+
+1. A new VM: install.md, steps 1 to 5. Point the domain's A record to it.
+2. Put the saved `.env` in the place of the generated one: `/opt/ctrack/.env`, owner `deploy`, `chmod 600`. Set `ADMIN_BIND` to the new server's VPN address. Everything else stays: the passwords and `CTRACK_FILES_KEY` must be the old ones. Sign-in providers need nothing while the domain is the same.
+3. Log in to the registry (install.md, end of step 7) and give GitHub access to the new server (step 8): a new deploy key, and the new `DEPLOY_KNOWN_HOSTS`; the old values don't fit this machine.
+4. Run the release once. It creates the roles and an empty schema.
+5. At once: `docker compose stop caddy api worker admin backup`, so that nobody signs in to the empty one.
+6. Restore as above, from "drop database" on: `ctrack`, `ctrack_admin`, and the documents. Then `docker compose up -d`.
+7. Check: sign in, open a document, sign in to the console. People sign in again once; receipt agents and backup programs go on by themselves.
+8. The nightly backup is not in `.env`: set it up again (install.md, step 11) and run it once.
 
 ## Rotate secrets
 

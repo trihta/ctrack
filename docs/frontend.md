@@ -18,6 +18,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 ## Structure
 
 - `src/api.ts`: `api.get/post/put/del` (same-origin, CSRF header on writes, `ApiError` with the server's message) and the response types.
+- `src/App.tsx` asks `/api/me` whenever the tab is looked at. Not reachable: a banner, and the page stays. Signed out: the page is hidden, not removed, and signing in happens in another tab, so what was typed is kept; when somebody else signs in, the tab starts anew. `src/Boundary.tsx`: a hint with Reload instead of a white page.
 - `src/format.ts`: money from minor units, dates, relative times. `src/ui.tsx`: shared pieces (`Section`, `Field`, `Money`, `useAction` = mutation plus cache invalidation, `ShareSelect`).
 - `src/Shell.tsx`: the frame. The `modules` table there defines the left menu (bottom bar on phones) and each module's sections in the top menu; phones have four modules plus the + button, with Communities and Settings in the account menu, and the + opens a small menu (Scan receipt or bill, New entry); add a page to it and to the routes in `App.tsx`. The account menu (initials, top right) holds only what concerns the person; how the app behaves goes under Settings.
 - `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).

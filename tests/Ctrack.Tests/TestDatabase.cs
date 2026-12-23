@@ -16,7 +16,8 @@ public sealed class TestDatabase
 
     public static string? SuperConnectionString => Environment.GetEnvironmentVariable("CTRACK_TEST_PG");
 
-    public static async Task<TestDatabase> CreateAsync()
+    /// <param name="before">Only the migrations before this one, for tests of an upgrade; <see cref="UpgradeAsync"/> applies the rest.</param>
+    public static async Task<TestDatabase> CreateAsync(string? before = null)
     {
         var super = SuperConnectionString ?? throw new InvalidOperationException("CTRACK_TEST_PG is not set");
         var name = "ctrack_test_" + Guid.NewGuid().ToString("N")[..12];
@@ -40,9 +41,19 @@ public sealed class TestDatabase
         }
 
         var db = new TestDatabase { Name = name, Super = super };
-        await Migrations.ApplyAsync(db.ConnectionString("super"), FindMigrations());
+        if (before is null) await db.UpgradeAsync();
+        else
+        {
+            var some = Directory.CreateTempSubdirectory("ctrack-migrations-").FullName;
+            foreach (var file in Directory.GetFiles(FindMigrations(), "*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f), before) < 0))
+                File.Copy(file, Path.Combine(some, Path.GetFileName(file)));
+            await Migrations.ApplyAsync(db.ConnectionString("super"), some);
+            Directory.Delete(some, recursive: true);
+        }
         return db;
     }
+
+    public Task UpgradeAsync() => Migrations.ApplyAsync(ConnectionString("super"), FindMigrations());
 
     public string ConnectionString(string role)
     {

@@ -70,7 +70,7 @@ export function ForecastPage() {
       {d.leftOut.length > 0 && <p className="warn">Without entries in {d.leftOut.join(", ")}: there is no exchange rate for them.</p>}
 
       {d.oldRates.length > 0 && <p className="muted">{d.oldRates.join(", ")} is converted at an old rate, because no newer one is published.</p>}
-      {d.rows.some((r) => r.kind === "saving" && !r.balances) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
+      {d.rows.some((r) => r.kind === "saving" && !r.balances && !r.gone) && <p className="muted">Savings on accounts you can't see are planned here, but not compared.</p>}
       {skipped && <p className="card" role="status">Not in this plan, but in the period before: {[skipped.incomeMinor !== 0 && `income of ${show(skipped.incomeMinor)}`, skipped.expenseMinor !== 0 && `expenses of ${show(skipped.expenseMinor)}`, skipped.currencies.length > 0 && `everything in ${skipped.currencies.join(", ")}, which has no exchange rate`].filter(Boolean).join(", ")}. These entries have no category, an archived one{f.communityId ? ", or details that not everyone may see" : ""}.</p>}
 
       <div className="split">
@@ -127,7 +127,7 @@ function Table({ d, show, share, open, onOpen }: { d: ForecastDetail; show: (m: 
                 return line(r.id, kind, (
                   <>
                     {f.canEdit ? <button type="button" className="linklike" aria-label={`Change ${name}`} onClick={() => onOpen({ row: r })}>{name}</button> : name}
-                    {r.group && <span className="muted small"> all of the group</span>}
+                    {r.group && <span className="muted small"> all of the group</span>}{r.gone && <span className="muted small"> deleted</span>}
                     {goal !== undefined && <div className="muted small">{show(r.balances![r.balances!.length - 1])} of {show(goal)}</div>}
                   </>
                 ), r.amounts, real, open !== null && "row" in open && open.row.id === r.id);

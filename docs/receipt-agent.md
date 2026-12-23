@@ -147,7 +147,7 @@ Instead of a service:
 
 - Each user chooses their reader (`GET/PUT /api/preferences`): `server` (Azure OCR if the server has it) or `agent` with a specific agent.
 - The owner can share an agent with one community (`PUT /api/agents/{id}` with `communityId`). Its members can then choose it. **Their receipt photos are then processed on the owner's computer**, so share only where that is welcome.
-- Revoke an agent (`POST /api/agents/{id}/revoke`) when a computer is retired or lost; its token stops working at once. Users who had chosen it fall back to the server reader for new scans.
+- Revoke an agent (`POST /api/agents/{id}/revoke`) when a computer is retired or lost; its token stops working at once. Whoever had chosen it has to choose a reader again; photos that were waiting for it, and new ones until then, stop with a hint and can be read again afterwards (`app.leave_agent`, `app.route_scan`, 0027). The same when an agent is no longer shared, or its user leaves the community. They never go to the server's reader by themselves: that can be a cloud service.
 
 ## Status, metrics and settings in the app
 
@@ -161,7 +161,7 @@ The owner can change these settings in the app; the agent pulls them at its next
 | `maxImageSide` | 640–4000 | long side of the image given to the model |
 | `threads` | 0–128 | CPU threads for the model (0 = automatic) |
 | `contextSize` | 2048–65536 | model context size |
-| `paused` | true/false | a paused agent gets no work; new uploads go to the server's reader |
+| `paused` | true/false | a paused agent gets no work; receipts wait for it |
 
 A setting left empty uses the value in `agent.json`. If the settings that arrive can't be read, the last good ones stay in effect, the agent shows it as its last error, and it looks again when they are changed. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*) or the model is started; settings that arrive then are applied right after that receipt, because applying them can restart the model.
 

@@ -10,7 +10,7 @@ Last updated: 2026-12-22
 - Owners and **admins** invite people by email (`POST /api/communities/{id}/invites`). The invitee sees the invitation after signing in with that email (`GET /api/invitations`) and accepts or declines. Invitations expire after 14 days.
 - Roles: **owner** (one, cannot be removed; can pass the community on to another member and becomes an admin), **admin** (manages members and invitations), **member** (uses and edits shared things), **viewer** (read-only).
 - Members can leave at any time; admins can remove members. Leaving removes access to everything of the community immediately, and what they shared with it (their own accounts, lists, receipt agent) leaves with them.
-- Only the owner deletes a community. What it owns is deleted with it, entries included, so the app lists it first and asks (`DELETE /api/communities/{id}` answers 409 until `?withEverything=true`). What members shared stays theirs. A transfer between a personal account and a deleted one becomes an expense or income on the personal account, so its balance does not change.
+- Only the owner deletes a community. What it owns is deleted with it, entries included, so the app lists it first and asks (`DELETE /api/communities/{id}` answers 409 until `?withEverything=true`). What members shared stays theirs, and so do their own planned costs, purchase lines and forecast rows about something that is deleted: they lose the link, and a forecast row keeps the name (`forecast_rows.label`, 0027). A transfer between a personal account and a deleted one becomes an expense or income on the personal account, so its balance does not change.
 - A person can be in several communities (e.g. "Home" and "Holiday house").
 
 ## Whose a record is

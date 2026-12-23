@@ -151,6 +151,7 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const save = useAction((b: object) => api.put(`/api/receipts/scans/${id}`, b), [["scan", id], ["scans"]]);
   const remove = useAction(() => api.del(`/api/receipts/scans/${id}`), [["scans"]]);
   const keeping = useAction(() => api.post(`/api/receipts/scans/${id}/keep`), [["scan", id], ["documents"]]);
+  const retry = useAction(() => api.post(`/api/receipts/scans/${id}/retry`), [["scan", id], ["scans"]]);
   const apply = useAction(
     async (b: object) => {
       const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
@@ -200,6 +201,8 @@ function Review({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">Being read{s.reader === "agent" ? " by the receipt agent" : ""}… this page updates by itself.</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
+      {s.status === "failed" && !s.imagePurgedAt && <div className="row"><button type="button" className="small" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>Read again</button></div>}
+      <ErrorText error={retry.error} />
       {(s.status === "read" || s.status === "applied") && !applied && (
         <>
           <div className="fields">

@@ -56,6 +56,45 @@ public class CalculationFixTests
     }
 
     [Fact]
+    public async Task An_asset_does_not_say_which_private_entry_it_was_bought_with()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (ana, luka) = (await api.UserAsync("ana"), await api.UserAsync("luka"));
+        var (a, l) = (api.As(ana), api.As(luka));
+        var home = (await a.PostJsonAsync("/api/communities", new { name = "Home" })).Id();
+        await Q.Exec(api.Db.ConnectionString("super"), null, $"insert into app.community_members (community_id, user_id, role) values ('{home}', '{luka}', 'member')");
+        var joint = await AccountAsync(a, "Joint", home);
+        async Task<Guid> New(string name) => (await a.PostJsonAsync("/api/items", new { name, communityId = home, purchasedOn = Day(0), purchaseMinor = 50_000 })).Id();
+        var (ring, plain) = (await New("Ring"), await New("Ring"));
+        var secret = await EntryAsync(a, joint, "expense", 50_000, visibility: "amount_only");
+        await AttachAsync(a, secret, ring);
+        // Also when it was named by hand, the way the API could since 0004.
+        await Q.Exec(api.Db.ConnectionString("super"), null, $"update app.items set purchase_entry_id = '{secret}', sold_entry_id = '{secret}' where id = '{ring}'");
+        Assert.Equal(secret, (await ItemAsync(a, ring)).GetProperty("item").GetProperty("purchaseEntryId").GetGuid());
+
+        // For the other member the two rings look the same, in every answer.
+        string Same(JsonElement e, Guid id) => e.GetRawText().Replace(id.ToString(), "id");
+        Assert.Equal(Same(await ItemAsync(l, plain), plain), Same(await ItemAsync(l, ring), ring));
+        Assert.DoesNotContain(secret.ToString(), (await l.GetJsonAsync("/api/items")).GetRawText());
+        Assert.Equal((50_000, 50_000), (await CostAsync(l, ring), await CostAsync(a, ring)));
+        // Nor does it show in what happens: his own bill is taken for the purchase as if there were no other, and he can't undo hers.
+        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/items/{ring}/purchase-entry", new { entryId = (Guid?)null })).StatusCode);
+        foreach (var item in new[] { ring, plain }) await AttachAsync(l, await EntryAsync(l, joint, "expense", 50_000), item);
+        Assert.Equal((50_000, 50_000), (await CostAsync(l, ring), await CostAsync(l, plain)));
+        var body = new { name = "Ring", communityId = home, purchasedOn = Day(0), purchaseMinor = 50_000, purchaseEntryId = secret };
+        await l.PutAsJsonAsync($"/api/items/{plain}", body);
+        Assert.Equal(0, await Q.Scalar<long>(api.Db.ConnectionString("super"), null, $"select count(*) from app.items where id = '{plain}' and purchase_entry_id is not null"));
+        // His copy of the community's data doesn't name it.
+        await Q.Exec(api.Db.ConnectionString("super"), null, $"update app.items set owner_id = null where id = '{ring}'");
+        using var zip = new System.IO.Compression.ZipArchive(await l.GetStreamAsync("/api/export"));
+        using var raw = new StreamReader(zip.GetEntry("restore/items.jsonl")!.Open());
+        var rows = await raw.ReadToEndAsync();
+        Assert.Contains(ring.ToString(), rows);
+        Assert.DoesNotContain(secret.ToString(), rows);
+    }
+
+    [Fact]
     public async Task One_bill_counts_once_for_an_asset_and_never_with_more_than_its_amount()
     {
         if (TestDatabase.SuperConnectionString is null) return;
@@ -280,6 +319,12 @@ public class CalculationFixTests
         Assert.Equal(1_000, await CostAsync(c, car));
         // The ledger still has it: at the end of tomorrow's month it is gone.
         Assert.Equal(39_700, (await c.GetJsonAsync($"/api/accounts/{account}/balance?month={Today.AddDays(1):yyyy-MM}")).GetProperty("closingMinor").GetInt64());
+        // A project's spending too; its forecast knows of what is coming.
+        var project = (await c.PostJsonAsync("/api/projects", new { name = "P", currency = "EUR" })).Id();
+        foreach (var (amount, day) in new[] { (400, 0), (100, 1) })
+            await c.PutAsJsonAsync($"/api/entries/{await EntryAsync(c, account, "expense", amount, day)}/project", new { projectId = project });
+        var p = (await c.GetJsonAsync("/api/projects")).EnumerateArray().Single();
+        Assert.Equal((400, 100, 500), (p.GetProperty("spentMinor").GetInt64(), p.GetProperty("aheadMinor").GetInt64(), p.GetProperty("forecastMinor").GetInt64()));
         // Nothing ahead: no second figure.
         var plain = await AccountAsync(c, "Plain");
         Assert.Equal(JsonValueKind.Null, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.Id() == plain).GetProperty("laterMinor").ValueKind);

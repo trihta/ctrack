@@ -49,7 +49,7 @@ public sealed class ReceiptScanJob(NpgsqlDataSource data, IEnumerable<IReceiptRe
         var reader = readers.FirstOrDefault();
         if (reader is null)
         {
-            await SetAsync(scanId, "failed", null, null, "Receipt reading is not configured on this server", ct);
+            await SetAsync(scanId, "failed", null, null, "This server has no reader for receipts. Choose a receipt agent under Settings, Receipt reading, then read it again.", ct);
             return; // nothing to retry until an admin configures a reader
         }
 

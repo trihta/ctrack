@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ctrack.Core;
 using Npgsql;
 using NpgsqlTypes;
@@ -7,7 +8,6 @@ namespace Ctrack.Api;
 
 /// <param name="ListId">The list it goes on; it then belongs to whoever the list belongs to. Null: the built-in General list.</param>
 public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId, Guid? CommunityId = null, Guid? ListId = null);
-public sealed record ShoppingEditBody(string Text, decimal? Qty, bool Done, Guid? ListId);
 public sealed record ShoppingOrderBody(Guid[] Ids);
 public sealed record ShoppingListBody(string Name, Guid? CommunityId = null);
 
@@ -62,9 +62,10 @@ public static class ShoppingEndpoints
                 from app.shopping_items s
                 left join app.products p on p.id = s.product_id
                 left join app.users u on u.id = s.added_by
-                left join lateral (
-                    select sp.store, sp.price_per_base_minor from app.store_prices() sp
-                    where sp.product_id = s.product_id order by sp.price_per_base_minor limit 1) best on true
+                -- Once for all lines: it goes through every price of half a year.
+                left join (
+                    select distinct on (sp.product_id) sp.product_id, sp.store, sp.price_per_base_minor from app.store_prices() sp
+                    order by sp.product_id, sp.price_per_base_minor) best on best.product_id = s.product_id
                 where s.done_at is null or s.list_id is not null or s.done_at > now() - interval '7 days'
                 order by s.position, s.created_at
                 """).RowsAsync())));
@@ -83,22 +84,35 @@ public static class ShoppingEndpoints
             return Results.Created($"/api/shopping/{id}", new { id });
         }));
 
-        // Text, quantity, ticked or not, and the list it is on.
-        api.MapPut("/shopping/{id:guid}", (Guid id, ShoppingEditBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        // Text, quantity, ticked or not, and the list it is on: only what is sent changes, so two people with the list open don't undo
+        // each other's changes.
+        api.MapPut("/shopping/{id:guid}", (Guid id, JsonElement b, HttpContext ctx, Db db) =>
         {
-            if (string.IsNullOrWhiteSpace(b.Text)) return Results.BadRequest("Enter what to buy");
-            if (b.Qty is <= 0) return Results.BadRequest("Quantity must be above zero");
-            var n = await Cmd(c, t, """
-                update app.shopping_items set text = @text, qty = @qty, list_id = @list,
-                  position = case when list_id is distinct from @list then extract(epoch from clock_timestamp()) else position end,
-                  done_at = case when @done then coalesce(done_at, now()) end,
-                  done_by = case when @done then coalesce(done_by, app.current_user_id()) end
-                where id = @id
-                """)
-                .P("text", b.Text.Trim(), NpgsqlDbType.Text).P("qty", b.Qty, NpgsqlDbType.Numeric).P("list", b.ListId, NpgsqlDbType.Uuid)
-                .P("done", b.Done, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            return n == 0 ? Results.NotFound() : Results.NoContent();
-        }));
+            if (b.ValueKind != JsonValueKind.Object) return Task.FromResult(Results.BadRequest("Send what changes"));
+            var (hasText, hasQty, hasDone, hasList) = (b.TryGetProperty("text", out var t0), b.TryGetProperty("qty", out var q0), b.TryGetProperty("done", out var d0), b.TryGetProperty("listId", out var l0));
+            var text = hasText && t0.ValueKind == JsonValueKind.String ? t0.GetString()!.Trim() : null;
+            decimal qty = 0;
+            Guid list = default;
+            if (hasText && string.IsNullOrEmpty(text)) return Task.FromResult(Results.BadRequest("Enter what to buy"));
+            if (hasQty && q0.ValueKind != JsonValueKind.Null && !(q0.ValueKind == JsonValueKind.Number && q0.TryGetDecimal(out qty) && qty > 0)) return Task.FromResult(Results.BadRequest("Quantity must be above zero"));
+            if (hasDone && d0.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Task.FromResult(Results.BadRequest("Done is yes or no"));
+            if (hasList && l0.ValueKind != JsonValueKind.Null && !(l0.ValueKind == JsonValueKind.String && l0.TryGetGuid(out list))) return Task.FromResult(Results.BadRequest("Unknown list"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var n = await Cmd(c, t, """
+                    update app.shopping_items set text = coalesce(@text, text), qty = case when @hasQty then @qty else qty end,
+                      list_id = case when @hasList then @list else list_id end,
+                      position = case when @hasList and list_id is distinct from @list then extract(epoch from clock_timestamp()) else position end,
+                      done_at = case when @done then coalesce(done_at, now()) when not @done then null else done_at end,
+                      done_by = case when @done then coalesce(done_by, app.current_user_id()) when not @done then null else done_by end
+                    where id = @id
+                    """)
+                    .P("text", text, NpgsqlDbType.Text).P("hasQty", hasQty, NpgsqlDbType.Boolean).P("qty", qty > 0 ? qty : null, NpgsqlDbType.Numeric)
+                    .P("hasList", hasList, NpgsqlDbType.Boolean).P("list", list == default ? null : list, NpgsqlDbType.Uuid)
+                    .P("done", hasDone ? d0.ValueKind == JsonValueKind.True : null, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return n == 0 ? Results.NotFound() : Results.NoContent();
+            });
+        });
 
         api.MapPost("/shopping/{id:guid}/done", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {

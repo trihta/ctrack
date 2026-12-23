@@ -18,7 +18,8 @@ public sealed record ItemLink(Guid ItemId, long? ShareMinor);
 public sealed record LinksBody(ItemLink[] Links);
 public sealed record RecurringBody(string Name, string? Kind, string IntervalUnit, int? IntervalCount, DateOnly NextDue,
     long? ExpectedMinor, Guid? ItemId, Guid? ProductId, Guid? CategoryId, string? PayeeText, Guid? SharedAccountId, Guid? CommunityId = null);
-public sealed record DoneBody(Guid? EntryId);
+/// <param name="DueOn">The due date the person saw: stops one instalment being ticked off twice.</param>
+public sealed record DoneBody(Guid? EntryId, DateOnly? DueOn = null);
 public sealed record ProductBody(string Name, string? Brand, string? Category, bool? IsFood, string? Unit, string? TrackMode,
     decimal? MinQty, Guid? DefaultLocationId, int? KeepsOpenedDays, string? Barcode, Guid? SharedAccountId, Guid? CommunityId = null);
 public sealed record ArchiveBody(bool Archived);
@@ -144,7 +145,7 @@ public static partial class InventoryEndpoints
                 select i.id, i.name, i.category, i.status, i.parent_id as "parentId", i.shared_account_id as "sharedAccountId",
                        i.community_id as "communityId", (i.owner_id is null) as "communityOwned", (i.owner_id = app.current_user_id()) is true as mine,
                        i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
-                       i.currency, i.purchase_entry_id as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
+                       i.currency, coalesce(app.purchase_entry(i.id), case when app.can_see_details(i.purchase_entry_id) then i.purchase_entry_id end) as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
                        i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor",
                        i.warranty_until as "warrantyUntil", i.serial, i.loan_account_id as "loanAccountId",
                        i.sold_on as "soldOn", i.sold_minor as "soldMinor", i.notes
@@ -171,9 +172,9 @@ public static partial class InventoryEndpoints
                        least(coalesce(l.share_minor, e.amount_minor), e.amount_minor) * case e.kind when 'income' then -1 else 1 end as "amountMinor",
                        d.payee_text as payee, cat.name as category, it.name as item, it.id as "itemId",
                        -- Counted through the price or the sale typed on the asset, not again here.
-                       (it.purchase_minor is not null and e.kind = 'expense' and it.purchase_entry_id is not distinct from e.id) as "isPurchase",
+                       (it.purchase_minor is not null and e.kind = 'expense' and e.id is not distinct from app.purchase_entry(it.id)) as "isPurchase",
                        (it.sold_minor is not null and e.kind = 'income' and it.sold_entry_id is not distinct from e.id) as "isSale",
-                       (it.purchase_minor is not null and e.kind = 'expense' and app.can_edit_shared(it.owner_id, it.shared_account_id, it.community_id)) is true as "canBePurchase"
+                       (it.purchase_minor is not null and e.kind = 'expense' and e.created_by = app.current_user_id()) as "canBePurchase"
                 from app.entry_item_links l
                 join app.entries e on e.id = l.entry_id
                 join app.items it on it.id = l.item_id
@@ -200,7 +201,7 @@ public static partial class InventoryEndpoints
                 insert into app.items (owner_id, shared_account_id, community_id, parent_id, name, category, location_id, purchased_on,
                     purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
                     useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes)
-                values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, coalesce(@currency, app.my_currency()), @entry,
+                values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, coalesce(@currency, app.my_currency()), case when app.can_see_details(@entry) then @entry end,
                     @valuation, @value, case when @value is null then null else current_date end,
                     @life, @residual, @warranty, @serial, @loan, @notes)
                 returning id
@@ -216,7 +217,9 @@ public static partial class InventoryEndpoints
             var n = await ItemParams(Cmd(c, t, """
                 update app.items set shared_account_id = @shared, community_id = @community, parent_id = @parent, name = @name, category = @category,
                     location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = coalesce(@currency, currency),
-                    purchase_entry_id = @entry, valuation = @valuation,
+                    -- One that the person can't see stays, and they can't name one either.
+                    purchase_entry_id = case when purchase_entry_id is not null and not app.can_see_details(purchase_entry_id) then purchase_entry_id
+                                             when app.can_see_details(@entry) then @entry end, valuation = @valuation,
                     value_as_of = case when @value is distinct from current_value_minor then current_date else value_as_of end,
                     current_value_minor = @value, useful_life_months = @life, residual_minor = @residual,
                     warranty_until = @warranty, serial = @serial, loan_account_id = @loan, notes = @notes
@@ -228,7 +231,7 @@ public static partial class InventoryEndpoints
         api.MapPost("/items/{id:guid}/sell", (Guid id, SellBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var n = await Cmd(c, t, """
-                update app.items set status = @status, sold_on = @on, sold_minor = @amount, sold_entry_id = @entry
+                update app.items set status = @status, sold_on = @on, sold_minor = @amount, sold_entry_id = case when app.can_see_details(@entry) then @entry end
                 where id = @id and status = 'active'
                 """)
                 .P("status", b.Status == "disposed" ? "disposed" : "sold", NpgsqlDbType.Text)
@@ -237,15 +240,21 @@ public static partial class InventoryEndpoints
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
-        // Which attached entry is the purchase itself, so that it doesn't count beside the typed price; none takes it back.
+        // Which attached entry is the purchase itself, so that it doesn't count beside the typed price; none takes it back. Like attaching,
+        // it is for the entry's author: row-level security lets no one else change the link.
         api.MapPut("/items/{id:guid}/purchase-entry", (Guid id, PurchaseEntryBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var n = await Cmd(c, t, """
-                update app.items set purchase_entry_id = @entry
-                where id = @id and (@entry is null or exists (select 1 from app.entry_item_links l join app.entries e on e.id = l.entry_id
-                                                              where l.item_id = @id and l.entry_id = @entry and e.kind = 'expense'))
-                """).P("entry", b.EntryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            return n == 0 ? Results.NotFound() : Results.NoContent();
+            var found = await Cmd(c, t, """
+                select 1 from app.entry_item_links l join app.entries e on e.id = l.entry_id
+                where l.item_id = @id and e.created_by = app.current_user_id() and e.kind = 'expense' and (@entry is null or e.id = @entry) limit 1
+                """).P("id", id, NpgsqlDbType.Uuid).P("entry", b.EntryId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            if (found is null) return Results.NotFound();
+            await Cmd(c, t, """
+                update app.entry_item_links l set is_purchase = coalesce(l.entry_id = @entry, false)
+                where l.item_id = @id and app.is_entry_author(l.entry_id) and l.is_purchase <> coalesce(l.entry_id = @entry, false)
+                """).P("id", id, NpgsqlDbType.Uuid).P("entry", b.EntryId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            await Cmd(c, t, "update app.items set purchase_entry_id = null where id = @id and app.is_entry_author(purchase_entry_id)").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return Results.NoContent();
         }));
 
         // Replace the items an entry is attached to (only the entry's author can).
@@ -297,6 +306,9 @@ public static partial class InventoryEndpoints
         // Mark this occurrence done: optionally attach the paying entry to the item, then move to the next due date.
         api.MapPost("/recurring/{id:guid}/done", (Guid id, DoneBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            // The row lock makes two at the same moment take turns; the second sees the new date.
+            if (await Cmd(c, t, "select next_due from app.recurring_costs where id = @id for update").P("id", id, NpgsqlDbType.Uuid).RowAsync() is not { } plan) return Results.NotFound();
+            if (b.DueOn is { } due && (DateOnly)plan["next_due"]! != due) return Results.Conflict("This was already marked as done. Reload the page.");
             if (b.EntryId is { } entryId)
             {
                 await Cmd(c, t, """

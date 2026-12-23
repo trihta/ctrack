@@ -516,6 +516,10 @@ public class ApiHttpTests
         var file = await servers.GetAsync("/agent/backup/download");
         Assert.Equal("encrypted", await file.Content.ReadAsStringAsync());
         Assert.Equal("abc", file.Headers.GetValues("X-Content-SHA256").Single());
+        // Documents that are missing on the server: the program is told, and keeps its older copies.
+        Assert.False(file.Headers.Contains("X-Missing-Files"));
+        await Q.Exec(super, null, "update app.system_backups set missing_files = 2");
+        Assert.Equal("2", (await servers.GetAsync("/agent/backup/download")).Headers.GetValues("X-Missing-Files").Single());
 
         // A user's program still gets that user's own data, never the server's file.
         Assert.Equal("application/zip", (await users.GetAsync("/agent/backup/download")).Content.Headers.ContentType!.MediaType);

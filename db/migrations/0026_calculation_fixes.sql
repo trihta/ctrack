@@ -33,29 +33,39 @@ language sql stable as $$
 $$;
 
 -- ---------- assets: the purchase counts once ----------
--- An expense attached to an asset that is exactly its price, within 31 days of the purchase, is the purchase. The person can change it.
-create function app.note_purchase_entry() returns trigger
-language plpgsql security definer set search_path = app, pg_temp as $$
+-- Which attached expense is the purchase itself. It is on the link, which is among the entry's details: who may not see an entry must not
+-- learn from the asset what it was for. (items.purchase_entry_id, from 0004, is shown only to who sees that entry.)
+alter table app.entry_item_links add column is_purchase boolean not null default false;
+
+-- An expense that is exactly the asset's price, within 31 days of the purchase, is taken for the purchase. Its author can change that.
+create function app.note_purchase() returns trigger
+language plpgsql as $$
 begin
-  update app.items i set purchase_entry_id = e.id
-  from app.entries e
-  where i.id = new.item_id and e.id = new.entry_id and i.purchase_entry_id is null
-    and app.can_edit_shared(i.owner_id, i.shared_account_id, i.community_id)
-    and e.kind = 'expense' and e.amount_minor = i.purchase_minor and e.currency = i.currency and coalesce(new.share_minor, e.amount_minor) = e.amount_minor
-    and (i.purchased_on is null or abs(e.occurred_on - i.purchased_on) <= 31);
-  return null;
+  new.is_purchase := new.is_purchase or exists (
+    select 1 from app.items i join app.entries e on e.id = new.entry_id
+    where i.id = new.item_id and e.kind = 'expense' and e.amount_minor = i.purchase_minor and e.currency = i.currency and coalesce(new.share_minor, e.amount_minor) = e.amount_minor
+      and (i.purchased_on is null or abs(e.occurred_on - i.purchased_on) <= 31));
+  return new;
 end
 $$;
-create trigger entry_item_links_purchase after insert on app.entry_item_links for each row execute function app.note_purchase_entry();
-revoke execute on function app.note_purchase_entry() from public;
+create trigger entry_item_links_purchase before insert on app.entry_item_links for each row execute function app.note_purchase();
 
 -- The same exact rule for what is attached already. Everything else stays as it is.
-update app.items i set purchase_entry_id = (
-  select e.id from app.entry_item_links l join app.entries e on e.id = l.entry_id
-  where l.item_id = i.id and e.kind = 'expense' and e.amount_minor = i.purchase_minor and e.currency = i.currency and coalesce(l.share_minor, e.amount_minor) = e.amount_minor
-    and (i.purchased_on is null or abs(e.occurred_on - i.purchased_on) <= 31)
-  order by abs(e.occurred_on - i.purchased_on) nulls last, e.occurred_on, e.id limit 1)
-where i.purchase_entry_id is null and i.purchase_minor > 0 and exists (select 1 from app.entry_item_links l where l.item_id = i.id);
+update app.entry_item_links l set is_purchase = true
+from app.items i, app.entries e
+where i.id = l.item_id and e.id = l.entry_id and i.purchase_entry_id is null and i.purchase_minor > 0
+  and e.kind = 'expense' and e.amount_minor = i.purchase_minor and e.currency = i.currency and coalesce(l.share_minor, e.amount_minor) = e.amount_minor
+  and (i.purchased_on is null or abs(e.occurred_on - i.purchased_on) <= 31);
+
+-- The purchase among the entries the caller may see: one, the earliest, even when several fit (a price that is also paid monthly).
+create function app.purchase_entry(p_item uuid) returns uuid
+language sql stable as $$
+  select e.id from app.entry_item_links l join app.entries e on e.id = l.entry_id join app.items i on i.id = l.item_id
+  where l.item_id = p_item and e.kind = 'expense' and (l.is_purchase or e.id = i.purchase_entry_id)
+  order by e.id is not distinct from i.purchase_entry_id desc, e.occurred_on, e.created_at, e.id limit 1
+$$;
+revoke execute on function app.note_purchase(), app.purchase_entry(uuid) from public;
+grant execute on function app.purchase_entry(uuid) to ctrack_app;
 
 -- What a sale or a price typed on the asset already says is not counted again from its entry. Money that came back counts against the
 -- costs. An entry on several parts of one asset counts once, and never with more than its amount. Up to today, like every "now".
@@ -69,12 +79,13 @@ language sql stable as $$
     union
     select c.id from app.items c join tree t on c.parent_id = t.id
   ),
+  mine as (select i.id, i.currency, i.purchase_minor, i.sold_minor, i.sold_entry_id, app.purchase_entry(i.id) as bought from app.items i where i.id in (select id from tree)),
   links as (
     select e.id, e.kind, e.amount_minor, e.currency::text as currency, e.occurred_on, coalesce(l.share_minor, e.amount_minor) as minor,
-           case when e.id = i.purchase_entry_id and e.kind = 'expense' then i.purchase_minor when e.id = i.sold_entry_id and e.kind = 'income' then i.sold_minor end as typed,
+           case when e.id = i.bought and e.kind = 'expense' then i.purchase_minor when e.id = i.sold_entry_id and e.kind = 'income' then i.sold_minor end as typed,
            i.currency = e.currency as same
-    from app.entry_item_links l join app.entries e on e.id = l.entry_id join app.items i on i.id = l.item_id
-    where l.item_id in (select id from tree) and e.kind in ('expense', 'income') and e.amount_minor is not null
+    from app.entry_item_links l join app.entries e on e.id = l.entry_id join mine i on i.id = l.item_id
+    where e.kind in ('expense', 'income') and e.amount_minor is not null
   ),
   -- What the asset itself says about an entry is taken off what the entry can still add to the other parts.
   entries as (
@@ -387,21 +398,45 @@ end
 $$;
 
 -- ---------- projects ----------
--- As in 0017, but money that came back doesn't make more open than the estimate, and one absurd line can't make every project unreadable.
-create or replace view app.project_line_totals with (security_invoker = true) as
-  select x.*, case when x.state = 'bought' and x.spent_minor > 0 then x.spent_minor else greatest(coalesce(x.chosen_minor, 0), x.spent_minor) end as forecast_minor,
-         case when x.state = 'bought' then 0 else greatest(coalesce(x.chosen_minor, 0) - greatest(x.spent_minor, 0), 0) end as open_minor
+-- As in 0017, but "spent" stops at today. What is dated ahead is beside it (ahead_minor) and counts in the forecast, because it will be
+-- spent. Money that came back doesn't make more open than the estimate, and one absurd line can't make every project unreadable.
+drop view app.project_totals;
+drop view app.project_line_totals;
+create view app.project_line_totals with (security_invoker = true) as
+  select x.id, x.project_id, x.section_id, x.state, x.chosen_minor, x.low_minor, x.high_minor, x.spent_minor,
+         case when x.state = 'bought' and x.spent_minor + x.ahead_minor > 0 then x.spent_minor + x.ahead_minor
+              else greatest(coalesce(x.chosen_minor, 0), x.spent_minor + x.ahead_minor) end as forecast_minor,
+         case when x.state = 'bought' then 0 else greatest(coalesce(x.chosen_minor, 0) - greatest(x.spent_minor + x.ahead_minor, 0), 0) end as open_minor,
+         x.ahead_minor
   from (
     select l.id, l.project_id, l.section_id, l.state,
            case when l.qty * coalesce(o.chosen, l.unit_price_minor) > 100000000000000 then 100000000000000 else round(l.qty * coalesce(o.chosen, l.unit_price_minor)) end::bigint as chosen_minor,
            case when l.qty * coalesce(o.low, l.unit_price_minor) > 100000000000000 then 100000000000000 else round(l.qty * coalesce(o.low, l.unit_price_minor)) end::bigint as low_minor,
            case when l.qty * coalesce(o.high, l.unit_price_minor) > 100000000000000 then 100000000000000 else round(l.qty * coalesce(o.high, l.unit_price_minor)) end::bigint as high_minor,
-           coalesce(s.minor, 0)::bigint as spent_minor
+           coalesce(s.minor, 0)::bigint as spent_minor, coalesce(s.ahead, 0)::bigint as ahead_minor
     from app.project_lines l
     left join lateral (select min(unit_price_minor) as low, max(unit_price_minor) as high, max(unit_price_minor) filter (where chosen) as chosen
                        from app.project_offers where line_id = l.id) o on true
-    left join (select p.id as project_id, g.line_id, sum(g.minor) as minor from app.projects p cross join lateral app.project_spending(p.id) g group by 1, 2) s
+    left join (select p.id as project_id, g.line_id, sum(g.minor) filter (where g.occurred_on <= current_date) as minor, sum(g.minor) filter (where g.occurred_on > current_date) as ahead
+               from app.projects p cross join lateral app.project_spending(p.id) g group by 1, 2) s
       on s.project_id = l.project_id and s.line_id = l.id) x;
+
+create view app.project_totals with (security_invoker = true) as
+  select p.id as project_id, t.chosen_minor, t.low_minor, t.high_minor, t.decided_minor, t.bought_minor, t.lines, t.unpriced,
+         g.spent_minor, (t.forecast_minor + g.loose_minor)::bigint as forecast_minor,
+         (t.forecast_minor + g.loose_minor + round(t.open_minor * p.reserve_percent / 100))::bigint as with_reserve_minor, g.ahead_minor
+  from app.projects p
+  cross join lateral (
+    select coalesce(sum(chosen_minor), 0)::bigint as chosen_minor, coalesce(sum(low_minor), 0)::bigint as low_minor, coalesce(sum(high_minor), 0)::bigint as high_minor,
+           coalesce(sum(chosen_minor) filter (where state in ('decided', 'bought')), 0)::bigint as decided_minor,
+           coalesce(sum(chosen_minor) filter (where state = 'bought'), 0)::bigint as bought_minor,
+           count(*)::int as lines, (count(*) filter (where chosen_minor is null and spent_minor = 0 and ahead_minor = 0))::int as unpriced,
+           coalesce(sum(forecast_minor), 0) as forecast_minor, coalesce(sum(open_minor), 0) as open_minor
+    from app.project_line_totals where project_id = p.id) t
+  cross join lateral (
+    select coalesce(sum(minor) filter (where occurred_on <= current_date), 0)::bigint as spent_minor, coalesce(sum(minor) filter (where occurred_on > current_date), 0)::bigint as ahead_minor,
+           coalesce(sum(minor) filter (where line_id is null), 0)::bigint as loose_minor from app.project_spending(p.id)) g;
+grant select on app.project_line_totals, app.project_totals to ctrack_app;
 
 -- ---------- amounts have a limit ----------
 -- 1,000,000,000,000.00, like forecasts: sums of any number of them still fit. Rows from before are not checked,

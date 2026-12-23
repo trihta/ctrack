@@ -4,17 +4,23 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/600.css";
 import "./styles.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { ApiError } from "./api";
 import { App } from "./App";
+import { Boundary } from "./Boundary";
 import { registerWorker } from "./shared";
 
 registerWorker();
 
-const queryClient = new QueryClient({
+// Signed out in the middle of something: ask who is there, so that the app says it (App.tsx).
+const signedOut = (e: unknown) => { if (e instanceof ApiError && e.status === 401) void queryClient.invalidateQueries({ queryKey: ["me"] }); };
+
+const queryClient: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({ onError: signedOut }),
+  queryCache: new QueryCache({ onError: (e, q) => { if (q.queryKey[0] !== "me") signedOut(e); } }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,
@@ -27,7 +33,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        <Boundary><App /></Boundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
