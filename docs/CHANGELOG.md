@@ -6,6 +6,10 @@
 - Profile › How I sign in: connect Google, Microsoft or another way to the same account, change the password. *Where I am signed in* shows your devices and signs them out.
 - **If you run a server:** admin console › Sign-in: switch Google, Microsoft, any OpenID Connect provider and passwords on or off, choose who may join, invite people. What is in `.env` goes on working. The release makes three new keys in `.env`: copy them into your password manager. They are in the encrypted backups too.
 - **If you run a server:** `docker compose run --rm migrator reset-password <address>` makes a link for somebody who has lost everything.
+- Projects: Committed shows what is decided or bought, and below it what is paid so far. A bar shows how much of the budget that is and what is expected in the end: green, yellow when it gets close, red when it is over. Other figures are under More figures.
+- Projects: every line has its buttons. To list puts it on your purchase list with one click. Bought enters it in the ledger, counts it in the project and marks it, in one step; or it takes an entry you have already, or only marks it.
+- Projects: the arrow before a line opens its offers right there, with price, difference to the cheapest, a note and files. Files can be attached to lines, too.
+- **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
 - Adding and editing work the same way everywhere: the button is in the top right corner of the page, and the form opens beside the list. Escape or Cancel closes it.
 - The panel with the form is wider on big screens. Drag its left edge to change the width; cTrack remembers it in this browser. A double-click on the edge gives the usual width back.
 - Long lists have pages of 25, 50 or 100 rows. Search, filters and sums still cover everything. All your scanned receipts can be reached now, not only the newest 50.

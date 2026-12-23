@@ -231,15 +231,16 @@ public class CommunityAgentTests
         var section = (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("sections")[0].Id();
         var windows = (await a.PostJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Windows", qty = 3, state = "decided" })).Id();
         await a.PostJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Paint", qty = 2.5, unitPriceMinor = 1999 });
-        object Offers(int chosen) => new { offers = new[] { new { name = "A", unitPriceMinor = 10000, chosen = chosen == 0 }, new { name = "B", unitPriceMinor = 15000, chosen = chosen == 1 } } };
-        Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(2))).StatusCode); // none chosen
-        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+        var cheap = (await a.PostJsonAsync($"/api/project-lines/{windows}/offers", new { name = "A", unitPriceMinor = 10000 })).Id();
+        var dear = (await a.PostJsonAsync($"/api/project-lines/{windows}/offers", new { name = "B", unitPriceMinor = 15000 })).Id();
+        Task<HttpResponseMessage> ChooseAsync(HttpClient who, Guid offer) => who.PutAsJsonAsync($"/api/project-offers/{offer}/chosen", new { });
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(a, dear)).StatusCode);
         async Task<long> Total(string what) => (await a.GetJsonAsync($"/api/projects/{id}")).GetProperty("project").GetProperty(what).GetInt64();
         Assert.Equal(49998, await Total("chosenMinor"));
         Assert.Equal(34998, await Total("lowMinor"));
         Assert.Equal(54998, await Total("withReserveMinor"));
         Assert.Equal(45000, await Total("decidedMinor"));
-        await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(0));
+        await ChooseAsync(a, cheap);
         Assert.Equal(34998, await Total("chosenMinor"));
 
         // Bad input: a link that could run something, a section of another project, an unknown currency.
@@ -252,7 +253,7 @@ public class CommunityAgentTests
         // Private until it is shared.
         Assert.Equal(HttpStatusCode.NotFound, (await l.GetAsync($"/api/projects/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await l.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "x" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ChooseAsync(l, dear)).StatusCode);
         object Project(string status, Guid? community) => new { name = "Kitchen", currency = "EUR", budgetMinor = 500000, reservePercent = 10, status, communityId = community };
         Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/projects/{id}", Project("active", home))).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await l.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "Lamp", unitPriceMinor = 100 })).StatusCode);
@@ -262,7 +263,8 @@ public class CommunityAgentTests
         await a.PutAsJsonAsync($"/api/projects/{id}", Project("done", home));
         Assert.Equal(HttpStatusCode.Forbidden, (await a.PostAsJsonAsync($"/api/projects/{id}/lines", new { sectionId = section, text = "x" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await l.PutAsJsonAsync($"/api/project-lines/{windows}", new { sectionId = section, text = "x" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/project-lines/{windows}/offers", Offers(1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ChooseAsync(a, dear)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.DeleteAsync($"/api/project-offers/{dear}")).StatusCode);
 
         // Handed over, it stays with the community; Luka loses it when he leaves.
         Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/communities/{home}/hand-over", new { kind = "project", recordId = id })).StatusCode);
