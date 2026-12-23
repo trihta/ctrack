@@ -127,7 +127,7 @@ docker compose exec -T postgres pg_restore -U postgres -d ctrack_admin < ctrack_
 docker compose exec -T postgres psql -U postgres -c "revoke all on database ctrack_admin from public"
 ```
 
-Then the documents, before anything is started. `CTRACK_FILES_KEY` in `.env` must be the one from before. The part is `files.tar.age` in the backup program's copy, `files-<stamp>.tar.age` from `deploy/backup.sh`; decrypt it on your computer like the dump and copy `files.tar` over.
+Then the documents, before anything is started. `CTRACK_FILES_KEY` in `.env` must be the one from before; if you don't have it, it is in the backup as `files.key.age` (`files-<stamp>.key.age` from `deploy/backup.sh`). The part is `files.tar.age` in the backup program's copy, `files-<stamp>.tar.age` from `deploy/backup.sh`; decrypt it on your computer like the dump and copy `files.tar` over.
 
 ```bash
 docker run --rm -v ctrack_files:/data/files -v "$PWD:/from:ro" ubuntu:26.04 sh -c "tar -xf /from/files.tar -C /data/files && chown -R 1654:1654 /data/files"

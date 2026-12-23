@@ -24,10 +24,12 @@ ENTRA_CLIENT_SECRET=Q~a$bc&touch ran$(touch ran)`touch ran`
 BACKUP_AGE_RECIPIENT=age1old
 BACKUP_AGE_RECIPIENT=age1test
 BACKUP_RCLONE_REMOTE="offsite:bucket/ctrack"
+CTRACK_FILES_KEY=abc+/=
 X
 backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 [ -z "$(find . -name ran)" ] || fail "something from .env was run"
-[ "$(ls "$BACKUP_DIR" | wc -l)" = 3 ] || fail "expected both databases and the files"
+[ "$(ls "$BACKUP_DIR" | wc -l)" = 4 ] || fail "expected both databases, the files and their key"
+[ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = abc+/= ] || fail "the documents' key"
 [ "$(head -qn 1 "$BACKUP_DIR"/* | sort -u)" = "for age1test" ] || fail "the wrong key"
 grep -F ' offsite:bucket/ctrack --include' "$LOG" > /dev/null || fail "the wrong place"
 if backup DUMP_DIES=1; then fail "a dump that broke off counted"; fi

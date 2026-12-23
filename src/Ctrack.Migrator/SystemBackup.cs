@@ -81,6 +81,8 @@ public sealed partial class SystemBackup(string connectionString, string recipie
         return true;
     }
 
+    private const string FilesKey = "CTRACK_FILES_KEY";
+
     private async Task<(string? Error, long Bytes, string? Sha256, int Missing)> MakeAsync(Guid id, CancellationToken ct)
     {
         if (!Recipient().IsMatch(recipient)) return ("key", 0, null, 0);
@@ -112,6 +114,13 @@ public sealed partial class SystemBackup(string connectionString, string recipie
                 missing = await MissingAsync(ct);
                 if (missing > 0) log.WriteLine($"{missing} documents have no file on the disk, so the copy lacks them too.");
                 if (!await PackFilesAsync(part, ct)) return ("other", 0, null, 0);
+                // Without the server's key the documents can't be opened, so it goes along, readable only with the recovery key.
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(FilesKey)))
+                {
+                    var key = Path.Combine(directory, "files.key.age");
+                    parts.Add(key);
+                    if (!await PipeAsync("set -o pipefail; printenv \"$1\" | age -r \"$2\" -o \"$3\"", FilesKey, key, ct)) return ("other", 0, null, 0);
+                }
             }
             await using (var tar = new TarWriter(new FileStream(finished + ".new", FileMode.Create, FileAccess.Write)))
                 foreach (var part in parts) await tar.WriteEntryAsync(part, Path.GetFileName(part), ct);
