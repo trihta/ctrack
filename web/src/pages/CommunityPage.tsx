@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, type Account, type Category, type Community, type Doc, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type Project, type ShoppingList } from "../api";
+import { api, type Account, type Category, type Community, type Doc, type Forecast, type Home, type Item, type Location, type Me, type Payee, type Planned, type Product, type Project, type ShoppingList } from "../api";
 import { date } from "../format";
 import { Empty, ErrorText, Field, Loading, Money, Section, useAction, useCommunities } from "../ui";
 
 /** Everything that changes when a community's people or possessions do. */
-const everything = [["communities"], ["accounts"], ["items"], ["products"], ["shopping"], ["projects"], ["documents"], ["planned"], ["categories"], ["payees"], ["locations"], ["location-types"], ["entries"], ["networth"]];
+const everything = [["communities"], ["accounts"], ["items"], ["products"], ["shopping"], ["projects"], ["documents"], ["forecasts"], ["planned"], ["categories"], ["payees"], ["locations"], ["location-types"], ["entries"], ["networth"]];
 
 export function CommunityPage() {
   const { id } = useParams();
@@ -73,8 +73,10 @@ function Things({ community }: { community: Community }) {
   const locations = useQuery({ queryKey: ["locations"], queryFn: () => api.get<Location[]>("/api/locations") });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
   const documents = useQuery({ queryKey: ["documents", "all"], queryFn: () => api.get<Doc[]>("/api/documents") });
+  const forecasts = useQuery({ queryKey: ["forecasts"], queryFn: () => api.get<Forecast[]>("/api/forecasts") });
   const rows: [string, string, Home[] | undefined][] = [
     ["Projects", "/projects", projects.data], ["Documents", `/documents?whose=${community.id}`, documents.data],
+    ["Forecasts", "/forecasts", forecasts.data],
     ["Assets", "/inventory", items.data], ["Items", "/consumables", products.data], ["Purchase lists", "/shopping", shopping.data],
     ["Categories", "/settings/lists?list=categories", categories.data], ["Contacts", "/settings/lists?list=payees", payees.data],
     ["Locations", "/settings/lists?list=locations", locations.data],
@@ -149,7 +151,7 @@ function People({ community, meId }: { community: Community; meId?: string }) {
 
 const words: Record<string, [string, string]> = {
   accounts: ["account with its entries", "accounts with all their entries"], planned: ["planned cost", "planned costs"],
-  assets: ["asset", "assets"], items: ["item", "items"], projects: ["project", "projects"], documents: ["document", "documents"], lists: ["list entry", "list entries"],
+  assets: ["asset", "assets"], items: ["item", "items"], projects: ["project", "projects"], documents: ["document", "documents"], forecasts: ["forecast", "forecasts"], lists: ["list entry", "list entries"],
 };
 
 function Leaving({ community, meId }: { community: Community; meId?: string }) {

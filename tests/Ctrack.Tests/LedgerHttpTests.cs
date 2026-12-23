@@ -205,7 +205,7 @@ public class LedgerHttpTests
     }
 
     [Fact]
-    public async Task Category_budget_metadata_is_persisted_and_recent_entries_limit_is_bounded()
+    public async Task Category_metadata_is_persisted_and_recent_entries_limit_is_bounded()
     {
         if (TestDatabase.SuperConnectionString is null) return;
         await using var api = await StartAsync();
@@ -217,7 +217,6 @@ public class LedgerHttpTests
             name = "Household",
             kind = "expense",
             group = "Living",
-            monthlyBudgetMinor = 45_000,
             color = "#336699",
         })).Id();
 
@@ -226,7 +225,6 @@ public class LedgerHttpTests
         Assert.Equal("Household", stored.GetProperty("name").GetString());
         Assert.Equal("expense", stored.GetProperty("kind").GetString());
         Assert.Equal("Living", stored.GetProperty("group").GetString());
-        Assert.Equal(45_000L, stored.GetProperty("monthlyBudgetMinor").GetInt64());
         Assert.Equal("#336699", stored.GetProperty("color").GetString());
 
         var account = (await client.PostJsonAsync("/api/accounts", new { name = "Recent entries" })).Id();

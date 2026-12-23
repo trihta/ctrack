@@ -58,8 +58,14 @@ public static class ExportEndpoints
             from app.projects p left join app.project_sections s on s.project_id = p.id left join app.project_lines l on l.section_id = s.id
             left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
             """),
+        ("forecasts", """
+            select f.name as forecast, f.currency::text as currency, r.kind, coalesce(k.name, r.grp, a.name) as row, r.grp is not null as "wholeGroup",
+                   (f.starts_on + make_interval(months => (p.n::int - 1) * f.months / f.parts))::date as "from", f.months / f.parts as months, p.minor * 0.01 as amount
+            from app.forecasts f join app.forecast_rows r on r.forecast_id = f.id cross join unnest(r.amounts) with ordinality p(minor, n)
+            left join app.categories k on k.id = r.category_id left join app.accounts a on a.id = r.account_id where own(f) order by f.starts_on, f.id, r.kind desc, r.id, p.n
+            """),
         ("categories", """
-            select name, kind, grp as "group", monthly_budget_minor * 0.01 as "monthlyBudget", archived from app.categories where own(categories) order by kind, name
+            select name, kind, grp as "group", archived from app.categories where own(categories) order by kind, name
             """),
         ("contacts", """
             select p.name, c.name as "usualCategory" from app.payees p left join app.categories c on c.id = p.default_category_id where own(p) order by p.name
@@ -133,6 +139,9 @@ public static class ExportEndpoints
         ("documents", "own(x)"),
         ("document_versions", "exists (select 1 from app.documents d where d.id = x.document_id and own(d))"),
         ("document_links", "exists (select 1 from app.documents d where d.id = x.document_id and own(d))"),
+        ("forecasts", "own(x)"),
+        ("forecast_accounts", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
+        ("forecast_rows", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
         ("receipts", "x.created_by = @me"),
         ("receipt_lines", "exists (select 1 from app.receipts r where r.id = x.receipt_id and r.created_by = @me)"),
         ("receipt_scans", "x.created_by = @me"),

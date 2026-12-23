@@ -8,11 +8,11 @@ using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
-public sealed record CategoryBody(string Name, string? Kind, string? Group, long? MonthlyBudgetMinor, string? Color,
+public sealed record CategoryBody(string Name, string? Kind, string? Group, string? Color,
     Guid? SharedAccountId, Guid? CommunityId);
 
 /// <summary>A list entry's new values. Its kind stays: entries already use it.</summary>
-public sealed record CategoryEditBody(string Name, string? Group, long? MonthlyBudgetMinor, Guid? CommunityId, bool Archived = false);
+public sealed record CategoryEditBody(string Name, string? Group, Guid? CommunityId, bool Archived = false);
 
 /// <summary>What can change on an entry. Its kind and accounts can't: delete it and add a new one.</summary>
 public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null);
@@ -70,13 +70,13 @@ public static class LedgerExtras
             return Run(ctx, db, async (c, t) =>
             {
                 var id = await Cmd(c, t, """
-                    insert into app.categories (owner_id, shared_account_id, community_id, name, kind, grp, monthly_budget_minor, color)
-                    values (@me, @shared, @community, @name, @kind, @grp, @budget, @color) returning id
+                    insert into app.categories (owner_id, shared_account_id, community_id, name, kind, grp, color)
+                    values (@me, @shared, @community, @name, @kind, @grp, @color) returning id
                     """)
                     .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
                     .P("community", b.CommunityId, NpgsqlDbType.Uuid).P("name", b.Name.Trim(), NpgsqlDbType.Text)
                     .P("kind", b.Kind ?? "expense", NpgsqlDbType.Text).P("grp", b.Group ?? "", NpgsqlDbType.Text)
-                    .P("budget", b.MonthlyBudgetMinor, NpgsqlDbType.Bigint).P("color", b.Color, NpgsqlDbType.Text)
+                    .P("color", b.Color, NpgsqlDbType.Text)
                     .ExecuteScalarAsync();
                 return Results.Created($"/api/categories/{id}", new { id });
             });
@@ -127,16 +127,15 @@ public static class LedgerExtras
         api.MapPut("/categories/{id:guid}", (Guid id, CategoryEditBody b, HttpContext ctx, Db db) =>
         {
             if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
-            if (b.MonthlyBudgetMinor < 0) return Task.FromResult(Results.BadRequest("The budget can't be negative"));
             return Run(ctx, db, async (c, t) =>
             {
                 if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
                 var n = await Cmd(c, t, """
-                    update app.categories set name = @name, grp = @grp, monthly_budget_minor = @budget, community_id = @community, archived = @archived
+                    update app.categories set name = @name, grp = @grp, community_id = @community, archived = @archived
                     where id = @id
                     """)
                     .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("grp", b.Group?.Trim() ?? "", NpgsqlDbType.Text)
-                    .P("budget", b.MonthlyBudgetMinor, NpgsqlDbType.Bigint).P("community", b.CommunityId, NpgsqlDbType.Uuid)
+                    .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                     .P("archived", b.Archived, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
