@@ -128,6 +128,11 @@ public partial class AdminHttpTests
         Assert.Contains("value=\"CHF\" selected", await (await client.GetAsync("/Settings")).Content.ReadAsStringAsync());
 
         // The server's backup: pair a program, set it up, disconnect it.
+        // Documents: limits and the accepted risk; the page knows sums only.
+        Assert.Equal(HttpStatusCode.OK, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "0", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, "/Files", new() { ["MaxFileMb"] = "50", ["MaxPersonMb"] = "500", ["WithoutBackup"] = "true" })).StatusCode);
+        Assert.Contains("value=\"50\"", await (await client.GetAsync("/Files")).Content.ReadAsStringAsync());
+
         var page = await client.GetAsync("/Backups");
         Assert.Contains("No recovery key is set", await page.Content.ReadAsStringAsync());
         var paired = await (await PostFormAsync(client, "/Backups?handler=Pair", new() { ["Name"] = "NAS" })).Content.ReadAsStringAsync();

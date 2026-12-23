@@ -44,6 +44,7 @@
         <nav aria-label="Main">
             <a asp-page="/Index" aria-current="@(page == "/Index" ? "page" : null)">Overview</a>
             <a asp-page="/Settings" aria-current="@(page == "/Settings" ? "page" : null)">System defaults</a>
+            <a asp-page="/Files" aria-current="@(page == "/Files" ? "page" : null)">Documents</a>
             <a asp-page="/Backups" aria-current="@(page == "/Backups" ? "page" : null)">Backups</a>
         </nav>
         <form method="post" asp-page="/Logout">

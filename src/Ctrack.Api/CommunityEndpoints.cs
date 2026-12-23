@@ -32,6 +32,7 @@ public static class CommunityEndpoints
                    (select count(*) from app.items where community_id = @id and owner_id is null) as assets,
                    (select count(*) from app.products where community_id = @id and owner_id is null) as items,
                    (select count(*) from app.projects where community_id = @id and owner_id is null) as projects,
+                   (select count(*) from app.documents where community_id = @id and owner_id is null) as documents,
                    (select count(*) from app.categories where community_id = @id and owner_id is null)
                      + (select count(*) from app.payees where community_id = @id and owner_id is null)
                      + (select count(*) from app.locations where community_id = @id and owner_id is null)

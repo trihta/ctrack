@@ -7,7 +7,7 @@ if (args is ["backup"])
     using var stop = new CancellationTokenSource();
     using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
     var backup = new SystemBackup(super, Environment.GetEnvironmentVariable("BACKUP_AGE_RECIPIENT") ?? "",
-        Environment.GetEnvironmentVariable("CTRACK_BACKUP_PATH") ?? "/data/backups", Console.Out);
+        Environment.GetEnvironmentVariable("CTRACK_BACKUP_PATH") ?? "/data/backups", Console.Out, Environment.GetEnvironmentVariable("CTRACK_FILES_PATH"));
     try { await backup.RunAsync(stop.Token); }
     catch (OperationCanceledException) { }
     return;

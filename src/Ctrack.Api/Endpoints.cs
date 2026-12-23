@@ -35,6 +35,7 @@ public static class Endpoints
         app.MapBackupEndpoints();
         app.MapShoppingEndpoints();
         app.MapProjectEndpoints();
+        app.MapDocumentEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {

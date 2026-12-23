@@ -90,13 +90,23 @@ The newest entry should be from the day before the backup. Write the date of the
 On the same server (data loss, bad manual change):
 
 ```bash
-docker compose stop api worker admin
+docker compose stop api worker admin backup   # backup too: it must not replace the last copy while half is restored
 age -d -i key.txt ctrack-<stamp>.dump.age > ctrack.dump        # decrypt on your computer, then scp the .dump over
 docker compose exec -T postgres psql -U postgres -c "drop database ctrack" -c "create database ctrack owner ctrack_owner"
 docker compose exec -T postgres pg_restore -U postgres -d ctrack < ctrack.dump
+# the copy was made while it was being asked for; nobody waits for that any more
+docker compose exec -T postgres psql -U postgres -d ctrack -c "update app.system_backups set error = 'other', finished_at = now() where finished_at is null"
 # same for ctrack_admin (owner ctrack_admin_identity) if needed
-docker compose up -d && rm ctrack.dump
 ```
+
+Then the documents, before anything is started. `CTRACK_FILES_KEY` in `.env` must be the one from before. The part is `files.tar.age` in the backup program's copy, `files-<stamp>.tar.age` from `deploy/backup.sh`; decrypt it on your computer like the dump and copy `files.tar` over.
+
+```bash
+docker run --rm -v ctrack_files:/data/files -v "$PWD:/from:ro" ubuntu:26.04 sh -c "tar -xf /from/files.tar -C /data/files && chown -R 1654:1654 /data/files"
+docker compose up -d && rm ctrack.dump files.tar
+```
+
+If files are missing afterwards, the console says so under Backups after the next copy.
 
 On a new server (server lost): install.md steps 1–6 with the **same `.env`**, run the release once (creates the roles and an empty schema), then restore as above. Users' sessions and agents keep working if the domain is the same; receipt agents reconnect by themselves.
 

@@ -535,7 +535,7 @@ public class ApiHttpTests
         string[] left =
         [
             "users", "user_identities", "integration_connections", "import_staging", // sign-in and bank access: never leave the server
-            "audit_log", "jobs", "barcode_cache", "currencies", "system_settings", // the server's own
+            "audit_log", "jobs", "barcode_cache", "currencies", "system_settings", "file_settings", // the server's own
             "account_members", "community_invites", // other people
             "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", "system_backups", // paired programs: paired again
         ];

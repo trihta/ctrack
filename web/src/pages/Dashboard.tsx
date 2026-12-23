@@ -1,3 +1,4 @@
+import { standing, useDocuments } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
@@ -9,10 +10,10 @@ import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "
 /** Backups fail in silence on a computer nobody looks at, so the first page says it. */
 function BackupNotice() {
   const backups = useQuery({ queryKey: ["backups"], queryFn: () => api.get<Backup[]>("/api/backups") });
-  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error)) ?? [];
+  const bad = backups.data?.filter((b) => !b.paused && (b.late || b.runs[0]?.error || b.missingFiles > 0)) ?? [];
   return bad.length === 0 ? null : (
     <p className="card neg" role="status">
-      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : "the last backup failed"}. <Link to="/settings/backups">Look at it</Link>
+      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? "the newest backup is too old" : bad.some((b) => b.runs[0]?.error) ? "the last backup failed" : "the newest backup lacks some documents"}. <Link to="/settings/backups">Look at it</Link>
     </p>
   );
 }
@@ -34,6 +35,7 @@ export function Dashboard() {
     <main className="page">
       <h1>Overview</h1>
       <BackupNotice />
+      <DocumentNotice />
       <div className="stats">
         <Stat label="Total assets, net of debts" value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
         <Stat label="Of that in property and goods" value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
@@ -147,4 +149,18 @@ function MyCommunities() {
 
 function Stat({ label, value, good }: { label: string; value: string; good?: boolean }) {
   return <div><span>{label}</span><b className={good ? "pos" : undefined}>{value}</b></div>;
+}
+
+/** Contracts, insurance and warranties that end soon, or whose notice is due. */
+function DocumentNotice() {
+  const { data } = useDocuments();
+  const soon = addDays(today(), 30);
+  const due = (data ?? []).filter((d) => d.validUntil && d.validUntil >= today() && (d.actBy ?? d.validUntil) <= soon);
+  if (due.length === 0) return null;
+  return (
+    <p className="card" role="status"><span>
+      {due.length === 1 ? <>{due[0].title} {standing(due[0]) ? "needs notice now" : due[0].noticeDays ? "needs notice soon" : "ends soon"}: it is valid until {date(due[0].validUntil)}. </> : `${due.length} documents end or need notice within 30 days. `}
+      <Link to="/documents/expiring">Look at {due.length === 1 ? "it" : "them"}</Link>
+    </span></p>
+  );
 }

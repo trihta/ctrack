@@ -11,6 +11,8 @@ public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibi
 /// <summary>A computer that fetches the server's encrypted backup. Problem: null when all is well.</summary>
 public sealed record BackupAgentRow(Guid Id, string Name, string? Folder, string Every, string At, int KeepLast, int KeepMonths, bool Paused,
     DateTime? LastHeartbeatAt, DateTime? LastGoodAt, long? LastGoodBytes, string? Problem);
+/// <summary>Limits for documents, and how much is stored in all. Never whose or what.</summary>
+public sealed record FileSettings(int MaxFileMb, int MaxPersonMb, bool AcceptedWithoutBackup, bool Open, long People, long Files, long Bytes);
 public sealed record IntegrationRow(string Provider, string Status, long Connections, DateTime? LastSync, string? LastError);
 
 /// <summary>
@@ -134,15 +136,34 @@ public sealed class AdminData(NpgsqlDataSource data)
     /// <summary>Why the server's newest copy could not be made, or null.</summary>
     public async Task<string?> SystemBackupProblemAsync()
     {
-        await using var cmd = data.CreateCommand("select error from app.system_backups where finished_at is not null order by finished_at desc limit 1");
+        await using var cmd = data.CreateCommand("select coalesce(error, case when missing_files > 0 then 'files' end) from app.system_backups where finished_at is not null order by finished_at desc limit 1");
         return await cmd.ExecuteScalarAsync() switch
         {
             "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
+            "files" => "The newest copy lacks documents, because their files are not on the server's disk. If you have just restored, restore the files too (docs/operations.md).",
             "space" => "The server has too little free disk space to make a copy.",
             string => "The server could not make the copy; see `docker compose logs backup`.",
             _ => null,
         };
     }
+
+    public async Task<FileSettings> FileSettingsAsync()
+    {
+        await using var cmd = data.CreateCommand("""
+            select s.max_file_mb, s.max_person_mb, s.accepted_without_backup, app.files_open(), u.r_people, u.r_files, u.r_bytes from app.file_settings s, app.document_usage() u
+            """);
+        await using var r = await cmd.ExecuteReaderAsync();
+        await r.ReadAsync();
+        return new FileSettings(r.GetInt32(0), r.GetInt32(1), r.GetBoolean(2), r.GetBoolean(3), r.GetInt64(4), r.GetInt64(5), r.GetInt64(6));
+    }
+
+    public Task SaveFileSettingsAsync(int maxFileMb, int maxPersonMb, bool acceptedWithoutBackup, string adminName) => ChangeAsync(
+        "update app.file_settings set max_file_mb = @f, max_person_mb = @p, accepted_without_backup = @a", cmd =>
+        {
+            cmd.Parameters.AddWithValue("f", maxFileMb);
+            cmd.Parameters.AddWithValue("p", maxPersonMb);
+            cmd.Parameters.AddWithValue("a", acceptedWithoutBackup);
+        }, adminName, acceptedWithoutBackup ? "files.settings_without_backup" : "files.settings", null);
 
     public Task AddBackupPairingAsync(byte[] codeHash, string? name, string adminName) => ChangeAsync(
         "insert into app.backup_agent_pairings (code_hash, user_id, system, name) values (@h, null, true, @n)", cmd =>

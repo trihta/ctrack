@@ -1,0 +1,96 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router";
+import { api, type Doc, type DocStatus, type RecordLink } from "./api";
+import { date, today } from "./format";
+import { useCommunities } from "./ui";
+
+export const useDocuments = (bin = false) =>
+  useQuery({ queryKey: ["documents", bin ? "bin" : "all"], queryFn: () => api.get<Doc[]>(`/api/documents${bin ? "?bin=true" : ""}`) });
+export const useDocStatus = () => useQuery({ queryKey: ["documents", "status"], queryFn: () => api.get<DocStatus>("/api/documents/status") });
+
+export const fileUrl = (versionId: string, show = false) => `/api/document-versions/${versionId}/file${show ? "?show=true" : ""}`;
+/** What a browser shows by itself; everything else is a download. */
+export const canShow = (contentType: string) => ["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"].includes(contentType);
+
+export const size = (bytes: number) =>
+  bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} kB` : `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+
+export const closedText = {
+  key: "Files can't be stored yet: the server has no key for them. Whoever runs the server sets it (docs/documents.md).",
+  backup: "Files can't be stored yet: no backup of the server includes them. Once one does, or an admin allows it without, you can add files here.",
+};
+
+/** Where a document stands today: ended, something has to be done by now, or neither. */
+export function standing(d: Pick<Doc, "validUntil" | "actBy" | "noticeDays">): { text: string; chip: string } | null {
+  if (!d.validUntil) return null;
+  if (d.validUntil < today()) return { text: "Ended", chip: "chip red" };
+  if (d.noticeDays && d.actBy && d.actBy <= today()) return { text: `Notice was due ${date(d.actBy)}`, chip: "chip amber" };
+  return null;
+}
+
+/**
+ * Sends files one after the other. A file that is refused doesn't stop the others; what went wrong is told per file.
+ */
+export function useUpload(target: { community?: string | null; kind?: RecordLink; record?: string } = {}) {
+  const qc = useQueryClient();
+  const [state, setState] = useState<{ done: number; of: number } | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const send = async (files: File[]): Promise<string[]> => {
+    if (state || files.length === 0) return [];
+    const [ids, wrong]: [string[], string[]] = [[], []];
+    const query = new URLSearchParams();
+    if (target.community) query.set("community", target.community);
+    if (target.kind && target.record) { query.set("kind", target.kind); query.set("record", target.record); }
+    setErrors([]);
+    for (const [i, file] of files.entries()) {
+      setState({ done: i, of: files.length });
+      try { ids.push((await api.upload<{ id: string }>(`/api/documents?${query}`, file)).id); }
+      catch (e) { wrong.push(`${file.name}: ${e instanceof Error ? e.message : "could not be stored"}`); }
+    }
+    setState(null);
+    setErrors(wrong);
+    await qc.invalidateQueries({ queryKey: ["documents"] });
+    return ids;
+  };
+  return { send, sending: state && `Storing ${state.done + 1} of ${state.of}…`, errors };
+}
+
+export function UploadErrors({ errors }: { errors: string[] }) {
+  return errors.length === 0 ? null : <div className="error" role="alert">{errors.map((e) => <p key={e}>{e}</p>)}</div>;
+}
+
+/** Any kind of file, unlike the button for receipts. */
+export function AddFiles({ label, onFiles, disabled, primary, multiple = true, className = "" }: { label: string; onFiles: (files: File[]) => void; disabled?: boolean; primary?: boolean; multiple?: boolean; className?: string }) {
+  return (
+    <label className={`btn filebtn${primary ? " primary" : ""}${disabled ? " disabled" : ""} ${className}`}>
+      {label}
+      <input type="file" multiple={multiple} disabled={disabled} onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; onFiles(files); }} />
+    </label>
+  );
+}
+
+/** The documents of one record, with a button to add more. Has no form of its own, so it can stand inside one. */
+export function Attached({ kind, id, community }: { kind: RecordLink; id: string; community?: string | null }) {
+  const documents = useDocuments();
+  const status = useDocStatus();
+  const { data: communities } = useCommunities();
+  const theirs = communities?.find((c) => c.id === community);
+  // A viewer can't add anything to the community, so the file stays their own. The button says who will see it.
+  const shared = theirs && theirs.myRole !== "viewer" ? theirs : null;
+  const upload = useUpload({ kind, record: id, community: shared?.id });
+  const here = (documents.data ?? []).filter((d) => d.links.some((l) => l.kind === kind && l.recordId === id));
+  if (here.length === 0 && status.data?.closed !== null) return null;
+  return (
+    <div className="stack" role="group" aria-label="Documents">
+      <div className="row">
+        <span className="muted">Documents</span>
+        {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
+      </div>
+      {here.map((d) => (
+        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><a className="small" href={fileUrl(d.versionId, canShow(d.contentType))} target="_blank" rel="noopener">{canShow(d.contentType) ? "Show" : "Download"}</a></span>
+      ))}
+      <UploadErrors errors={upload.errors} />
+    </div>
+  );
+}
