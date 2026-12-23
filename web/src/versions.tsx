@@ -7,7 +7,7 @@ export function BuildLine({ fit }: { fit: Fit | null }) {
   if (!fit) return null;
   const name = `${fit.build[0].toUpperCase()}${fit.build.slice(1)}`;
   const link = <a href={fit.link} target="_blank" rel="noreferrer">Download</a>;
-  if (fit.state === "needed") return <p className="neg" role="alert">{name}: <b>update needed</b>. {fit.hint} {link}</p>;
+  if (fit.state === "needed") return <p className="neg" role="alert"><b>{name}.</b> {fit.hint} {link}</p>;
   if (fit.state === "available") return <span className="muted small">{name} · <b>Update available.</b> {fit.hint} {link}</span>;
   return <span className="muted small">{name}{fit.state === "ok" ? " · Up to date" : ""}</span>;
 }

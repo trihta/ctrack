@@ -87,13 +87,13 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
   const communities = useCommunities();
   const revoke = useAction(() => api.post(`/api/agents/${agent.id}/revoke`), [["agents"], ["preferences"]]);
   const remove = useAction(() => api.del(`/api/agents/${agent.id}`), [["agents"], ["preferences"]]);
-  const state = agent.revokedAt ? "revoked" : !agent.online ? "offline" : agent.settings.paused ? "paused" : s?.state ?? "unknown";
+  const state = agent.revokedAt ? "revoked" : agent.fit?.state === "needed" ? "update needed" : !agent.online ? "offline" : agent.settings.paused ? "paused" : s?.state ?? "unknown";
 
   return (
     <div className={`card${selected ? " selected" : ""}`} role="group" aria-label={agent.name}>
       <div className="row between">
         <h3><span className={`dot${agent.online && !agent.revokedAt ? " on" : ""}`} />{agent.name}</h3>
-        <span className={state === "reading" || state === "idle" ? "chip green" : state === "revoked" || state === "offline" ? "chip red" : "chip amber"}>{state}</span>
+        <span className={state === "reading" || state === "idle" ? "chip green" : state === "revoked" || state === "offline" || state === "update needed" ? "chip red" : "chip amber"}>{state}</span>
       </div>
       <span className="muted">
         {agent.mine ? "Yours" : `Shared by ${agent.owner}`} · last heard {ago(agent.lastHeartbeatAt ?? agent.lastSeenAt)}

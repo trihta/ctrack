@@ -74,7 +74,7 @@ function BackupCard({ backup: b, selected, onSettings }: { backup: Backup; selec
   const remove = useAction(() => api.del(`/api/backups/${b.id}`), [["backups"]]);
   const failed = b.revokedAt ? undefined : b.runs[0]?.error;
   const waiting = b.requestedAt !== null && (b.runs[0] === undefined || b.runs[0].at < b.requestedAt);
-  const [state, tone] = b.revokedAt ? ["revoked", "red"] : b.paused ? ["paused", "amber"] : !b.folder ? ["choose a folder", "amber"] : failed ? ["last backup failed", "red"] : b.late ? ["too old", "red"]
+  const [state, tone] = b.revokedAt ? ["revoked", "red"] : b.fit?.state === "needed" ? ["update needed", "red"] : b.paused ? ["paused", "amber"] : !b.folder ? ["choose a folder", "amber"] : failed ? ["last backup failed", "red"] : b.late ? ["too old", "red"]
     : !b.online ? ["computer is off", "amber"] : ["working", "green"];
 
   return (
