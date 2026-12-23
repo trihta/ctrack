@@ -7,7 +7,7 @@
 - After a release, tabs that are still open keep working. If a part can't be loaded, there is a Reload button instead of a white page.
 - Two people at once: changing a planned cost no longer undoes a payment, and ticking a purchase line no longer undoes someone's change. Done on an asset's cost counts once, also when tapped twice.
 - Pages in Documents: the second save no longer says that someone else saved, and a new page starts empty.
-- Disconnecting a receipt agent sends waiting photos to the server's reader and no longer blocks the default settings. A photo that could not be read can be read again.
+- Disconnecting a receipt agent no longer blocks the default settings, and photos never go to the server's reader without asking: they stop until you choose a reader. A photo that could not be read can be read again.
 - A project's currency can't change once something has a price.
 - The Overview, purchase lists and contact names load much faster with many entries.
 - Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.

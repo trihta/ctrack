@@ -146,24 +146,29 @@ public class BugFixTests
         var (anas, lukas) = (await WaitingAsync(ana), await WaitingAsync(luka));
         Task<long> JobsAsync(Guid scan) => Q.Scalar<long>(super, null, $"select count(*) from app.jobs where kind = 'receipt.scan' and payload ->> 'scanId' = '{scan}'");
 
-        // Luka leaves: his choice and his photo go back to the server's reader, Ana's stay with her agent.
+        // Luka leaves: his photo stops and he has to choose again; it never goes to the server's reader by itself. Ana's stay with her agent.
         await l.DeleteAsync($"/api/communities/{home}/members/{luka}");
-        Assert.Equal("server", (await l.GetJsonAsync("/api/preferences")).GetProperty("receiptReader").GetString());
-        Assert.Equal((1L, 0L), (await JobsAsync(lukas), await JobsAsync(anas)));
+        var his = await l.GetJsonAsync("/api/preferences");
+        Assert.Equal(("agent", JsonValueKind.Null), (his.GetProperty("receiptReader").GetString(), his.GetProperty("receiptAgentId").ValueKind));
+        var stopped = await l.GetJsonAsync($"/api/receipts/scans/{lukas}");
+        Assert.Equal("failed", stopped.GetProperty("status").GetString());
+        Assert.Contains("Choose who reads your receipts", stopped.GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await l.PostAsJsonAsync($"/api/receipts/scans/{lukas}/retry", new { })).StatusCode);
+        Assert.Equal("failed", (await l.GetJsonAsync($"/api/receipts/scans/{lukas}")).GetProperty("status").GetString());
+        Assert.Equal((0L, 0L), (await JobsAsync(lukas), await JobsAsync(anas)));
         Assert.Equal("agent", (await a.GetJsonAsync("/api/preferences")).GetProperty("receiptReader").GetString());
 
         await a.PostAsJsonAsync($"/api/agents/{agent}/revoke", new { });
-        Assert.Equal(1L, await JobsAsync(anas));
+        Assert.Equal(0L, await JobsAsync(anas));
         Assert.Equal(0L, await Q.Scalar<long>(super, null, "select count(*) from app.receipt_scans where agent_id is not null"));
         Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, "/api/preferences/defaults", new { locale = "sl-SI", keepReceipts = true }));
 
-        // Without a reader on the server it fails, and can be read again once there is one. Only one's own.
-        Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync($"/api/receipts/scans/{anas}/retry", new { })).StatusCode);
-        await Q.Exec(super, null, "update app.receipt_scans set status = 'failed', error = 'x'");
+        // After choosing the server's reader it can be read again. Only one's own.
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, "/api/preferences", new { receiptReader = "server" }));
         Assert.Equal(HttpStatusCode.Conflict, (await l.PostAsJsonAsync($"/api/receipts/scans/{anas}/retry", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/receipts/scans/{anas}/retry", new { })).StatusCode);
         Assert.Equal("pending", (await a.GetJsonAsync($"/api/receipts/scans/{anas}")).GetProperty("status").GetString());
-        Assert.Equal(2L, await JobsAsync(anas));
+        Assert.Equal(1L, await JobsAsync(anas));
     }
 
     [Fact]

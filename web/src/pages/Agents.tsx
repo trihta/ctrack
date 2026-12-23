@@ -29,12 +29,14 @@ export function Agents() {
                 value={prefs.data.receiptReader === "agent" ? prefs.data.receiptAgentId ?? "" : "server"}
                 onChange={(e) => setPrefs.mutate(e.target.value === "server" ? { receiptReader: "server" } : { receiptReader: "agent", receiptAgentId: e.target.value })}
               >
+                {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>Choose a reader</option>}
                 <option value="server">The server (if configured)</option>
                 {usable.map((a) => <option key={a.id} value={a.id}>Agent: {a.name}{a.mine ? "" : ` (${a.owner})`}</option>)}
               </select>
             </Field>
           </div>
         )}
+        {prefs.data?.receiptReader === "agent" && !prefs.data.receiptAgentId && <p className="warn">The agent you had chosen is not connected any more. Choose who reads your receipts; until then nobody does.</p>}
         <ErrorText error={setPrefs.error} />
       </Section>
 

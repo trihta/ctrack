@@ -51,20 +51,43 @@ end
 $$;
 
 -- ---------- a receipt agent that no longer serves someone ----------
--- Disconnected, no longer shared, or its user left the community: their choice goes back to the server's reader, and photos that
--- wait for the agent go there too. Before, those waited until they were deleted, and the old choice blocked saving any setting.
+-- Disconnected, no longer shared, or its user left the community: they have to choose a reader again, and photos that wait for the
+-- agent stop with a hint. They never go to the server's reader by themselves: that can be a cloud service, and whoever chose an
+-- agent chose that their photos don't go there. Before, photos waited until they were deleted, new ones went to the server's reader
+-- without a word, and the old choice blocked saving any setting.
 create function app.leave_agent(p_agent uuid, p_user uuid) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
-  update app.user_preferences p set receipt_reader = 'server', receipt_agent_id = null
+  -- reader 'agent' without an agent: none chosen (also what deleting an agent leaves behind).
+  update app.user_preferences p set receipt_agent_id = null
   where p.receipt_agent_id is not null and (p_agent is null or p.receipt_agent_id = p_agent) and (p_user is null or p.user_id = p_user)
     and not app.agent_serves_user(p.receipt_agent_id, p.user_id);
-  with waiting as (
-    update app.receipt_scans s set agent_id = null, lease_until = null, status = 'pending', reader = null, error = null
-    where s.agent_id is not null and s.status in ('pending', 'reading') and (p_agent is null or s.agent_id = p_agent) and (p_user is null or s.created_by = p_user)
-      and not app.agent_serves_user(s.agent_id, s.created_by)
-    returning s.id)
-  insert into app.jobs (kind, payload) select 'receipt.scan', jsonb_build_object('scanId', id::text) from waiting;
+  update app.receipt_scans s set agent_id = null, lease_until = null, status = 'failed', reader = null, error = app.no_agent_text()
+  where s.agent_id is not null and s.status in ('pending', 'reading') and (p_agent is null or s.agent_id = p_agent) and (p_user is null or s.created_by = p_user)
+    and not app.agent_serves_user(s.agent_id, s.created_by);
+end
+$$;
+create function app.no_agent_text() returns text language sql immutable as $$
+  select 'Your receipt agent is not connected any more. Choose who reads your receipts under Settings, Receipt reading, then read it again.'
+$$;
+create or replace function app.route_scan(p_scan uuid) returns text
+language plpgsql as $$
+declare
+  v_reader text;
+  v_agent uuid;
+begin
+  select receipt_reader, receipt_agent_id into v_reader, v_agent from app.user_preferences
+  where user_id = app.current_user_id();
+  if v_reader = 'agent' then
+    if v_agent is not null and app.can_use_agent(v_agent) then
+      update app.receipt_scans set agent_id = v_agent where id = p_scan;
+      return 'agent';
+    end if;
+    update app.receipt_scans set status = 'failed', error = app.no_agent_text() where id = p_scan;
+    return 'none';
+  end if;
+  insert into app.jobs (kind, payload) values ('receipt.scan', jsonb_build_object('scanId', p_scan::text));
+  return 'server';
 end
 $$;
 create function app.agent_changed() returns trigger
@@ -80,7 +103,8 @@ begin
   return old;
 end
 $$;
-revoke execute on function app.leave_agent(uuid, uuid), app.agent_changed() from public;
+revoke execute on function app.leave_agent(uuid, uuid), app.agent_changed(), app.no_agent_text() from public;
+grant execute on function app.no_agent_text() to ctrack_app;
 -- Those who are in this state already.
 select app.leave_agent(null, null);
 
