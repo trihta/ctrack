@@ -6,10 +6,19 @@ export class ApiError extends Error {
   }
 }
 
+/** For answers that say nothing themselves. The browser has no words for a status either: HTTP/2 doesn't send any. */
+const plain: Record<number, string> = {
+  401: "You are signed out. Sign in again.", 403: "You are not allowed to do that.", 404: "Not found. It may have been deleted meanwhile.",
+  413: "This is too large.", 429: "Too many requests. Wait a minute and try again.",
+};
+const noText = (status: number) => plain[status] ?? (status >= 500 ? "The server can't answer now. Try again in a moment." : `That didn't work (${status}).`);
+
 async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   let payload: BodyInit | undefined;
   if (method !== "GET") headers["X-Ctrack-Csrf"] = "1";
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; // what "today" is
+  if (zone) headers["X-Time-Zone"] = zone;
   if (body instanceof FormData || body instanceof Blob) payload = body;
   else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -24,8 +33,7 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
     } catch {
       /* plain text */
     }
-    if (res.status === 403 && !message) message = "You are not allowed to do that.";
-    throw new ApiError(res.status, message || res.statusText);
+    throw new ApiError(res.status, message || noText(res.status));
   }
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
@@ -48,7 +56,8 @@ export type Visibility = "account" | "amount_only" | "custom";
 export interface Me { id: string; name: string; email: string }
 export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
-  role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string;
+  role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
+  /** balanceMinor is today's; this one is with the entries dated ahead, null when there are none. */ laterMinor: number | null;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {
@@ -57,6 +66,7 @@ export interface Entry {
   details: EntryDetails | null;
   /** Transfers between currencies: what arrived, in the other account's currency. */
   toAmountMinor: number | null;
+  /** Income that lowers the spending. */ refund: boolean;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;
@@ -68,7 +78,7 @@ export interface Home { communityId: string | null; communityOwned: boolean; min
 export interface Category extends Home { id: string; name: string; kind: "expense" | "income"; group: string; monthlyBudgetMinor: number | null; archived: boolean }
 export interface Payee extends Home { id: string; name: string; defaultCategoryId: string | null; defaultItemId: string | null; sharedAccountId: string | null; }
 export interface CashflowMonth { month: string; incomeMinor: number; expenseMinor: number; converted: boolean; leftOut: string[]; oldRates: string[] }
-export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number }[];
+export interface Networth { currency: string; accountsMinor: number; liquidMinor: number; assetsMinor: number; netWorthMinor: number; others: { currency: string; netWorthMinor: number; liquidMinor: number; assetsMinor: number }[];
   /** Included in the totals, at the rate of that day. old: the currency has had no new rate for a while. */
   converted: { currency: string; netWorthMinor: number; rateOn: string; old: boolean }[] }
 
@@ -85,7 +95,8 @@ export interface ItemDetail {
   item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null };
   costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[] };
   children: { id: string; name: string; status: string }[];
-  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string }[];
+  attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string; itemId: string;
+    /** Already counted through the price, or the sale, typed on the asset. */ isPurchase: boolean; isSale: boolean; canBePurchase: boolean }[];
   recurring: Recurring[];
 }
 export interface Recurring {
@@ -94,7 +105,10 @@ export interface Recurring {
 }
 export interface Planned extends Home {
   id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string; forProject: boolean;
-  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null; accountId: string | null; toAccountId: string | null;
+  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null;
+  /** The day of the month it returns to after a shorter one. */ dueDay: number;
+  /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null;
+  accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
 }
 export interface Location extends Home { id: string; name: string; typeId: string | null; type: string | null; }
@@ -111,12 +125,12 @@ export interface Batch {
 export interface Project extends Home {
   id: string; name: string; note: string | null; currency: string; budgetMinor: number | null; reservePercent: number; startsOn: string | null; endsOn: string | null;
   status: "planning" | "active" | "done"; canEdit: boolean; canDelete: boolean;
-  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; spentMinor: number; forecastMinor: number; lines: number; unpriced: number;
+  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; /** Up to today; aheadMinor is dated ahead. */ spentMinor: number; aheadMinor: number; forecastMinor: number; lines: number; unpriced: number;
 }
 export interface Offer { name: string; unitPriceMinor: number; link: string | null; chosen: boolean }
 export interface ProjectLine {
   id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; contact: string | null; link: string | null; note: string | null;
-  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; offers: Offer[];
+  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; aheadMinor: number; offers: Offer[];
   planned: { id: string; nextDue: string; minor: number | null }[]; toBuy: { list: string; done: boolean }[];
 }
 export interface ProjectDetail { project: Project; sections: { id: string; name: string }[]; lines: ProjectLine[]; spending: ProjectSpending[] }
@@ -137,7 +151,8 @@ export interface Scan {
   contentType?: string; error: string | null; entryId?: string | null; receiptId: string | null; createdAt: string; store?: string | null; totalMinor?: number | null; currency?: string | null;
   imagePurgedAt?: string | null; documentId?: string | null;
 }
-export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean }
+export interface AppliedLine { id: number; lineNo: number; text: string; qty: number; totalMinor: number; productId: string | null; productName: string | null; matched: boolean;
+  unit: string | null; packQty: number | null; /** The size of a pack the text names, per unit. */ packs: Record<string, number | null> }
 
 export interface AgentStatus {
   state: string; version: string; os: string; arch: string; cpuCount: number; memoryTotalMb: number; model: string;
@@ -183,7 +198,8 @@ export interface Forecast extends Home {
 }
 export interface ForecastRow {
   id: string; kind: ForecastKind; categoryId: string | null; group: string | null; accountId: string | null; name: string | null; ofGroup: string | null; amounts: number[];
-  /** Per month. */ actual: number[] | null;
+  /** Its category or account was deleted; the name is what it was called. */ gone: boolean;
+  /** Per month, with fractions of a cent when converted: add up first, then round. */ actual: number[] | null;
   /** Savings: the balance before the period and after each month that has begun. */ balances?: number[];
 }
 export interface ForecastDetail {

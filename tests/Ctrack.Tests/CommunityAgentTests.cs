@@ -207,9 +207,9 @@ public class CommunityAgentTests
         Assert.Equal(1, agent.GetProperty("stats").GetProperty("read24h").GetInt64());
         Assert.Equal(0, agent.GetProperty("stats").GetProperty("pending").GetInt64());
 
-        // Paused: new uploads go to the server's reader and the agent takes nothing.
+        // Paused: new uploads wait and the agent takes nothing. They don't go to the server's reader, which can be a cloud service.
         await a.PutAsJsonAsync($"/api/agents/{agentId}/settings", new { paused = true });
-        Assert.Equal("server", (await UploadAsync(api, ana)).Reader);
+        Assert.Equal("agent", (await UploadAsync(api, ana)).Reader);
         await runner.HeartbeatAsync(CancellationToken.None, force: true);
         Assert.True(runner.Paused);
         Assert.False(await runner.ProcessOnceAsync(CancellationToken.None));

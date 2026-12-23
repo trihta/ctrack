@@ -203,7 +203,7 @@ public class LedgerIntegrityTests
 
         // One bill, paid by two people at the same moment: one entry.
         var plan = (await a.PostJsonAsync("/api/planned", new { name = "Rent", nextDue = "2027-01-31", expectedMinor = 1000, intervalUnit = "month" })).Id();
-        var pays = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => a.PostAsJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-31", accountId = account, paidOn = "2027-01-30", amountMinor = 1000 })));
+        var pays = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => a.PostAsJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-31", accountId = account, paidOn = "2026-12-01", amountMinor = 1000 })));
         Assert.Single(pays, p => p.StatusCode == HttpStatusCode.OK);
         Assert.Equal(5, pays.Count(p => p.StatusCode == HttpStatusCode.Conflict));
         Assert.Equal(expected - 1000, await BalanceAsync());
@@ -241,7 +241,7 @@ public class LedgerIntegrityTests
 
         Assert.Equal(0, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single().GetProperty("balanceMinor").GetInt64());
         Assert.Equal("2027-01-31", (await c.GetJsonAsync("/api/planned")).EnumerateArray().Single().GetProperty("nextDue").GetString());
-        await c.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-31", accountId = account, paidOn = "2027-01-31", amountMinor = 1000 });
+        await c.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = "2027-01-31", accountId = account, paidOn = "2026-12-01", amountMinor = 1000 });
         Assert.Equal(-1000, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single().GetProperty("balanceMinor").GetInt64());
     }
 

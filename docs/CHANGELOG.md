@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.
+- What you have now is what you have today. Entries dated ahead are marked in the ledger and no longer change the balance, the Overview, the costs of an asset or what a project has spent before their day. Where there are some, a small figure says what the balance will be after them.
+- Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.
+- Loan payments are shown beside the planned expenses on the Overview, not among them.
+- A new loan asks how much you owe. A loan that is shown as money you have can be turned around with one button, under Accounts.
+- Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase" on an attached cost says which bill was the purchase.
+- Receipts: say once that a piece is 250 g or 1 l, and stock and price per kilogram are right from then on. A discount lowers the price of the item above it and no longer stops the receipt. 1.5% milk is not taken for 3.5% any more.
+- Deleting an entry also deletes the stock and prices that came from its receipt. Before, a private purchase could become visible to others that way.
+- Amounts can be written as 1,234.56, 1.234,56 or 1'234.56. An amount that can't be read is said, never saved as zero. "1.234" is asked about, because it can mean two things.
+- The opening balance of an account can be corrected, under Accounts.
+- Planned costs: the next 30 days and 12 months no longer count one payment too many, and bills of the 31st show on the right day. The Overview adds them up in your currency.
+- "Today" is your day, not the server's, also shortly after midnight.
+- Consumables say when something has expired, instead of "Today". Amounts in forints and yen show their decimals when there are any.
+- Deleting a community no longer deletes members' own planned costs, list lines and forecast rows about its things.
+- When the server can't be reached or you were signed out, what you typed stays. Sign in in a new tab and go on.
+- After a release, tabs that are still open keep working. If a part can't be loaded, there is a Reload button instead of a white page.
+- Two people at once: changing a planned cost no longer undoes a payment, and ticking a purchase line no longer undoes someone's change. Done on an asset's cost counts once, also when tapped twice.
+- Pages in Documents: the second save no longer says that someone else saved, and a new page starts empty.
+- Disconnecting a receipt agent no longer blocks the default settings, and photos never go to the server's reader without asking: they stop until you choose a reader. A photo that could not be read can be read again.
+- A project's currency can't change once something has a price.
+- The Overview, purchase lists and contact names load much faster with many entries.
 - Documents open inside the app: PDF, pictures, text. Searching also finds words inside PDFs, text files and pages.
 - Documents: write pages in cTrack, with headings, lists and tables. Every save is a version, and nobody overwrites a newer one without knowing.
 - Keep the photo of a receipt as a document of its entry. Kept receipts have their own list and don't fill the main one.

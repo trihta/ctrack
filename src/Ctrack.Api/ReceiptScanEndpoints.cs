@@ -130,6 +130,16 @@ public static class ReceiptScanEndpoints
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
+        // Once more, by whoever reads the person's receipts now: after a failure, or when no reader was set up.
+        api.MapPost("/receipts/scans/{id:guid}/retry", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.receipt_scans set status = 'pending', error = null, reader = null, agent_id = null where id = @id and status = 'failed' and image is not null")
+                .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n == 0) return Results.Conflict("Only a photo that could not be read can be read again");
+            await Cmd(c, t, "select app.route_scan(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+            return Results.NoContent();
+        }));
+
         api.MapGet("/receipts/scans", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select id, status, result ->> 'store' as store, (result ->> 'totalMinor')::bigint as "totalMinor", result ->> 'currency' as currency,
@@ -188,7 +198,10 @@ public static class ReceiptScanEndpoints
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "receipt.scan.apply", id.ToString());
                 var lines = await Cmd(c, t, """
                     select l.id, l.line_no as "lineNo", l.line_text as text, l.qty, l.total_minor as "totalMinor",
-                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched
+                           l.product_id as "productId", p.name as "productName", (l.product_id is not null) as matched, p.unit, l.pack_qty as "packQty",
+                           -- What the text says one piece is, in each unit, to start from when it is matched.
+                           json_build_object('g', app.pack_size(l.line_text, 'g', l.qty), 'kg', app.pack_size(l.line_text, 'kg', l.qty),
+                                             'ml', app.pack_size(l.line_text, 'ml', l.qty), 'l', app.pack_size(l.line_text, 'l', l.qty)) as packs
                     from app.receipt_lines l left join app.products p on p.id = l.product_id
                     where l.receipt_id = @id order by l.line_no
                     """).P("id", receiptId, NpgsqlDbType.Uuid).RowsAsync();

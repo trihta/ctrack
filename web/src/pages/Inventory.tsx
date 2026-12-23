@@ -2,7 +2,7 @@ import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
-import { date, money, parseMoney, today } from "../format";
+import { amountProblem, date, money, parseMoney, today } from "../format";
 import { createIn, startHome } from "../home";
 import { CurrencySelect } from "../CurrencySelect";
 import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
@@ -56,6 +56,7 @@ function NewItem({ items }: { items: Item[] }) {
   const [purchasedOn, setPurchasedOn] = useState(today());
   const [price, setPrice] = useState("");
   const [life, setLife] = useState("");
+  const [wrong, setWrong] = useState("");
   const defaults = useDefaults();
   const [currency, setCurrency] = useState(defaults.defaultCurrency);
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
@@ -68,9 +69,13 @@ function NewItem({ items }: { items: Item[] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const months = parseInt(life, 10);
+          const purchaseMinor = price.trim() ? parseMoney(price) : null;
+          if (price.trim() && (purchaseMinor === null || purchaseMinor < 0)) return setWrong(amountProblem(price));
+          if (months > 0 && purchaseMinor === null) return setWrong("A value that drops evenly needs the price");
+          setWrong("");
           create.mutate(
             {
-              name, category, parentId: parentId || null, purchasedOn, purchaseMinor: parseMoney(price), currency,
+              name, category, parentId: parentId || null, purchasedOn, purchaseMinor, currency,
               valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null,
             },
             { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
@@ -92,6 +97,7 @@ function NewItem({ items }: { items: Item[] }) {
         <ShareSelect value={community} onChange={setCommunity} />
         <button className="primary" disabled={create.isPending}>Add</button>
       </form>
+      {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={create.error} />
     </details>
   );
@@ -104,8 +110,10 @@ function ItemPanel({ id }: { id: string }) {
   const [count, setCount] = useState("1");
   const [due, setDue] = useState(today());
   const [expected, setExpected] = useState("");
+  const [wrong, setWrong] = useState("");
+  const purchase = useAction(({ item, entryId }: { item: string; entryId: string | null }) => api.put(`/api/items/${item}/purchase-entry`, { entryId }), [["item"], ["items"]]);
   const addRecurring = useAction((b: object) => createIn("planned", "/api/recurring", b, startHome(detail.data?.item, null)), [["item", id], ["planned"]]);
-  const done = useAction((rid: string) => api.post(`/api/recurring/${rid}/done`, {}), [["item", id]]);
+  const done = useAction((r: { id: string; nextDue: string }) => api.post(`/api/recurring/${r.id}/done`, { dueOn: r.nextDue }), [["item", id], ["planned"]]);
   const home = useHomeName();
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
@@ -129,7 +137,11 @@ function ItemPanel({ id }: { id: string }) {
       {attachedCosts.length ? (
         <div className="list">
           {attachedCosts.map((c) => (
-            <div key={c.entryId + c.item}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}</span></span><span className="num">{money(c.amountMinor, c.currency)}</span></div>
+            <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? " · the purchase, counted with the price" : c.isSale ? " · the sale, counted once" : c.occurredOn > today() ? " · dated ahead, not counted yet" : ""}</span></span>
+              <span className="row">
+                {c.canBePurchase && <button type="button" className="small" disabled={purchase.isPending} onClick={() => purchase.mutate({ item: c.itemId, entryId: c.isPurchase ? null : c.entryId })}>{c.isPurchase ? "Not the purchase" : "This is the purchase"}</button>}
+                <span className={`num${c.isPurchase || c.isSale ? " muted" : ""}`}>{money(c.amountMinor, c.currency)}</span>
+              </span></div>
           ))}
         </div>
       ) : <p className="muted">No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.</p>}
@@ -137,15 +149,18 @@ function ItemPanel({ id }: { id: string }) {
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
           <span>{r.name} <span className="muted">every {r.intervalCount > 1 ? `${r.intervalCount} ` : ""}{r.intervalUnit}{r.intervalCount > 1 ? "s" : ""} · next {date(r.nextDue)}</span></span>
-          <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" onClick={() => done.mutate(r.id)}>Done</button></span>
+          <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" disabled={done.isPending} onClick={() => done.mutate(r)}>Done</button></span>
         </div>
       ))}
       <form
         className="fields"
         onSubmit={(e) => {
           e.preventDefault();
+          const expectedMinor = expected.trim() ? parseMoney(expected) : null;
+          if (expected.trim() && (expectedMinor === null || expectedMinor < 0)) return setWrong(amountProblem(expected));
+          setWrong("");
           addRecurring.mutate(
-            { name, intervalUnit: unit, intervalCount: parseInt(count, 10) || 1, nextDue: due, expectedMinor: parseMoney(expected), itemId: id },
+            { name, intervalUnit: unit, intervalCount: parseInt(count, 10) || 1, nextDue: due, expectedMinor, itemId: id },
             { onSuccess: () => { setName(""); setExpected(""); } },
           );
         }}
@@ -157,7 +172,8 @@ function ItemPanel({ id }: { id: string }) {
         <Field label={`Expected (${item.currency})`}><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
         <button disabled={addRecurring.isPending}>Add</button>
       </form>
-      <ErrorText error={addRecurring.error ?? done.error} />
+      {wrong && <p className="error">{wrong}</p>}
+      <ErrorText error={addRecurring.error ?? done.error ?? purchase.error} />
     </Section>
   );
 }

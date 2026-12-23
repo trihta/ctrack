@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Product, type ShoppingItem, type ShoppingList } from "../api";
-import { decimal, money } from "../format";
+import { decimal, money, parseQuantity } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
@@ -62,20 +62,16 @@ function ListForm({ list, onClose, onSaved }: { list: ShoppingList | null; onClo
   );
 }
 
-const number = (text: string): number | null => {
-  const n = parseFloat(text.replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
-
 function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList | null; lists: ShoppingList[]; items: ShoppingItem[]; onEdit: () => void; onDeleted: () => void }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const home = useHomeName();
   const [text, setText] = useState("");
   const [qty, setQty] = useState("");
+  const [wrong, setWrong] = useState("");
   const [community, setCommunity] = useState(useDefaults().defaultCommunityId ?? "");
   const add = useAction((b: object) => createIn("shopping", "/api/shopping", { ...b, listId: list?.id ?? null }, list ? "" : community), keys);
-  const save = useAction(({ item, ...b }: { item: ShoppingItem } & Partial<ShoppingItem>) =>
-    api.put(`/api/shopping/${item.id}`, { text: item.text, qty: item.qty, done: item.done, listId: item.listId, ...b }), keys);
+  // Only what changes is sent: someone else may have ticked or changed the line meanwhile.
+  const save = useAction(({ item, ...change }: { item: ShoppingItem } & Partial<Pick<ShoppingItem, "qty" | "done" | "listId">>) => api.put(`/api/shopping/${item.id}`, change), keys);
   const remove = useAction((ids: string[]) => Promise.all(ids.map((id) => api.del(`/api/shopping/${id}`))), keys);
   const order = useAction((ids: string[]) => api.put("/api/shopping/order", { ids }), keys);
   const drop = useAction((id: string) => api.del(`/api/shopping-lists/${id}`), keys);
@@ -105,8 +101,10 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
       {(!list || list.canEdit) && (
         <form className="fields" aria-label="Add a line" onSubmit={(e) => {
           e.preventDefault();
+          if (qty.trim() && parseQuantity(qty) === null) return setWrong("Enter a quantity above zero, e.g. 1,5");
+          setWrong("");
           const productId = products.data?.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())?.id ?? null;
-          add.mutate({ text, qty: number(qty), productId }, { onSuccess: () => { setText(""); setQty(""); } });
+          add.mutate({ text, qty: parseQuantity(qty), productId }, { onSuccess: () => { setText(""); setQty(""); } });
         }}>
           <Field label="What to buy" wide><input value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" placeholder="Lemons" /></Field>
           <datalist id="known-items">{products.data?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
@@ -115,6 +113,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
           <button className="primary" disabled={add.isPending}>Add</button>
         </form>
       )}
+      {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={add.error ?? save.error ?? remove.error ?? order.error ?? drop.error} />
       {items.length === 0 ? <Empty>Nothing on this list.</Empty> : (
         <ul className="lines">
@@ -139,7 +138,12 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
                 </select>
               )}
               <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={`Quantity of ${i.text}`} disabled={!i.canEdit || isDone(i)}
-                onBlur={(e) => { const q = number(e.target.value); if (q !== i.qty) save.mutate({ item: i, qty: q }); }}
+                onBlur={(e) => {
+                  const q = parseQuantity(e.target.value);
+                  if (e.target.value.trim() && q === null) { e.target.value = decimal(i.qty); return setWrong(`${i.text}: enter a quantity above zero, e.g. 1,5`); }
+                  setWrong("");
+                  if (q !== i.qty) save.mutate({ item: i, qty: q });
+                }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
               {i.canEdit && <button type="button" className="icon" aria-label={`Delete ${i.text}`} onClick={() => remove.mutate([i.id])}><Icon name="close" size={18} /></button>}
             </li>

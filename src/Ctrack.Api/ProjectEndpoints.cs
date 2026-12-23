@@ -17,6 +17,7 @@ public sealed record PlanLineBody(DateOnly DueOn, long AmountMinor, Guid? Accoun
 public sealed record BuyLineBody(Guid? ListId);
 public sealed record EntryProjectBody(Guid? ProjectId, Guid? LineId);
 public sealed record OrderBody(Guid[] Ids);
+public sealed record StateBody(string? State);
 
 /// <summary>Projects: estimating what something bigger will cost, in sections, with offers to choose from.</summary>
 public static class ProjectEndpoints
@@ -31,7 +32,7 @@ public static class ProjectEndpoints
                app.can_edit_shared(p.owner_id, p.shared_account_id, p.community_id) is true as "canEdit",
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
-               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
+               t.with_reserve_minor as "withReserveMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
         from app.projects p join app.project_totals t on t.project_id = p.id
         """;
 
@@ -49,7 +50,7 @@ public static class ProjectEndpoints
             var sections = await Cmd(c, t, "select id, name from app.project_sections where project_id = @id order by position").P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var lines = await Cmd(c, t, """
                 select l.id, l.section_id as "sectionId", l.text, l.qty, l.unit, l.unit_price_minor as "unitPriceMinor", l.contact, l.link, l.note, l.state,
-                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor",
+                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor",
                        coalesce((select json_agg(json_build_object('id', r.id, 'nextDue', r.next_due, 'minor', r.expected_minor) order by r.next_due)
                                  from app.recurring_costs r where r.project_line_id = l.id and r.active), '[]') as planned,
                        coalesce((select json_agg(json_build_object('list', coalesce(sl.name, 'General'), 'done', s.done_at is not null) order by s.created_at)
@@ -97,6 +98,14 @@ public static class ProjectEndpoints
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });
+
+        // One value alone: what someone else changed meanwhile stays.
+        api.MapPut("/projects/{id:guid}/status", (Guid id, StateBody b, HttpContext ctx, Db db) =>
+            b.State is not ("planning" or "active" or "done") ? Task.FromResult(Results.BadRequest("Unknown status")) : Run(ctx, db, async (c, t) =>
+                Changed(await Cmd(c, t, "update app.projects set status = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
+        api.MapPut("/project-lines/{id:guid}/state", (Guid id, StateBody b, HttpContext ctx, Db db) =>
+            b.State is not ("idea" or "decided" or "bought") ? Task.FromResult(Results.BadRequest("Unknown state")) : Run(ctx, db, async (c, t) =>
+                Changed(await Cmd(c, t, "update app.project_lines set state = @state where id = @id").P("state", b.State, NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
 
         api.MapDelete("/projects/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {

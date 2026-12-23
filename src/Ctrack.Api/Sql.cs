@@ -41,6 +41,15 @@ public static class Sql
     public static async Task<Dictionary<string, object?>?> RowAsync(this NpgsqlCommand cmd) =>
         (await cmd.RowsAsync()).FirstOrDefault();
 
+    /// <summary>Today where the person is: the transaction has their time zone.</summary>
+    public static async Task<DateOnly> TodayAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
+    {
+        await using var cmd = Cmd(conn, tx, "select current_date");
+        await using var r = await cmd.ExecuteReaderAsync();
+        await r.ReadAsync();
+        return r.GetFieldValue<DateOnly>(0);
+    }
+
     /// <summary>May the current user put a record into this community? Only its own members may (viewers read only).</summary>
     public static async Task<bool> CanShareWithAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid? community) =>
         community is null || await Cmd(conn, tx, "select coalesce(app.community_role(@c) in ('owner', 'admin', 'member'), false)")

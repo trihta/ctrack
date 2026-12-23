@@ -59,7 +59,7 @@ The repository is public, so GitHub's standard runners are free for it. Runs sti
 ## Release details
 
 - The deploy job runs in the GitHub environment `production`: it waits for a required reviewer, and only it can read `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The SSH host key is pinned through `DEPLOY_KNOWN_HOSTS`.
-- The web app is copied as a tarball and unpacked over the old files (`deploy/unpack-web.sh`); files not in the build are removed afterwards. The release fails if a file of the build is missing or the live page's scripts don't load.
+- The web app is copied as a tarball and unpacked over the old files (`deploy/unpack-web.sh`); files not in the build are removed afterwards, except the assets of the build before it: tabs that are still open load parts of the build they started with. The page itself is never cached (`Caddyfile`). The release fails if a file of the build is missing or the live page's scripts don't load.
 - `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older SHA (operations.md).
 - Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.
 - Images in GHCR are private; the server pulls them with a read-only token (install.md step 7).

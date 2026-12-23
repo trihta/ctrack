@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { api, ApiError, type Me, type Preferences } from "./api";
 import { setFormats } from "./format";
@@ -30,19 +31,46 @@ import { Loading } from "./ui";
 
 export function App() {
   const { pathname } = useLocation();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
+  const qc = useQueryClient();
+  // Asked whenever the tab is looked at, and again and again after a failure, so that the page goes on by itself.
+  const me = useQuery({
+    queryKey: ["me"], queryFn: () => api.get<Me>("/api/me"), refetchOnWindowFocus: "always",
+    refetchInterval: (q) => (q.state.status === "error" && (q.state.data || !is401(q.state.error)) ? 5000 : false),
+  });
+  // Somebody else has signed in, in another tab: nothing of the first person may stay, neither what is shown nor what was typed.
+  const first = useRef<string | undefined>(undefined);
+  const other = !!me.data && !!first.current && first.current !== me.data.id;
+  useEffect(() => {
+    if (other) { qc.clear(); window.location.replace("/"); }
+    else if (me.data) first.current = me.data.id;
+  }, [other, me.data, qc]);
 
   const prefs = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences"), enabled: !!me.data });
   setFormats(prefs.data?.locale, prefs.data?.defaultCurrency);
 
+  const out = is401(me.error);
+  // A file shown over the page isn't inside it and would stay in view.
+  useEffect(() => { if (out) document.querySelectorAll("dialog").forEach((d) => d.close()); }, [out]);
+
   if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
-  if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
-  if (me.error) return <div className="page"><p className="error">The server is not reachable. Try again in a moment.</p></div>;
+  if (other) return null;
+  if (!me.data) return out ? <Login /> : <div className="page"><p className="error">The server is not reachable. This page tries again by itself.</p></div>;
 
-  if (pathname === "/scan") return <Scan />; // the camera takes the whole screen
-
+  // Signed out in the middle of something: the page is only hidden, so that what was typed is still there after signing in again.
   return (
-    <Shell me={me.data}>
+    <>
+      {out && <Login resume />}
+      {me.error && !out && <p className="card error offline" role="status">The server is not reachable. What you typed is still here; cTrack goes on as soon as it answers.</p>}
+      <div hidden={out}>{pathname === "/scan" ? !out && <Scan /> /* the camera takes the whole screen */ : <Pages me={me.data} />}</div>
+    </>
+  );
+}
+
+const is401 = (e: unknown) => e instanceof ApiError && e.status === 401;
+
+function Pages({ me }: { me: Me }) {
+  return (
+    <Shell me={me}>
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/ledger" element={<Ledger />} />

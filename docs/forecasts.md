@@ -19,6 +19,7 @@ Design: superpowers/specs/2026-12-22-forecasts-design.md
 - Income and spending on the forecast's accounts, up to today, in its currency at the rate of each day (`app.forecast_actuals`).
 - Each entry counts once: in its category's row, else in its group's, else under "not planned".
 - Entries whose details the viewer may not see are one sum per kind, "Private entries". Accounts they can't see aren't counted, and the page says how many.
+- A refund is taken off the spending of its category. A plan that starts from a period in which more came back than was spent starts at zero there.
 - Transfers don't count. Savings are compared with how the account's balance changes, whatever changes it; the account must have the forecast's currency. Savings on an account the viewer can't see are planned but not compared.
 - Ahead or behind: the plan up to today, with the running part counted by its days.
 - Real amounts come per month; the page adds them up to parts, and shows every month with the part's plan shared evenly.

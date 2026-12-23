@@ -100,6 +100,7 @@ app.UseMiddleware<ActiveUserMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseMiddleware<TimeZoneMiddleware>();
 
 app.MapCtrackEndpoints();
 

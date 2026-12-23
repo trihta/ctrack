@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, type Account, type Category, type Payee, type Planned as Plan } from "../api";
 import type { Bill } from "../bill";
-import { addDays, date, minorToInput, money, parseMoney, today } from "../format";
+import { amountProblem, date, minorToInput, money, parseMoney, today } from "../format";
 import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
 import { Icon } from "../icons";
-import { dueUntil, repeats, sumDue } from "../planned";
+import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
 import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
 const keys = [["planned"]];
@@ -38,7 +38,6 @@ export function Planned() {
   const list = plans.data ?? [];
   const chosen = panel && "id" in panel ? list.find((p) => p.id === panel.id) : undefined;
   const loans = (accounts.data ?? []).filter((a) => a.type === "loan");
-  const until = addDays(today(), 30);
   const overdue = list.filter((p) => p.nextDue < today());
   const close = () => setPanel(null);
   const name = (id: string | null) => accounts.data?.find((a) => a.id === id)?.name;
@@ -52,10 +51,12 @@ export function Planned() {
       </div>
       <div className="stats">
         <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue })))}</b></div>
-        <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, until).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, addDays(today(), 365)).filter((d) => d.on >= today()))}</b></div>
+        <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
         <div><span>Loans outstanding</span><b>{loans.length ? loans.map((a) => money(Math.max(-a.balanceMinor, 0), a.currency)).join(" + ") : "—"}</b></div>
       </div>
+
+      {list.some((p) => p.expectedMinor === null) && <p className="muted small">Without those that have no amount: {list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", ")}.</p>}
 
       <div className="split">
         <div className="main stack">
@@ -146,6 +147,7 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [name, setName] = useState(plan?.name ?? "");
   const [amount, setAmount] = useState(minorToInput(plan?.expectedMinor));
   const [due, setDue] = useState(plan?.nextDue ?? today());
+  const [seenDue] = useState(plan?.nextDue); // when this was opened: someone may pay it before it is saved
   const [every, setEvery] = useState(plan?.intervalUnit ?? "");
   const [count, setCount] = useState(String(plan?.intervalCount ?? 1));
   const [categoryId, setCategoryId] = useState(plan?.categoryId ?? "");
@@ -164,11 +166,11 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
     <form className="card panel" aria-label={plan ? "Edit planned cost" : "New planned cost"} onSubmit={(e) => {
       e.preventDefault();
       const minor = amount.trim() ? parseMoney(amount) : null;
-      if (amount.trim() && (!minor || minor <= 0)) return setFormError("Enter an amount above zero, e.g. 12,50, or leave it empty");
+      if (amount.trim() && (!minor || minor <= 0)) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50, or leave it empty"));
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
-        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency,
+        accountId: accountId || null, toAccountId: loanId || null, note: note || null, iban: plan?.iban ?? null, reference: plan?.reference ?? null, currency, seenDue,
       }, { onSuccess: onClose });
     }}>
       <PanelHead title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} />
@@ -224,9 +226,9 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
     <form className="card panel" aria-label={`Pay ${plan.name}`} onSubmit={(e) => {
       e.preventDefault();
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
       const toAmountMinor = toLoan ? parseMoney(arrived) : null;
-      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(`Enter how much arrived in ${toLoan.currency}`);
+      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${toLoan.currency}`));
       setFormError("");
       pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, toAmountMinor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
@@ -302,9 +304,9 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
 
   const submit = (allowDuplicate: boolean) => {
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError("Enter an amount above zero, e.g. 12,50");
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
     if (paid && !accountId && from.length !== 1) return setFormError("Choose the account it was paid from");
-    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(`Enter how much left the account in ${paying?.currency}`);
+    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(amountProblem(left, `Enter how much left the account in ${paying?.currency}`));
     setFormError("");
     save.mutate(allowDuplicate, { onSuccess: onNext });
   };

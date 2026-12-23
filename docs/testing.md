@@ -26,6 +26,10 @@ Each test creates a fresh database with the production roles and all migrations.
 - The real model is tested by the agent workflow: on Linux it reads `agent/samples/receipt-sl.png`, also as a PDF, and must find the total 16.62; then it starts and ends the desktop app of the same bundle. Both bundles are kept as artifacts of the pull request's run for 7 days.
 - `AdminHttpTests` host the admin console with its own admin database and drive the real login pages (antiforgery tokens, cookies), including the authenticator step with a computed TOTP code.
 
+## Scripts of the server
+
+`deploy/*.test.sh` run in the CI job `deploy-config` (and `system-backup`): the nightly backup and its crontab line with stand-ins for docker, age and rclone, unpacking the web app, and the console's backup with the real stack.
+
 ## Browser end-to-end tests
 
 `web/e2e/` (Playwright, desktop and phone sizes). CI job `e2e` creates the roles with `deploy/postgres/init-roles.sh`, runs the migrator, starts the API in Development with `Auth__DevSignIn=true`, then `npm run e2e` against `vite preview`. Each test signs in as a new user by email, so tests never share data. Screenshots of every page are uploaded as the `e2e-screenshots` artifact; look at them when changing the UI.

@@ -2,16 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, type Account, type Community, type Item, type Planned } from "./api";
-import { addDays, money, today } from "./format";
+import { money } from "./format";
 import { Icon } from "./icons";
-import { dueUntil, sumDue } from "./planned";
+import { dueUntil, in30Days, sumDue } from "./planned";
 
 /** One tile per community with what matters at a glance; the whole tile opens it. */
 export function CommunityCards({ communities, children }: { communities: Community[]; children?: ReactNode }) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const planned = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
-  const soon = addDays(today(), 30);
+  const soon = in30Days();
   return (
     <div className="cards tiles">
       {communities.map((c) => {

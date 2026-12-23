@@ -12,7 +12,7 @@ public class ForecastTests
     private static readonly DateOnly ThisMonth = new(Today.Year, Today.Month, 1);
     private static string Month(int by) => ThisMonth.AddMonths(by).ToString("yyyy-MM");
     private static string Day(int by) => ThisMonth.AddMonths(by).ToString("yyyy-MM-dd");
-    private static long[] Longs(JsonElement e) => [.. e.EnumerateArray().Select(x => x.GetInt64())];
+    private static long[] Longs(JsonElement e) => [.. e.EnumerateArray().Select(x => (long)Math.Round(x.GetDecimal(), MidpointRounding.AwayFromZero))];
 
     private static async Task<Guid> CategoryAsync(HttpClient c, string name, string kind = "expense", string group = "", Guid? community = null) =>
         (await c.PostJsonAsync("/api/categories", new { name, kind, group, communityId = community })).Id();

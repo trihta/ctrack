@@ -16,7 +16,7 @@ export function Defaults() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const communities = useCommunities();
   if (accounts.isLoading || communities.isLoading) return <main className="page"><Loading /></main>;
-  return <DefaultsForm accounts={accounts.data ?? []} communities={communities.data ?? []} />;
+  return <DefaultsForm accounts={accounts.data ?? []} communities={(communities.data ?? []).filter((c) => c.myRole !== "viewer")} />;
 }
 
 const visibilities: Record<string, string> = { by_account: "Set per account", account: "All members of the account", amount_only: "Amount only" };

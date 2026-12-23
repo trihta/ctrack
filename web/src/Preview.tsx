@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Boundary } from "./Boundary";
 import { fileUrl } from "./documents";
 import { Icon } from "./icons";
 import { Loading } from "./ui";
@@ -44,7 +45,7 @@ function TextFile({ file, brief }: { file: Previewed; brief?: boolean }) {
   if (error) return <p className="error">{error}</p>;
   if (value === undefined) return <Loading />;
   const text = brief ? value.slice(0, 3000) : value;
-  return <div className={brief ? "preview brief" : "preview"}>{isPage(file.contentType) ? <Suspense fallback={<Loading />}><Markdown text={text} /></Suspense> : <pre>{text}</pre>}</div>;
+  return <div className={brief ? "preview brief" : "preview"}>{isPage(file.contentType) ? <Boundary><Suspense fallback={<Loading />}><Markdown text={text} /></Suspense></Boundary> : <pre>{text}</pre>}</div>;
 }
 
 function Pdf({ file, brief }: { file: Previewed; brief?: boolean }) {
