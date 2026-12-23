@@ -119,7 +119,7 @@ public sealed class SecurityFixTests : IDisposable
         if (TestDatabase.SuperConnectionString is null) return;
         await using var h = await SetUpAsync("0029");
         async Task<Guid> ItemAsync(string owner, string community, Guid account, string name) =>
-            await Q.Scalar<Guid>(h.Super, null, $"insert into app.items (owner_id, community_id, shared_account_id, name) values ({owner}, {community}, '{account}', '{name}') returning id");
+            await Q.Scalar<Guid>(h.Super, null, $"insert into app.items (owner_id, community_id, shared_account_id, name) values ({owner}, {community}, '{account}', '{name.Replace("'", "''")}') returning id");
         await ItemAsync($"'{h.Ana}'", $"'{h.Home}'", h.BorAccount, "Ana's on Bor's account");
         await ItemAsync("null", $"'{h.Home}'", h.BorAccount, "The community's on Bor's account");
         await ItemAsync($"'{h.Ana}'", "null", h.AnaAccount, "Ana's on her account");
@@ -162,6 +162,17 @@ public sealed class SecurityFixTests : IDisposable
         await h.Api.As(h.Ana).PostAsJsonAsync($"/api/communities/{h.Home}/hand-over", new { kind = "account", recordId = h.AnaAccount });
         Assert.Equal(HttpStatusCode.NoContent, (await h.Api.As(h.Ana).PutAsJsonAsync($"/api/accounts/{h.AnaAccount}/community", new { communityId = h.Home, role = "viewer" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await h.Api.As(h.Bor).PutAsJsonAsync($"/api/accounts/{h.AnaAccount}/community", new { communityId = h.Home, role = "manager" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task What_runs_low_goes_on_its_owners_list_once_whoever_used_it_up()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var h = await SetUpAsync();
+        var milk = await Q.Scalar<Guid>(h.App, h.Ana, $"insert into app.products (owner_id, community_id, name, track_mode, min_qty) values ('{h.Ana}', '{h.Home}', 'Milk', 'stock', 1) returning id");
+        for (var i = 0; i < 2; i++) await Q.Exec(h.App, h.Bor, $"select app.add_low_stock('{milk}')");
+        await Q.Exec(h.App, h.Eva, $"select app.add_low_stock('{milk}')");
+        Assert.Equal(1L, await Q.Scalar<long>(h.Super, null, $"select count(*) from app.shopping_items where owner_id = '{h.Ana}' and community_id = '{h.Home}' and source = 'low_stock'"));
     }
 
     // ---------- entries ----------
@@ -319,10 +330,12 @@ public sealed class SecurityFixTests : IDisposable
         await TooLongAsync("/api/entries", new { accountId = h.AnaAccount, kind = "expense", occurredOn = "2026-12-20", amountMinor = 1, tags = Enumerable.Repeat("x", 101) });
         Assert.True((await a.PostAsJsonAsync("/api/entries", new { accountId = h.AnaAccount, kind = "expense", occurredOn = "2026-12-20", amountMinor = 1, note = new string('x', 10_000), tags = new[] { "a", "b" } })).IsSuccessStatusCode);
 
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await a.PostAsJsonAsync("/api/payees", new { name = new string('x', 1 << 20) })).StatusCode);
+        // With its length said, as browsers do. Without it Kestrel stops reading, which only the end-to-end tests have (web/attack).
+        static StringContent Json(object body) => new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await a.PostAsync("/api/payees", Json(new { name = new string('x', 1 << 20) }))).StatusCode);
         // The text of a PDF may be larger: here only the document is missing.
-        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsJsonAsync($"/api/document-versions/{Guid.NewGuid()}/text", new { text = new string('x', 990_000) + new string('č', 10_000) })).StatusCode);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await a.PutAsJsonAsync($"/api/document-versions/{Guid.NewGuid()}/text", new { text = new string('x', 4_100_000) })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PutAsync($"/api/document-versions/{Guid.NewGuid()}/text", Json(new { text = new string('x', 990_000) + new string('č', 10_000) }))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await a.PutAsync($"/api/document-versions/{Guid.NewGuid()}/text", Json(new { text = new string('x', 4_100_000) }))).StatusCode);
     }
 
     private Dictionary<string, string?> Files(string? searchMegabytes = null) => new()

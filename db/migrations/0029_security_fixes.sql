@@ -109,6 +109,55 @@ create trigger accounts_release after update of community_id on app.accounts
   for each row when (new.community_id is distinct from old.community_id) execute function app.account_left();
 revoke execute on function app.check_new_home(), app.may_share_as(uuid, uuid), app.drop_foreign_shares(), app.account_left() from public;
 
+-- The line for something that runs low belongs to who the product belongs to, whoever used it up: the one case where the app makes a
+-- record for somebody else. Only this line, and only once.
+create function app.add_low_stock(p_product uuid) returns void
+language sql security definer set search_path = app, pg_temp as $$
+  insert into app.shopping_items (owner_id, shared_account_id, community_id, product_id, text, source)
+  select p.owner_id, p.shared_account_id, p.community_id, p.id, p.name, 'low_stock' from app.products p
+  where p.id = p_product and p.track_mode = 'stock' and p.min_qty is not null and app.can_edit_product(p.id)
+    and not exists (select 1 from app.shopping_items s where s.product_id = p.id and s.source = 'low_stock' and s.done_at is null)
+$$;
+revoke execute on function app.add_low_stock(uuid) from public;
+grant execute on function app.add_low_stock(uuid) to ctrack_app;
+-- As in 0026, with that.
+create or replace function app.consume(p_batch uuid, p_qty numeric, p_kind text DEFAULT 'use'::text, p_reason text DEFAULT NULL::text)
+ RETURNS numeric
+ LANGUAGE plpgsql
+as $$
+declare
+  b app.stock_batches;
+  p app.products;
+  v_qty numeric;
+  v_value bigint;
+begin
+  if p_kind not in ('use', 'discard') then raise exception 'kind must be use or discard' using errcode = '22023'; end if;
+  select * into b from app.stock_batches where id = p_batch and status = 'active' for update;
+  if not found then raise exception 'batch not found' using errcode = '42501'; end if;
+  v_qty := least(coalesce(p_qty, b.qty_left), b.qty_left);
+  if v_qty <= 0 then raise exception 'quantity must be above zero' using errcode = '22023'; end if;
+  -- The price of what was left before, minus that of what is left now.
+  v_value := case when b.total_minor is null then null
+                  else round(b.total_minor * b.qty_left / b.qty_initial) - round(b.total_minor * (b.qty_left - v_qty) / b.qty_initial) end;
+
+  update app.stock_batches
+  set qty_left = qty_left - v_qty,
+      status = case when qty_left - v_qty > 0 then 'active' when p_kind = 'discard' then 'discarded' else 'finished' end
+  where id = p_batch;
+  insert into app.stock_movements (batch_id, kind, qty, value_minor, reason)
+  values (p_batch, p_kind, -v_qty, v_value, p_reason);
+
+  select * into p from app.products where id = b.product_id;
+  if p.track_mode = 'stock' and p.min_qty is not null
+     and app.product_on_hand(p.id) < p.min_qty
+     and not exists (select 1 from app.shopping_items s where s.product_id = p.id and s.done_at is null) then
+    perform app.add_low_stock(p.id);
+  end if;
+
+  return b.qty_left - v_qty;
+end
+$$;
+
 -- ---------- details for chosen people ----------
 -- Being chosen counts only while they can see the entry itself.
 create or replace function app.can_see_details(p_entry uuid) returns boolean
