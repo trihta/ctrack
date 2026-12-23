@@ -87,6 +87,7 @@ services:
       CTRACK_BACKUP_CS: Host=postgres;Database=ctrack;Username=postgres;Password=${POSTGRES_PASSWORD}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       CTRACK_FILES_PATH: /data/files
+      CTRACK_FILES_KEY: ${CTRACK_FILES_KEY:-}   # goes into the encrypted copy, so that it can be restored
     volumes:
       - backups:/data/backups
       - files:/data/files:ro

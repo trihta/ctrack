@@ -123,6 +123,14 @@ jobs:
           # Unpacks over the old build, then deletes stale files; fails if a file of the build is missing.
           scp built/web.tgz deploy/unpack-web.sh "$TARGET:/opt/ctrack/"
           ssh "$TARGET" 'cd /opt/ctrack && bash unpack-web.sh web.tgz web && rm -f web.tgz'
+      - name: Add missing settings
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        # Makes what a new version needs and the server can make itself, such as the key for documents. An earlier version has no such script.
+        run: |
+          [ -f deploy/ensure-settings.sh ] || exit 0
+          scp deploy/ensure-settings.sh "$TARGET:/opt/ctrack/"
+          ssh "$TARGET" 'bash /opt/ctrack/ensure-settings.sh'
       - name: Pull and restart
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
