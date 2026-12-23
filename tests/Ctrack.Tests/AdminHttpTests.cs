@@ -159,7 +159,7 @@ public partial class AdminHttpTests
         Assert.Contains("value=\"50\"", await (await client.GetAsync("/Files")).Content.ReadAsStringAsync());
 
         // Which builds are in use: sums, the server's own, and the rules.
-        await Q.Exec(factory.Db.ConnectionString("super"), null, "insert into app.ocr_agents (owner_id, name, token_hash, version, last_seen_at) select id, 'Ana''s PC', 'x', '0.2.0', now() from app.users");
+        await Q.Exec(factory.Db.ConnectionString("super"), null, "insert into app.ocr_agents (owner_id, name, token_hash, version, last_seen_at) select id, 'Ana''s PC', 'x', '0.2.0', now() from app.users where email = 'ana@example.com'");
         var versions = await (await client.GetAsync("/Versions")).Content.ReadAsStringAsync();
         foreach (var text in new[] { "development build", Ctrack.Core.Schema.Newest, "1 computer, version 0.2.0", "update available", "Agent - Backup" }) Assert.Contains(text, versions);
         foreach (var text in new[] { "s PC", "ana@", "database is newer" }) Assert.DoesNotContain(text, versions);

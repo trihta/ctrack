@@ -5,7 +5,6 @@
 - A program that is too old for the server says so. Receipts wait until it is replaced, nothing is lost. What is out there now keeps working.
 - Backups say which server they need, so that a copy isn't put back into one that is too old for it.
 - **If you run a server:** admin console › Versions shows the server's build, the database, and how many computers run which build of the agents. Going back to an earlier release takes its number, like 101. Publishing an agent is ticking a box; the number comes by itself (docs/versions.md).
-- **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
 - Adding and editing work the same way everywhere: the button is in the top right corner of the page, and the form opens beside the list. Escape or Cancel closes it.
 - The panel with the form is wider on big screens. Drag its left edge to change the width; cTrack remembers it in this browser. A double-click on the edge gives the usual width back.
 - Long lists have pages of 25, 50 or 100 rows. Search, filters and sums still cover everything. All your scanned receipts can be reached now, not only the newest 50.
