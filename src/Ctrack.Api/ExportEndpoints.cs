@@ -64,6 +64,11 @@ public static class ExportEndpoints
             from app.forecasts f join app.forecast_rows r on r.forecast_id = f.id cross join unnest(r.amounts) with ordinality p(minor, n)
             left join app.categories k on k.id = r.category_id left join app.accounts a on a.id = r.account_id where own(f) order by f.starts_on, f.id, r.kind desc, r.id, p.n
             """),
+        ("loans", """
+            select a.name as loan, a.currency::text as currency, app.loan_owed(a.id) * 0.01 as owed, t.kind, r.valid_from as "rateFrom", r.rate as "ratePerYear", p.first_due as "nextDue", p.last_due as "lastDue"
+            from app.loan_terms t join app.accounts a on a.id = t.account_id join app.loan_rates r on r.account_id = t.account_id
+            left join lateral (select min(r_due) as first_due, max(r_due) as last_due from app.loan_plan(a.id)) p on true where own(a) order by a.name, r.valid_from
+            """),
         ("categories", """
             select name, kind, grp as "group", archived from app.categories where own(categories) order by kind, name
             """),
@@ -72,7 +77,7 @@ public static class ExportEndpoints
             """),
         ("assets", """
             select i.name, i.category, i.status, p.name as "partOf", l.name as location, i.purchased_on as "purchasedOn", i.purchase_minor * 0.01 as "purchasePrice", i.currency::text as currency,
-                   app.asset_value(i.id) * 0.01 as value, i.warranty_until as "warrantyUntil", i.serial, i.sold_on as "soldOn", i.sold_minor * 0.01 as "soldFor", i.notes
+                   app.asset_value(i.id) * 0.01 as value, i.valuation as "valueChange", i.yearly_change as "percentAYear", i.useful_life_months as "monthsOfUse", i.current_value_minor * 0.01 as "enteredValue", i.value_as_of as "enteredValueOf", i.warranty_until as "warrantyUntil", i.serial, i.sold_on as "soldOn", i.sold_minor * 0.01 as "soldFor", i.notes
             from app.items i left join app.items p on p.id = i.parent_id left join app.locations l on l.id = i.location_id where own(i) order by i.name
             """),
         ("items", """
@@ -142,6 +147,9 @@ public static class ExportEndpoints
         ("forecasts", "own(x)"),
         ("forecast_accounts", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
         ("forecast_rows", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
+        ("loan_terms", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
+        ("loan_rates", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
+        ("loan_payments", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("receipts", "x.created_by = @me"),
         ("receipt_lines", "exists (select 1 from app.receipts r where r.id = x.receipt_id and r.created_by = @me)"),
         ("receipt_scans", "x.created_by = @me"),
@@ -201,8 +209,11 @@ public static class ExportEndpoints
         }
     }
 
-    /// <summary>Columns that name an entry in records whose rows are not hidden with that entry.</summary>
-    private static readonly (string Table, string Column)[] EntryColumns = [("items", "purchase_entry_id"), ("items", "sold_entry_id"), ("recurring_costs", "paid_entry_id")];
+    /// <summary>Columns that name an entry, an account or an asset the person may not see, in records they do see; and who may see it.</summary>
+    private static readonly (string Table, string Column, string Seen)[] NamingColumns = [
+        ("items", "purchase_entry_id", "app.can_see_details($)"), ("items", "sold_entry_id", "app.can_see_details($)"), ("items", "loan_account_id", "app.member_role($) is not null"),
+        ("recurring_costs", "paid_entry_id", "app.can_see_details($)"), ("loan_payments", "principal_entry_id", "app.can_see_details($)"), ("loan_payments", "interest_entry_id", "app.can_see_details($)"),
+        ("loan_terms", "pay_account_id", "app.member_role($) is not null"), ("loan_terms", "item_id", "exists (select 1 from app.items i where i.id = $)")];
 
     private static async Task WriteRawAsync(ZipArchive zip, NpgsqlConnection c, NpgsqlTransaction t, Guid me)
     {
@@ -211,7 +222,7 @@ public static class ExportEndpoints
             // One row per line. The names come from the list above, never from a request.
             await using var w = new StreamWriter(zip.CreateEntry($"restore/{table}.jsonl").Open(), new UTF8Encoding(false));
             // Nor which entry something was bought, sold or paid with, when the person may not see that entry.
-            var hide = string.Concat(EntryColumns.Where(x => x.Table == table).Select(x => $" - case when x.{x.Column} is null or app.can_see_details(x.{x.Column}) then '' else '{x.Column}' end"));
+            var hide = string.Concat(NamingColumns.Where(n => n.Table == table).Select(n => $" - case when x.{n.Column} is null or {n.Seen.Replace("$", $"x.{n.Column}")} then '' else '{n.Column}' end"));
             await using var r = await Cmd(c, t, Expand(table == "entries"
                 // The bank's reference is not among what others may see of an entry.
                 ? $"select (to_jsonb(x) - case when x.created_by = @me then '' else 'source_ref' end)::text from app.entries x where {where}"

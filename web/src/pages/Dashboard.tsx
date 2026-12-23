@@ -149,8 +149,8 @@ function ComingUp() {
       <div className="scroll">
         <table>
           <tbody>
-            {due.slice(0, 5).map(({ plan, on }) => (
-              <tr key={plan.id + on}><td className="nowrap">{date(on)}{on < today() && <span className="neg small"> late</span>}</td><td><b>{plan.name}</b></td><td className="num">{money(plan.expectedMinor, plan.currency)}</td></tr>
+            {due.slice(0, 5).map(({ plan, on, minor }) => (
+              <tr key={plan.id + on}><td className="nowrap">{date(on)}{on < today() && <span className="neg small"> late</span>}</td><td><b>{plan.name}</b></td><td className="num">{money(minor, plan.currency)}</td></tr>
             ))}
           </tbody>
           <tfoot><tr><th scope="row" colSpan={2}>Due in 30 days{due.length > 5 ? `, ${due.length} payments` : ""}</th><td className="num">{sumDue(due)}</td></tr></tfoot>

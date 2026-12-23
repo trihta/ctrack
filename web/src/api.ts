@@ -67,6 +67,7 @@ export interface Entry {
   /** Transfers between currencies: what arrived, in the other account's currency. */
   toAmountMinor: number | null;
   /** Income that lowers the spending. */ refund: boolean;
+  /** Half of a loan's instalment: deleting it deletes the other half too. */ loanPart: boolean;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;
@@ -92,13 +93,25 @@ export interface Item extends Home {
   valueMinor: number | null; monthlyCostMinor: number; totalCostMinor: number; leftOut: string[];
 }
 export interface ItemDetail {
-  item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null };
-  costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[] };
+  item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null; residualMinor: number; yearlyChange: number | null; currentValueMinor: number | null; valueAsOf: string | null;
+    sharedAccountId: string | null; locationId: string | null; purchaseEntryId: string | null; loanAccountId: string | null; canEdit: boolean };
+  costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[];
+    /** monthlyMinor is these two together. */ lostMonthlyMinor: number; otherMonthlyMinor: number; gainedMinor: number };
   children: { id: string; name: string; status: string }[];
   attachedCosts: { entryId: string; occurredOn: string; amountMinor: number; currency: string; payee: string | null; category: string | null; item: string; itemId: string;
     /** Already counted through the price, or the sale, typed on the asset. */ isPurchase: boolean; isSale: boolean; canBePurchase: boolean }[];
   recurring: Recurring[];
+  loans: { accountId: string; name: string; currency: string; owedMinor: number; interestPaidMinor: number }[];
+  /** The value less what is owed; null without a loan or a rate. */ yoursMinor: number | null;
 }
+export interface LoanDetail {
+  loan: { id: string; name: string; currency: string; owedMinor: number; canEdit: boolean; hasTerms: boolean; kind: "annuity" | "principal" | null; payAccountId: string | null; categoryId: string | null; itemId: string | null; itemName: string | null };
+  plan: { dueOn: string; rate: number; interestMinor: number; principalMinor: number; instalmentMinor: number; leftMinor: number }[];
+  rates: { from: string; rate: number }[];
+  /** paidMinor and interestMinor in the currency of the account it was paid from. hidden: that account isn't shared with the person. */
+  payments: { dueOn: string; paidOn: string; principalMinor: number | null; paidCurrency: string; paidMinor: number; interestMinor: number | null; interestInLoanMinor: number; hidden: boolean; mine: boolean }[];
+}
+export interface LoanPreview { months: number | null; instalmentMinor: number; lastDue: string | null; interestMinor: number; note: string | null }
 export interface Recurring {
   id: string; name: string; kind: string; intervalUnit: string; intervalCount: number; nextDue: string;
   daysLeft?: number; expectedMinor: number | null; currency?: string; itemName?: string | null; productName?: string | null;
@@ -108,6 +121,7 @@ export interface Planned extends Home {
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null;
   /** The day of the month it returns to after a shorter one. */ dueDay: number;
   /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null;
+  /** Only on a loan's instalment, whose amounts are not all the same: the next year's. */ series?: { on: string; minor: number }[]; interestMinor?: number;
   accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
 }

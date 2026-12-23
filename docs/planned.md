@@ -8,7 +8,7 @@ Last updated: 2026-12-23
 
 Rows of `app.recurring_costs` with `kind = 'cost'`; `interval_unit` null means one-off. They follow the usual sharing rules (owner, or a community). Costs attached to an asset show up here too.
 
-- `to_account_id`: a loan account. Paying is then a transfer to it, and Planned shows the loan with its outstanding amount.
+- `to_account_id`: a loan account without interest. Paying is then a transfer to it, and Planned shows the loan with its outstanding amount. Loans with a plan ([loans.md](loans.md)) bring their instalments themselves; they are no rows here.
 - `iban`, `reference`: from a payment slip. Together with the amount they recognise the same bill, also after it was paid. Without a real reference (`SI99` or none) the due date must match too.
 - `paid_on`, `paid_entry_id`: when a one-off was paid and by which entry. A paid one-off is inactive and no longer listed.
 

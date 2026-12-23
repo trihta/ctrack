@@ -202,7 +202,7 @@ export function Ledger() {
 
 const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"],
   // An entry takes its receipt and stock with it, and counts for the assets it is attached to.
-  ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"]];
+  ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"], ["loan"], ["planned"]];
 
 function Refund({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return <label className="check wide"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />Refund: money back for something I bought. It lowers spending instead of counting as income.</label>;
@@ -268,7 +268,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         <button className="primary" type="submit" disabled={save.isPending}>Save changes</button>
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="button" className="danger" disabled={remove.isPending} onClick={() => {
-          if (window.confirm("Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose });
+          if (window.confirm(entry.loanPart ? "Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again." : "Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose });
         }}>Delete</button>
       </div>
       <Attached kind="entry" id={entry.id} />

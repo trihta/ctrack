@@ -9,10 +9,12 @@ namespace Ctrack.Api;
 
 public sealed record LocationTypeBody(string Name, Guid? CommunityId);
 public sealed record NewLocation(string Name, Guid? TypeId, Guid? SharedAccountId, Guid? CommunityId = null);
+/// <param name="Valuation">manual: the last value entered, else the price; linear: evenly down to ResidualMinor over UsefulLifeMonths; yearly: by YearlyChange percent a year.</param>
+/// <param name="CurrentValueMinor">What it was worth on ValueAsOf (left out: today), when somebody knows better than the calculation.</param>
 public sealed record ItemBody(string Name, string? Category, Guid? SharedAccountId, Guid? ParentId, Guid? LocationId,
     DateOnly? PurchasedOn, long? PurchaseMinor, string? Currency, Guid? PurchaseEntryId, string? Valuation,
     long? CurrentValueMinor, int? UsefulLifeMonths, long? ResidualMinor, DateOnly? WarrantyUntil, string? Serial,
-    Guid? LoanAccountId, string? Notes, Guid? CommunityId = null);
+    Guid? LoanAccountId, string? Notes, Guid? CommunityId = null, DateOnly? ValueAsOf = null, decimal? YearlyChange = null);
 public sealed record SellBody(DateOnly SoldOn, long SoldMinor, Guid? SoldEntryId, string? Status);
 public sealed record ItemLink(Guid ItemId, long? ShareMinor);
 public sealed record LinksBody(ItemLink[] Links);
@@ -146,8 +148,9 @@ public static partial class InventoryEndpoints
                        i.community_id as "communityId", (i.owner_id is null) as "communityOwned", (i.owner_id = app.current_user_id()) is true as mine,
                        i.location_id as "locationId", i.purchased_on as "purchasedOn", i.purchase_minor as "purchaseMinor",
                        i.currency, coalesce(app.purchase_entry(i.id), case when app.can_see_details(i.purchase_entry_id) then i.purchase_entry_id end) as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
-                       i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor",
-                       i.warranty_until as "warrantyUntil", i.serial, i.loan_account_id as "loanAccountId",
+                       i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor", i.yearly_change as "yearlyChange", i.value_as_of as "valueAsOf",
+                       app.can_edit_shared(i.owner_id, i.shared_account_id, i.community_id) is true as "canEdit",
+                       i.warranty_until as "warrantyUntil", i.serial, case when app.member_role(i.loan_account_id) is not null then i.loan_account_id end as "loanAccountId",
                        i.sold_on as "soldOn", i.sold_minor as "soldMinor", i.notes
                 from app.items i where i.id = @id
                 """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
@@ -156,7 +159,8 @@ public static partial class InventoryEndpoints
             var costs = await Cmd(c, t, """
                 select purchase_minor as "purchaseMinor", attached_minor as "attachedMinor", attached_12m_minor as "attached12mMinor",
                        monthly_12m_minor as "monthlyMinor", sold_minor as "soldMinor", total_cost_minor as "totalCostMinor",
-                       value_minor as "valueMinor", left_out as "leftOut", old_rates as "oldRates"
+                       value_minor as "valueMinor", left_out as "leftOut", old_rates as "oldRates",
+                       lost_monthly_minor as "lostMonthlyMinor", other_monthly_minor as "otherMonthlyMinor", gained_minor as "gainedMinor"
                 from app.item_costs(@id)
                 """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
 
@@ -191,19 +195,33 @@ public static partial class InventoryEndpoints
                 from app.recurring_costs where item_id = @id and active order by next_due
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
 
-            return Results.Ok(new { item, costs, children, attachedCosts, recurring });
+            // Loans that paid for it, for who sees them. "yours": the value less what is owed, in the asset's currency.
+            var loans = await Cmd(c, t, """
+                select a.id as "accountId", a.name, a.currency::text as currency, -app.balance_before(a.id, current_date + 1) as "owedMinor",
+                       round(app.convert(-app.balance_before(a.id, current_date + 1), a.currency::text, i.currency::text, current_date))::bigint as "owedInItsMinor",
+                       (select coalesce(sum(round(x.amount_minor * coalesce(e.to_amount_minor::numeric / e.amount_minor, app.convert(1, x.currency::text, a.currency::text, x.occurred_on), 1))), 0)::bigint
+                        from app.loan_payments p join app.entries x on x.id = p.interest_entry_id left join app.entries e on e.id = p.principal_entry_id
+                        where p.account_id = a.id and x.occurred_on <= current_date) as "interestPaidMinor"
+                from app.items i join app.accounts a on a.type = 'loan' and (a.id = i.loan_account_id or a.id in (select account_id from app.loan_terms where item_id = i.id))
+                where i.id = @id order by a.name
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+            var value = costs?["valueMinor"] as long?;
+            var yours = value is not null && loans.Count > 0 && loans.All(l => l["owedInItsMinor"] is long) ? value - loans.Sum(l => (long)l["owedInItsMinor"]!) : null;
+
+            return Results.Ok(new { item, costs, children, attachedCosts, recurring, loans, yoursMinor = yours });
         }));
 
         api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            if (Problem(b) is { } problem) return Results.BadRequest(problem);
             if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
             var cmd = ItemParams(Cmd(c, t, """
                 insert into app.items (owner_id, shared_account_id, community_id, parent_id, name, category, location_id, purchased_on,
                     purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
-                    useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes)
+                    useful_life_months, residual_minor, warranty_until, serial, loan_account_id, notes, yearly_change)
                 values (@me, @shared, @community, @parent, @name, @category, @location, @purchasedOn, @purchase, coalesce(@currency, app.my_currency()), case when app.can_see_details(@entry) then @entry end,
-                    @valuation, @value, case when @value is null then null else current_date end,
-                    @life, @residual, @warranty, @serial, @loan, @notes)
+                    @valuation, @value, case when @value is null then null else coalesce(@asOf, current_date) end,
+                    @life, @residual, @warranty, @serial, @loan, @notes, @yearly)
                 returning id
                 """), b).P("me", ctx.User.UserId(), NpgsqlDbType.Uuid);
             var id = await cmd.ExecuteScalarAsync();
@@ -213,6 +231,7 @@ public static partial class InventoryEndpoints
 
         api.MapPut("/items/{id:guid}", (Guid id, ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
+            if (Problem(b) is { } problem) return Results.BadRequest(problem);
             if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
             var n = await ItemParams(Cmd(c, t, """
                 update app.items set shared_account_id = @shared, community_id = @community, parent_id = @parent, name = @name, category = @category,
@@ -220,9 +239,9 @@ public static partial class InventoryEndpoints
                     -- One that the person can't see stays, and they can't name one either.
                     purchase_entry_id = case when purchase_entry_id is not null and not app.can_see_details(purchase_entry_id) then purchase_entry_id
                                              when app.can_see_details(@entry) then @entry end, valuation = @valuation,
-                    value_as_of = case when @value is distinct from current_value_minor then current_date else value_as_of end,
+                    value_as_of = case when @value is null then null when @asOf is not null then @asOf when @value is distinct from current_value_minor then current_date else value_as_of end,
                     current_value_minor = @value, useful_life_months = @life, residual_minor = @residual,
-                    warranty_until = @warranty, serial = @serial, loan_account_id = @loan, notes = @notes
+                    warranty_until = @warranty, serial = @serial, loan_account_id = case when @loan is null and app.member_role(loan_account_id) is null then loan_account_id else @loan end, notes = @notes, yearly_change = @yearly
                 where id = @id
                 """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
@@ -635,7 +654,16 @@ public static partial class InventoryEndpoints
         .P("value", b.CurrentValueMinor, NpgsqlDbType.Bigint).P("life", b.UsefulLifeMonths, NpgsqlDbType.Integer)
         .P("residual", b.ResidualMinor ?? 0, NpgsqlDbType.Bigint).P("warranty", b.WarrantyUntil, NpgsqlDbType.Date)
         .P("serial", b.Serial, NpgsqlDbType.Text).P("loan", b.LoanAccountId, NpgsqlDbType.Uuid)
-        .P("notes", b.Notes, NpgsqlDbType.Text);
+        .P("notes", b.Notes, NpgsqlDbType.Text).P("asOf", b.ValueAsOf, NpgsqlDbType.Date).P("yearly", b.YearlyChange, NpgsqlDbType.Numeric);
+
+    private static string? Problem(ItemBody b) =>
+        string.IsNullOrWhiteSpace(b.Name) ? "Name is required"
+        : b.PurchaseMinor < 0 || b.CurrentValueMinor < 0 || b.ResidualMinor < 0 ? "An amount can't be below zero"
+        : b.CurrentValueMinor is not null && b.ValueAsOf > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) ? "The day of the value is still to come"
+        : b.Valuation is not (null or "manual" or "linear" or "yearly" or "none") ? "Unknown way to value it"
+        : b.Valuation == "linear" && (b.PurchaseMinor is null || b.PurchasedOn is null || b.UsefulLifeMonths is null or < 1) ? "To lose value evenly it needs a price, the day it was bought and how long it is used"
+        : b.Valuation == "yearly" && b.YearlyChange is null or < -100 or > 100 ? "Enter by how many % a year the value changes, from -100 to 100"
+        : b.Valuation == "yearly" && b.CurrentValueMinor is null && (b.PurchaseMinor is null || b.PurchasedOn is null) ? "To change by % a year it needs a price and the day it was bought, or what it is worth today" : null;
 
     private static NpgsqlCommand ProductParams(NpgsqlCommand cmd, ProductBody b) => cmd
         .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid)

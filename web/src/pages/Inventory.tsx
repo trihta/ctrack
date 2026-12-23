@@ -4,8 +4,8 @@ import { useState } from "react";
 import { api, type Item, type ItemDetail } from "../api";
 import { amountProblem, date, money, parseMoney, today } from "../format";
 import { createIn, startHome } from "../home";
-import { CurrencySelect } from "../CurrencySelect";
-import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { ItemForm } from "../ItemForm";
+import { Empty, ErrorText, Field, GiveTo, Loading, Money, Section, useAction, useHomeName } from "../ui";
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
@@ -43,67 +43,18 @@ export function Inventory() {
           ) : <Empty>No assets yet. Add your apartment, car or appliances, then attach costs to them.</Empty>}
           <NewItem items={items.data ?? []} />
         </Section>
-        {selected ? <ItemPanel id={selected} /> : <Section title="Details"><p className="muted">Choose an item to see its costs.</p></Section>}
+        {selected ? <ItemPanel key={selected} id={selected} items={items.data ?? []} /> : <Section title="Details"><p className="muted">Choose an item to see its costs.</p></Section>}
       </div>
     </main>
   );
 }
 
 function NewItem({ items }: { items: Item[] }) {
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [parentId, setParentId] = useState("");
-  const [purchasedOn, setPurchasedOn] = useState(today());
-  const [price, setPrice] = useState("");
-  const [life, setLife] = useState("");
-  const [wrong, setWrong] = useState("");
-  const defaults = useDefaults();
-  const [currency, setCurrency] = useState(defaults.defaultCurrency);
-  const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
-  const create = useAction((b: object) => createIn("item", "/api/items", b, community), [["items"], ["networth"]]);
-  return (
-    <details className="card">
-      <summary><b>Add an item</b></summary>
-      <form
-        className="fields"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const months = parseInt(life, 10);
-          const purchaseMinor = price.trim() ? parseMoney(price) : null;
-          if (price.trim() && (purchaseMinor === null || purchaseMinor < 0)) return setWrong(amountProblem(price));
-          if (months > 0 && purchaseMinor === null) return setWrong("A value that drops evenly needs the price");
-          setWrong("");
-          create.mutate(
-            {
-              name, category, parentId: parentId || null, purchasedOn, purchaseMinor, currency,
-              valuation: months > 0 ? "linear" : "manual", usefulLifeMonths: months > 0 ? months : null,
-            },
-            { onSuccess: () => { setName(""); setPrice(""); setLife(""); } },
-          );
-        }}
-      >
-        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Apartment, Fridge…" /></Field>
-        <Field label="Category"><input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="property" /></Field>
-        <Field label="Inside">
-          <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
-            <option value="">—</option>
-            {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Bought on"><input type="date" value={purchasedOn} onChange={(e) => setPurchasedOn(e.target.value)} /></Field>
-        <Field label="Price"><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
-        <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
-        <Field label="Lifetime (months)"><input inputMode="numeric" value={life} onChange={(e) => setLife(e.target.value)} placeholder="value drops evenly" /></Field>
-        <ShareSelect value={community} onChange={setCommunity} />
-        <button className="primary" disabled={create.isPending}>Add</button>
-      </form>
-      {wrong && <p className="error">{wrong}</p>}
-      <ErrorText error={create.error} />
-    </details>
-  );
+  return <details className="card"><summary><b>Add an item</b></summary><ItemForm items={items} /></details>;
 }
 
-function ItemPanel({ id }: { id: string }) {
+function ItemPanel({ id, items }: { id: string; items: Item[] }) {
+  const [editing, setEditing] = useState(false);
   const detail = useQuery({ queryKey: ["item", id], queryFn: () => api.get<ItemDetail>(`/api/items/${id}`) });
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("month");
@@ -117,16 +68,26 @@ function ItemPanel({ id }: { id: string }) {
   const home = useHomeName();
 
   if (detail.isLoading || !detail.data) return <Section title="Details"><Loading /></Section>;
-  const { item, costs, attachedCosts, recurring, children } = detail.data;
+  const { item, costs, attachedCosts, recurring, children, loans, yoursMinor } = detail.data;
   const show = (minor: number) => money(minor, item.currency);
   return (
-    <Section title={item.name}>
-      <div className="metrics">
-        <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div></div>
-        <div><span className="muted small">Per month (12 m)</span><div className="num">{show(costs.monthlyMinor)}</div></div>
+    <Section title={item.name} actions={item.canEdit && item.status === "active" && <button type="button" className="small" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit"}</button>}>
+      {editing && <div className="card"><ItemForm item={item} items={items} onClose={() => setEditing(false)} /></div>}
+      <div className="metrics two">
+        <div><span className="muted small">Value</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div>
+          {costs.gainedMinor > 0 && <span className="pos small">{show(costs.gainedMinor)} gained since bought</span>}</div>
+        <div><span className="muted small">Cost per month</span><div className="num">{show(costs.monthlyMinor)}</div>
+          {costs.lostMonthlyMinor > 0 && <span className="muted small">{show(costs.lostMonthlyMinor)} of it value lost</span>}</div>
         <div><span className="muted small">Total cost of owning</span><div className="num">{show(costs.totalCostMinor)}</div></div>
         <div><span className="muted small">Bought</span><div className="num">{date(item.purchasedOn)}</div></div>
       </div>
+      {loans.length > 0 && (
+        <div className="metrics">
+          <div><span className="muted small">Owed</span>{loans.map((l) => <div key={l.accountId} className="num">{money(l.owedMinor, l.currency)}<span className="muted small"> {l.name}</span></div>)}</div>
+          {yoursMinor !== null && <div><span className="muted small">Yours</span><div className={`num${yoursMinor < 0 ? " neg" : ""}`}>{show(yoursMinor)}</div><span className="muted small">value less what is owed</span></div>}
+          {loans.some((l) => l.interestPaidMinor > 0) && <div><span className="muted small">Interest paid</span>{loans.filter((l) => l.interestPaidMinor > 0).map((l) => <div key={l.accountId} className="num">{money(l.interestPaidMinor, l.currency)}</div>)}<span className="muted small">not in the costs</span></div>}
+        </div>
+      )}
       {costs.leftOut.length > 0 && <p className="warn">Without what was paid in {costs.leftOut.join(", ")}: there is no exchange rate for it.</p>}
       {costs.oldRates.length > 0 && <p className="muted small">{costs.oldRates.join(", ")} is converted at an old rate, because no newer one is published.</p>}
       <p className="muted">Belongs to: {home(item)}</p>

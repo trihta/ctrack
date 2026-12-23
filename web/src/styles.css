@@ -131,6 +131,10 @@ form.inline, .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: f
 .f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 150px; }
 .f.wide { flex: 2 1 260px; }
 .card > .f { flex: none; }
+.wide-line { flex: 1 1 100%; }
+details > summary { cursor: pointer; }
+.plan { max-height: 420px; overflow-y: auto; }
+@media (max-width: 640px) { .plan table { font-size: 13px; } .plan th, .plan td { padding-left: 5px; padding-right: 5px; } }
 input[type="file"] { padding: 9px 12px; }
 label.check { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 input, select, textarea { font: inherit; font-size: 15px; color: var(--ink); min-height: 44px; border: 1px solid var(--edge); border-radius: 6px; padding: 0 12px; background: #fff; width: 100%; }
@@ -201,6 +205,7 @@ tr.clickable:hover, tr.selected { background: var(--green-soft); }
 .code { font: 600 32px/1.1 "Space Grotesk", monospace; letter-spacing: 2px; }
 pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 14px; margin: 0; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.metrics.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .metrics > div { background: #f6f8f7; border-radius: 10px; padding: 10px 12px; }
 .metrics .num { font-size: 22px; }
 .receipt-img { align-self: flex-start; /* never stretched: digits must look as printed */ max-width: 100%; max-height: 560px; border: 1px solid var(--line); border-radius: 10px; }

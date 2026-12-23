@@ -9,6 +9,7 @@ import { communityOf, createIn, saveIn, settle, startHome } from "../home";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
 import { Icon } from "../icons";
+import { PayPlanned } from "../loans";
 import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
 import { Empty, ErrorText, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
@@ -41,7 +42,8 @@ export function Planned() {
   const overdue = list.filter((p) => p.nextDue < today());
   const close = () => setPanel(null);
   const name = (id: string | null) => accounts.data?.find((a) => a.id === id)?.name;
-  const belongs = (p: Plan) => name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
+  const owed = Object.entries(loans.reduce<Record<string, number>>((t, a) => ({ ...t, [a.currency]: (t[a.currency] ?? 0) + Math.max(-a.balanceMinor, 0) }), {}));
+  const belongs = (p: Plan) => p.series ? p.itemName ?? "" : name(p.toAccountId) ?? p.itemName ?? categories.data?.find((c) => c.id === p.categoryId)?.name ?? "";
 
   return (
     <main className="page">
@@ -50,10 +52,10 @@ export function Planned() {
         <button type="button" className="primary" onClick={() => { setBills([]); setPanel({ kind: "new" }); }}><Icon name="plus" size={16} />New planned cost</button>
       </div>
       <div className="stats">
-        <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue })))}</b></div>
+        <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
         <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
         <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Loans outstanding</span><b>{loans.length ? loans.map((a) => money(Math.max(-a.balanceMinor, 0), a.currency)).join(" + ") : "—"}</b></div>
+        <div><span>Loans outstanding</span><b>{owed.length ? owed.map(([currency, minor]) => money(minor, currency)).join(" + ") : "—"}</b></div>
       </div>
 
       {list.some((p) => p.expectedMinor === null) && <p className="muted small">Without those that have no amount: {list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", ")}.</p>}
@@ -68,7 +70,7 @@ export function Planned() {
                   {list.map((p) => (
                     <tr key={p.id} className={chosen?.id === p.id ? "selected" : undefined}>
                       <td className="nowrap">{date(p.nextDue)}{p.daysLeft < 0 && <div className="neg small">{-p.daysLeft} {p.daysLeft === -1 ? "day" : "days"} late</div>}{p.daysLeft === 0 && <div className="warn small">Today</div>}</td>
-                      <td><b>{p.name}</b>{p.note && <div className="muted small">{p.note}</div>}</td>
+                      <td><b>{p.name}</b>{p.interestMinor !== undefined && p.interestMinor !== null && <div className="muted small">{money(p.interestMinor, p.currency)} of it interest</div>}{p.note && <div className="muted small">{p.note}</div>}</td>
                       <td className="hide-sm muted">{repeats(p)}</td>
                       <td className="hide-sm muted">{belongs(p)}</td>
                       <td className="hide-sm muted">{home(p)}</td>
@@ -76,7 +78,7 @@ export function Planned() {
                       <td className="right actions">
                         {p.canEdit && <>
                           <button type="button" className="small" aria-label={`Pay ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>Pay</button>
-                          <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>
+                          {!p.series && <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>}
                         </>}
                       </td>
                     </tr>
@@ -94,7 +96,7 @@ export function Planned() {
                   <tbody>
                     {loans.map((a) => {
                       const next = list.find((p) => p.toAccountId === a.id);
-                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">Add the instalment as a planned cost</span>}</td></tr>;
+                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">Add its interest and instalments under Accounts</span>}</td></tr>;
                     })}
                   </tbody>
                 </table>
@@ -107,6 +109,7 @@ export function Planned() {
           <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []}
             onNext={() => setBills(bills.slice(1))} />
         ) : panel?.kind === "new" ? <PlanForm accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
+          : chosen?.series ? <div className="panel"><PayPlanned key={chosen.id + chosen.nextDue} plan={chosen} onClose={close} /></div>
           : chosen && panel?.kind === "edit" ? <PlanForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} />
           : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null}
       </div>
@@ -156,7 +159,9 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const [note, setNote] = useState(plan?.note ?? "");
   const [community, setCommunity] = useState(startHome(plan, defaults.defaultCommunityId));
   const [formError, setFormError] = useState("");
-  const loans = accounts.filter((a) => a.type === "loan");
+  const planned = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Plan[]>("/api/planned") });
+  // The instalments of a loan with a plan are here already.
+  const loans = accounts.filter((a) => a.type === "loan" && (a.id === plan?.toAccountId || !planned.data?.some((p) => p.series && p.id === a.id)));
   const [chosenCurrency, setCurrency] = useState(plan?.currency ?? defaults.defaultCurrency);
   const loanCurrency = accounts.find((a) => a.id === loanId)?.currency;
   const currency = loanCurrency ?? chosenCurrency;

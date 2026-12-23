@@ -46,6 +46,12 @@ export function amountProblem(text: string, otherwise = "Enter an amount, e.g. 1
   return /^-?[\d.,' ]{15,}$/.test(s) ? "The amount is too large" : otherwise;
 }
 
+/** "3,2", "-15" or "3 %" → a number; null if it isn't one. */
+export function parsePercent(text: string): number | null {
+  const s = text.replace(/[\s%]/g, "").replace(/[\u2212\u2013]/g, "-").replace(",", ".");
+  return /^-?\d{1,3}(\.\d{0,4})?$/.test(s) ? Number(s) : null;
+}
+
 /** "2,5" or "2.5" → 2.5; null if it isn't a quantity above zero. */
 export function parseQuantity(text: string): number | null {
   const s = text.trim().replace(",", ".");

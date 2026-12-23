@@ -20,7 +20,7 @@ public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? No
 /// <summary>Details is null when the viewer may only see the amount.</summary>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
     Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details,
-    long? ToAmountMinor, bool Refund);
+    long? ToAmountMinor, bool Refund, bool LoanPart);
 /// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
 /// <param name="Refund">Income only: money that came back, which lowers the spending instead of counting as income.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
@@ -44,6 +44,7 @@ public static class Endpoints
         app.MapProjectEndpoints();
         app.MapDocumentEndpoints();
         app.MapForecastEndpoints();
+        app.MapLoanEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>
         {
@@ -180,7 +181,9 @@ public static class Endpoints
                 await using var cmd = new NpgsqlCommand("""
                     select e.id, e.kind, e.occurred_on, e.amount_minor, e.currency, e.account_id, e.to_account_id,
                            e.created_by, e.visibility, e.source,
-                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund
+                           d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund,
+                           -- Half of a loan's instalment: the other half goes with it.
+                           exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id)
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)
@@ -205,7 +208,7 @@ public static class Endpoints
                     list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
                         r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
                         r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details,
-                        r.IsDBNull(16) ? null : r.GetInt64(16), r.GetBoolean(17)));
+                        r.IsDBNull(16) ? null : r.GetInt64(16), r.GetBoolean(17), r.GetBoolean(18)));
                 }
                 return Results.Ok(list);
             }));

@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Assets: say how the value changes. It stays the same, loses value evenly over the years you use it, or changes by a percentage a year, up or down. If you know better, enter what it is worth. Assets can be changed now, too.
+- An asset's cost per month has the value it loses in it, and is divided by the months you have had it. What it gained since you bought it is shown apart.
+- Loans with interest: enter the rate and how long it runs, or the instalment. cTrack shows the next instalment, the interest still to come and the whole plan. New rates and extra repayments change it.
+- The instalment stands under Planned. Paying it once enters what pays off the loan and the interest. If the bank's letter says something else, correct the interest.
+- An asset with a loan shows what is owed on it and what is yours.
 - **If you run a server: check that the nightly backup is installed.** As `deploy`: `crontab -l` must show `backup.sh`. The setup script could leave the crontab empty, also when it was run again. And the backup failed when `.env` had two admin addresses; `backup.log` then says so.
 - What you have now is what you have today. Entries dated ahead are marked in the ledger and no longer change the balance, the Overview, the costs of an asset or what a project has spent before their day. Where there are some, a small figure says what the balance will be after them.
 - Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.

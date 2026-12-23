@@ -1,6 +1,6 @@
 # Inventory
 Summary: Assets (apartment, car, appliances) with attached costs, recurring costs and value over time; consumables and food as products with stock batches, expiry and waste; receipts with learned line matching; a shared shopping list; price and inflation reports.
-Code: db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql, 0026_calculation_fixes.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Api/ReceiptScanEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, src/Ctrack.Worker/ReceiptRetention.cs
+Code: db/migrations/0004_inventory.sql, db/migrations/0005_receipt_scanning.sql, 0026_calculation_fixes.sql, 0028_assets_and_loans.sql, src/Ctrack.Api/InventoryEndpoints.cs, src/Ctrack.Api/ReceiptScanEndpoints.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, src/Ctrack.Worker/ReceiptRetention.cs
 Related: data-model.md, security-privacy.md, integrations.md
 Last updated: 2026-12-23
 
@@ -12,8 +12,13 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 
 - Nest with `parent_id` (Apartment → Kitchen → Fridge). Costs roll up the tree.
 - Purchase: `purchased_on`, `purchase_minor`, optional `purchase_entry_id`. Sale/disposal: `POST /api/items/{id}/sell` sets status, `sold_minor`, `sold_entry_id`.
-- Value (`app.asset_value`): `manual` (current_value_minor), `linear` (straight-line to `residual_minor` over `useful_life_months`), or `none`. Sold/disposed = 0.
-- `loan_account_id` links a mortgage or car loan account; net worth (`GET /api/networth`) = account balances (loans are negative) + asset values.
+- Value (`app.asset_value`, the only function for it; `app.value_on` for a day), chosen by "How does its value change?":
+  - `manual`: the value entered last (`current_value_minor` of `value_as_of`), else the price.
+  - `linear`: evenly to `residual_minor` over `useful_life_months`. After an appraisal the end of use stays, and the rest is spread over the months left.
+  - `yearly`: by `yearly_change` % a year from the price or the appraisal, by whole months.
+  - `none`: no value (older assets). Sold/disposed = 0. Bought on a day still to come: its price, but not in net worth before that day.
+- Cost per month = value lost per month + the other costs of the last 12 months divided by the months owned in them (a begun one counts). A gain is never set off; it is shown as gained since bought.
+- Loans that paid for it: `loan_terms.item_id` (loans.md), or `loan_account_id` from before. The asset shows what is owed and what is one's own; net worth (`GET /api/networth`) = account balances (loans are negative) + asset values.
 - Warranty end, serial number, location, notes.
 
 ## Attaching costs

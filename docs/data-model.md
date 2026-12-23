@@ -17,6 +17,7 @@ Last updated: 2026-12-22
 - `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates (`exchange_rates`, exchange-rates.md). Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
 - Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
 - Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
+- Loans (`loan_terms`, `loan_rates`, `loan_payments`): loans.md.
 - Forecasts (`forecasts`, `forecast_accounts`, `forecast_rows`): forecasts.md. `categories.monthly_budget_minor` is only read to start one.
 - `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
 - `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
