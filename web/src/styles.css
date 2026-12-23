@@ -375,6 +375,7 @@ pre.cmd { background: #0f1115; color: #e8ebf0; padding: 12px; border-radius: 10p
 .rows .total { width: auto; }
 .rows .what > .small { display: block; }
 .rows select.answer { width: auto; flex: 0 1 auto; min-height: 36px; margin-left: auto; }
+.rows .inrow select { width: 100%; }
 .rows .inrow { flex: 1 1 100%; padding: 4px 0 8px; }
 .kinds button[aria-pressed="true"] { border-color: var(--green); background: var(--green-soft); color: var(--green); }
 .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
