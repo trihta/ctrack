@@ -37,12 +37,13 @@ public sealed partial class SystemBackup(string connectionString, string recipie
         var allowed = false;
         while (!ct.IsCancellationRequested)
         {
-            try
+            // By itself: a backup must never fail because of a page of the console.
+            if (!allowed)
             {
-                if (!allowed) await AllowActivityAsync(connectionString, ct);
-                allowed = true;
-                await RunOnceAsync(ct);
+                try { await AllowActivityAsync(connectionString, ct); allowed = true; }
+                catch (NpgsqlException) { /* the next round tries again; the console says what it can't show */ }
             }
+            try { await RunOnceAsync(ct); }
             // The database restarts or isn't migrated yet: the next round tries again.
             catch (NpgsqlException ex) { log.WriteLine($"The database can't be used now ({ex.SqlState ?? ex.GetType().Name})."); }
             try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }
