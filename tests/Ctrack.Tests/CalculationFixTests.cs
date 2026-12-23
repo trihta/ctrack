@@ -309,7 +309,7 @@ public class CalculationFixTests
             {
                 var month = (await c.GetJsonAsync("/api/reports/cashflow?months=1")).EnumerateArray().Single();
                 Assert.Equal((income, expense), (month.GetProperty("incomeMinor").GetInt64(), month.GetProperty("expenseMinor").GetInt64()));
-                Assert.Equal(102_000, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single().GetProperty("balanceMinor").GetInt64());
+                Assert.Equal(98_000, (await c.GetJsonAsync("/api/accounts")).EnumerateArray().Single().GetProperty("balanceMinor").GetInt64());
             }
         }
         await CheckAsync(100_000, 2_000);
