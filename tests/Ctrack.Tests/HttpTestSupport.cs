@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ctrack.Api;
+using Ctrack.Versions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,7 +21,7 @@ namespace Ctrack.Tests;
 /// test scheme that trusts an X-Test-User header carrying a ctrack user id; everything else
 /// (CSRF check, rate limiting, row-level security) is the production code path.
 /// </summary>
-public sealed class ApiFactory(TestDatabase db, IReadOnlyDictionary<string, string?>? settings = null) : WebApplicationFactory<CsrfHeaderMiddleware>
+public sealed class ApiFactory(TestDatabase db, IReadOnlyDictionary<string, string?>? settings = null, Compatibility? rules = null) : WebApplicationFactory<CsrfHeaderMiddleware>
 {
     public TestDatabase Db => db;
 
@@ -37,6 +38,7 @@ public sealed class ApiFactory(TestDatabase db, IReadOnlyDictionary<string, stri
         });
         builder.ConfigureTestServices(services =>
         {
+            if (rules is not null) services.AddSingleton(rules);
             services.AddAuthentication(o =>
                 {
                     o.DefaultScheme = TestAuthHandler.SchemeName;

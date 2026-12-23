@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using Ctrack.Core;
 using Ctrack.Migrator;
+using Ctrack.Versions;
 
 if (args is ["backup"])
 {
@@ -10,11 +13,33 @@ if (args is ["backup"])
         Environment.GetEnvironmentVariable("CTRACK_BACKUP_PATH") ?? "/data/backups", Console.Out, Environment.GetEnvironmentVariable("CTRACK_FILES_PATH"));
     try { await backup.RunAsync(stop.Token); }
     catch (OperationCanceledException) { }
-    return;
+    return 0;
+}
+
+// What deploy/backup.sh puts beside the parts of the nightly backup.
+if (args is ["manifest"])
+{
+    await using var data = Npgsql.NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS") ?? throw new InvalidOperationException("Set CTRACK_MIGRATOR_CS"));
+    Console.WriteLine(CopyManifest.Of("server", await Migrations.NewestAsync(data, default)).ToJson());
+    return 0;
+}
+
+// Before a restore: can this server take that copy? Its manifest comes in on stdin (docs/operations.md).
+if (args is ["check-copy"])
+{
+    CopyManifest manifest;
+    try { manifest = CopyManifest.Parse(await Console.In.ReadToEndAsync()); }
+    catch (JsonException) { Console.Error.WriteLine("That is not the manifest.json of a cTrack copy."); return 2; }
+    Console.WriteLine($"The copy was made on {manifest.MadeAt:yyyy-MM-dd HH:mm} UTC by server {Build.Name(manifest.ServerBuild)}. This server is {Build.Name(Build.Text)}.");
+    if (manifest.Problem(Schema.Newest, Compatibility.Current.Copies.Format) is { } problem) { Console.WriteLine(problem); return 1; }
+    Console.WriteLine("This server can take it.");
+    return 0;
 }
 
 var connectionString = Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS")
     ?? throw new InvalidOperationException("Set CTRACK_MIGRATOR_CS to the schema owner's connection string");
 var directory = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "migrations");
 
+Console.WriteLine($"cTrack server, {Build.Name(Build.Text)}");
 await Migrations.ApplyAsync(connectionString, directory, Console.Out);
+return 0;

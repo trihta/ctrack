@@ -1,0 +1,42 @@
+@page
+@model VersionsModel
+@using Ctrack.Versions
+@{ ViewData["Title"] = "Versions"; }
+<h1>Versions</h1>
+<p class="muted" style="margin:0 0 24px">Everything that is published gets the next number: the server and the programs for people's computers. A higher number is newer.</p>
+
+<p><b>Server:</b> @Build.Name(Build.Text)@(Build.Date is { } day ? $", {day}" : "")</p>
+@if (!Model.Known) { <p class="warn" role="alert">The database can't be read at the moment.</p> }
+else
+{
+    <p><b>Database:</b> @Model.DatabaseHas</p>
+    @if (Model.DatabaseIsNewer) { <p class="warn" role="alert">The database is newer than this server, which knows it up to @VersionsModel.ServerKnows. That is so after going back to an earlier release, and it works. Backups made since then need the newer server.</p> }
+}
+
+<h2>Programs on people's computers</h2>
+<p class="muted">How many computers were heard from in the last 30 days, never whose. A program that is too old does nothing until it is replaced: receipts wait, and no backups are made.</p>
+<div class="scroll"><table>
+    <thead><tr><th scope="col">Program</th><th scope="col">In use</th><th scope="col">Oldest that works</th><th scope="col">Recommended</th><th scope="col">Newest there is</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr>
+            <td>@row.Rule.Name</td>
+            <td>
+                @foreach (var b in row.Builds)
+                {
+                    <div>@b.Computers @(b.Computers == 1 ? "computer" : "computers"), @b.Build
+                    @if (b.Fit == Fit.UpdateNeeded) { <span class="warn">· update needed</span> }
+                    else if (b.Fit == Fit.UpdateAvailable) { <span class="muted">· update available</span> }
+                    </div>
+                }
+                @if (row.Builds.Count == 0) { <span class="muted">none</span> }
+            </td>
+            <td>@Build.Name(row.Rule.OldestThatWorks)</td>
+            <td>@Build.Name(row.Rule.Recommended) or newer<small>@row.Rule.Why</small></td>
+            <td>@(row.Newest switch { null => "not known", 0 => "none with a number yet", var n => $"build {n}" })</td>
+        </tr>
+    }
+    </tbody>
+</table></div>
+<p class="muted">"Newest there is" is what was published when this server was released; it doesn't look on the internet. Downloads: <a href="@Compatibility.Current.Releases" target="_blank" rel="noreferrer">releases</a></p>

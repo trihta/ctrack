@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using Ctrack.Versions;
 
 namespace Ctrack.ReceiptAgent.Desktop;
 
@@ -77,6 +78,8 @@ public sealed class MainViewModel : Observable
     /// <summary>What came of the last button.</summary>
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public string? FolderWarning { get; }
+    /// <summary>Which build this is, small, at the bottom.</summary>
+    public string About { get; } = $"cTrack Agent - OCR, {Build.Name(Build.Text)}";
     /// <summary>The installed service runs from another folder: neither it nor its state is this folder's.</summary>
     public string? ServiceElsewhere { get => _serviceElsewhere; private set => Set(ref _serviceElsewhere, value); }
     public bool AskingToUnpair { get => _askingToUnpair; private set => Set(ref _askingToUnpair, value); }
@@ -143,6 +146,7 @@ public sealed class MainViewModel : Observable
             : status!.State switch
             {
                 AgentRunner.NoModel => "Receipts wait in cTrack until the local model runs again",
+                AgentRunner.WrongBuild => "Receipts wait in cTrack until this is solved. The agent keeps trying.",
                 "starting" => "Loading the local model, this takes about a minute",
                 "reading" => "Reading a receipt",
                 "paused" => "Paused in cTrack",
@@ -161,7 +165,7 @@ public sealed class MainViewModel : Observable
             : Service == ServiceState.Running ? "Background service"
             : Service == ServiceState.Unknown ? "Background service, changing state"
             : "Stopped";
-        Problem = _live ? status!.LastError is { } last ? $"Last error: {last}" : null
+        Problem = _live ? status!.LastError is { } last ? status.State == AgentRunner.WrongBuild ? last : $"Last error: {last}" : null
             : _host.IsRunning ? null
             : _host.Error ?? (status?.State != AgentStatusFile.Stopped ? null // it was killed: its last error is not why
                 : status.LastError == AgentRunner.TokenRefused ? AgentHost.RefusedHelp : status.LastError);
@@ -181,6 +185,7 @@ public sealed class MainViewModel : Observable
             {
                 "connected" when status.State == AgentRunner.NoModel => (Indicator.Amber, status.NextRetryAt is { } again
                     ? $"The model isn't running, next try at {again.ToLocalTime():HH:mm}" : "The model isn't running"),
+                _ when status.State == AgentRunner.WrongBuild => (Indicator.Amber, "Update needed"),
                 "connected" when status.State == "starting" => (Indicator.Amber, "Starting"),
                 "connected" => (Indicator.Green, "Connected"),
                 _ when status.NextRetryAt is { } next => (Indicator.Amber, $"Reconnecting, next try at {next.ToLocalTime():HH:mm}"),

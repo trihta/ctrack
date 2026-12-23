@@ -3,6 +3,10 @@
 ## Unreleased
 - Export / Import on every list, the ledger, projects and forecasts: save what the page shows as Excel or CSV, or add rows from such a file. You see everything before it is saved, and every import can be undone.
 - The ledger takes statements from your bank: CAMT.053, MT940, OFX, or its Excel or CSV. The same payment is never entered twice, also not when you had typed it or scanned its receipt, and a transfer between two of your accounts stays one. cTrack compares its balance with the bank's.
+- The server and the programs for your computer have build numbers now, from 101 on: a higher number is newer. Settings shows which one each computer has and whether it is up to date, with a link when there is something better.
+- A program that is too old for the server says so. Receipts wait until it is replaced, nothing is lost. What is out there now keeps working.
+- Backups say which server they need, so that a copy isn't put back into one that is too old for it.
+- **If you run a server:** admin console › Versions shows the server's build, the database, and how many computers run which build of the agents. Going back to an earlier release takes its number, like 101. Publishing an agent is ticking a box; the number comes by itself (docs/versions.md).
 - Projects: Committed shows what is decided or bought, and below it what is paid so far. A bar shows how much of the budget that is and what is expected in the end: green, yellow when it gets close, red when it is over. Other figures are under More figures.
 - Projects: every line has its buttons. To list puts it on your purchase list with one click. Bought enters it in the ledger, counts it in the project and marks it, in one step; or it takes an entry you have already, or only marks it.
 - Projects: the arrow before a line opens its offers right there, with price, difference to the cheapest, a note and files. Files can be attached to lines, too.

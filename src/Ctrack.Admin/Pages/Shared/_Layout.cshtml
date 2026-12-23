@@ -58,6 +58,7 @@
             <a asp-page="/Settings" aria-current="@(page == "/Settings" ? "page" : null)">System defaults</a>
             <a asp-page="/Files" aria-current="@(page == "/Files" ? "page" : null)">Documents</a>
             <a asp-page="/Backups" aria-current="@(page == "/Backups" ? "page" : null)">Backups</a>
+            <a asp-page="/Versions" aria-current="@(page == "/Versions" ? "page" : null)">Versions</a>
         </nav>
         <form method="post" asp-page="/Logout">
             <span class="muted">@User.Identity.Name</span>

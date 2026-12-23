@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BuildLine } from "../versions";
 import { api, type Backup, type BackupError } from "../api";
 import { ago, dateTime } from "../format";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
@@ -73,7 +74,7 @@ function BackupCard({ backup: b, selected, onSettings }: { backup: Backup; selec
   const remove = useAction(() => api.del(`/api/backups/${b.id}`), [["backups"]]);
   const failed = b.revokedAt ? undefined : b.runs[0]?.error;
   const waiting = b.requestedAt !== null && (b.runs[0] === undefined || b.runs[0].at < b.requestedAt);
-  const [state, tone] = b.revokedAt ? ["revoked", "red"] : b.paused ? ["paused", "amber"] : !b.folder ? ["choose a folder", "amber"] : failed ? ["last backup failed", "red"] : b.late ? ["too old", "red"]
+  const [state, tone] = b.revokedAt ? ["revoked", "red"] : b.fit?.state === "needed" ? ["update needed", "red"] : b.paused ? ["paused", "amber"] : !b.folder ? ["choose a folder", "amber"] : failed ? ["last backup failed", "red"] : b.late ? ["too old", "red"]
     : !b.online ? ["computer is off", "amber"] : ["working", "green"];
 
   return (
@@ -86,9 +87,10 @@ function BackupCard({ backup: b, selected, onSettings }: { backup: Backup; selec
         {b.lastGoodAt ? `Last copy ${dateTime(b.lastGoodAt)}, ${size(b.lastGoodBytes)}${b.copies ? ` · ${b.copies} copies kept` : ""}` : "No copy yet"} · last heard {ago(b.lastHeartbeatAt)}
       </span>
       {!b.revokedAt && b.folder && <span className="muted small">{b.folder}<br />{schedule(b)}</span>}
+      {!b.revokedAt && <BuildLine fit={b.fit} />}
       {failed && <p className="neg">The backup of {dateTime(b.runs[0].at)} failed: {reasons[failed]}.</p>}
       {!b.revokedAt && b.missingFiles > 0 && <p className="neg">The newest copy lacks {b.missingFiles === 1 ? "one file" : `${b.missingFiles} files`} of your documents, because the server could not read them. Older copies are kept. Tell whoever runs the server.</p>}
-      {b.late && !failed && <p className="neg">The newest copy is older than your schedule allows. Is the computer on, and the program running?</p>}
+      {b.late && !failed && b.fit?.state !== "needed" && <p className="neg">The newest copy is older than your schedule allows. Is the computer on, and the program running?</p>}
       <div className="row bottom">
         {b.revokedAt
           ? <button type="button" className="small danger" disabled={remove.isPending} onClick={() => { if (window.confirm(`Delete ${b.name}? It disappears from this list with its history. The copies on that computer stay.`)) remove.mutate(undefined); }}>Delete</button>

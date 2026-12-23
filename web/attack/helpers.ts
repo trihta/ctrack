@@ -43,7 +43,11 @@ export async function call(
       let payload: BodyInit | undefined;
       if (raw !== undefined) { payload = raw; h["Content-Type"] = "application/json"; }
       else if (body !== undefined) { payload = JSON.stringify(body); h["Content-Type"] = "application/json"; }
-      const r = await fetch(url, { method, headers: h, body: payload, credentials: "same-origin", redirect: "manual" });
+      const send = () => fetch(url, { method, headers: h, body: payload, credentials: "same-origin", redirect: "manual" });
+      let r = await send();
+      // Only for bodies the API refuses for their size: it answers before all has arrived, and now and then the test's web server
+      // (vite) then says 502 in place of the API's own answer. The API itself never says 502.
+      for (let again = 0; r.status === 502 && typeof payload === "string" && payload.length > 1_000_000 && again < 10; again++) r = await send();
       const text = await r.text();
       let json: unknown = null;
       try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -99,6 +103,6 @@ export const READ_ENDPOINTS = [
   "/api/imports", "/api/me", "/api/accounts", "/api/entries/recent?limit=200", "/api/networth", "/api/reports/cashflow?months=12",
   "/api/categories", "/api/payees", "/api/items", "/api/recurring", "/api/planned", "/api/locations", "/api/location-types", "/api/products", "/api/stock",
   "/api/stock/expiring?days=365", "/api/projects", "/api/shopping", "/api/shopping-lists", "/api/receipts/scans", "/api/communities", "/api/invitations",
-  "/api/agents", "/api/backups", "/api/preferences", "/api/currencies", "/api/contacts/names", "/api/reports/basket", "/api/reports/stores", "/api/reports/food-spending",
+  "/api/agents", "/api/backups", "/api/version", "/api/preferences", "/api/currencies", "/api/contacts/names", "/api/reports/basket", "/api/reports/stores", "/api/reports/food-spending",
   "/api/reports/waste",
 ];

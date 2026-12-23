@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Ctrack.Core;
+using Ctrack.Versions;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -202,7 +203,11 @@ public static class ExportEndpoints
                 {
                     await WriteAsync(zip, c, t, user, decimalComma);
                     missing = await WriteFilesAsync(zip, c, t, vault, user, bin: raw, ct);
-                    if (raw) await WriteRawAsync(zip, c, t, user);
+                    if (raw)
+                    {
+                        await WriteRawAsync(zip, c, t, user);
+                        await TextAsync(zip, CopyManifest.FileName, CopyManifest.Of("person", Schema.Newest).ToJson());
+                    }
                 }
                 await audit(c, t);
                 return true;

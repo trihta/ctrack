@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BuildLine } from "../versions";
 import { api, type Agent, type AgentSettings, type Preferences } from "../api";
 import { ago, dateTime } from "../format";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
@@ -86,13 +87,13 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
   const communities = useCommunities();
   const revoke = useAction(() => api.post(`/api/agents/${agent.id}/revoke`), [["agents"], ["preferences"]]);
   const remove = useAction(() => api.del(`/api/agents/${agent.id}`), [["agents"], ["preferences"]]);
-  const state = agent.revokedAt ? "revoked" : !agent.online ? "offline" : agent.settings.paused ? "paused" : s?.state ?? "unknown";
+  const state = agent.revokedAt ? "revoked" : agent.fit?.state === "needed" ? "update needed" : !agent.online ? "offline" : agent.settings.paused ? "paused" : s?.state ?? "unknown";
 
   return (
     <div className={`card${selected ? " selected" : ""}`} role="group" aria-label={agent.name}>
       <div className="row between">
         <h3><span className={`dot${agent.online && !agent.revokedAt ? " on" : ""}`} />{agent.name}</h3>
-        <span className={state === "reading" || state === "idle" ? "chip green" : state === "revoked" || state === "offline" ? "chip red" : "chip amber"}>{state}</span>
+        <span className={state === "reading" || state === "idle" ? "chip green" : state === "revoked" || state === "offline" || state === "update needed" ? "chip red" : "chip amber"}>{state}</span>
       </div>
       <span className="muted">
         {agent.mine ? "Yours" : `Shared by ${agent.owner}`} · last heard {ago(agent.lastHeartbeatAt ?? agent.lastSeenAt)}
@@ -104,9 +105,10 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
         <div><span className="muted small">Failed, 24 h</span><div className={`num${agent.stats.failed24h ? " neg" : ""}`}>{agent.stats.failed24h}</div></div>
         <div><span className="muted small">Avg. time, 7 d</span><div className="num">{agent.stats.avgSeconds7d !== null ? `${Math.round(agent.stats.avgSeconds7d)} s` : "—"}</div></div>
       </div>
+      {!agent.revokedAt && <BuildLine fit={agent.fit} />}
       {s && (
         <div className="muted small">
-          {s.model} · {s.cpuCount} CPUs, {Math.round(s.memoryTotalMb / 1024)} GB RAM · {s.os} · agent {s.version}
+          {s.model} · {s.cpuCount} CPUs, {Math.round(s.memoryTotalMb / 1024)} GB RAM · {s.os}
           {s.lastError && <div className="neg">Last error: {s.lastError}</div>}
         </div>
       )}

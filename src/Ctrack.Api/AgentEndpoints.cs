@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ctrack.Core;
+using Ctrack.Versions;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -47,7 +48,9 @@ public static class AgentEndpoints
         cmd.Parameters.Add(new NpgsqlParameter("h", NpgsqlDbType.Bytea) { Value = Hash(token) });
         var version = ctx.Request.Headers["X-Agent-Version"].ToString();
         cmd.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = version.Length is > 0 and <= 40 ? (object)version : DBNull.Value });
-        return await cmd.ExecuteScalarAsync() as Guid?;
+        if (await cmd.ExecuteScalarAsync() is not Guid agent) return null;
+        VersionEndpoints.SayBuild(ctx);
+        return agent;
     }
 
     public static void MapAgentEndpoints(this WebApplication app)
@@ -55,8 +58,8 @@ public static class AgentEndpoints
         // ---------- for users ----------
         var api = app.MapGroup("/api").RequireAuthorization();
 
-        api.MapGet("/agents", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
+        api.MapGet("/agents", (HttpContext ctx, Db db, Compatibility rules) => Run(ctx, db, async (c, t) =>
+            Results.Ok((await Cmd(c, t, """
                 select a.id, a.name, (a.owner_id = app.current_user_id()) as mine, u.display_name as owner,
                        a.community_id as "communityId", a.created_at as "createdAt", a.last_seen_at as "lastSeenAt",
                        a.version, a.revoked_at as "revokedAt", a.settings, a.settings_version as "settingsVersion",
@@ -69,7 +72,7 @@ public static class AgentEndpoints
                 join app.users u on u.id = a.owner_id
                 cross join lateral app.agent_stats(a.id) st
                 order by a.revoked_at nulls first, a.name
-                """).RowsAsync())));
+                """).RowsAsync()).WithFit(rules, Compatibility.OcrAgent))));
 
         api.MapPut("/agents/{id:guid}/settings", (Guid id, AgentSettings b, HttpContext ctx, Db db) =>
         {
@@ -201,8 +204,9 @@ public static class AgentEndpoints
         // ---------- for the agent (bearer token, no user session, no CSRF: not a browser) ----------
         var agent = app.MapGroup("/agent");
 
-        agent.MapPost("/pair", async (AgentPairBody b, NpgsqlDataSource data) =>
+        agent.MapPost("/pair", async (AgentPairBody b, HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
         {
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.OcrAgent) is { } tooOld) return tooOld; // before the code is used up
             var code = NormalizeCode(b.Code ?? "");
             if (code.Length != 8) return Results.BadRequest("The pairing code has 8 characters, like ABCD-2345");
             var token = TokenPrefix + Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -222,7 +226,7 @@ public static class AgentEndpoints
         });
 
         // Every minute and on state changes: the agent reports its status and gets its current settings.
-        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data) =>
+        agent.MapPost("/heartbeat", async (JsonElement status, HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
         {
             if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();
             var raw = status.GetRawText();
@@ -232,12 +236,15 @@ public static class AgentEndpoints
             cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Text) { Value = raw });
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return Results.Unauthorized();
+            // Written down first, so that its owner sees in the app that it is there and too old.
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.OcrAgent) is { } tooOld) return tooOld;
             return Results.Ok(new { settingsVersion = r.GetInt32(1), settings = JsonDocument.Parse(r.GetString(0)).RootElement.Clone() });
         });
 
-        agent.MapGet("/jobs/next", async (HttpContext ctx, NpgsqlDataSource data) =>
+        agent.MapGet("/jobs/next", async (HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
         {
             if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.OcrAgent) is { } tooOld) return tooOld; // the receipts go on waiting
             await using var cmd = data.CreateCommand("select r_scan_id, r_content_type, r_image from app.agent_claim(@a)");
             cmd.Parameters.AddWithValue("a", agentId);
             await using var r = await cmd.ExecuteReaderAsync();
@@ -250,6 +257,7 @@ public static class AgentEndpoints
             });
         });
 
+        // From a program of any age, here and below: a receipt that was read before the server was updated still counts.
         agent.MapPost("/jobs/{scanId:guid}/result", async (Guid scanId, ScanResult b, HttpContext ctx, NpgsqlDataSource data) =>
         {
             if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();

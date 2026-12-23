@@ -1,0 +1,114 @@
+{
+  "version": "0.3.0",
+  "userAgent": "ctrack-agent/0.3.0",
+  "from": "git show agent-v0.3.0-rc1:src/Ctrack.ReceiptAgent.Core/CtrackClient.cs",
+  "steps": [
+    {
+      "call": "POST /agent/pair",
+      "body": {
+        "code": "{code}",
+        "name": "HOME-PC"
+      },
+      "status": 200,
+      "answer": {
+        "agentId": "guid",
+        "token": "text"
+      }
+    },
+    {
+      "call": "POST /agent/heartbeat",
+      "body": {
+        "state": "idle",
+        "version": "0.3.0",
+        "os": "Microsoft Windows 10.0.26200",
+        "arch": "X64",
+        "cpuCount": 8,
+        "memoryTotalMb": 16000,
+        "model": "Qwen3VL-2B-Instruct-Q4_K_M",
+        "threads": 0,
+        "contextSize": 8192,
+        "maxImageSide": 1280,
+        "startedAt": "2026-12-22T07:00:00.1234567Z",
+        "uptimeSeconds": 120,
+        "read": 0,
+        "failed": 0,
+        "lastSeconds": null,
+        "lastError": null,
+        "connectedSince": "2026-12-22T07:00:05.1234567Z"
+      },
+      "status": 200,
+      "answer": {
+        "settingsVersion": "int",
+        "settings": {
+          "pollSeconds": "int",
+          "maxImageSide": "int",
+          "threads": "int",
+          "contextSize": "int",
+          "paused": "bool"
+        }
+      }
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": "Mercator",
+        "purchasedOn": "2026-12-20",
+        "totalMinor": 518,
+        "currency": "EUR",
+        "lines": [
+          {
+            "text": "KRUH BELI",
+            "qty": 1,
+            "totalMinor": 259
+          },
+          {
+            "text": "MLEKO 1L",
+            "qty": 2.0,
+            "totalMinor": 259
+          }
+        ]
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/error",
+      "body": {
+        "message": "The photo could not be opened"
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 204
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": null,
+        "purchasedOn": null,
+        "totalMinor": null,
+        "currency": null,
+        "lines": []
+      },
+      "status": 409
+    }
+  ]
+}

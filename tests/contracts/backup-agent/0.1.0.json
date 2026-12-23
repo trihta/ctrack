@@ -1,0 +1,71 @@
+{
+  "version": "0.1.0",
+  "userAgent": "ctrack-backup/0.1.0",
+  "from": "git show backup-v0.1.0-rc1:src/Ctrack.BackupAgent/BackupClient.cs (and BackupRunner.cs, Schedule.cs, CopyStore.cs)",
+  "steps": [
+    {
+      "call": "POST /agent/backup/pair",
+      "body": {
+        "code": "{code}",
+        "name": "HOME-PC"
+      },
+      "status": 200,
+      "answer": {
+        "agentId": "guid",
+        "token": "text"
+      }
+    },
+    {
+      "call": "POST /agent/backup/heartbeat",
+      "body": {
+        "state": "idle",
+        "lastGood": null,
+        "error": null
+      },
+      "status": 200,
+      "answer": {
+        "system": "bool",
+        "folder": "text",
+        "every": "text",
+        "weekday": "int",
+        "monthDay": "int",
+        "at": "text",
+        "keepLast": "int",
+        "keepMonths": "int",
+        "paused": "bool",
+        "requestedAt": "text"
+      }
+    },
+    {
+      "call": "POST /agent/backup/prepare",
+      "body": {},
+      "status": 200,
+      "answer": {
+        "state": "text"
+      }
+    },
+    {
+      "call": "GET /agent/backup/download",
+      "status": 200,
+      "zip": "data.json"
+    },
+    {
+      "call": "POST /agent/backup/runs",
+      "body": {
+        "bytes": 1234,
+        "copies": 1,
+        "error": null
+      },
+      "status": 204
+    },
+    {
+      "call": "POST /agent/backup/runs",
+      "body": {
+        "bytes": null,
+        "copies": null,
+        "error": "network"
+      },
+      "status": 204
+    }
+  ]
+}
