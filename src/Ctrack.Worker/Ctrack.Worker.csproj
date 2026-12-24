@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
     <ProjectReference Include="../Ctrack.Core/Ctrack.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

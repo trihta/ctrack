@@ -8,7 +8,7 @@ Last updated: 2026-12-23
 
 - A job is a row in `app.jobs` (`kind`, `payload` jsonb, `run_at`). Anyone with insert rights enqueues by inserting.
 - The worker claims with `FOR UPDATE SKIP LOCKED`, so several workers can run safely.
-- Failure: retry with exponential backoff (2^attempts minutes) up to `max_attempts`, then `failed`. Jobs stuck in `running` for 15 minutes are reclaimed.
+- Failure: retry with exponential backoff (2^attempts minutes) up to `max_attempts`, then `failed`. A running job is renewed every 5 minutes; one that wasn't for 15 minutes is taken over, or given up after `max_attempts`. Every claim counts `attempts` up, and only the newest one may renew or finish the job, so a worker that comes back late can't overwrite the result. A job can still run twice after a crash: handlers must be able to repeat their work.
 - Handlers implement `IJobHandler` (`Kind`, `HandleAsync`) and are registered in `Program.cs`.
 
 ## Import pipeline (job `integration.sync`, payload `{"connectionId": …}`)
