@@ -391,6 +391,20 @@ button.plain:hover { text-decoration: underline; }
   .sections .acts { flex: 1 1 100%; justify-content: flex-start; padding-left: 68px; }
   .acts .picker .menu { left: 0; right: auto; }
 }
+/* what a file would do, row by row */
+.rows li { flex-wrap: wrap; align-items: flex-start; padding: 8px 0; }
+.rows input[type="checkbox"] { margin-top: 3px; }
+.rows .what { flex: 1 1 140px; }
+.rows .total { width: auto; }
+.rows .what > .small { display: block; }
+.rows select.answer { width: auto; flex: 0 1 auto; min-height: 36px; margin-left: auto; }
+.rows .inrow select { width: 100%; }
+.rows .inrow { flex: 1 1 100%; padding: 4px 0 8px; }
+.kinds button[aria-pressed="true"] { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.ask legend { font-size: 15px; margin-bottom: 4px; }
+p.ok { color: var(--green); display: flex; gap: 6px; align-items: center; }
+.panel h4 { margin: 0; font-size: 15px; font-weight: 600; }
 /* choosing one of several entries */
 .choices { display: flex; flex-direction: column; }
 .choices .check { min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--line); }

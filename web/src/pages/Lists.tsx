@@ -5,6 +5,7 @@ import { api, type Category, type Location, type LocationType, type Payee, type 
 import { parseQuantity } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Suggestions } from "../Suggestions";
 import { Empty, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
@@ -32,11 +33,11 @@ export function Lists() {
 interface Which { which: ReactNode }
 
 /** The table on the left, the form for a new or chosen row on the right. */
-function ListPage<T extends { id: string; name: string; archived?: boolean }>({ one, rows, loading, empty, columns, cells, form, fill, which }: {
+function ListPage<T extends { id: string; name: string; archived?: boolean }>({ one, rows, loading, empty, columns, cells, form, fill, which, file }: {
   /** The switch between the lists. */ which: ReactNode;
   one: string; rows: T[] | undefined; loading: boolean; empty: string;
   columns: { label: string; num?: boolean; hideSm?: boolean }[]; cells: (row: T) => ReactNode[];
-  form: (row: T | null, close: () => void) => ReactNode; fill?: (close: () => void) => ReactNode;
+  form: (row: T | null, close: () => void) => ReactNode; fill?: (close: () => void) => ReactNode; /** Its name for export and import. */ file?: string;
 }) {
   const [panel, setPanel] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -46,13 +47,17 @@ function ListPage<T extends { id: string; name: string; archived?: boolean }>({ 
   const cls = (c: { num?: boolean; hideSm?: boolean }) => `${c.num ? "num" : ""}${c.hideSm ? " hide-sm" : ""}`;
   const { shown: page, pages } = usePages(shown, String(showArchived));
   const close = () => setPanel(null);
+  const importExport = useImportExport();
+  const io = file && importExport({ list: file, ids: shown.map((r) => r.id) });
+  const side = { id: panel ?? "", onClose: close, panel: panel === "new" ? form(null, close) : panel === "fill" ? fill?.(close) : chosen && form(chosen, close) };
   return (
     <>
       <PageHead title="Lists">
+        {io && io.button}
         {fill && <button type="button" onClick={() => setPanel("fill")}>Add several</button>}
         <NewButton onClick={() => setPanel("new")}>New {one}</NewButton>
       </PageHead>
-      <Split id={panel ?? ""} onClose={close} panel={panel === "new" ? form(null, close) : panel === "fill" ? fill?.(close) : chosen && form(chosen, close)}>
+      <Split {...(io ? io.split(side) : side)}>
         <p className="muted">What you can choose from when you add entries, receipts and stock.</p>
         {which}
         {archived > 0 && <label className="check"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived ({archived})</label>}
@@ -84,7 +89,7 @@ function Categories({ which }: Which) {
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
   const home = useHomeName();
   return (
-    <ListPage
+    <ListPage file="categories"
       which={which} one="category" rows={categories.data} loading={categories.isLoading} empty="No categories yet. Add the first one, such as Groceries."
       columns={[{ label: "Group", hideSm: true }, { label: "Type" }, { label: "Belongs to", hideSm: true }]}
       cells={(c) => [c.group, c.kind === "income" ? "Income" : "Expense", home(c)]}
@@ -127,7 +132,7 @@ function Items({ which }: Which) {
   const products = useQuery({ queryKey: ["products", "all"], queryFn: () => api.get<Product[]>("/api/products?archived=true") });
   const home = useHomeName();
   return (
-    <ListPage
+    <ListPage file="products"
       which={which} one="item" rows={products.data} loading={products.isLoading} empty="No items yet. Items are what you buy again: milk, coffee, detergent."
       columns={[{ label: "Unit" }, { label: "Counted at home", hideSm: true }, { label: "At home", num: true }, { label: "Minimum", num: true, hideSm: true }, { label: "Belongs to", hideSm: true }]}
       cells={(p) => [p.unit, p.trackMode === "stock" ? "Yes" : "Prices only", p.trackMode === "stock" ? p.onHand : "", p.minQty ?? "", home(p)]}
@@ -271,7 +276,7 @@ function Payees({ which }: Which) {
   const categories = useQuery({ queryKey: ["categories", "all"], queryFn: () => api.get<Category[]>("/api/categories?archived=true") });
   const home = useHomeName();
   return (
-    <ListPage
+    <ListPage file="contacts"
       which={which} one="contact" rows={payees.data} loading={payees.isLoading} empty="No contacts yet. A contact is whoever you pay or receive money from: a merchant, landlord or employer. Add a merchant and its usual category, and scanned receipts from it are filed there."
       columns={[{ label: "Usual category" }, { label: "Belongs to", hideSm: true }]}
       cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", home(p)]}

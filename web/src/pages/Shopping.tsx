@@ -7,6 +7,7 @@ import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { useSortable } from "../sortable";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
@@ -24,13 +25,15 @@ export function Shopping() {
   const close = () => setForm(null);
   const left = (id: string | null) => items.data?.filter((i) => i.listId === id && !i.done).length ?? 0;
 
+  const io = useImportExport()({ list: "shopping", ids: (items.data ?? []).filter((i) => i.listId === (open?.id ?? null)).map((i) => i.id) });
+
   if (items.isLoading || lists.isLoading) return <main className="page"><Loading /></main>;
   return (
     <main className="page">
-      <PageHead title="Purchase lists"><NewButton onClick={() => setForm("new")}>New list</NewButton></PageHead>
-      <Split id={form === "edit" ? `${open?.id}` : "new"} onClose={close} panel={
+      <PageHead title="Purchase lists">{io.button}<NewButton onClick={() => setForm("new")}>New list</NewButton></PageHead>
+      <Split {...io.split({ id: form === "edit" ? `${open?.id}` : "new", onClose: close, panel:
         form === "new" ? <ListForm list={null} onClose={close} onSaved={show} /> : form === "edit" && open && <ListForm key={open.id} list={open} onClose={close} onSaved={close} />
-      }>
+      })}>
         <ErrorText error={items.error ?? lists.error} />
         <div className="lists">
           <nav className="listnav" aria-label="Purchase lists">

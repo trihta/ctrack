@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Account, type Category, type ForecastDetail, type ForecastKind, type ForecastRow } from "../api";
 import { byPart, changes, dueBy, partNames, passed, sum, totals } from "../forecast";
 import { amountProblem, minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName } from "../ui";
 import { EditForecast, periodOf, type Skipped } from "./Forecasts";
@@ -21,6 +22,7 @@ export function ForecastPage() {
   const detail = useQuery({ queryKey: ["forecasts", id], queryFn: () => api.get<ForecastDetail>(`/api/forecasts/${id}`) });
   const [open, setOpen] = useState<Open>(null);
   const remove = useAction(() => api.del(`/api/forecasts/${id}`), []);
+  const importExport = useImportExport();
 
   if (detail.isLoading) return <main className="page"><Loading /></main>;
   if (!detail.data) return <main className="page"><h1>Forecast not found</h1><p><Link to="/forecasts">All forecasts</Link></p></main>;
@@ -31,6 +33,7 @@ export function ForecastPage() {
   const begun = share.some((x) => x > 0);
   const of = { income: totals(d, "income"), expense: totals(d, "expense"), saving: totals(d, "saving") };
   const close = () => setOpen(null);
+  const io = importExport({ list: "forecast-rows", ids: d.rows.map((r) => r.id), into: f.id, canImport: f.canEdit });
   const left = sum(of.income.planned) - sum(of.expense.planned) - sum(of.saving.planned);
 
   return (
@@ -38,14 +41,15 @@ export function ForecastPage() {
       <p className="small"><Link to="/forecasts">Forecasts</Link></p>
       <PageHead title={f.name}>
         {f.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${f.name}? This can't be undone.`) && remove.mutate(undefined, { onSuccess: () => go("/forecasts") })}>Delete</button>}
+        {io.button}
         {f.canEdit && <button type="button" onClick={() => setOpen("edit")}>Edit</button>}
         {f.canEdit && <NewButton onClick={() => setOpen({ add: "expense" })}>New row</NewButton>}
       </PageHead>
-      <Split onClose={close} id={open === null ? "" : open === "edit" ? "edit" : "row" in open ? open.row.id : `new:${open.category ?? ""}`} panel={
+      <Split {...io.split({ onClose: close, id: open === null ? "" : open === "edit" ? "edit" : "row" in open ? open.row.id : `new:${open.category ?? ""}`, panel:
         open === null || !f.canEdit ? null
           : open === "edit" ? <EditForecast forecast={f} accountIds={d.accounts.map((a) => a.id)} onClose={close} />
           : <RowForm key={"row" in open ? open.row.id : `${open.add}:${open.category ?? ""}`} d={d} open={open} onKind={(add) => setOpen({ add })} onClose={close} />
-      }>
+      })}>
       <p className="muted">{periodOf(f)} · {home(f)}{d.accounts.length > 0 && ` · compared with ${d.accounts.map((a) => a.name).join(", ")}`}{f.note && <><br />{f.note}</>}</p>
       <ErrorText error={remove.error} />
       <div className="stats">

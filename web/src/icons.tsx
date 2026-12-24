@@ -32,6 +32,7 @@ const paths = {
   light: <path d="M13 3L6 13.5h5L10 21l8-11h-5.5z" />,
   grip: <path d="M5 9h14M5 15h14" />,
   edit: <><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" /><path d="M14 6.5l3.5 3.5" /></>,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
 } satisfies Record<string, ReactNode>;
 

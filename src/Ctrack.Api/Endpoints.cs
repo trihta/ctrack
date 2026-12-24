@@ -41,6 +41,7 @@ public static class Endpoints
         app.MapVersionEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
+        app.MapImportExportEndpoints();
         app.MapBackupEndpoints();
         app.MapShoppingEndpoints();
         app.MapProjectEndpoints();
