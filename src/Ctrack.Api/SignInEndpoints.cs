@@ -350,7 +350,7 @@ public static class SignInEndpoints
         public async Task<IResult> CodeAsync(HttpContext ctx, string? code)
         {
             if (await PendingAsync(ctx, "code") is not { } account) return Results.BadRequest(StartAgain);
-            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString(), afterPassword: true);
             if (wait > 0) return Wait(ctx, wait);
             if (!await CodeRightAsync(account, code)) return Results.BadRequest(WrongCode);
             await right();
@@ -375,7 +375,7 @@ public static class SignInEndpoints
             if (!(await passwords.CheckAsync(account.Hash, password, true, ctx.RequestAborted)).Right) return Results.BadRequest("The password is not right.");
             await right();
             if (account.Factor is null) return null;
-            (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString(), afterPassword: true);
             if (wait > 0) return Wait(ctx, wait);
             if (!await CodeRightAsync(account, code)) return Results.BadRequest(WrongCode);
             await right();
@@ -395,7 +395,7 @@ public static class SignInEndpoints
         public async Task<(string[]? Codes, IResult? Problem)> ConfirmFactorAsync(HttpContext ctx, LocalAccount account, string? code, byte[]? keep)
         {
             if (account.PendingFactor is null || account.Factor is not null) return (null, Results.BadRequest("Start setting it up again."));
-            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString());
+            var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString(), afterPassword: true);
             if (wait > 0) return (null, Wait(ctx, wait));
             if (OneTimeCode.Step(keys.OpenFactor(account.UserId, account.PendingFactor), OneTimeCode.Digits(code), DateTimeOffset.UtcNow) is not { } step)
                 return (null, Results.BadRequest("This code is not right. Check that the clock of your phone is set automatically."));

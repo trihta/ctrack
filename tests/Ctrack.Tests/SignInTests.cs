@@ -495,6 +495,16 @@ public class SignInTests
         HttpStatusCode last = default;
         for (var i = 0; i < SignInTries.FreePerAccount + 2; i++) last = (await half.PostAsJsonAsync("/auth/local/code", new { code = "00000" + i })).StatusCode;
         Assert.Equal(HttpStatusCode.TooManyRequests, last);
+        // Also when somebody with the password tries from a different network each time.
+        await ForgetStepAsync(f);
+        await Q.Exec(f.Super, null, "delete from app.sign_in_tries");
+        for (var i = 0; i < SignInTries.FreePerAccount + 2; i++)
+        {
+            var other = f.Browser(from: $"198.51.100.{i + 1}");
+            Assert.True((await SignInFactory.SignInAsync(other)).IsSuccessStatusCode);
+            last = (await other.PostAsJsonAsync("/auth/local/code", new { code = "10000" + i })).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
     }
 
     [Fact]
@@ -706,7 +716,8 @@ public class SignInTests
         // Another client gets the old secret nowhere: the method stops until a new one is entered.
         await f.Console().SaveMethodAsync(row.Id, row.Kind, "x", 1, true, new() { ["issuer"] = evil, ["clientId"] = "other" }, null, true, "root");
         // Rubbish in a row harms nobody else.
-        await Q.Exec(f.Db.ConnectionString("ctrack_admin"), null, "insert into app.sign_in_methods (kind, name, enabled, settings) values ('oidc', 'x', true, '{\"issuer\": 5}'), ('nonsense', 'x', true, '{}')");
+        await Q.Exec(f.Db.ConnectionString("ctrack_admin"), null, "insert into app.sign_in_methods (kind, name, enabled, settings) values ('oidc', 'x', true, '{\"issuer\": 5}')");
+        await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(f.Db.ConnectionString("ctrack_admin"), null, "insert into app.sign_in_methods (kind, name, enabled) values ('nonsense', 'x', true)"));
         await f.ReloadAsync();
         var left = (await f.Browser().GetJsonAsync("/auth/methods")).GetProperty("methods").EnumerateArray().Select(m => m.GetProperty("id").GetString()!).ToList();
         Assert.Contains("google", left);

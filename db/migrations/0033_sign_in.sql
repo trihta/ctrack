@@ -10,7 +10,7 @@
 -- ---------- methods ----------
 create table app.sign_in_methods (
   id                uuid primary key default gen_random_uuid(),
-  kind              text not null check (kind ~ '^[a-z][a-z0-9_]{1,20}$'),   -- the list of kinds is in the code (SignInKinds)
+  kind              text not null check (kind in ('google', 'entra', 'oidc', 'local')),   -- as in the code (SignInKinds); a new kind comes with a migration
   name              text not null check (length(name) between 1 and 60),
   position          int not null default 0,
   enabled           boolean not null default false,

@@ -70,10 +70,10 @@ declare
   l app.community_links;
 begin
   if not exists (select 1 from app.users where id = app.current_user_id() and status = 'active') then return null; end if;
+  -- The maker can't be removed or lowered between the question and the answer. First the member, then the link: removing does it in this order, too.
+  perform 1 from app.community_members m join app.community_links k on k.community_id = m.community_id and k.made_by = m.user_id where k.token_hash = p_hash for share of m;
   select * into l from app.community_links where token_hash = p_hash for update;
   if not found then return null; end if;
-  -- The maker can't be removed or lowered between the question and the answer.
-  perform 1 from app.community_members m where m.community_id = l.community_id and m.user_id = l.made_by for share;
   if not app.community_link_good(l) then return null; end if;
   if app.community_role(l.community_id) is not null then return l.community_id; end if;
   insert into app.community_members (community_id, user_id, role) values (l.community_id, app.current_user_id(), l.role);
@@ -87,6 +87,8 @@ create function app.drop_community_links() returns trigger
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   if tg_table_name = 'users' then delete from app.community_links where made_by = new.id and used_at is null;
+  -- Somebody who is removed may have been sent any of the open links, and would come back with it.
+  elsif tg_op = 'DELETE' and old.user_id is distinct from app.current_user_id() then delete from app.community_links where community_id = old.community_id and used_at is null;
   else delete from app.community_links where community_id = old.community_id and made_by = old.user_id and used_at is null; end if;
   return null;
 end

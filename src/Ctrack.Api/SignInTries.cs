@@ -24,19 +24,21 @@ public sealed class SignInTries(NpgsqlDataSource data, SignInKeys keys, IDataPro
 
     /// <param name="what">"password" or "code", which are counted apart.</param>
     /// <param name="account">The address, or who it is.</param>
-    public async Task<(int Wait, Func<Task> Right, bool Known)> BeginAsync(HttpContext ctx, string what, string account)
+    /// <param name="afterPassword">Only somebody with the right password comes this far. Then all browsers that aren't known share one count, wherever they
+    /// are: six digits could be guessed from many networks, and a stranger can't keep anybody out with it.</param>
+    public async Task<(int Wait, Func<Task> Right, bool Known)> BeginAsync(HttpContext ctx, string what, string account, bool afterPassword = false)
     {
         var device = ReadDevice(ctx);
         var mark = Mark(account);
         var known = device?.Accounts.Contains(mark) == true;
         var (small, large) = Networks(ctx.Connection.RemoteIpAddress);
-        var own = keys.TryKey(known ? $"{what}\ndevice\n{device!.Id}\n{account}" : $"{what}\n{large}\n{account}");
+        var own = keys.TryKey(known ? $"{what}\ndevice\n{device!.Id}\n{account}" : afterPassword ? $"{what}\nafter password\n{account}" : $"{what}\n{large}\n{account}");
         var everywhere = keys.TryKey($"{what}\neverywhere\n{account}");
         byte[][] networks = [.. NetworkKeys("sign-in", small, large)];
         var most = what == "code" ? MostForCodes : MostSeconds;
         // The first is the one that gets stricter; a known browser's own count doesn't.
-        var wait = await SignInSql.TryAsync(data, [own, .. networks], [FreePerAccount, .. FreeFor(networks)], [most, .. networks.Select(_ => MostSeconds)], known ? null : everywhere, ManyPerAccount);
-        return (wait, () => SignInSql.RightAsync(data, [own], known ? networks : [.. networks, everywhere]), known);
+        var wait = await SignInSql.TryAsync(data, [own, .. networks], [FreePerAccount, .. FreeFor(networks)], [most, .. networks.Select(_ => MostSeconds)], known || afterPassword ? null : everywhere, ManyPerAccount);
+        return (wait, () => SignInSql.RightAsync(data, [own], known || afterPassword ? networks : [.. networks, everywhere]), known);
     }
 
     /// <summary>Only the network: for links, whose secret nobody can guess.</summary>
