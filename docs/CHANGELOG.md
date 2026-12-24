@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- On a phone you choose the four buttons beside the green + yourself, for example Purchase lists: menu at the top right > Change the bottom bar. Everybody has their own.
 - **Everybody signs in once more after this update.**
 - Sign in with an address and a password, if your server offers it. Add a second factor with codes from an app, and keep the recovery codes: they also help with a forgotten password.
 - Profile › How I sign in: connect Google, Microsoft or another way to the same account, change the password. *Where I am signed in* shows your devices and signs them out.

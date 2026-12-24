@@ -255,6 +255,8 @@ export interface Preferences {
   receiptReader: "server" | "agent"; receiptAgentId: string | null; keepReceipts: boolean; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
   defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
   own: DefaultSettings; system: DefaultSettings;
+  /** Four pages for the bottom of the screen on a phone; null: the usual ones. */
+  phoneBar: string[] | null;
 }
 
 // ---------- import and export ----------

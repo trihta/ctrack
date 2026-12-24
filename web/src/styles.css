@@ -46,7 +46,11 @@ button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius:
 .menu a, .menu button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 400; }
 .menu a:hover, .menu button:hover { background: var(--paper); }
 .spacer { flex: 1; }
-.only-sm, .menu a.only-sm { display: none; }
+.only-sm, .menu a.only-sm, .side nav.only-sm { display: none; }
+.barview { display: flex; align-items: center; max-width: 440px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.barview > span { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 11px; }
+.barview > .plus { flex: 0 0 56px; min-height: 48px; border-radius: 12px; background: var(--green); color: #fff; }
+.barform { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 440px; }
 .picker { position: relative; }
 .picker > button { width: 100%; justify-content: space-between; font-weight: 400; font-size: 15px; padding: 0 12px; }
 .picker > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -277,7 +281,8 @@ button.plain:hover { text-decoration: underline; }
 @media (max-width: 800px) {
   .shell { display: block; }
   .side { position: fixed; inset: auto 0 0; z-index: 20; height: auto; padding: 0 4px env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); }
-  .side .brand, .side nav a.hide-phone { display: none; }
+  .side .brand, .side nav.hide-phone { display: none; }
+  .side nav.only-sm { display: flex; }
   .side nav { flex-direction: row; gap: 0; }
   .side nav a, .side nav a[aria-current="page"] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; font-size: 11px; background: transparent; }
   .btn.only-sm { display: inline-flex; }

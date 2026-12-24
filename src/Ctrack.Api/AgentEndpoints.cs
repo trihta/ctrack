@@ -11,6 +11,8 @@ namespace Ctrack.Api;
 
 public sealed record PairingBody(string? Name);
 public sealed record AgentUpdateBody(string Name, Guid? CommunityId);
+/// <param name="Bar">Four of the app's pages, like /shopping, for the bottom of the screen on a phone. Null: the usual ones.</param>
+public sealed record PhoneBarBody(string[]? Bar);
 public sealed record PreferencesBody(string ReceiptReader, Guid? ReceiptAgentId);
 /// <summary>The user's own defaults. Null follows the system setting the admin chose.</summary>
 /// <param name="DefaultVisibility">by_account (as each account is set), account or amount_only.</param>
@@ -136,7 +138,7 @@ public static class AgentEndpoints
                 """).RowAsync())!;
             var own = (await Cmd(c, t, """
                 select p.default_currency::text as "defaultCurrency", p.default_visibility as "defaultVisibility", p.ledger_shows_all as "ledgerShowsAll", p.locale,
-                       coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep,
+                       coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep, p.phone_bar as bar,
                        case when app.member_role(p.default_account_id) is not null then p.default_account_id end as account,
                        case when app.community_role(p.default_community_id) in ('owner', 'admin', 'member') then p.default_community_id end as community
                 from (select 1) one left join app.user_preferences p on p.user_id = app.current_user_id()
@@ -144,7 +146,7 @@ public static class AgentEndpoints
             object? Applies(string key) => own[key] ?? system[key];
             return Results.Ok(new
             {
-                receiptReader = own["reader"], receiptAgentId = own["agent"], keepReceipts = own["keep"],
+                receiptReader = own["reader"], receiptAgentId = own["agent"], keepReceipts = own["keep"], phoneBar = own["bar"],
                 defaultAccountId = own["account"], defaultCommunityId = own["community"],
                 defaultCurrency = Applies("defaultCurrency"),
                 defaultVisibility = Applies("defaultVisibility") is "by_account" ? null : Applies("defaultVisibility"),
@@ -168,6 +170,20 @@ public static class AgentEndpoints
                     insert into app.user_preferences (user_id, receipt_reader, receipt_agent_id) values (app.current_user_id(), @r, @a)
                     on conflict (user_id) do update set receipt_reader = excluded.receipt_reader, receipt_agent_id = excluded.receipt_agent_id
                     """).P("r", b.ReceiptReader, NpgsqlDbType.Text).P("a", b.ReceiptAgentId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return Results.NoContent();
+            });
+        });
+
+        api.MapPut("/preferences/phone-bar", (PhoneBarBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Bar is { } bar && (bar.Length != 4 || bar.Distinct().Count() != 4 || bar.Any(p => p is null || p.Length > 40 || !p.StartsWith('/') || !p.All(ch => ch is '/' or '-' || char.IsAsciiLetterLower(ch)))))
+                return Task.FromResult(Results.BadRequest("Choose four different pages"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                await Cmd(c, t, """
+                    insert into app.user_preferences (user_id, phone_bar) values (app.current_user_id(), @bar)
+                    on conflict (user_id) do update set phone_bar = excluded.phone_bar
+                    """).P("bar", b.Bar, NpgsqlDbType.Array | NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 return Results.NoContent();
             });
         });

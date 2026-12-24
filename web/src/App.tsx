@@ -15,6 +15,7 @@ import { ForecastPage } from "./pages/ForecastPage";
 import { Forecasts } from "./pages/Forecasts";
 import { PageEditor } from "./pages/PageEditor";
 import { Join } from "./pages/Join";
+import { PhoneBar } from "./pages/PhoneBar";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -105,6 +106,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />
+        <Route path="/settings/phone" element={<PhoneBar />} />
         <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />
         {/* Addresses from before the new layout. */}

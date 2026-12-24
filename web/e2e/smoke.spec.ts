@@ -294,6 +294,27 @@ test("the plus button on a phone opens a new entry from any page", async ({ page
   await expect(page.getByRole("listbox", { name: "Contacts" })).toHaveCount(0);
 });
 
+test("the bar on a phone has the buttons one chooses", async ({ page }) => {
+  test.skip(test.info().project.name !== "phone", "phones only; desktops have the menu on the left");
+  await signIn(page, "lucija");
+  const bar = page.getByRole("navigation", { name: "Main" });
+  await expect(bar.getByRole("link")).toHaveText(["Overview", "Ledger", "Receipts", "Assets"]);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("link", { name: "Change the bottom bar" }).click();
+  await page.getByLabel("Left of +").selectOption("Purchase lists");
+  await expect(bar.getByRole("link")).toHaveText(["Overview", "Lists", "Receipts", "Assets"]);
+  // One that is there already changes places.
+  await page.getByLabel("Far left").selectOption("Assets");
+  await expect(bar.getByRole("link")).toHaveText(["Assets", "Lists", "Receipts", "Overview"]);
+  await page.reload();
+  await bar.getByRole("link", { name: "Lists" }).click();
+  await expect(page).toHaveURL(/\/shopping/);
+  await expect(bar.getByRole("link", { name: "Lists" })).toHaveAttribute("aria-current", "page");
+  // What the bar doesn't lead to any more is in the menu.
+  await page.getByRole("button", { name: "Your account" }).click();
+  await expect(page.getByRole("link", { name: "Finance" })).toBeVisible();
+});
+
 test("the plus button on a phone scans one receipt from any page", async ({ page }) => {
   test.skip(test.info().project.name !== "phone", "phones only");
   await signIn(page, "ivan");
@@ -603,9 +624,9 @@ test("agents and backup computers: paired, revoked, deleted", async ({ page }) =
 test("the menu names the modules", async ({ page }) => {
   await signIn(page, "mina");
   const menu = page.getByRole("navigation", { name: "Main" });
-  await menu.getByRole("link", { name: "Inventory" }).click();
+  await menu.getByRole("link", { name: test.info().project.name === "phone" ? "Assets" : "Inventory" }).click();
   await expect(page.getByRole("heading", { name: "Assets", exact: true })).toBeVisible();
-  await menu.getByRole("link", { name: "Finance" }).click();
+  await menu.getByRole("link", { name: test.info().project.name === "phone" ? "Ledger" : "Finance" }).click();
   await expect(page).toHaveURL(/\/ledger$/);
   await shot(page, "menu");
 });
