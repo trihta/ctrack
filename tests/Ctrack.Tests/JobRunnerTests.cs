@@ -12,7 +12,7 @@ public sealed class JobRunnerTests
     public async Task A_worker_that_comes_back_late_cannot_touch_a_job_another_one_has_taken_over()
     {
         if (TestDatabase.SuperConnectionString is null) return;
-        await using var db = await TestDatabase.CreateAsync();
+        var db = await TestDatabase.CreateAsync();
         var super = db.ConnectionString("super");
         await using var data = NpgsqlDataSource.Create(db.ConnectionString("worker"));
         var (slow, other) = (Runner(data), Runner(data));
@@ -42,7 +42,7 @@ public sealed class JobRunnerTests
     public async Task A_job_that_takes_the_worker_down_every_time_is_given_up()
     {
         if (TestDatabase.SuperConnectionString is null) return;
-        await using var db = await TestDatabase.CreateAsync();
+        var db = await TestDatabase.CreateAsync();
         var super = db.ConnectionString("super");
         await using var data = NpgsqlDataSource.Create(db.ConnectionString("worker"));
         await Q.Exec(super, null, "delete from app.jobs");
