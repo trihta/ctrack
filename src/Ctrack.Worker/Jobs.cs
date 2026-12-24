@@ -12,7 +12,7 @@ public interface IJobHandler
     Task HandleAsync(JsonElement payload, CancellationToken ct);
 }
 
-internal sealed record ClaimedJob(long Id, string Kind, string Payload);
+internal sealed record ClaimedJob(long Id, string Kind, string Payload, int Attempt);
 
 /// <summary>
 /// Postgres-backed job queue: jobs are rows in app.jobs, claimed with FOR UPDATE SKIP LOCKED,
@@ -52,7 +52,7 @@ public sealed class JobRunner(NpgsqlDataSource data, IEnumerable<IJobHandler> ha
                 if (!_handlers.TryGetValue(job.Kind, out var handler))
                     throw new InvalidOperationException($"No handler for job kind '{job.Kind}'");
                 using var doc = JsonDocument.Parse(job.Payload);
-                await handler.HandleAsync(doc.RootElement, stoppingToken);
+                await HandleAsync(handler, job, doc.RootElement, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -60,12 +60,50 @@ public sealed class JobRunner(NpgsqlDataSource data, IEnumerable<IJobHandler> ha
                 error = ex.Message;
             }
 
-            await FinishAsync(job.Id, error, CancellationToken.None);
+            if (!await FinishAsync(job, error, CancellationToken.None))
+                log.LogWarning("Job {Id} ({Kind}) took so long that another worker has it now; this result is not used", job.Id, job.Kind);
         }
     }
 
-    private async Task<ClaimedJob?> ClaimAsync(CancellationToken ct)
+    /// <summary>Runs the handler and says every few minutes that the job is still being worked on. Stops when it belongs to another worker.</summary>
+    private async Task HandleAsync(IJobHandler handler, ClaimedJob job, JsonElement payload, CancellationToken ct)
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var renewing = RenewAsync();
+        try { await handler.HandleAsync(payload, stop.Token); }
+        finally { await stop.CancelAsync(); await renewing; }
+
+        async Task RenewAsync()
+        {
+            while (true)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(5), stop.Token);
+                    if (!await RenewLeaseAsync(job, stop.Token)) { await stop.CancelAsync(); return; }
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex) { log.LogWarning(ex, "Could not renew job {Id}", job.Id); } // the next try is still in time
+            }
+        }
+    }
+
+    internal async Task<bool> RenewLeaseAsync(ClaimedJob job, CancellationToken ct)
+    {
+        await using var cmd = data.CreateCommand("update app.jobs set locked_at = now() where id = @id and status = 'running' and attempts = @attempt");
+        cmd.Parameters.AddWithValue("id", job.Id);
+        cmd.Parameters.AddWithValue("attempt", job.Attempt);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    internal async Task<ClaimedJob?> ClaimAsync(CancellationToken ct)
+    {
+        // A job that took the worker down every time it was tried must not be tried for ever.
+        await using (var give = data.CreateCommand("""
+            update app.jobs set status = 'failed', last_error = 'The worker stopped every time while doing this', locked_at = null, locked_by = null, finished_at = now()
+            where status = 'running' and locked_at < now() - interval '15 minutes' and attempts >= max_attempts
+            """))
+            await give.ExecuteNonQueryAsync(ct);
         await using var cmd = data.CreateCommand("""
             update app.jobs set status = 'running', locked_at = now(), locked_by = @me, attempts = attempts + 1
             where id = (
@@ -75,14 +113,15 @@ public sealed class JobRunner(NpgsqlDataSource data, IEnumerable<IJobHandler> ha
                 order by run_at
                 for update skip locked
                 limit 1)
-            returning id, kind, payload::text
+            returning id, kind, payload::text, attempts
             """);
         cmd.Parameters.AddWithValue("me", _workerId);
         await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? new ClaimedJob(r.GetInt64(0), r.GetString(1), r.GetString(2)) : null;
+        return await r.ReadAsync(ct) ? new ClaimedJob(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3)) : null;
     }
 
-    private async Task FinishAsync(long id, string? error, CancellationToken ct)
+    /// <summary>False when the job was taken over meanwhile: every claim counts attempts up, so the number tells whose turn it is.</summary>
+    internal async Task<bool> FinishAsync(ClaimedJob job, string? error, CancellationToken ct)
     {
         await using var cmd = data.CreateCommand("""
             update app.jobs set
@@ -93,11 +132,12 @@ public sealed class JobRunner(NpgsqlDataSource data, IEnumerable<IJobHandler> ha
                 run_at      = case when @err is null then run_at
                                    else now() + make_interval(mins => (2 ^ least(attempts, 10))::int) end,
                 finished_at = case when @err is null or attempts >= max_attempts then now() end
-            where id = @id
+            where id = @id and status = 'running' and attempts = @attempt
             """);
         cmd.Parameters.Add(new NpgsqlParameter("err", NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
-        cmd.Parameters.AddWithValue("id", id);
-        await cmd.ExecuteNonQueryAsync(ct);
+        cmd.Parameters.AddWithValue("id", job.Id);
+        cmd.Parameters.AddWithValue("attempt", job.Attempt);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 }
 
