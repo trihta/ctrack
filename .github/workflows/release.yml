@@ -198,4 +198,5 @@ jobs:
             echo "$f: $type"
             case "$f $type" in *.js\ *javascript*|*.css\ *css*) ;; *) echo "::error::$f is not served as a script or style"; exit 1;; esac
           done
-          curl -fsS "https://$DOMAIN/health"
+          # The app has only just been started: it gets a minute and a half to answer.
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 3 --retry-max-time 90 "https://$DOMAIN/health"
