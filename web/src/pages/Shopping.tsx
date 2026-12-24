@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Product, type ShoppingItem, type ShoppingList } from "../api";
 import { decimal, money, parseQuantity } from "../format";
@@ -47,7 +47,7 @@ export function Shopping() {
             <Lines key={open?.id ?? "general"} list={open} lists={lists.data ?? []} items={(items.data ?? []).filter((i) => i.listId === (open?.id ?? null))} onEdit={() => setForm("edit")} onDeleted={() => show(null)} />
           </div>
         </div>
-      <p className="muted">After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks off known items and adds them to your consumables.</p>
+      <p className="muted small">Consumables below their minimum are added to General automatically. Ticked lines disappear after a week. After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks off known items and adds them to your consumables.</p>
       </Split>
     </main>
   );
@@ -70,6 +70,7 @@ function ListForm({ list, onClose, onSaved }: { list: ShoppingList | null; onClo
 function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList | null; lists: ShoppingList[]; items: ShoppingItem[]; onEdit: () => void; onDeleted: () => void }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => api.get<Product[]>("/api/products") });
   const home = useHomeName();
+  const what = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [qty, setQty] = useState("");
   const [wrong, setWrong] = useState("");
@@ -95,7 +96,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
   return (
     <>
       <div className="head">
-        <div><h2>{list?.name ?? "General"}</h2><p className="muted small">{list ? `Belongs to: ${home(list)}` : "Consumables below their minimum are added here automatically. Ticked lines disappear after a week."}</p></div>
+        <div><h2>{list?.name ?? "General"}</h2>{list && <p className="muted small">Belongs to: {home(list)}</p>}</div>
         <span className="row">
           {ticked.length > 0 && <button className="small" disabled={remove.isPending} onClick={() => remove.mutate(ticked.map((i) => i.id))}>Delete ticked</button>}
           {list?.canEdit && <button type="button" className="small" onClick={onEdit}>Edit list</button>}
@@ -104,24 +105,10 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
           }}>Delete list</button>}
         </span>
       </div>
-      {(!list || list.canEdit) && (
-        <form className="fields" aria-label="Add a line" onSubmit={(e) => {
-          e.preventDefault();
-          if (qty.trim() && parseQuantity(qty) === null) return setWrong("Enter a quantity above zero, e.g. 1,5");
-          setWrong("");
-          const productId = products.data?.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())?.id ?? null;
-          add.mutate({ text, qty: parseQuantity(qty), productId }, { onSuccess: () => { setText(""); setQty(""); } });
-        }}>
-          <Field label="What to buy" wide><input value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" placeholder="Lemons" /></Field>
-          <datalist id="known-items">{products.data?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-          <Field label="Quantity"><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="1" /></Field>
-          {!list && <ShareSelect value={community} onChange={setCommunity} />}
-          <button className="primary" disabled={add.isPending}>Add</button>
-        </form>
-      )}
       {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={add.error ?? save.error ?? remove.error ?? order.error ?? drop.error} />
-      {items.length === 0 ? <Empty>Nothing on this list yet. Type what to buy above.</Empty> : (<>
+      <div className="listbox">
+        {items.length === 0 && <Empty>Nothing on this list yet.</Empty>}
         <ul className="lines">
           {shown.map((i) => (
             <li key={i.id} data-sort={i.id} className={`${isDone(i) ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
@@ -135,7 +122,7 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
                 <span className="muted small">
                   {i.cheapestStore && i.cheapestPricePerBaseMinor !== null
                     ? `Cheapest recently: ${i.cheapestStore} ${money(i.cheapestPricePerBaseMinor)}/${perBase[i.unit ?? "pcs"] ?? "unit"}`
-                    : !i.mine && i.addedBy ? `Added by ${i.addedBy}` : ""}
+                    : !i.mine && i.addedBy ? `Added by ${i.addedBy.split(" ")[0]}` : ""}
                 </span>
               </span>
               {lists.some((l) => l.canEdit) && i.canEdit && !isDone(i) && (
@@ -155,8 +142,24 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
             </li>
           ))}
         </ul>
-        <Pager pages={pages} of="lines" /></>
-      )}
+        {(!list || list.canEdit) && (
+          <form className="addline" aria-label="Add a line" onSubmit={(e) => {
+            e.preventDefault();
+            if (qty.trim() && parseQuantity(qty) === null) return setWrong("Enter a quantity above zero, e.g. 1,5");
+            setWrong("");
+            const productId = products.data?.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())?.id ?? null;
+            add.mutate({ text, qty: parseQuantity(qty), productId }, { onSuccess: () => { setText(""); setQty(""); what.current?.focus(); } });
+          }}>
+            <input ref={what} value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" enterKeyHint="done" aria-label="What to buy" placeholder="Add something…" />
+            <datalist id="known-items">{products.data?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
+            <input className="qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" placeholder="1" />
+            <button className="primary" aria-label="Add" disabled={add.isPending}><Icon name="plus" size={20} /></button>
+            {/* Whose it is matters only once there is something to add. A named list has decided it already. */}
+            {!list && text.trim() !== "" && <ShareSelect value={community} onChange={setCommunity} />}
+          </form>
+        )}
+      </div>
+      <Pager pages={pages} of="lines" />
     </>
   );
 }

@@ -93,6 +93,11 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .lists > .open { flex: 999 1 420px; gap: 12px; }
 .lines { list-style: none; margin: 0; padding: 0; }
 .lines li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); background: #fff; }
+.addline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; background: #fff; border-bottom: 1px solid var(--line); position: sticky; bottom: 0; z-index: 5; }
+.addline > input:first-child { flex: 1 1 0; min-width: 0; }
+.addline .qty { width: 76px; flex: none; text-align: right; }
+.addline > button { flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
+.addline > :nth-child(n+5) { flex: 1 1 100%; }
 .lines li.dragged { box-shadow: 0 6px 18px rgba(23, 33, 29, 0.18); position: relative; z-index: 2; border-radius: 6px; }
 .lines .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lines .what > .small { display: block; }
@@ -103,7 +108,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .lines button.icon { flex: none; }
 .lines button.grip { cursor: grab; touch-action: none; width: 36px; }
 .lines span.grip { width: 0; }
-@media (max-width: 640px) { .listnav { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; } .listnav button { flex: none; } .lines .qty { width: 58px; } }
+@media (max-width: 640px) { .listnav { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; } .listnav button { flex: none; } .lines .qty, .addline .qty { width: 58px; } }
 /* a page's content with the panel beside it (panel.tsx): as wide as the screen suggests, or as it was dragged */
 .split { display: flex; gap: 24px; align-items: flex-start; }
 .split > .main { flex: 1 1 0; gap: 24px; }
@@ -466,3 +471,6 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .page-text { min-height: 55vh; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.6; }
 @media (max-width: 700px) { dialog.viewer { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; max-height: none; } .page-text { font-size: 16px; } }
 .server-build { padding-top: 0; padding-bottom: 32px; }
+
+/* On phones the line for adding stays in sight above the bar at the bottom. */
+@media (max-width: 800px) { .addline { bottom: calc(57px + env(safe-area-inset-bottom)); } }

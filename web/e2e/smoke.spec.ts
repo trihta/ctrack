@@ -301,10 +301,10 @@ test("the bar on a phone has the buttons one chooses", async ({ page }) => {
   await expect(bar.getByRole("link")).toHaveText(["Overview", "Ledger", "Receipts", "Assets"]);
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("link", { name: "Change the bottom bar" }).click();
-  await page.getByLabel("Left of +").selectOption("Purchase lists");
+  await page.getByLabel("Position 2").selectOption("Purchase lists");
   await expect(bar.getByRole("link")).toHaveText(["Overview", "Lists", "Receipts", "Assets"]);
   // One that is there already changes places.
-  await page.getByLabel("Far left").selectOption("Assets");
+  await page.getByLabel("Position 1").selectOption("Assets");
   await expect(bar.getByRole("link")).toHaveText(["Assets", "Lists", "Receipts", "Overview"]);
   await page.reload();
   await bar.getByRole("link", { name: "Lists" }).click();

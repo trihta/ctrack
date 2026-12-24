@@ -5,10 +5,8 @@ import { PageHead } from "../panel";
 import { barOf, placeOf, places, usualBar } from "../places";
 import { ErrorText, Field, useAction, useDefaults } from "../ui";
 
-const spots = ["Far left", "Left of +", "Right of +", "Far right"];
-
-/** Which four pages stand beside the + at the bottom on a phone. Saved with every choice, so one sees it in the bar at once. */
-export function PhoneBar() {
+/** How the app looks for this person. So far: which four pages stand beside the + at the bottom on a phone. Saved with every choice, so one sees it in the bar at once. */
+export function Customize() {
   const qc = useQueryClient();
   const { phoneBar } = useDefaults();
   const bar = barOf(phoneBar);
@@ -21,7 +19,8 @@ export function PhoneBar() {
 
   return (
     <main className="page">
-      <PageHead title="Phone" />
+      <PageHead title="UI customization" />
+      <h2>Bottom bar on phones</h2>
       <p className="muted">The four buttons beside the green + at the bottom of the screen. Everything else is in the menu at the top right.</p>
       <div className="barview" aria-hidden="true">
         {bar.map((path, i) => {
@@ -31,14 +30,14 @@ export function PhoneBar() {
       </div>
       <div className="barform">
         {bar.map((path, i) => (
-          <Field key={spots[i]} label={spots[i]}>
+          <Field key={i} label={`Position ${i + 1}`}>
             <select value={path} disabled={save.isPending} onChange={(e) => choose(i, e.target.value)}>
               {places.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
             </select>
           </Field>
         ))}
       </div>
-      {bar.join() !== usualBar.join() && <p><button type="button" disabled={save.isPending} onClick={() => set(null)}>Back to the usual ones</button></p>}
+      {bar.join() !== usualBar.join() && <p><button type="button" disabled={save.isPending} onClick={() => set(null)}>Restore to defaults</button></p>}
       <ErrorText error={save.error} />
     </main>
   );
