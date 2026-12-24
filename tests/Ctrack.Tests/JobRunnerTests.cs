@@ -14,7 +14,7 @@ public sealed class JobRunnerTests
         if (TestDatabase.SuperConnectionString is null) return;
         var db = await TestDatabase.CreateAsync();
         var super = db.ConnectionString("super");
-        await using var data = NpgsqlDataSource.Create(db.ConnectionString("worker"));
+        await using var data = NpgsqlDataSource.Create(db.ConnectionString("ctrack_worker"));
         var (slow, other) = (Runner(data), Runner(data));
         await Q.Exec(super, null, "delete from app.jobs");
         await Q.Exec(super, null, "insert into app.jobs (kind) values ('ping')");
@@ -44,7 +44,7 @@ public sealed class JobRunnerTests
         if (TestDatabase.SuperConnectionString is null) return;
         var db = await TestDatabase.CreateAsync();
         var super = db.ConnectionString("super");
-        await using var data = NpgsqlDataSource.Create(db.ConnectionString("worker"));
+        await using var data = NpgsqlDataSource.Create(db.ConnectionString("ctrack_worker"));
         await Q.Exec(super, null, "delete from app.jobs");
         await Q.Exec(super, null, "insert into app.jobs (kind, status, attempts, locked_at) values ('ping', 'running', 5, now() - interval '16 minutes')");
         Assert.Null(await Runner(data).ClaimAsync(default));
