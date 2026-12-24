@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Test for build-number.sh with a bare repository in place of GitHub: numbers are never given twice, also when several runs ask at once.
 set -euo pipefail
+# git tidies up in the background by itself; the copies made here must not meet it.
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
 script="$(cd "$(dirname "$0")" && pwd)/build-number.sh"
 t=$(mktemp -d); trap 'rm -rf "${t:?}"' EXIT; cd "$t"
 fail() { echo "FAILED: $1" >&2; exit 1; }
