@@ -5,6 +5,7 @@ import { api, type Batch, type Location, type Product } from "../api";
 import { ContactInput } from "../ContactInput";
 import { amountProblem, date, money, parseMoney, parseQuantity } from "../format";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 
@@ -22,10 +23,11 @@ export function Consumables() {
 
   const [adding, setAdding] = useState(false);
   const close = () => setAdding(false);
+  const io = useImportExport()({ list: "stock", ids: (stock.data ?? []).map((b) => b.id) });
   return (
     <main className="page">
-      <PageHead title="Consumables"><NewButton onClick={() => setAdding(true)}>Add stock</NewButton></PageHead>
-      <Split id="new" onClose={close} panel={adding && <AddStock locations={locations.data ?? []} onClose={close} />}>
+      <PageHead title="Consumables">{io.button}<NewButton onClick={() => setAdding(true)}>Add stock</NewButton></PageHead>
+      <Split {...io.split({ id: "new", onClose: close, panel: adding && <AddStock locations={locations.data ?? []} onClose={close} /> })}>
         <p className="muted">Thrown away this month: <b className={waste.data?.totalMinor ? "neg" : undefined}>{money(waste.data?.totalMinor ?? 0)}</b>{!!waste.data?.leftOut.length && ` and something in ${waste.data.leftOut.join(", ")}, which has no exchange rate`}</p>
         <Section title="Use soon">
           {expiring.data?.length ? <Batches batches={expiring.data} urgent of="what to use soon" /> : <p className="muted">Nothing expires in the next 3 days.</p>}

@@ -32,6 +32,7 @@ services:
     image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-migrator:${CTRACK_VERSION:-latest}
     environment:
       CTRACK_MIGRATOR_CS: Host=postgres;Database=ctrack;Username=ctrack_owner;Password=${CTRACK_OWNER_PASSWORD}
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:-}   # for the links that `run --rm migrator reset-password` and `invite` print
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -50,6 +51,11 @@ services:
       Auth__Entra__ClientSecret: ${ENTRA_CLIENT_SECRET:-}
       Auth__Entra__TenantId: ${ENTRA_TENANT_ID:-common}
       Auth__Entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
+      # Methods set up in the admin console (docs/auth.md). Without the keys the two above go on working.
+      Auth__SignInKey: ${CTRACK_SIGNIN_KEY:-}
+      Auth__PasswordKey: ${CTRACK_PASSWORD_KEY:-}
+      Auth__PrivateHosts: ${CTRACK_SIGNIN_PRIVATE_HOSTS:-}
+      Auth__Domain: ${CTRACK_DOMAIN:-}
       DataProtection__KeysPath: /data/keys
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
@@ -87,7 +93,9 @@ services:
       CTRACK_BACKUP_CS: Host=postgres;Database=ctrack;Username=postgres;Password=${POSTGRES_PASSWORD}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       CTRACK_FILES_PATH: /data/files
-      CTRACK_FILES_KEY: ${CTRACK_FILES_KEY:-}   # goes into the encrypted copy, so that it can be restored
+      CTRACK_FILES_KEY: ${CTRACK_FILES_KEY:-}   # goes into the encrypted copy, so that it can be restored; these two too
+      CTRACK_SIGNIN_KEY: ${CTRACK_SIGNIN_KEY:-}
+      CTRACK_PASSWORD_KEY: ${CTRACK_PASSWORD_KEY:-}
     volumes:
       - backups:/data/backups
       - files:/data/files:ro
@@ -107,6 +115,18 @@ services:
       Backups__KeySet: ${BACKUP_AGE_RECIPIENT:+true}
       Files__KeySet: ${CTRACK_FILES_KEY:+true}
       Docker__Gate: http://docker-gate:8080
+      # The console seals secrets with the public half of the key and can't open one. It learns that there is a secret or a key, never which.
+      SignIn__PublicKey: ${CTRACK_SIGNIN_PUBLIC_KEY:-}
+      SignIn__PasswordKeySet: ${CTRACK_PASSWORD_KEY:+true}
+      SignIn__Domain: ${CTRACK_DOMAIN:-}
+      SignIn__OpenRegistration: ${CTRACK_OPEN_REGISTRATION:-false}
+      SignIn__AllowedEmails: ${CTRACK_ALLOWED_EMAILS:-}
+      SignIn__Server__google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      SignIn__Server__google__SecretSet: ${GOOGLE_CLIENT_SECRET:+true}
+      SignIn__Server__entra__ClientId: ${ENTRA_CLIENT_ID:-}
+      SignIn__Server__entra__SecretSet: ${ENTRA_CLIENT_SECRET:+true}
+      SignIn__Server__entra__TenantId: ${ENTRA_TENANT_ID:-common}
+      SignIn__Server__entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
     volumes:
       - adminkeys:/data/keys
     ports:

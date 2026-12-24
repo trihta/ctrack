@@ -1,3 +1,4 @@
+import { forgetJoinSecret } from "./join";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -92,6 +93,7 @@ function AccountMenu({ me }: { me?: Me }) {
   const { box, open, setOpen } = usePopup();
 
   const signOut = async () => {
+    forgetJoinSecret();
     await api.post("/api/logout");
     await dropShared();
     qc.clear();

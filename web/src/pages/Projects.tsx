@@ -8,6 +8,7 @@ import { amountProblem, date, minorToInput, money, parseMoney } from "../format"
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
@@ -21,11 +22,12 @@ export function Projects() {
   const [adding, setAdding] = useState(false);
   const home = useHomeName();
   const { shown, pages } = usePages(projects.data ?? []);
+  const io = useImportExport()({ list: "projects", ids: (projects.data ?? []).map((p) => p.id) });
   const close = () => setAdding(false);
   return (
     <main className="page">
-      <PageHead title="Projects"><NewButton onClick={() => setAdding(true)}>New project</NewButton></PageHead>
-      <Split id="new" onClose={close} panel={adding && <ProjectForm project={null} onClose={close} onSaved={(id) => go(`/projects/${id}`)} />}>
+      <PageHead title="Projects">{io.button}<NewButton onClick={() => setAdding(true)}>New project</NewButton></PageHead>
+      <Split {...io.split({ id: "new", onClose: close, panel: adding && <ProjectForm project={null} onClose={close} onSaved={(id) => go(`/projects/${id}`)} /> })}>
       <p className="muted">Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Then follow what is really spent. An estimate never changes your accounts.</p>
       <ErrorText error={projects.error} />
       {projects.isLoading ? <Loading /> : shown.length ? (<>

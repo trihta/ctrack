@@ -29,6 +29,8 @@
     <PackageVersion Include="Avalonia.Desktop" Version="11.3.24" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.24" />
     <PackageVersion Include="Avalonia.Headless.XUnit" Version="11.3.24" />
+    <!-- Passwords of local accounts: Argon2id in managed code, MIT licence, no native library (docs/auth.md). -->
+    <PackageVersion Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.0" />
     <!-- Pinned transitive dependency with security fixes (CODE_REVIEW.md F-07). -->

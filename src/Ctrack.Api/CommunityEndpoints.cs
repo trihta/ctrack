@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.WebUtilities;
 using Ctrack.Core;
 using Npgsql;
 using NpgsqlTypes;
@@ -6,6 +8,7 @@ using static Ctrack.Api.Sql;
 namespace Ctrack.Api;
 
 public sealed record CommunityBody(string Name);
+public sealed record CommunityLinkBody(string? Role);
 public sealed record InviteBody(string Email, string? Role);
 public sealed record RoleBody(string Role);
 /// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping, shopping-list or project.</param>
@@ -139,6 +142,57 @@ public static class CommunityEndpoints
             var n = await Cmd(c, t, "delete from app.community_invites where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }));
+
+        // By link: for somebody whose address nobody has confirmed. The secret is given out once, and comes back only in a body.
+        api.MapPost("/communities/{id:guid}/links", (Guid id, CommunityLinkBody b, HttpContext ctx, Db db) =>
+        {
+            if (!InviteRoles.Contains(b.Role ?? "")) return Task.FromResult(Results.BadRequest("Role must be admin, member or viewer"));
+            var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Run(ctx, db, async (c, t) =>
+            {
+                var link = await Cmd(c, t, "select app.community_link_make(@c, @r, @h)").P("c", id, NpgsqlDbType.Uuid).P("r", b.Role, NpgsqlDbType.Text).P("h", PairingCode.Hash(token), NpgsqlDbType.Bytea).ExecuteScalarAsync();
+                await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.link", id.ToString());
+                return Results.Ok(new { id = link, token });
+            });
+        });
+
+        api.MapGet("/communities/{id:guid}/links", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+            Results.Ok(await Cmd(c, t, """
+                select l.id, l.role, coalesce(nullif(u.display_name, ''), u.email) as "madeBy", l.expires_at as "expiresAt", l.opened_at as "openedAt"
+                from app.community_links l join app.users u on u.id = l.made_by
+                where l.community_id = @id and l.used_at is null and l.withdrawn_at is null and l.expires_at > now() and (l.opened_at is null or l.opened_at > now() - interval '1 hour')
+                order by l.created_at desc
+                """).P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
+
+        api.MapDelete("/community-links/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            if (await Cmd(c, t, "select app.community_link_withdraw(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not Guid community) return Results.NotFound();
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.link_withdrawn", community.ToString());
+            return Results.NoContent();
+        }));
+
+        const string over = "This link is not valid any more. It works once, for 7 days, and for an hour after it was first opened. Ask for a new one.";
+        api.MapPost("/community-links/look", async (LinkBody b, HttpContext ctx, Db db, SignInTries tries) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (await tries.PersonAsync(ctx.User.UserId()) is > 0 and var wait) return SignInEndpoints.Wait(ctx, wait);
+            if (SignInEndpoints.Token(b.Token) is not { } token) return Results.BadRequest(over);
+            return await Run(ctx, db, async (c, t) => await Cmd(c, t, """
+                select community_id as "communityId", community, invited_by as "invitedBy", role, member from app.community_link_look(@h)
+                """).P("h", token, NpgsqlDbType.Bytea).RowAsync() is { } found ? Results.Ok(found) : Results.BadRequest(over));
+        });
+        api.MapPost("/community-links/join", async (LinkBody b, HttpContext ctx, Db db, SignInTries tries) =>
+        {
+            if (await tries.PersonAsync(ctx.User.UserId()) is > 0 and var wait) return SignInEndpoints.Wait(ctx, wait);
+            if (SignInEndpoints.Token(b.Token) is not { } token) return Results.BadRequest(over);
+            return await Run(ctx, db, async (c, t) =>
+            {
+                if (await Cmd(c, t, "select app.community_link_join(@h)").P("h", token, NpgsqlDbType.Bytea).ExecuteScalarAsync() is not Guid community) return Results.BadRequest(over);
+                await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.join", community.ToString());
+                return Results.Ok(new { communityId = community });
+            });
+        });
 
         // Invitations addressed to me.
         api.MapGet("/invitations", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

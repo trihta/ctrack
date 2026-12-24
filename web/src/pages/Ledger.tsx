@@ -8,6 +8,7 @@ import { assign, noProject, ProjectSelect, type ProjectChoice } from "../Project
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
 import { Pager, usePaging } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
@@ -58,6 +59,7 @@ export function Ledger() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [kind, setKind] = useState("");
+  const importExport = useImportExport();
   const paging = usePaging([month, chosen.map((a) => a.id).join(), search, category, kind].join("|"));
   const edited = list.find((e) => e.id === panel);
   const counts = new Map<string, number>();
@@ -108,6 +110,7 @@ export function Ledger() {
   const page = paging(shown); // only what is drawn: sums and balances count everything
   const writable = accounts.data.filter((a) => a.role !== "viewer");
   const canAdd = writable.length > 0;
+  const io = importExport({ list: "ledger", ids: shown.map(({ e }) => e.id), canImport: canAdd, ledger: { accounts: chosen.map((a) => a.id), writable, year: Number(month.slice(0, 4)) } });
   // Show the account and month the new entry went to, so it never seems to vanish.
   const added = (toAccount: string, on: string) => {
     const next = new URLSearchParams(params);
@@ -125,12 +128,13 @@ export function Ledger() {
           <input type="month" aria-label="Month" value={month} onChange={(e) => set("month", e.target.value || thisMonth())} />
           <button type="button" aria-label="Next month" onClick={() => set("month", shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
+        {io.button}
         {canAdd && <NewButton onClick={() => setPanel("new")}>New entry</NewButton>}
       </PageHead>
-      <Split id={panel ?? ""} onClose={close} panel={
+      <Split {...io.split({ id: panel ?? "", onClose: close, panel:
         panel === "new" && canAdd ? <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={close} />
           : edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={close} />
-      }>
+      })}>
       <div className="stats">
         <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b>
           {chosen.some((a) => a.laterMinor !== null) && <span className="muted">{total(chosen.map((a) => ({ currency: a.currency, minor: a.laterMinor ?? a.balanceMinor })))} after entries dated ahead</span>}</div>

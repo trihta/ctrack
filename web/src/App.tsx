@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { api, ApiError, type Me, type Preferences } from "./api";
 import { setFormats } from "./format";
@@ -14,6 +14,7 @@ import { Documents } from "./pages/Documents";
 import { ForecastPage } from "./pages/ForecastPage";
 import { Forecasts } from "./pages/Forecasts";
 import { PageEditor } from "./pages/PageEditor";
+import { Join } from "./pages/Join";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -26,15 +27,23 @@ import { Projects } from "./pages/Projects";
 import { Receipts } from "./pages/Receipts";
 import { Scan } from "./pages/Scan";
 import { Shopping } from "./pages/Shopping";
+import { Welcome } from "./pages/Welcome";
 import { Shell } from "./Shell";
 import { Loading } from "./ui";
 
+/** A link from an invitation is for whoever has it, signed in or not. */
 export function App() {
+  return useLocation().pathname === "/welcome" ? <Welcome /> : <SignedIn />;
+}
+
+function SignedIn() {
   const { pathname } = useLocation();
+  // Signed in already, but the sign-in page still has something to show (Login.tsx).
+  const [held, setHeld] = useState(false);
   const qc = useQueryClient();
   // Asked whenever the tab is looked at, and again and again after a failure, so that the page goes on by itself.
   const me = useQuery({
-    queryKey: ["me"], queryFn: () => api.get<Me>("/api/me"), refetchOnWindowFocus: "always",
+    queryKey: ["me"], queryFn: () => api.get<Me>("/api/me"), refetchOnWindowFocus: "always", enabled: !held,
     refetchInterval: (q) => (q.state.status === "error" && (q.state.data || !is401(q.state.error)) ? 5000 : false),
   });
   // Somebody else has signed in, in another tab: nothing of the first person may stay, neither what is shown nor what was typed.
@@ -54,12 +63,12 @@ export function App() {
 
   if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
   if (other) return null;
-  if (!me.data) return out ? <Login /> : <div className="page"><p className="error">The server is not reachable. This page tries again by itself.</p></div>;
+  if (!me.data) return out ? <Login onHold={setHeld} /> : <div className="page"><p className="error">The server is not reachable. This page tries again by itself.</p></div>;
 
   // Signed out in the middle of something: the page is only hidden, so that what was typed is still there after signing in again.
   return (
     <>
-      {out && <Login resume />}
+      {out && <Login resume onHold={setHeld} />}
       {me.error && !out && <p className="card error offline" role="status">The server is not reachable. What you typed is still here; cTrack goes on as soon as it answers.</p>}
       <div hidden={out}>{pathname === "/scan" ? !out && <Scan /> /* the camera takes the whole screen */ : <Pages me={me.data} />}</div>
     </>
@@ -91,6 +100,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/documents/page/:id" element={<PageEditor />} />
         <Route path="/documents/bin" element={<Documents view="bin" />} />
         <Route path="/communities" element={<Communities />} />
+        <Route path="/join" element={<Join />} />
         <Route path="/communities/:id" element={<CommunityPage />} />
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />

@@ -21,10 +21,11 @@ Create these at your DNS provider before the first start. Example for `budget.ex
 | Type | Name | Value | Why |
 |---|---|---|---|
 | A | `budget` | `203.0.113.10` | the server |
-| AAAA | `budget` | the server's IPv6 address | optional; only if IPv6 is enabled on the VM **and** allowed in both firewalls, otherwise leave it out (a broken AAAA record makes issuance fail) |
+| AAAA | `budget` | the server's IPv6 address | **better leave it out**, see below; and never without IPv6 on the VM **and** in both firewalls (a broken AAAA record makes issuance fail) |
 | CAA | `budget` (or the apex `@`) | `0 issue "letsencrypt.org"` | only Let's Encrypt may issue certificates for the name; protects against mis-issuance by other CAs |
 | CAA | same | `0 iodef "mailto:you@example.com"` | optional: where CAs report refused requests |
 
+- **Why no AAAA record:** Docker's networks here have IPv4 only. Docker takes IPv6 visitors all the same, but passes them on as if they all came from its own gateway. Everything that looks at where somebody comes from then sees one visitor: the pauses after wrong passwords, the limit of requests, and the list of addresses for the console. With IPv4 only, every visitor has their own address, and everybody can reach the site. (IPv6 in the stack needs Docker 27 and a new `edge` network; not done, because it can't be tried without a server.)
 - Use a low TTL (300 s) while setting up, then raise it (3600 s).
 - If your DNS provider proxies traffic (Cloudflare's orange cloud), turn the proxy **off** for this name ("DNS only"): the proxy terminates TLS itself and breaks HTTP-01 and the security headers.
 - Check from your computer: `dig +short budget.example.com A`, `dig +short budget.example.com AAAA`, `dig +short budget.example.com CAA`. All answers must match what you set; wait for propagation before the first start.

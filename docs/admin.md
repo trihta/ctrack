@@ -8,8 +8,9 @@ Last updated: 2026-12-23
 
 | Can | Cannot |
 |---|---|
+| Set up the ways to sign in, who may join, and invite people | See a stored secret, set or reset a password, switch off somebody's second factor, or connect a way to sign in to a person |
 | See the user directory (name, email, sign-in providers, last seen, status) | See accounts, entries, categories, inventory, receipts, communities or agents |
-| Disable and re-enable users | Sign in as a user or reset their Google/Entra login |
+| Disable and re-enable users | Sign in as a user |
 | See job queue and integration health (never credentials) | Read bank tokens or receipt photos |
 | Set the system defaults (currency, visibility of details, ledger view, regional format) that users start with | See or change a user's own settings |
 | See how cTrack's own services are doing, read their logs and restart most of them | Reach Docker itself, other programs on the server, or anyone's data in a log |
@@ -43,7 +44,15 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **System defaults.** Admin console › System defaults. They apply to every user who has not chosen otherwise under Settings › Defaults, at once. The values are visible to all users, so never put anything confidential there.
 
-**Let a new person in.** Add their email to `CTRACK_ALLOWED_EMAILS` in `/opt/ctrack/.env` and run `docker compose up -d api` (or set `CTRACK_OPEN_REGISTRATION=true`). They sign in with Google or Microsoft; their ctrack account is created on first sign-in. Sharing with other people is done by the users themselves (communities, see sharing.md).
+**Ways to sign in.** Admin console › Sign-in. A card for each: Google, Microsoft, any other OpenID Connect provider, and a password. *Switch on* shows the fields, a short guide and the callback address to register at the provider. A secret can be entered, never read. *Test* checks what can be checked without a person. What stands in `.env` shows as "from the server's settings" until it is saved here. The last way that works stays on, and you are asked when people would be shut out.
+
+**Let a new person in.** Two ways, both under Sign-in:
+- *Who may join*: their address on the list, when they come with Google or a Microsoft directory named in `.env` (`ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS`).
+- *Invitations*: for a password, or when their provider's address doesn't count. You get a link once and send it yourself; it works for 7 days. The person can connect their provider afterwards. It makes a new account: somebody who has one already adds a password in their profile.
+
+Sharing with other people is done by the users themselves (communities, see sharing.md).
+
+**Somebody can't get in any more.** They have a recovery code or another connected way: they can help themselves, the sign-in page says how. Otherwise only the server's command helps (operations.md, "Lost access"). The console can't, on purpose.
 
 **Disable a user.** Overview › Users › *Disable*. Sign-in is refused from then on; an open session is refused within 30 seconds, and their receipt agents stop at once. Their data is kept and nobody else gains access to it. *Enable* restores access. Every change is in the audit log.
 

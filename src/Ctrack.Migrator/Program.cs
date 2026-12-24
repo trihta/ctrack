@@ -38,6 +38,7 @@ if (args is ["check-copy"])
 
 var connectionString = Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS")
     ?? throw new InvalidOperationException("Set CTRACK_MIGRATOR_CS to the schema owner's connection string");
+if (SignInLinks.Knows(args)) return await SignInLinks.RunAsync(connectionString, Environment.GetEnvironmentVariable("CTRACK_DOMAIN"), args, Console.Out, Console.Error);
 var directory = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "migrations");
 
 Console.WriteLine($"cTrack server, {Build.Name(Build.Text)}");

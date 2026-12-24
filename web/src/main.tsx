@@ -11,8 +11,10 @@ import { BrowserRouter } from "react-router";
 import { ApiError } from "./api";
 import { App } from "./App";
 import { Boundary } from "./Boundary";
+import { keepJoinSecret } from "./join";
 import { registerWorker } from "./shared";
 
+keepJoinSecret();
 registerWorker();
 
 // Signed out in the middle of something: ask who is there, so that the app says it (App.tsx).

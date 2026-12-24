@@ -1,0 +1,137 @@
+@page
+@using Ctrack.Core
+@model SignInModel
+@{ ViewData["Title"] = "Sign-in"; }
+<h1>Sign-in</h1>
+<p class="muted intro">How people get into cTrack. You decide which ways there are and who may join. You can't get into anybody's account here, nor see or reset a password.</p>
+@if (Model.Said is not null) { <p class="ok" role="status">@Model.Said</p> }
+@if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
+
+<h2>Ways to sign in</h2>
+<div class="methods">
+@foreach (var c in Model.Cards)
+{
+    var adding = c.Kind.Several && c.Id is null;
+    var form = c.On || Model.Open == c.Key;
+    <section class="method" aria-labelledby="m-@c.Key">
+        <div class="top">
+            <div><h3 id="m-@c.Key">@(adding ? "Another provider" : c.Name)</h3><p class="muted">@c.Kind.What</p></div>
+            @if (!adding)
+            {
+                <span class="state @(c.Works ? "ok" : c.On ? "warn" : "muted")">@(c.FromServer ? "On, from the server's settings" : c.Works ? "On" : c.On ? "On, but not complete" : "Off")</span>
+                <form method="post" asp-page-handler="Switch">
+                    <input type="hidden" name="key" value="@c.Key"><input type="hidden" name="on" value="@(c.On ? "false" : "true")">
+                    <button type="submit" role="switch" aria-checked="@(c.On ? "true" : "false")" aria-label="@c.Name">@(c.On ? "Switch off" : "Switch on")</button>
+                </form>
+            }
+            else if (!form) { <a class="button" asp-route-open="@c.Key">Add</a> }
+        </div>
+        @if (Model.Ask is { } ask && ask.Key == c.Key)
+        {
+            <form method="post" asp-page-handler="Switch" class="ask" role="alert">
+                <p>@ask.People @(ask.People == 1 ? "person can" : "people can") sign in only this way. They stay outside until it is switched on again, or until they get a link from the server's command.</p>
+                <input type="hidden" name="key" value="@c.Key"><input type="hidden" name="on" value="false"><input type="hidden" name="sure" value="true">
+                <div><button type="submit">Switch off all the same</button> <a asp-page="/SignIn">Cancel</a></div>
+            </form>
+        }
+        @if (form)
+        {
+            <details @(c.Works ? null : "open")>
+                <summary>How to set it up</summary>
+                <ol>@foreach (var step in c.Kind.Guide) { <li>@step.Replace("{callback}", c.Kind.Several && c.Id is null ? "the address that is shown here after saving" : Model.Callback(c))</li> }</ol>
+            </details>
+            @if (c.Kind is OpenIdKind && !adding)
+            {
+                <label class="copy">Address to register at the provider (callback, redirect URI)<input readonly value="@Model.Callback(c)" onfocus="this.select()"></label>
+            }
+            <form method="post" asp-page-handler="Save" class="settings" autocomplete="off">
+                <input type="hidden" name="key" value="@c.Key"><input type="hidden" name="on" value="true">
+                <label for="@c.Key-name"><b>Name on the button</b><span>What people see on the sign-in page.</span></label>
+                <input id="@c.Key-name" name="name" maxlength="60" required value="@(adding && Model.Error is null ? "" : c.Name)">
+                @foreach (var f in c.Kind.Fields)
+                {
+                    var id = $"{c.Key}-{f.Id}";
+                    var value = c.Settings.GetValueOrDefault(f.Id) is { Length: > 0 } v ? v : f.Default;
+                    <label for="@id"><b>@f.Label</b><span>@f.Help</span></label>
+                    @if (f.Options is not null)
+                    {
+                        <select id="@id" name="f_@f.Id">@foreach (var o in f.Options) { <option value="@o.Value" selected="@(o.Value == value)">@o.Text</option> }</select>
+                    }
+                    else if (f.Secret)
+                    {
+                        <input id="@id" name="f_@f.Id" type="password" autocomplete="new-password" placeholder="@(c.FromServer || c.HasSecret && c.Row is { HasSecret: false } ? "The one from the server's settings" : c.HasSecret ? "Stored. Leave empty to keep it" : "")">
+                    }
+                    else if (f.Fixed && c.Id is not null)
+                    {
+                        <input id="@id" value="@value" readonly>
+                    }
+                    else
+                    {
+                        <input id="@id" name="f_@f.Id" value="@value" required="@f.Required" spellcheck="false">
+                    }
+                }
+                <label for="@c.Key-position"><b>Place on the page</b><span>Lower numbers come first.</span></label>
+                <input id="@c.Key-position" name="position" type="number" min="0" max="1000" value="@c.Position">
+                <div><button type="submit" class="primary">@(c.On ? "Save" : "Save and switch on")</button> @if (!c.On) { <a asp-page="/SignIn">Cancel</a> }</div>
+            </form>
+        }
+        @if (c.Row is { } row && c.Kind is OpenIdKind)
+        {
+            <div class="row">
+                <form method="post" asp-page-handler="Test"><input type="hidden" name="id" value="@row.Id"><button type="submit" disabled="@(ViewData["Refresh"] is not null)">Test</button></form>
+                @if (!row.Enabled && c.Kind.Several) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="id" value="@row.Id"><button type="submit">Remove</button></form> }
+                @if (row.Testing) { <span class="muted" role="status">@(ViewData["Refresh"] is not null ? "Testing..." : "The app hasn't answered. Is it running? See Services.")</span> }
+            </div>
+            @if (!row.Testing && row.Results.Count > 0)
+            {
+                <ul class="results">@foreach (var t in row.Results) { <li class="@(t.Ok == true ? "ok" : t.Ok == false ? "warn" : "muted")">@(t.Ok == true ? "Good:" : t.Ok == false ? "Problem:" : "Not checked:") @t.Text</li> }</ul>
+                <p class="muted">Tested @row.TestedAt?.ToString("yyyy-MM-dd HH:mm") UTC</p>
+            }
+        }
+    </section>
+}
+</div>
+
+<h2>Who may join</h2>
+<p class="muted intro">For people who come with Google, Microsoft or another provider for the first time. Nobody can register alone with a password: they need an invitation.</p>
+<form method="post" asp-page-handler="Join" class="settings">
+    <label for="mode"><b>New people</b><span>The server's settings now: @(Model.ServerOpen ? "everybody may join" : Model.ServerAddresses.Length > 0 ? $"only {Model.ServerAddresses}" : "nobody new").</span></label>
+    <select id="mode" name="mode">
+        <option value="server" selected="@(Model.Join.Open is null)">As the server's settings say</option>
+        <option value="list" selected="@(Model.Join.Open == false)">Only the addresses below</option>
+        <option value="open" selected="@(Model.Join.Open == true)">Everybody who can sign in at a provider</option>
+    </select>
+    <label for="addresses"><b>Addresses</b><span>One per line. An address counts only when Google, or a Microsoft directory named in the server's own settings, has confirmed it. For everybody else use an invitation; they can connect their provider afterwards.</span></label>
+    <textarea id="addresses" name="addresses" rows="5" spellcheck="false">@string.Join("\n", Model.Join.Addresses ?? [])</textarea>
+    <div><button type="submit" class="primary">Save</button></div>
+</form>
+
+<h2>Invitations</h2>
+<p class="muted intro">For somebody who will sign in with a password. You get a link to send them. It works once, for 7 days, and they choose the password themselves. It makes a new, empty account: whoever has an account already adds a password in their profile instead. Once opened, the link works for one more hour.</p>
+@if (Model.InviteLink is not null)
+{
+    <div class="ask" role="status">
+        <p><b>The link for @Model.InviteFor</b></p>
+        <label class="copy">It is shown only now. Send it in a way only this person can read.<input readonly value="@Model.InviteLink" onfocus="this.select()"></label>
+    </div>
+}
+<form method="post" asp-page-handler="Invite" class="filter">
+    <label>E-mail address<input name="email" type="email" required maxlength="320" autocomplete="off"></label>
+    <label>Name<input name="name" maxlength="200" autocomplete="off"></label>
+    <button type="submit" class="primary">Make an invitation</button>
+</form>
+@if (Model.Invitations.Count > 0)
+{
+    <div class="scroll"><table>
+        <thead><tr><th scope="col">Address</th><th scope="col">Name</th><th scope="col">Made (UTC)</th><th scope="col">Valid until</th><th scope="col">State</th><th scope="col"></th></tr></thead>
+        <tbody>
+        @foreach (var i in Model.Invitations)
+        {
+            <tr>
+                <td>@i.Email</td><td>@i.Name</td><td>@i.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td><td>@i.ExpiresAt.ToString("yyyy-MM-dd HH:mm")</td><td class="@(i.State == "used" ? "ok" : "")">@i.State</td>
+                <td>@if (i.State == "open") { <form method="post" asp-page-handler="Withdraw"><input type="hidden" name="id" value="@i.Id"><button type="submit">Withdraw</button></form> }</td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

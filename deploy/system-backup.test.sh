@@ -6,6 +6,7 @@ work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f restore-test > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 age-keygen -o "$work/key.txt" 2> /dev/null
 sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e 's/^CTRACK_FILES_KEY=.*/CTRACK_FILES_KEY=ci-files-key/' \
+    -e 's/^CTRACK_SIGNIN_KEY=.*/CTRACK_SIGNIN_KEY=ci+signin=/' -e 's/^CTRACK_PASSWORD_KEY=.*/CTRACK_PASSWORD_KEY=1:ci+password=/' \
     -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example > .env
 docker compose up -d --quiet-pull --pull missing backup
 db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
@@ -30,6 +31,7 @@ mkdir "$work/open"; tar -xf "$work/copy.tar" -C "$work/open"
 # Everything in it is made with age: the backup program refuses anything else.
 for part in "$work"/open/*; do [ "$(head -c 21 "$part")" = age-encryption.org/v1 ] || { echo "$part is not encrypted with age"; exit 1; }; done
 [ "$(age -d -i "$work/key.txt" "$work/open/files.key.age")" = "$(sed -n 's/^CTRACK_FILES_KEY=//p' .env)" ] || { echo "The documents' key is not in the copy"; exit 1; }
+[ "$(age -d -i "$work/key.txt" "$work/open/signin.keys.age")" = "$(grep -E '^CTRACK_(SIGNIN|PASSWORD)_KEY=' .env)" ] || { echo "The keys for signing in are not in the copy"; exit 1; }
 # The manifest: what a server needs to take this copy. The test's image is a build without a number.
 age -d -i "$work/key.txt" "$work/open/manifest.json.age" > "$work/manifest.json"; cat "$work/manifest.json"
 newest=$(db -d ctrack -c "select max(name collate \"C\") from public.schema_migrations")

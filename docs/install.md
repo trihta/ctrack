@@ -37,7 +37,7 @@ Turn on two-factor sign-in for your **Vultr**, **GitHub** and **DNS provider** a
 
 1. Vultr › **Deploy** › **Cloud Compute – Shared CPU**. Region near you (Frankfurt, Amsterdam, Warsaw…). Image **Ubuntu 26.04 LTS x64** (the only supported version). Plan **1 GB RAM / 25 GB** to start; choose **2 GB** if you'll enable server-side receipt OCR or have several households.
 2. **SSH Keys**: add your public key (create one with `ssh-keygen -t ed25519` on your computer if you have none) and select it.
-3. Keep **IPv4** on. IPv6 is optional; if you enable it, you'll also open it in the firewall and may add an AAAA record (tls-and-dns.md).
+3. Keep **IPv4** on. IPv6 isn't needed; don't add an AAAA record (tls-and-dns.md says why).
 4. Optional but recommended: **Products › Firewall** › add a firewall group with: SSH 22 (your IP or anywhere for now), HTTP 80 anywhere, HTTPS 443 TCP and UDP anywhere, UDP 41641 anywhere (Tailscale). Attach it to the server. This layer sits in front of the VM (server-hardening.md).
 5. Deploy. Note the IPv4 address.
 
@@ -143,7 +143,7 @@ ufw allow in on tailscale0 to any port 22 && ufw delete allow OpenSSH
 
 ## 6. Sign-in providers
 
-Configure at least one.
+You can do this step later: Google, Microsoft and other providers can also be set up in the admin console under **Sign-in**, which shows the callback address and tests the settings. Without any provider the first person comes in with a password: after step 10, `docker compose run --rm migrator invite you@example.com "Your name"` prints a link.
 
 **Google**
 1. [Google Cloud console](https://console.cloud.google.com/) › create a project *ctrack* › **APIs & Services › OAuth consent screen** (Google Auth Platform): user type *External*, app name *ctrack*, support email; scopes `openid`, `email`, `profile`. While the app is in *Testing*, add the people who will sign in as test users; *Publish* the app when more people use it (these scopes need no Google review).
@@ -176,6 +176,8 @@ done
 nano .env
 ```
 
+The keys for signing in (`CTRACK_SIGNIN_KEY`, `CTRACK_SIGNIN_PUBLIC_KEY`, `CTRACK_PASSWORD_KEY`) are made by the release; leave them empty. Afterwards copy them into your password manager.
+
 Set in `.env`:
 
 | Setting | Value |
@@ -187,6 +189,7 @@ Set in `.env`:
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
 | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6; the tenant must be trusted (a tenant ID, not just `common`) or Microsoft users can't sign up |
 | `RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS`, `RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS`, `RECEIPTS_MAX_STORED_MB`, `RECEIPTS_UPLOADS_PER_HOUR` | optional; receipt photo retention and limits (inventory.md), defaults 30, 90, 200, 100 |
+| `CTRACK_SIGNIN_PRIVATE_HOSTS` | only for a sign-in provider in your own network, like Keycloak: its host names (auth.md) |
 | `ADMIN_BIND` | the Tailscale address from step 5 |
 | `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` | optional server-side receipt OCR (photos then go to Azure); otherwise users run a local receipt agent (receipt-agent.md) |
 
@@ -294,7 +297,7 @@ Day-to-day running, updates, rollback, restores and incidents: operations.md. Ad
 | Certificate error in the browser, or Caddy log `timeout during connect` | tls-and-dns.md troubleshooting (DNS, ports 80/443 in UFW **and** the Vultr firewall group) |
 | `docker compose pull` says `denied` or `unauthorized` | `docker login ghcr.io` (step 7) with a token that can read packages; the token may have expired |
 | Release workflow fails at SSH | `DEPLOY_KNOWN_HOSTS` doesn't match (re-run `ssh-keyscan`); SSH is VPN-only but the runner isn't on the VPN |
-| "Registration is closed" on sign-in | The email isn't in `CTRACK_ALLOWED_EMAILS` (edit `.env`, `docker compose up -d api`). With Microsoft: the person's tenant isn't trusted (`ENTRA_TENANT_ID` / `ENTRA_ALLOWED_TENANT_IDS`) |
+| "You can't join by yourself" on sign-in | Admin console › Sign-in › Who may join: the address isn't on the list (or in `CTRACK_ALLOWED_EMAILS`), or make an invitation. With Microsoft: the person's tenant isn't trusted (`ENTRA_TENANT_ID` / `ENTRA_ALLOWED_TENANT_IDS`) |
 | Google error `redirect_uri_mismatch` | The redirect URI must be exactly `https://<domain>/auth/callback/google` |
 | Google `Access blocked: app has not completed verification` | The person isn't a test user while the app is in *Testing*: add them or publish the app |
 | Entra error `AADSTS50011` | Redirect URI must be exactly `https://<domain>/auth/callback/entra` |

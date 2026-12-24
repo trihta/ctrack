@@ -5,5 +5,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/common-passwords.txt" LogicalName="common-passwords.txt" />
   </ItemGroup>
 </Project>

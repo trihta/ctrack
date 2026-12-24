@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Ctrack.Core;
+using Ctrack.Core.Import;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -9,7 +10,7 @@ using NpgsqlTypes;
 namespace Ctrack.Worker;
 
 /// <summary>A transaction as a provider reports it, before it becomes a ledger entry.</summary>
-public sealed record StagedTransaction(string ExternalId, DateOnly OccurredOn, long AmountMinor, string Kind, string Currency, string? Payee, string? Note);
+public sealed record StagedTransaction(string ExternalId, DateOnly OccurredOn, long AmountMinor, string Kind, string Currency, string? Payee, string? Note, string? Iban = null);
 
 public sealed record IntegrationContext(Guid ConnectionId, Guid UserId, Guid AccountId, byte[]? Credentials, DateTimeOffset? LastSyncAt);
 
@@ -138,56 +139,41 @@ public sealed class IntegrationSyncJob(
                     rows.Add((r.GetInt64(0), r.GetGuid(1), JsonSerializer.Deserialize<StagedTransaction>(r.GetString(2))!));
             }
 
-            var posted = 0;
-            foreach (var (stagingId, accountId, t) in rows)
+            // In another currency than the account: adding it up would make the balance wrong, so it isn't posted.
+            var currencies = new Dictionary<Guid, string>();
+            foreach (var account in rows.Select(r => r.AccountId).Distinct())
             {
-                await using var insert = new NpgsqlCommand("""
-                    insert into app.entries (account_id, created_by, kind, occurred_on, amount_minor, currency, visibility, source, source_ref)
-                    select @a, @me, @kind, @on, @amount, @cur, a.default_visibility, 'bank', @ref
-                    from app.accounts a where a.id = @a and a.currency = @cur
-                    on conflict (account_id, source, source_ref) where source_ref is not null do nothing
-                    returning id
+                await using var currency = new NpgsqlCommand("select currency::text from app.accounts where id = @a", conn, tx);
+                currency.Parameters.AddWithValue("a", account);
+                if (await currency.ExecuteScalarAsync(ct) is string code) currencies[account] = code;
+            }
+            var own = rows.Where(r => currencies.GetValueOrDefault(r.AccountId) == r.T.Currency && r.T.AmountMinor > 0).ToDictionary(r => (int)(r.Id % int.MaxValue));
+            long Signed(StagedTransaction t) => t.Kind == "expense" ? -t.AmountMinor : t.AmountMinor;
+
+            // The same as for a file somebody imports; without anyone to ask, only what is clear is linked to an entry that is there.
+            var found = await LedgerImport.MatchAsync(conn, tx, [.. own.Select(r => new MatchRow(r.Key, r.Value.AccountId, r.Value.T.ExternalId, r.Value.T.OccurredOn, Signed(r.Value.T), r.Value.T.Payee, BankFile.Iban(r.Value.T.Iban)))], ct);
+            var status = found.ToDictionary(f => f.N, f => f switch
+            {
+                { Status: "there" } or { Status: "same", Clear: true } => "duplicate",
+                { Status: "deleted" } => "ignored",
+                _ => "posted",
+            });
+            var save = found.Where(f => f.Status is not ("there" or "deleted")).Select(f =>
+            {
+                var (_, account, t) = own[f.N];
+                var action = f is { Status: "same", Clear: true } ? "link" : f is { Status: "other-side", Clear: true } ? "join" : "new";
+                return new ImportRow(f.N, account, t.ExternalId, t.OccurredOn, Signed(t), action, action == "new" ? null : f.Entry, null, null, Cut(t.Payee, 300), Cut(t.Note, 10_000));
+            }).ToList();
+            if (save.Count > 0) await LedgerImport.SaveAsync(conn, tx, save, "Bank connection", null, rows[0].AccountId, ct);
+            var posted = status.Values.Count(s => s == "posted");
+
+            foreach (var (id, _, _) in rows)
+            {
+                await using var mark = new NpgsqlCommand("""
+                    update app.import_staging s set status = @s, entry_id = (select b.r_entry from app.bank_refs_known(array[s.account_id], array[s.external_id], 'infinity', '-infinity') b) where id = @id
                     """, conn, tx);
-                insert.Parameters.AddWithValue("a", accountId);
-                insert.Parameters.AddWithValue("me", userId);
-                insert.Parameters.AddWithValue("kind", t.Kind);
-                insert.Parameters.AddWithValue("on", t.OccurredOn);
-                insert.Parameters.AddWithValue("amount", t.AmountMinor);
-                insert.Parameters.AddWithValue("cur", t.Currency);
-                insert.Parameters.AddWithValue("ref", t.ExternalId);
-                var entryId = await insert.ExecuteScalarAsync(ct) as Guid?;
-
-                if (entryId is { } id)
-                {
-                    await using var details = new NpgsqlCommand(
-                        "insert into app.entry_details (entry_id, payee_text, note) values (@id, @payee, @note)", conn, tx);
-                    details.Parameters.AddWithValue("id", id);
-                    details.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)Cut(t.Payee, 300) ?? DBNull.Value });
-                    details.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)Cut(t.Note, 10_000) ?? DBNull.Value });
-                    await details.ExecuteNonQueryAsync(ct);
-
-                    // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
-                    await using var link = new NpgsqlCommand("select app.auto_link_entry(@id)", conn, tx);
-                    link.Parameters.AddWithValue("id", id);
-                    await link.ExecuteScalarAsync(ct);
-                    posted++;
-                }
-
-                // In another currency than the account: adding it up would make the balance wrong, so it isn't posted.
-                var foreign = false;
-                if (entryId is null)
-                {
-                    await using var other = new NpgsqlCommand("select currency <> @cur from app.accounts where id = @a", conn, tx);
-                    other.Parameters.AddWithValue("a", accountId);
-                    other.Parameters.AddWithValue("cur", t.Currency);
-                    foreign = await other.ExecuteScalarAsync(ct) is true;
-                }
-
-                await using var mark = new NpgsqlCommand(
-                    "update app.import_staging set status = @s, entry_id = @e where id = @id", conn, tx);
-                mark.Parameters.AddWithValue("s", entryId is not null ? "posted" : foreign ? "error" : "duplicate");
-                mark.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Uuid) { Value = (object?)entryId ?? DBNull.Value });
-                mark.Parameters.AddWithValue("id", stagingId);
+                mark.Parameters.AddWithValue("s", status.GetValueOrDefault((int)(id % int.MaxValue), "error"));
+                mark.Parameters.AddWithValue("id", id);
                 await mark.ExecuteNonQueryAsync(ct);
             }
 

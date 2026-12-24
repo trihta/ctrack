@@ -11,7 +11,7 @@ Last updated: 2026-12-23
 | Service | Image | Networks | Published |
 |---|---|---|---|
 | postgres | `postgres:17` | backend, admindb (internal, no internet) | nothing |
-| migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits |
+| migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits; also the server's commands `reset-password` and `invite` (operations.md) |
 | backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | `ctrack-api` | backend, edge | through Caddy only |
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |

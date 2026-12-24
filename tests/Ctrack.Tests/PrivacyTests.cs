@@ -78,13 +78,13 @@ public class PrivacyTests
         Assert.Equal("42501", hidden.SqlState);
 
         // The whole list of what it may read anything of. Whoever makes it longer has to think about it here.
-        Assert.Equal("audit_log, backup_agents, backup_runs, currencies, exchange_rates, file_settings, integration_connections, jobs, system_backups, system_settings, user_identities, users",
+        Assert.Equal("audit_log, backup_agents, backup_runs, currencies, exchange_rates, file_settings, integration_connections, jobs, sign_in_methods, sign_in_settings, system_backups, system_settings, user_identities, users",
             await Scalar<string>(db.ConnectionString("super"), null, """
                 select string_agg(relname, ', ' order by relname) from pg_class
                 where relnamespace = 'app'::regnamespace and relkind in ('r', 'v', 'm', 'p') and has_any_column_privilege('ctrack_admin', oid, 'select')
                 """));
         // Nor through functions that run with the owner's rights. (agent_builds: how many computers run which build, never whose; VersionTests.)
-        Assert.Equal("agent_builds, cancel_query, database_activity, document_usage, files_open", await Scalar<string>(db.ConnectionString("super"), null, """
+        Assert.Equal("agent_builds, cancel_query, database_activity, document_usage, files_open, invite_local, sign_in_invitations, withdraw_invitation", await Scalar<string>(db.ConnectionString("super"), null, """
             select string_agg(proname, ', ' order by proname) from pg_proc
             where pronamespace = 'app'::regnamespace and prosecdef and prorettype <> 'trigger'::regtype and has_function_privilege('ctrack_admin', oid, 'execute')
             """));

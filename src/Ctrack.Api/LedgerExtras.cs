@@ -1,7 +1,4 @@
-using System.Security.Claims;
 using Ctrack.Core;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -25,19 +22,17 @@ public static class LedgerExtras
 
     public static void MapLedgerExtras(this WebApplication app)
     {
-        // Which sign-in buttons the login page shows.
-        app.MapGet("/auth/providers", async (IAuthenticationSchemeProvider schemes, IConfiguration config, IHostEnvironment env) =>
+        // For pages from before /auth/methods that are still open somewhere.
+        app.MapGet("/auth/providers", (SignInMethods methods, IConfiguration config, IHostEnvironment env) =>
         {
-            var list = new List<string>();
-            foreach (var p in new[] { "google", "entra" })
-                if (await schemes.GetSchemeAsync(p) is not null) list.Add(p);
+            var list = methods.Now.Select(m => m.Scheme).Where(s => s is "google" or "entra").ToList();
             if (DevSignInEnabled(config, env)) list.Add("dev");
             return Results.Ok(list);
         });
 
         // Development only: sign in as any email without Google/Entra (local work and end-to-end tests).
         // Requires ASPNETCORE_ENVIRONMENT=Development AND Auth:DevSignIn=true; never on in production.
-        app.MapGet("/auth/dev", async (string email, string? returnUrl, HttpContext ctx, NpgsqlDataSource data, IConfiguration config, IHostEnvironment env) =>
+        app.MapGet("/auth/dev", async (string email, string? returnUrl, HttpContext ctx, NpgsqlDataSource data, Sessions sessions, IConfiguration config, IHostEnvironment env) =>
         {
             if (!DevSignInEnabled(config, env) || !email.Contains('@')) return Results.NotFound();
             // Development only: the typed email counts as verified, so test users can accept invitations.
@@ -45,10 +40,7 @@ public static class LedgerExtras
             cmd.Parameters.AddWithValue("e", email.Trim().ToLowerInvariant());
             cmd.Parameters.AddWithValue("n", email.Split('@')[0]);
             var uid = (Guid)(await cmd.ExecuteScalarAsync())!;
-            var identity = new ClaimsIdentity(
-                [new Claim(SignIn.UserIdClaim, uid.ToString()), new Claim("name", email.Split('@')[0]), new Claim("email", email)],
-                CookieAuthenticationDefaults.AuthenticationScheme, "name", null);
-            await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+            await sessions.StartAsync(ctx, uid, "Development");
             return Results.Redirect(SignIn.LocalAddress(returnUrl));
         });
 
@@ -235,6 +227,6 @@ public static class LedgerExtras
                 """).RowsAsync())));
     }
 
-    private static bool DevSignInEnabled(IConfiguration config, IHostEnvironment env) =>
+    internal static bool DevSignInEnabled(IConfiguration config, IHostEnvironment env) =>
         env.IsDevelopment() && config.GetValue<bool>("Auth:DevSignIn");
 }

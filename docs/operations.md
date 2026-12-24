@@ -143,6 +143,8 @@ docker run --rm -v ctrack_files:/data/files -v "$PWD:/from:ro" ubuntu:26.04 sh -
 docker compose up -d && rm -f ctrack.dump ctrack_admin.dump files.tar
 ```
 
+The keys for signing in are in the backup too, as `signin.keys.age` (`signin-<stamp>.keys.age` from `deploy/backup.sh`): two lines as they stand in `.env`. With other keys nobody's password or second factor works. `CTRACK_SIGNIN_PUBLIC_KEY` is made again from the private half by `ensure-settings.sh`.
+
 If files are missing afterwards, the console says so under Backups after the next copy.
 
 ### New server (the old one is lost)
@@ -150,7 +152,7 @@ If files are missing afterwards, the console says so under Backups after the nex
 You need: the saved `.env`, the recovery key, and a copy (from the backup program's computer or the offsite storage).
 
 1. A new VM: install.md, steps 1 to 5. Point the domain's A record to it.
-2. Put the saved `.env` in the place of the generated one: `/opt/ctrack/.env`, owner `deploy`, `chmod 600`. Set `ADMIN_BIND` to the new server's VPN address. Everything else stays: the passwords and `CTRACK_FILES_KEY` must be the old ones. Sign-in providers need nothing while the domain is the same.
+2. Put the saved `.env` in the place of the generated one: `/opt/ctrack/.env`, owner `deploy`, `chmod 600`. Set `ADMIN_BIND` to the new server's VPN address. Everything else stays: the passwords, `CTRACK_FILES_KEY`, `CTRACK_SIGNIN_KEY` and `CTRACK_PASSWORD_KEY` must be the old ones. Sign-in providers need nothing while the domain is the same.
 3. Log in to the registry (install.md, end of step 7) and give GitHub access to the new server (step 8): a new deploy key, and the new `DEPLOY_KNOWN_HOSTS`; the old values don't fit this machine.
 4. Run the release once. It creates the roles and an empty schema.
 5. At once: `docker compose stop caddy api worker admin backup`, so that nobody signs in to the empty one.
@@ -163,12 +165,23 @@ You need: the saved `.env`, the recovery key, and a copy (from the backup progra
 | Secret | How |
 |---|---|
 | A database role's password | New value in `.env`; `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` (matching role); `docker compose up -d` |
-| Google / Entra client secret | Create a new secret at the provider, put it in `.env`, `docker compose up -d api`, then delete the old secret at the provider |
-| Sign-in cookie keys (log everyone out) | `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
+| Google / Entra / other client secret | Create a new secret at the provider, enter it in the console under Sign-in (or in `.env` and `docker compose up -d api` while it stands there), then delete the old one at the provider |
+| `CTRACK_PASSWORD_KEY` | Put a second one behind it: `<old>,<new>` with `openssl rand -base64 32`, then `docker compose up -d`. Keep the old one (auth.md) |
+| `CTRACK_SIGNIN_KEY` | Only after a break-in; it makes all second factors and stored client secrets unusable. See below |
+| Sign everybody out | `docker compose exec postgres psql -U postgres -d ctrack -c "delete from app.sessions"` (within 30 seconds). The keys that protect the cookies: `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
 | Worker credential key | Not rotatable in place yet: bank tokens would become unreadable. Users reconnect their banks after a change. |
 | Deploy SSH key | New key pair (install.md step 6), replace `DEPLOY_SSH_KEY` in GitHub, remove the old public key from `/home/deploy/.ssh/authorized_keys` |
 | Backup key | New `age-keygen`, new `BACKUP_AGE_RECIPIENT`; keep the old private key as long as old backups exist (30 days) |
 | GHCR pull token | New fine-grained token, `docker login ghcr.io` again, revoke the old token |
+
+A new `CTRACK_SIGNIN_KEY`: `ensure-settings.sh` doesn't replace it while people depend on it, so by hand. Afterwards enter the client secrets again in the console; people set up their second factor again.
+
+```bash
+docker compose exec postgres psql -U postgres -d ctrack -c "update app.local_accounts set totp_sealed = null, totp_pending = null, totp_since = null" -c "update app.sign_in_methods set secret_sealed = null"
+key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl pkcs8 -topk8 -nocrypt -inform DER -outform DER | base64 -w0)
+sed -i -e "s|^CTRACK_SIGNIN_KEY=.*|CTRACK_SIGNIN_KEY=$key|" -e '/^CTRACK_SIGNIN_PUBLIC_KEY=/d' .env
+bash ensure-settings.sh && docker compose up -d     # makes the public half
+```
 
 ## Incidents
 
@@ -184,6 +197,14 @@ Symptoms: services restart, `dmesg | grep -i oom`. Check swap is on (`swapon --s
 ### Lost access
 - **SSH key lost:** Vultr panel › server › View Console, log in as root with the root password from the Vultr panel (reset it there if needed), add a new key to `/home/deploy/.ssh/authorized_keys`.
 - **All admins locked out of the console:** `docker compose run --rm admin create-admin <name>` on the server.
+- **Somebody has lost their password and recovery codes, or their phone:** on the server
+  ```bash
+  docker compose run --rm migrator reset-password ana@example.com                       # a new password; the second factor stays
+  docker compose run --rm migrator reset-password ana@example.com --also-second-factor  # the phone and the codes are gone too
+  ```
+  It prints a link that works once, for a day. Make sure that it is really the person who asks, and send it so that only they can read it. All their sessions end, and their profile tells them. It also works for somebody who only used Google or Microsoft: they get a password for the same account. When several accounts have the address, or nobody confirmed it, the command lists them and asks for the number: an unconfirmed address can be claimed by anybody, so find out whose account it is. All numbers: `docker compose exec postgres psql -U postgres -d ctrack -c "select id, display_name, email, email_verified from app.users"`.
+- **"This way to sign in was changed on the server":** the client ID of a provider is another one than people came with. If you changed it yourself: `docker compose run --rm migrator approve-client google <client id>` (or `entra`, or the issuer). If not, somebody else was in the console: see "Suspected break-in".
+- **Nobody can sign in, or a new server has no provider:** `docker compose run --rm migrator invite you@example.com "Your name"` makes a link for a new account, and switches on signing in with a password if it was never set up.
 - **Backup key lost:** existing backups are unreadable. Create a new key (rotate above) and run a backup now.
 
 ### Suspected break-in

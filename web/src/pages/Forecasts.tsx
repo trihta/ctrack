@@ -6,6 +6,7 @@ import { CurrencySelect } from "../CurrencySelect";
 import { money, monthYear, shiftMonth, thisMonth } from "../format";
 import { communityOf, saveIn, settle, startHome } from "../home";
 import { Pager, usePages } from "../paging";
+import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 
@@ -23,11 +24,12 @@ export function Forecasts() {
   const [adding, setAdding] = useState(false);
   const home = useHomeName();
   const { shown, pages } = usePages(forecasts.data ?? []);
+  const io = useImportExport()({ list: "forecasts", ids: (forecasts.data ?? []).map((f) => f.id) });
   const close = () => setAdding(false);
   return (
     <main className="page">
-      <PageHead title="Forecasts"><NewButton onClick={() => setAdding(true)}>New forecast</NewButton></PageHead>
-      <Split id="new" onClose={close} panel={adding && <NewForecast existing={forecasts.data ?? []} onClose={close} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} />}>
+      <PageHead title="Forecasts">{io.button}<NewButton onClick={() => setAdding(true)}>New forecast</NewButton></PageHead>
+      <Split {...io.split({ id: "new", onClose: close, panel: adding && <NewForecast existing={forecasts.data ?? []} onClose={close} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} /> })}>
       <p className="muted">Plan income, expenses and savings for a year, a quarter or any other period, by category. Then see how it compares with what really happens. A forecast never changes your accounts.</p>
       <ErrorText error={forecasts.error} />
       {forecasts.isLoading ? <Loading /> : shown.length ? (<>
