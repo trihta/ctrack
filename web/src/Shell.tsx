@@ -103,7 +103,7 @@ function AccountMenu({ me, bar }: { me?: Me; bar: string[] }) {
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
           {others.map((m) => <Link key={m.name} to={m.sections[0][0]} className="only-sm"><Icon name={m.icon} size={18} />{m.name}</Link>)}
-          <Link to="/settings/phone" className="only-sm"><Icon name="edit" size={18} />Change the bottom bar</Link>
+          <Link to="/settings/ui" className="only-sm"><Icon name="edit" size={18} />Change the bottom bar</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
         </div>
       )}

@@ -11,7 +11,7 @@ export const modules: Module[] = [
   { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
   { name: "Documents", icon: "documents", sections: [["/documents", "All documents"], ["/documents/expiring", "Expiring"], ["/documents/receipts", "Receipts"], ["/documents/bin", "Bin"]] },
   { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
-  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/phone", "Phone"], ["/settings/receipts", "Agent - OCR"], ["/settings/backups", "Agent - Backup"]] },
+  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/ui", "UI customization"], ["/settings/receipts", "Agent - OCR"], ["/settings/backups", "Agent - Backup"]] },
 ];
 
 /** The pages one can put into the bar at the bottom on a phone, with a name that fits there. A page left out here can't be chosen. */
