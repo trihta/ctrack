@@ -230,4 +230,24 @@ public class BugFixTests
         Assert.Equal("HRK", await Q.Scalar<string>(super, null, "select currency::text from app.receipts"));
         Assert.False(await Q.Scalar<bool>(super, null, "select active from app.currencies where code = 'HRK'")); // known, not offered
     }
+
+    [Fact]
+    public async Task The_phone_bar_is_four_pages_and_ones_own()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (a, l) = (api.As(await api.UserAsync("ana")), api.As(await api.UserAsync("luka")));
+        const string url = "/api/preferences/phone-bar";
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, url, new { bar = new[] { "/shopping", "/ledger", "/receipts", "/" } }));
+        var bar = (await a.GetJsonAsync("/api/preferences")).GetProperty("phoneBar");
+        Assert.Equal(["/shopping", "/ledger", "/receipts", "/"], bar.EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("phoneBar").ValueKind);
+        foreach (string[] wrong in new string[][] { ["/ledger"], ["/", "/", "/ledger", "/planned"], ["/", "/ledger", "/planned", "https://example.com"], ["/", "/ledger", "/planned", "/" + new string('a', 60)] })
+            Assert.Equal(HttpStatusCode.BadRequest, await PutAsync(a, url, new { bar = wrong }));
+        // The other settings leave it alone.
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, "/api/preferences/defaults", new { locale = "sl-SI" }));
+        Assert.Equal(4, (await a.GetJsonAsync("/api/preferences")).GetProperty("phoneBar").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, url, new { bar = (string[]?)null }));
+        Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/preferences")).GetProperty("phoneBar").ValueKind);
+    }
 }

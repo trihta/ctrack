@@ -3,27 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
-import { Icon, Logo, type IconName } from "./icons";
+import { Icon, Logo } from "./icons";
+import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
 import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
+import { useDefaults } from "./ui";
 import { ServerBuild } from "./versions";
-
-interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
-
-/** The left menu holds the modules; the top menu holds the sections of the open one. */
-const modules: Module[] = [
-  { name: "Overview", icon: "overview", sections: [["/", "Overview"]] },
-  { name: "Finance", icon: "money", sections: [["/ledger", "Ledger"], ["/planned", "Planned"], ["/forecasts", "Forecasts"], ["/accounts", "Accounts"]] },
-  { name: "Receipts", icon: "receipts", sections: [["/receipts", "Receipts"]] },
-  { name: "Inventory", icon: "inventory", sections: [["/inventory", "Assets"], ["/consumables", "Consumables"], ["/shopping", "Purchase lists"]] },
-  { name: "Projects", icon: "projects", sections: [["/projects", "Projects"]] },
-  { name: "Documents", icon: "documents", sections: [["/documents", "All documents"], ["/documents/expiring", "Expiring"], ["/documents/receipts", "Receipts"], ["/documents/bin", "Bin"]] },
-  { name: "Communities", icon: "communities", sections: [["/communities", "Communities"]] },
-  { name: "Settings", icon: "settings", sections: [["/settings/defaults", "Defaults"], ["/settings/lists", "Lists"], ["/settings/receipts", "Agent - OCR"], ["/settings/backups", "Agent - Backup"]] },
-];
-
-// The phone bar has room for four modules and the add button; the others are in the account menu there.
-const inMenuOnPhones = ["Projects", "Documents", "Communities", "Settings"];
 
 function initials(me?: Me): string {
   const words = (me?.name || me?.email || "?").split(/[\s.@_-]+/).filter(Boolean);
@@ -37,21 +22,29 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   useEffect(() => { void hasShared().then((yes) => { if (yes && window.location.pathname !== "/receipts") go("/receipts?shared=1", { replace: true }); }); }, [go]);
   // On phones the sections scroll sideways: bring the open one into view.
   useEffect(() => { document.querySelector(".topbar nav [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [pathname]);
-  const current = modules.find((m) => m.sections.some(([path]) => (path === "/" ? pathname === "/" : pathname.startsWith(path))));
+  const current = moduleOf(pathname);
+  const bar = barOf(useDefaults().phoneBar);
+  // The place that is open, or else the first one that belongs to the same module.
+  const section = sectionOf(pathname);
+  const lit = bar.find((p) => p === section) ?? bar.find((p) => moduleOf(p) === current);
   return (
     <div className="shell">
       <div className="side">
         <Link to="/" className="brand"><Logo />cTrack</Link>
-        <nav aria-label="Main">
-          {modules.map((m) => (
-            <Fragment key={m.name}>
-              {/* Phones: adding an entry is one tap away, in the middle of the bar. */}
-              {m.name === "Receipts" && <AddButton />}
-              <Link to={m.sections[0][0]} className={inMenuOnPhones.includes(m.name) ? "hide-phone" : undefined} aria-current={m === current ? "page" : undefined}>
-                <Icon name={m.icon} />{m.name}
-              </Link>
-            </Fragment>
-          ))}
+        <nav aria-label="Main" className="hide-phone">
+          {modules.map((m) => <Link key={m.name} to={m.sections[0][0]} aria-current={m === current ? "page" : undefined}><Icon name={m.icon} />{m.name}</Link>)}
+        </nav>
+        {/* Phones: four places of one's choice, and adding something one tap away in the middle. */}
+        <nav aria-label="Main" className="only-sm">
+          {bar.map((path, i) => {
+            const place = placeOf(path)!;
+            return (
+              <Fragment key={path}>
+                {i === 2 && <AddButton />}
+                <Link to={path} aria-current={path === lit ? "page" : undefined}><Icon name={place.icon} />{place.short}</Link>
+              </Fragment>
+            );
+          })}
         </nav>
       </div>
       <div className="body">
@@ -62,7 +55,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
               {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/" || path === "/documents"}>{label}</NavLink>)}
             </nav>
           ) : <span className="spacer" />}
-          <AccountMenu me={me} />
+          <AccountMenu me={me} bar={bar} />
         </header>
         {children}
         {pathname.startsWith("/settings") && <ServerBuild />}
@@ -88,7 +81,9 @@ function AddButton() {
 }
 
 /** What concerns the person: who they are and signing out. How the app behaves lives under Settings. */
-function AccountMenu({ me }: { me?: Me }) {
+function AccountMenu({ me, bar }: { me?: Me; bar: string[] }) {
+  // On phones: the modules that no place in the bar leads to.
+  const others = modules.filter((m) => !bar.some((p) => moduleOf(p) === m));
   const qc = useQueryClient();
   const { box, open, setOpen } = usePopup();
 
@@ -107,10 +102,8 @@ function AccountMenu({ me }: { me?: Me }) {
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
-          <Link to="/projects" className="only-sm"><Icon name="projects" size={18} />Projects</Link>
-          <Link to="/documents" className="only-sm"><Icon name="documents" size={18} />Documents</Link>
-          <Link to="/communities" className="only-sm"><Icon name="communities" size={18} />Communities</Link>
-          <Link to="/settings/defaults" className="only-sm"><Icon name="settings" size={18} />Settings</Link>
+          {others.map((m) => <Link key={m.name} to={m.sections[0][0]} className="only-sm"><Icon name={m.icon} size={18} />{m.name}</Link>)}
+          <Link to="/settings/phone" className="only-sm"><Icon name="edit" size={18} />Change the bottom bar</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
         </div>
       )}
