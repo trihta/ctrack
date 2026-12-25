@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { suggest, toggle, toLook, toText } from "../src/analytics";
 import { parseUpn } from "../src/bill";
 import { call, ok, PNG, upload } from "../attack/helpers";
 
@@ -922,4 +923,68 @@ test("plugins: switched on, its page is drawn, and its dates are in the calendar
   await shot(page, "plugin");
   await page.goto("/calendar");
   await expect(page.getByText("Swimming course").filter({ visible: true }).first()).toBeVisible();
+});
+
+test("analytics: the query line is read, written and completed, and refuses what it does not know", () => {
+  const same = (text: string) => { const look = toLook(text); return "problem" in look ? look.problem : toText(look); };
+  expect(same("category:Groceries  shop:\"Corner shop\" -account:Joint amount:>12,5 by:shop")).toBe('category:Groceries shop:"Corner shop" -account:Joint amount:>12.5 by:shop');
+  expect(toLook("category:Food CATEGORY:Živila category:none")).toEqual({ filters: [{ field: "category", values: ["Food", "Živila"], none: true, not: undefined }].map((f) => expect.objectContaining({ field: f.field, values: f.values, none: true })), by: "category" });
+  expect(toLook('category:"none"')).toMatchObject({ filters: [{ field: "category", values: ["none"] }] }); // a name after all
+  expect(same("coffee -\"to go\"")).toBe('coffee -"to go"');
+  expect(toLook("")).toEqual({ filters: [], by: "category" });
+  for (const bad of ["foo:bar", "category:a OR category:b", "shop:[1 TO 3]", "shop:/a+/", "shop:>5", "type:x", "by:x", "amount:abc", "shop:O'Neil'; drop table x", 'shop:"open', "shop:"]) expect(toLook(bad), bad).toHaveProperty("problem");
+  const on = toggle([], "shop", "Lipa");
+  expect(on).toEqual([{ field: "shop", values: ["Lipa"] }]);
+  expect(toggle(on, "shop", "lipa")).toEqual([]);
+  expect(toggle(toggle([], "category", null), "category", null)).toEqual([]);
+  const names = { category: ["Živila", "Zavarovanje"], shop: ["Corner shop"], account: [], person: [], centre: [], project: [] };
+  expect(suggest("sh", names)).toMatchObject({ at: 0, list: [{ apply: "shop:", more: true }] });
+  expect(suggest("by:shop category:ziv", names)).toMatchObject({ at: 8, list: [{ apply: "category:Živila " }] });
+  expect(suggest('-shop:"cor', names)).toMatchObject({ at: 0, list: [{ apply: '-shop:"Corner shop" ' }] });
+});
+
+test("analytics: figures, a filter by typing and by clicking, and a saved view", async ({ page }) => {
+  await signIn(page, "analitik");
+  await ok(page, "POST", "/api/accounts", { name: "Everyday", currency: "EUR", openingMinor: 100000 });
+  const [account] = (await call(page, "GET", "/api/accounts")).json as { id: string }[];
+  const { id: food } = await ok(page, "POST", "/api/categories", { name: "Food and drink" });
+  const day = new Date().toLocaleDateString("sv-SE");
+  for (const [payee, amountMinor, categoryId] of [["Corner shop", 4000, food], ["Market", 2500, food], ["Cinema", 1200, null]]) await ok(page, "POST", "/api/entries", { accountId: account.id, kind: "expense", occurredOn: day, amountMinor, payee, categoryId });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Analytics" }).filter({ visible: true }).first().click();
+  const spent = page.locator(".stats > div", { hasText: "Expenses" });
+  await expect(spent).toContainText(/77[.,]00/);
+  await shot(page, "analytics");
+
+  const line = page.getByRole("textbox", { name: "Query" });
+  await line.click();
+  await page.keyboard.type("cat");
+  await page.getByRole("option", { name: /category:/ }).first().click();
+  await page.keyboard.type("foo");
+  await expect(page.getByRole("option", { name: "Food and drink" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(spent).toContainText(/65[.,]00/);
+  await expect(line).toContainText('category:"Food and drink"');
+  await page.getByRole("combobox", { name: "Group by" }).selectOption({ label: "Shop" });
+  await page.getByRole("button", { name: /^Market/ }).click();
+  await expect(spent).toContainText(/25[.,]00/);
+  await expect(line).toContainText("shop:Market");
+  expect(new URL(page.url()).search).toBe(""); // no names in the address
+
+  await page.getByRole("button", { name: "Saved views" }).click();
+  await page.getByLabel("Name of the current view").fill("At the market");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "At the market", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.goBack();
+  await expect(spent).toContainText(/65[.,]00/);
+  await page.getByRole("button", { name: "Remove all" }).click();
+  await expect(spent).toContainText(/77[.,]00/);
+  await page.getByRole("button", { name: "Saved views" }).click();
+  await page.getByRole("button", { name: "At the market", exact: true }).click();
+  await expect(spent).toContainText(/25[.,]00/);
+
+  // An entry opens in the ledger.
+  await page.getByRole("link", { name: "Market" }).click();
+  await expect(page.getByRole("form", { name: "Edit entry" })).toBeVisible();
 });

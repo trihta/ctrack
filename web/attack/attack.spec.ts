@@ -94,6 +94,8 @@ test("a stranger sees nothing of the victim on any read endpoint", async ({ brow
     `/api/accounts/${i.account}/entries`, `/api/items/${i.item}`, `/api/receipts/scans/${i.scan}`,
     `/api/receipts/scans/${i.scan}/image`, `/api/products/${i.product}/prices`, `/api/accounts/${i.account}/balance?month=${today().slice(0, 7)}`, `/api/communities/${i.community}/invites`,
   ]) leaksNothing(await call(stranger.page, "GET", url), `stranger GET ${url}`, victim.secrets);
+  const question = { from: "2020-01-01", to: today(), step: "year", by: "shop" };
+  for (const url of ["/api/analytics", "/api/analytics/entries"]) leaksNothing(await call(stranger.page, "POST", url, question), `stranger POST ${url}`, victim.secrets);
   const image = await call(stranger.page, "GET", `/api/receipts/scans/${i.scan}/image`);
   expect(image.status, "stranger got the victim's receipt photo").toBeGreaterThanOrEqual(400);
 });

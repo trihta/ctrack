@@ -7,6 +7,7 @@ import { follow } from "./languages";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
 import { Backups } from "./pages/Backups";
+import { Analytics } from "./pages/Analytics";
 import { Calendar } from "./pages/Calendar";
 import { Communities } from "./pages/Communities";
 import { CommunityPage } from "./pages/CommunityPage";
@@ -92,6 +93,7 @@ function Pages({ me }: { me: Me }) {
     <Shell me={me}>
       <Routes>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/analytics" element={<Analytics />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/ledger" element={<Ledger />} />
         <Route path="/planned" element={<Planned />} />

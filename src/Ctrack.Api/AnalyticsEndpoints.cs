@@ -77,7 +77,7 @@ public static class AnalyticsEndpoints
                 "kind" => $"r.kind = any (@values{i})",
                 "details" => $"(case when r.hidden then 'hidden' else 'visible' end) = any (@values{i})",
                 "text" => $"not exists (select 1 from unnest(@values{i}) w where strpos(lower(concat_ws(' ', r.shop, r.note, r.category, r.account)), lower(w)) = 0)",
-                _ => $"(lower(trim(r.{Columns[f.Field]})) = any (@values{i}) or (@none{i} and r.{Columns[f.Field]} is null and not r.hidden))",
+                _ => $"(lower(trim(r.{Columns[f.Field]})) in (select lower(trim(v)) from unnest(@values{i}) v) or (@none{i} and r.{Columns[f.Field]} is null and not r.hidden))",
             };
             where.Append(f.Not ? $" and ({fits}) is not true" : $" and ({fits})");
         }
@@ -97,7 +97,7 @@ public static class AnalyticsEndpoints
         {
             var f = b.Filters![i];
             if (f.Field == "amount") { cmd.P($"minor{i}", f.Minor, NpgsqlDbType.Bigint); continue; }
-            cmd.P($"values{i}", (f.Values ?? []).Select(v => v.Trim().ToLowerInvariant()).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text);
+            cmd.P($"values{i}", f.Values ?? [], NpgsqlDbType.Array | NpgsqlDbType.Text);
             if (Columns.ContainsKey(f.Field)) cmd.P($"none{i}", f.None, NpgsqlDbType.Boolean);
         }
         return cmd;
@@ -120,7 +120,7 @@ public static class AnalyticsEndpoints
     }
 
     /// <summary>As long as the period and right before it, or the same days a year earlier. Whole months stay whole months.</summary>
-    internal static (DateOnly From, DateOnly To) Before(DateOnly from, DateOnly to, string compare)
+    public static (DateOnly From, DateOnly To) Before(DateOnly from, DateOnly to, string compare)
     {
         DateOnly Back(DateOnly day, int months) => day.AddDays(1).Day == 1 ? day.AddDays(1).AddMonths(-months).AddDays(-1) : day.AddMonths(-months);
         if (compare == "year") return (from.AddYears(-1), Back(to, 12));

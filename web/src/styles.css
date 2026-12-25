@@ -538,3 +538,35 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
 .plugbars .linklike[aria-pressed="true"] { font-weight: 600; color: var(--green); }
 .notice { border: 1px solid var(--line); border-left: 3px solid var(--amber, #b7791f); border-radius: 6px; padding: 10px 12px; }
 .caldates.review li { display: grid; gap: 6px; align-items: stretch; padding: 14px 0; }
+
+/* Analytics (docs/analytics.md) */
+.queryline { min-height: 44px; }
+.chip.pickable { min-height: 32px; font-weight: 500; cursor: pointer; }
+.analytics { gap: 20px; transition: opacity 0.15s; }
+.analytics[aria-busy="true"] { opacity: 0.6; }
+.columns { width: 100%; overflow: hidden; }
+.columns svg { display: block; }
+.columns text { font-size: 12px; fill: var(--muted); }
+.columns .grid { stroke: var(--line); }
+.columns .zero { stroke: var(--edge); }
+.columns .hit { fill: transparent; }
+.columns g[role="button"] { cursor: pointer; }
+.columns g[role="button"]:focus { outline: none; }
+.columns g.on .hit { fill: var(--paper); }
+.columns g[role="button"]:focus-visible .hit { stroke: var(--green); stroke-width: 2; }
+.columns .c0 { fill: var(--green); background: var(--green); }
+.columns .c1 { fill: #5b6ee1; background: #5b6ee1; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; min-height: 21px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; }
+.breakdown { list-style: none; margin: 0; padding: 0; }
+.breakdown button { display: grid; grid-template-columns: minmax(90px, 200px) 1fr minmax(88px, auto) 44px; gap: 12px; width: 100%; min-height: 40px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-weight: 400; text-align: left; align-items: center; }
+.breakdown button:hover { background: var(--paper); }
+.breakdown button[aria-pressed="true"] { background: var(--green-soft); }
+.breakdown .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breakdown .num { text-align: right; }
+.breakdown i > i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: #5b6ee1; }
+.breakdown.income i > i { background: var(--green); }
+@media (max-width: 800px) {
+  .breakdown button { grid-template-columns: 1fr auto 44px; gap: 4px 12px; padding: 8px 4px; }
+  .breakdown button > i { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -52,10 +52,12 @@ export function Ledger() {
   const [panel, setPanel] = useState<string | null>(null);
   // "New entry" from anywhere in the app lands here as ?new=1.
   useEffect(() => {
-    if (!params.has("new")) return;
-    setPanel("new");
+    const entry = params.get("entry"); // from Analytics: that one, open
+    if (!params.has("new") && !entry) return;
+    setPanel(entry ?? "new");
     const next = new URLSearchParams(params);
     next.delete("new");
+    next.delete("entry");
     setParams(next, { replace: true });
   }, [params, setParams]);
   const close = () => setPanel(null);
