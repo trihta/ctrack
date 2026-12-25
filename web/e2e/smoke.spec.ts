@@ -832,3 +832,25 @@ test("language: one's own choice, also the next time and on the sign-in page", a
   await page.goto("/");
   await expect(page.getByLabel("E-pošta")).toBeVisible();
 });
+
+test("calendar: a planned cost shows up, and other calendars can read it", async ({ page, playwright, baseURL }) => {
+  await signIn(page, "koledar");
+  await page.goto("/planned");
+  await page.getByRole("button", { name: "New planned cost" }).click();
+  const form = page.getByRole("form", { name: "New planned cost" });
+  await form.getByLabel("Name").fill("Chimney sweep");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  await page.goto("/calendar");
+  await expect(page.getByText("Chimney sweep").filter({ visible: true }).first()).toBeVisible();
+  await shot(page, "calendar");
+
+  await page.getByRole("button", { name: "Show on my phone" }).click();
+  await page.getByRole("button", { name: "Get the address" }).click();
+  const address = await page.getByLabel("Address").inputValue();
+  const outside = await playwright.request.newContext({ baseURL });
+  const feed = await outside.get(new URL(address).pathname);
+  expect(feed.headers()["content-type"]).toContain("text/calendar");
+  expect(await feed.text()).toContain("Chimney sweep");
+  await outside.dispose();
+});
