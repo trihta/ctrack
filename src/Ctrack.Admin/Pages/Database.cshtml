@@ -2,20 +2,20 @@
 @model DatabaseModel
 @{ ViewData["Title"] = "Database"; }
 <h1>Database</h1>
-<p class="muted" style="margin:0 0 24px">How big it is and what it is doing. For what people have stored you see how much there is, never what it is.</p>
+<p class="muted" style="margin:0 0 24px">Size and current activity of the database. For user data, only the volume is displayed, never the contents.</p>
 @if (Model.Result == "stopped") { <p class="ok" role="status">The query has been stopped.</p> }
-@if (Model.Result == "over") { <p role="status">Nothing was stopped: that query had already ended.</p> }
+@if (Model.Result == "over") { <p role="status">No query was stopped because it had already ended.</p> }
 @if (Model.Size is { } size) { <p>PostgreSQL @size.Version, @DatabaseModel.Bytes(size.Bytes), running since @size.Started.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</p> }
-else { <p class="warn" role="alert">The size can't be read at the moment.</p> }
+else { <p class="warn" role="alert">The size is currently unavailable.</p> }
 
 <h2>Connections</h2>
-<p class="muted">Who is using the database right now. One that waits for another can be stuck; stopping a query undoes what it was doing, and the person sees an error. In place of values you see "?".</p>
-@if (Model.Activity is null) { <p class="warn" role="alert">The connections can't be read at the moment.</p> }
+<p class="muted">Current database connections. A connection that waits for another may be blocked. Stopping a query reverses its changes, and the user receives an error message. Values are displayed as "?".</p>
+@if (Model.Activity is null) { <p class="warn" role="alert">The connections are currently unavailable.</p> }
 else
 {
-    if (Model.Limited) { <p class="muted">What they are doing isn't shown yet. The backup service allows it when it starts; restart it under <a asp-page="/Services">Services</a>, or see docs/operations.md.</p> }
+    if (Model.Limited) { <p class="muted">The queries are not displayed yet. The backup service enables this when it starts. Restart it under <a asp-page="/Services">Services</a>, or see docs/operations.md.</p> }
     <div class="scroll"><table>
-        <thead><tr><th scope="col">Number</th><th scope="col">Who</th><th scope="col">State</th><th scope="col">For</th><th scope="col">Query</th><th scope="col"></th></tr></thead>
+        <thead><tr><th scope="col">Number</th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Duration</th><th scope="col">Query</th><th scope="col"></th></tr></thead>
         <tbody>
         @foreach (var a in Model.Activity)
         {
@@ -32,21 +32,21 @@ else
                 </td>
             </tr>
         }
-        @if (Model.Activity.Count == 0) { <tr><td colspan="6" class="muted">Nobody else is connected.</td></tr> }
+        @if (Model.Activity.Count == 0) { <tr><td colspan="6" class="muted">No other connections.</td></tr> }
         </tbody>
     </table></div>
 }
 
 <h2>Technical tables</h2>
-<p class="muted">What is in them can be looked at, not changed. None of it is about a person.</p>
+<p class="muted">The contents are read-only and do not include personal data.</p>
 <div class="scroll"><table>
-    <thead><tr><th scope="col">Table</th><th scope="col">What it holds</th></tr></thead>
+    <thead><tr><th scope="col">Table</th><th scope="col">Contents</th></tr></thead>
     <tbody>@foreach (var t in AdminData.TechnicalTables) { <tr><td><a asp-page="/DatabaseTable" asp-route-id="@t.Id">@t.Name</a></td><td>@t.What</td></tr> }</tbody>
 </table></div>
 
 <h2>All tables</h2>
-<p class="muted">Rows are an estimate. Dead rows are left over from changes; PostgreSQL clears them away by itself.</p>
-@if (Model.Tables is null) { <p class="warn" role="alert">The sizes can't be measured at the moment, probably because a table is locked. Look at the connections above.</p> }
+<p class="muted">Row counts are estimates. Dead rows remain after changes and are removed automatically by PostgreSQL.</p>
+@if (Model.Tables is null) { <p class="warn" role="alert">The sizes are currently unavailable, possibly because a table is locked. Check the connections above.</p> }
 else
 {
     <div class="scroll"><table>

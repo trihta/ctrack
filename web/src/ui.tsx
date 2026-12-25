@@ -83,7 +83,7 @@ export function useCommunities() {
 export function ShareSelect({ value, onChange, record, label = t("Belongs to") }: { value: HomeChoice; onChange: (v: HomeChoice) => void; record?: Home | null; label?: string }) {
   const { data } = useCommunities();
   const name = (id: string | null) => data?.find((c) => c.id === id)?.name ?? t("a community");
-  const fixed = record?.communityOwned ? name(record.communityId) : record && !record.mine ? (record.communityId ? t("Someone else, shared with {0}", name(record.communityId)) : t("Someone else")) : null;
+  const fixed = record?.communityOwned ? name(record.communityId) : record && !record.mine ? (record.communityId ? t("Another person, shared with {0}", name(record.communityId)) : t("Another person")) : null;
   if (fixed) return <Field label={label} wide><select disabled value=""><option value="">{fixed}</option></select></Field>;
   return (
     <Field label={label} wide>
@@ -112,12 +112,12 @@ export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id:
   if (!record.mine || mayGet.length === 0) return null;
   return (
     <div className="fields">
-      <Field label={t("Give to a community")}>
+      <Field label={t("Transfer to a community")}>
         <select value="" disabled={give.isPending} onChange={(e) => {
           const c = mayGet.find((x) => x.id === e.target.value);
           if (c && window.confirm(giveWarning(c.name))) give.mutate(own(c.id));
         }}>
-          <option value="">{t("Choose…")}</option>
+          <option value="">{t("Select…")}</option>
           {mayGet.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
@@ -126,7 +126,7 @@ export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id:
   );
 }
 
-const giveWarning = (name: string) => t("Give this to {0} for good? It stays there when you leave, and you can't take it back.", name);
+const giveWarning = (name: string) => t("Transfer this record to {0} permanently? It remains there if you leave the community, and the transfer cannot be reversed.", name);
 
 /** For tables: who a record belongs to. */
 export function useHomeName() {

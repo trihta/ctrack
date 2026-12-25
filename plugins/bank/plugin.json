@@ -3,8 +3,8 @@
   "id": "bank",
   "name": { "en": "Bank", "sl": "Banka" },
   "about": {
-    "en": "Reads your bank accounts and enters what the bank has booked. It can only read: it has no way to pay. The way to the bank is Enable Banking, a licensed company in Finland, which sees the payments it passes on.",
-    "sl": "Prebere vaše bančne račune in vnese, kar je banka knjižila. Lahko samo bere, plačevati ne more. Pot do banke je Enable Banking, podjetje z dovoljenjem na Finskem, ki vidi plačila, ki jih posreduje."
+    "en": "Imports booked payments from your bank accounts. Access is read-only; payments cannot be made. The connection is provided by Enable Banking, a licensed company in Finland, which processes the transmitted payment data.",
+    "sl": "Uvaža knjižena plačila z vaših bančnih računov. Dostop je samo za branje; plačevanje ni mogoče. Povezavo zagotavlja Enable Banking, podjetje z dovoljenjem na Finskem, ki obdeluje posredovane podatke o plačilih."
   },
   "runsOn": ["computer", "server"],
   "may": ["add:entries"],
@@ -14,8 +14,8 @@
   ],
   "storage": {
     "why": {
-      "en": "The key to your bank. Whoever has it could read your accounts, so it is kept encrypted and apart from everything else.",
-      "sl": "Ključ do vaše banke. Kdor ga ima, bi lahko bral vaše račune, zato je shranjen šifrirano in ločeno od vsega drugega."
+      "en": "The key to your bank. It provides read access to your accounts and is therefore stored encrypted and separately from all other data.",
+      "sl": "Ključ do vaše banke. Omogoča vpogled v vaše račune, zato je shranjen šifrirano in ločeno od vseh drugih podatkov."
     }
   }
 }

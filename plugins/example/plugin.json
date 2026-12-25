@@ -3,8 +3,8 @@
   "id": "example",
   "name": { "en": "Example", "sl": "Primer" },
   "about": {
-    "en": "A small list of things with a day and what they cost. Not of much use, but it shows what a plugin can do, and is the pattern for new ones.",
-    "sl": "Majhen seznam stvari z dnevom in stroškom. Ni posebno uporaben, pokaže pa, kaj vtičnik zna, in je vzorec za nove."
+    "en": "A simple list of items with a date and a cost. It demonstrates the plugin functions and serves as a template for new plugins.",
+    "sl": "Preprost seznam postavk z datumom in stroškom. Prikazuje možnosti vtičnikov in je predloga za nove."
   },
   "runsOn": ["server"],
   "may": ["add:dates"],

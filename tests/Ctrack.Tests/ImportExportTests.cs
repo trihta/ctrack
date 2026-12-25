@@ -313,7 +313,7 @@ public class ImportExportTests
         await RefusedAsync("Row 7", c.PostAsJsonAsync("/api/import/ledger/save", new { format = "CSV", rows = new[] { Row(6, -5), Row(7, -1_000_000_000_000_000) } }));
         Assert.Equal(0, await BalanceAsync(c, main));
         await RefusedAsync("Row 3: Name is missing", c.PostAsJsonAsync("/api/import/contacts/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { category = "x" } } } }));
-        await RefusedAsync("Row 3: Kind can't be read", c.PostAsJsonAsync("/api/import/categories/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { name = "x", kind = "loan" } } } }));
+        await RefusedAsync("Row 3: Kind cannot be read", c.PostAsJsonAsync("/api/import/categories/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { name = "x", kind = "loan" } } } }));
         await RefusedAsync("Unknown visibility", c.PostAsJsonAsync("/api/import/ledger/save", new { format = "CSV", visibility = "all", rows = new[] { Row(1, -5) } }));
     }
 }

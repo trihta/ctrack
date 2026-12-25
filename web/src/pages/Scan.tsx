@@ -165,9 +165,9 @@ export function Scan() {
         {shot && <img src={shot.url} alt={t("The photo")} />}
         {off && (
           <div className="off">
-            <p>{camera === "refused" ? t("{app} may not use the camera. Allow it in the browser's settings for this site, or take the photo with the phone's camera app.") : t("No camera was found here. Choose a photo or a PDF instead.")}</p>
-            <FileButton label={t("Take a photo")} camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
-            <FileButton label={t("Choose a file")} disabled={sending} onFiles={([f]) => f && void send(f, false)} />
+            <p>{camera === "refused" ? t("{app} does not have permission to use the camera. Allow access in the browser settings for this site, or take the photo with the camera app.") : t("No camera was detected. Select a photo or a PDF instead.")}</p>
+            <FileButton label={t("Take photo")} camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
+            <FileButton label={t("Select a file")} disabled={sending} onFiles={([f]) => f && void send(f, false)} />
           </div>
         )}
       </div>
@@ -175,19 +175,19 @@ export function Scan() {
         <ErrorText error={error} />
         {shot ? (
           <>
-            <p>{shot.found ? t("Check that the whole receipt is in the picture and readable.") : t("The receipt's edges were not found, so the whole picture is used.")}</p>
+            <p>{shot.found ? t("Make sure that the photo shows the complete receipt and is legible.") : t("The edges of the receipt were not detected. The full image is used.")}</p>
             <div className="row">
               <button type="button" disabled={sending} onClick={again}>{t("Retake")}</button>
-              <button type="button" disabled={sending} onClick={() => void send(shot.file, true)}>{t("Send, scan next")}</button>
+              <button type="button" disabled={sending} onClick={() => void send(shot.file, true)}>{t("Send and scan next")}</button>
               <button type="button" className="primary" disabled={sending} onClick={() => void send(shot.file, false)}>{sending ? t("Sending…") : t("Send")}</button>
             </div>
           </>
         ) : !off && (
           <>
-            <p>{camera === "starting" ? t("Starting the camera…") : quad ? (still ? t("Hold still…") : t("Hold the phone above the receipt.")) : t("Lay the receipt flat on something darker. Payment slips are recognised by their QR code.")}</p>
+            <p>{camera === "starting" ? t("Starting the camera…") : quad ? (still ? t("Hold the phone steady…") : t("Hold the phone above the receipt.")) : t("Place the receipt flat on a darker surface. Payment slips are recognised by their QR code.")}</p>
             <div className="row">
               <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{t("Automatic")}</label>
-              <button type="button" className="shutter" aria-label={t("Take the photo")} disabled={camera !== "on"} onClick={() => void take()} />
+              <button type="button" className="shutter" aria-label={t("Take photo")} disabled={camera !== "on"} onClick={() => void take()} />
               <span className="balance" />
             </div>
           </>
@@ -221,7 +221,7 @@ async function fullPicture(v: HTMLVideoElement, track: MediaStreamTrack): Promis
   const Capture = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
   if (Capture) {
     try {
-      const photo = await Promise.race([new Capture(track).takePhoto(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error(t("too slow"))), 4000))]);
+      const photo = await Promise.race([new Capture(track).takePhoto(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error(t("timeout"))), 4000))]);
       const picture = await createImageBitmap(photo, { imageOrientation: "from-image" });
       if (picture.width >= v.videoWidth || picture.height >= v.videoHeight) return picture;
       picture.close();

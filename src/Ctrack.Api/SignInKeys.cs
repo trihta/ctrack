@@ -28,14 +28,14 @@ public sealed class SignInKeys
                 _factorKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, d, 32, info: "ctrack second factor"u8.ToArray());
                 CryptographicOperations.ZeroMemory(d);
             }
-            catch (Exception e) when (e is CryptographicException or FormatException) { log.LogError("CTRACK_SIGNIN_KEY in .env can't be used"); }
+            catch (Exception e) when (e is CryptographicException or FormatException) { log.LogError("CTRACK_SIGNIN_KEY in .env cannot be used"); }
         }
         // One key, or "<old>,<new>" after a change: the last one is used for what is new, the others until a password is typed again.
         foreach (var part in SignIn.Split(config["Auth:PasswordKey"]))
         {
             var bytes = new byte[part.Length];
             if (Convert.TryFromBase64String(part, bytes, out var length) && length >= 32) _passwordKeys.Add((Fingerprint(bytes[..length]), bytes[..length]));
-            else log.LogError("CTRACK_PASSWORD_KEY in .env can't be used");
+            else log.LogError("CTRACK_PASSWORD_KEY in .env cannot be used");
         }
     }
 

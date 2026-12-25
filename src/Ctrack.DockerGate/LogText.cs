@@ -184,7 +184,7 @@ public static partial class LogText
         }
         // Cut off, or not JSON at all: then nothing tells what is what in it.
         catch (JsonException) { }
-        return new LogEntry(line.At, service, "info", line.Text.StartsWith('{') ? "(a line that can't be read)" : Secrets(line.Text));
+        return new LogEntry(line.At, service, "info", line.Text.StartsWith('{') ? "(a line that cannot be read)" : Secrets(line.Text));
     }
 
     /// <summary>JSON can carry escaped control characters that weren't there before it was read.</summary>

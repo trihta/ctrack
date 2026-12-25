@@ -35,7 +35,7 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
             // JsonException: something else answered, like the page of a hotel's network.
             catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
             {
-                if (!unreachable) log.WriteLine($"The server can't be reached now ({((ex as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : ex.GetType().Name)}). Trying again every minute.");
+                if (!unreachable) log.WriteLine($"The server cannot be reached now ({((ex as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : ex.GetType().Name)}). Trying again every minute.");
                 unreachable = true;
             }
             // This program or the server is too old for the other. No copy is made, so cTrack says after a while that the newest is too old.

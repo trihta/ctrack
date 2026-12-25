@@ -165,7 +165,7 @@ public static class AgentEndpoints
         api.MapPut("/preferences", (PreferencesBody b, HttpContext ctx, Db db) =>
         {
             if (b.ReceiptReader is not ("server" or "agent")) return Task.FromResult(Results.BadRequest("receiptReader must be server or agent"));
-            if (b.ReceiptReader == "agent" && b.ReceiptAgentId is null) return Task.FromResult(Results.BadRequest("Choose an agent"));
+            if (b.ReceiptReader == "agent" && b.ReceiptAgentId is null) return Task.FromResult(Results.BadRequest("Select an agent"));
             return Run(ctx, db, async (c, t) =>
             {
                 await Cmd(c, t, """
@@ -179,7 +179,7 @@ public static class AgentEndpoints
         api.MapPut("/preferences/phone-bar", (PhoneBarBody b, HttpContext ctx, Db db) =>
         {
             if (b.Bar is { } bar && (bar.Length != 4 || bar.Distinct().Count() != 4 || bar.Any(p => p is null || p.Length > 40 || !p.StartsWith('/') || !p.All(ch => ch is '/' or '-' || char.IsAsciiLetterLower(ch)))))
-                return Task.FromResult(Results.BadRequest("Choose four different pages"));
+                return Task.FromResult(Results.BadRequest("Select four different pages"));
             return Run(ctx, db, async (c, t) =>
             {
                 await Cmd(c, t, """
@@ -197,16 +197,16 @@ public static class AgentEndpoints
             if (b.Locale is { } l && l != "browser" && (l.Length != 5 || l[2] != '-' || !l[..2].All(char.IsAsciiLetterLower) || !l[3..].All(char.IsAsciiLetterUpper)))
                 return Task.FromResult(Results.BadRequest("Format must look like sl-SI"));
             if (b.Language is { } lang && lang != "browser" && (lang.Length != 2 || !lang.All(char.IsAsciiLetterLower)))
-                return Task.FromResult(Results.BadRequest("Language must look like sl"));
+                return Task.FromResult(Results.BadRequest("The language must be a two-letter code, e.g. sl"));
             return Run(ctx, db, async (c, t) =>
             {
                 // Only accounts the user belongs to, and communities they may add something to.
                 var known = await Cmd(c, t, """
                     select (@account is null or app.member_role(@account) is not null) and (@community is null or coalesce(app.community_role(@community) in ('owner', 'admin', 'member'), false))
                     """).P("account", b.DefaultAccountId, NpgsqlDbType.Uuid).P("community", b.DefaultCommunityId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
-                if (known is not true) return Results.BadRequest("Choose one of your own accounts and communities");
+                if (known is not true) return Results.BadRequest("Select one of your own accounts and communities");
                 if (currency is not null && await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", currency, NpgsqlDbType.Text).ExecuteScalarAsync() is null)
-                    return Results.BadRequest("Choose a currency from the list");
+                    return Results.BadRequest("Select a currency from the list");
                 await Cmd(c, t, """
                     insert into app.user_preferences (user_id, default_currency, default_visibility, default_account_id, default_community_id, ledger_shows_all, locale, keep_receipts, language)
                     values (app.current_user_id(), @currency, @vis, @account, @community, @all, @locale, @keep, @language)
@@ -281,7 +281,7 @@ public static class AgentEndpoints
         agent.MapPost("/jobs/{scanId:guid}/result", async (Guid scanId, ScanResult b, HttpContext ctx, NpgsqlDataSource data) =>
         {
             if (await AuthenticateAgentAsync(ctx, data) is not { } agentId) return Results.Unauthorized();
-            if (b.Lines is null || b.Lines.Length > 500) return Results.BadRequest("Lines are missing or too many");
+            if (b.Lines is null || b.Lines.Length > 500) return Results.BadRequest("The number of lines is not valid");
             var json = JsonSerializer.Serialize(new
             {
                 store = Trim(b.Store, 200),

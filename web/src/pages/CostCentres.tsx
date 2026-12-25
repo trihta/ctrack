@@ -22,7 +22,7 @@ export function CostCentres() {
     <main className="page">
       <PageHead title={t("Cost centres")}><NewButton onClick={() => setAdding(true)}>{t("New cost centre")}</NewButton></PageHead>
       <Split id={adding ? "new" : ""} onClose={close} panel={adding && <CentreForm centre={null} onClose={close} onSaved={(id) => go(`/cost-centres/${id}`)} />}>
-        <p className="muted">{t("What something costs you, such as the household, the car or the dog, whoever paid. A cost centre holds no money: the payment stays in its account and is counted here.")}</p>
+        <p className="muted">{t("Track what something costs you, such as the household or a car, regardless of who pays and from which account. A cost centre does not hold money: payments remain in their accounts.")}</p>
         <ErrorText error={centres.error} />
         {centres.isLoading ? <Loading /> : shown.length ? (<>
           <div className="cards tiles">
@@ -39,7 +39,7 @@ export function CostCentres() {
             ))}
           </div>
           <Pager pages={pages} of="cost centres" /></>
-        ) : !centres.error && <Empty>{t("No cost centres yet. Add the first one, such as Household.")}</Empty>}
+        ) : !centres.error && <Empty>{t("No cost centres yet. Add your first cost centre, e.g. Household.")}</Empty>}
       </Split>
     </main>
   );
@@ -60,7 +60,7 @@ export function CentreForm({ centre: c, onClose, onSaved }: { centre: CostCentre
         <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
         <Field label={t("Note")} wide><textarea rows={2} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
-      {community && <p className="muted small">{t("Everyone in the community sees the date and amount of each payment counted here, and who paid. The shop, category and account only if they could see them anyway.")}</p>}
+      {community && <p className="muted small">{t("All members of the community can view the date, amount and payer of each assigned payment. Shop, category and account are visible only to those who already have access to them.")}</p>}
     </PanelForm>
   );
 }

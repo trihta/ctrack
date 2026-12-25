@@ -27,7 +27,7 @@ export function ProjectSelect({ value, onChange, currency }: { value: ProjectCho
         </select>
       </Field>
       {value.projectId && (
-        <Field label={t("For which line")}>
+        <Field label={t("Project line")}>
           <select value={value.lineId ?? ""} onChange={(e) => onChange({ ...value, lineId: e.target.value || null })}>
             <option value="">{t("Not in the estimate")}</option>
             {detail.data?.sections.map((s) => (
@@ -36,7 +36,7 @@ export function ProjectSelect({ value, onChange, currency }: { value: ProjectCho
           </select>
         </Field>
       )}
-      {chosen?.communityId && <p className="muted small wide">{tx("Everyone who sees {0} will see the date and amount of this entry.", chosen.name)}</p>}
+      {chosen?.communityId && <p className="muted small wide">{tx("All members of {0} can view the date and amount of this entry.", chosen.name)}</p>}
     </>
   );
 }

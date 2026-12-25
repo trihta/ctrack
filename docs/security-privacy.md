@@ -80,7 +80,7 @@ Whoever can talk to Docker is root on the server. So the console can't: `docker-
 ## Limits
 
 - **Requests**: 1 MB (`BodyLimit`), except receipt photos (11 MB), the text of a PDF (4 MB) and documents (the setting in the console). Kestrel enforces it while reading.
-- **Texts**: every text column people fill has a `*_length` check, `not valid` so that older rows stay. A new text column needs one; the API answers "A text is too long".
+- **Texts**: every text column people fill has a `*_length` check, `not valid` so that older rows stay. A new text column needs one; the API answers "The text is too long".
 - **Document search**: one at a time per person, 5 seconds or 50 million characters (`Files:SearchSeconds`, `Files:SearchMegabytes`), then the answer has the header `X-Search-Incomplete`. No database connection is held while texts are opened.
 - **Pages**: too long (100,000 characters) or too deeply nested ones are shown as plain text (`web/src/plainText.ts`).
 - **Barcodes**: the first question of a person about one is always answered with "pending" for 5 seconds, whether or not it is known already (`Barcodes:FirstAnswerSeconds`). Who asked is only in the API's memory.
@@ -112,7 +112,7 @@ Each plugin has a network of its own with the API and the worker (`plug-<id>`, n
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Disk or file backup copied | documents are AES-GCM encrypted, their keys are in the database, wrapped with a key from `.env` | same |
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |
-| Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h without use, 30 days at most, CSRF header required. The person sees it under "Where I am signed in" and ends it. It can't change how they sign in without a proof from the last 5 minutes | passkey re-unlock for key access |
+| Stolen session cookie | HttpOnly, Secure, SameSite=Lax, 8 h without use, 30 days at most, CSRF header required. The person sees it under "Active sessions" and ends it. It can't change how they sign in without a proof from the last 5 minutes | passkey re-unlock for key access |
 | Stolen database, without `.env` | passwords and codes are keyed hashes: without the key nobody can even try them. Second factors and methods' secrets are sealed. Session and link hashes are of 256 random bits | same |
 | Stolen `.env`, without the database | the keys open nothing by themselves; the database has no way in from outside. Rotate all of it (operations.md) | same |
 | Both stolen | passwords can be tried slowly (Argon2id, 32 MB each); second factors and secrets are open. New secrets, everybody a new password | amounts still encrypted |

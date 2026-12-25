@@ -36,7 +36,7 @@ try
         case "start": return Start(argList.ElementAtOrDefault(1));
         case "status":
             var here = home.Load();
-            Console.WriteLine($"Program: {Build.Name(Build.Text)}\nServer:  {here?.Server ?? "(not paired)"}\nKey:     {(here is null ? "none" : home.Folder)}\nStarts:  {(Startup.Installed ? "by itself, when you sign in" : "only by hand")}");
+            Console.WriteLine($"Program: {Build.Name(Build.Text)}\nServer:  {here?.Server ?? "(not paired)"}\nKey:     {(here is null ? "none" : home.Folder)}\nStarts:  {(Startup.Installed ? "automatically, when you sign in" : "only by hand")}");
             return 0;
         case "forget": return await ForgetAsync();
         default: Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, start on|off, status, forget."); return 2;
@@ -57,8 +57,8 @@ async Task<int> PairAsync()
     using var client = BankClient.For(server, null);
     await Runner.PairAsync(client, home, server, argList[2], name ?? Environment.MachineName, cts.Token);
     Console.WriteLine("Paired. The key is on this computer only, for your account only.");
-    if (Startup.Install(Environment.ProcessPath!) is { } wrong) Console.WriteLine($"{wrong}\nIt doesn't start by itself yet. Until then: ctrack-bank run");
-    else Console.WriteLine("It runs now, and starts by itself when you sign in to this computer (off with: ctrack-bank start off).");
+    if (Startup.Install(Environment.ProcessPath!) is { } wrong) Console.WriteLine($"{wrong}\nAutomatic start is not set up. To start the program manually: ctrack-bank run");
+    else Console.WriteLine("The program is running and starts automatically when you sign in to this computer (to turn this off: ctrack-bank start off).");
     Console.WriteLine("Go on in cTrack, Finance, Bank.");
     return 0;
 }
@@ -68,7 +68,7 @@ int Start(string? how)
     if (how is not ("on" or "off")) { Console.Error.WriteLine("Usage: ctrack-bank start on|off"); return 2; }
     if (how == "on" && !home.Paired) { Console.Error.WriteLine("Pair this computer first."); return 2; }
     if ((how == "on" ? Startup.Install(Environment.ProcessPath!) : Startup.Uninstall()) is { } wrong) { Console.Error.WriteLine(wrong); return 1; }
-    Console.WriteLine(how == "on" ? "It starts by itself when you sign in." : "It doesn't start by itself any more. What runs now goes on until you sign out.");
+    Console.WriteLine(how == "on" ? "The program starts automatically when you sign in." : "The program no longer starts automatically. The current session continues until you sign out.");
     return 0;
 }
 
@@ -77,7 +77,7 @@ async Task<int> ForgetAsync()
     using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
     if (held is null) { Console.Error.WriteLine("The program is running. Remove your data of the plugin Bank in cTrack, or stop the program, then try again."); return 4; }
     Pairing? p = null;
-    try { p = home.Load(); } catch (InvalidOperationException) { /* it can't be opened: then it can only be deleted */ }
+    try { p = home.Load(); } catch (InvalidOperationException) { /* it cannot be opened: then it can only be deleted */ }
     if (p is not null && await Runner.PluginOf(home, p, EnableBanking.Way(), _ => { }).EndAsync(new Storage(p.Box, p.Part)) is false)
         Console.WriteLine("The end of the approval could not be confirmed. It ends on its expiry date. To end it now, delete the application in your Enable Banking account.");
     home.Forget();
@@ -88,7 +88,7 @@ async Task<int> ForgetAsync()
 
 async Task<int> RunAsync()
 {
-    if (home.Load() is not { Token.Length: > 0 } p) { Console.Error.WriteLine("This computer is not paired yet. Get a code in cTrack: switch on the plugin Bank, on your own computer."); return 2; }
+    if (home.Load() is not { Token.Length: > 0 } p) { Console.Error.WriteLine("This computer is not paired yet. Turn on the Bank plugin in cTrack, select your own computer and create a code."); return 2; }
     using var log = new AgentLog(Console.Out, Path.Combine(home.Folder, "logs"));
     using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
     if (held is null) { Console.Error.WriteLine("It runs already."); return 4; }

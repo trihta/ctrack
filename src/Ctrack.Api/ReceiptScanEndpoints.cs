@@ -108,7 +108,7 @@ public static class ReceiptScanEndpoints
                 var stored = (long)(await Cmd(c, t, "select coalesce(sum(octet_length(image)), 0)::bigint from app.receipt_scans")
                     .ExecuteScalarAsync())!;
                 if (stored + bytes.Length > quotaBytes)
-                    return Results.Problem($"Receipt photo storage is full ({quotaBytes / 1024.0 / 1024.0:0.#} MB). Delete old scans or apply them; applied photos are removed automatically.",
+                    return Results.Problem($"Storage for receipt photos is full ({quotaBytes / 1024.0 / 1024.0:0.#} MB). Delete old scans or add them to the ledger; their photos are then deleted automatically.",
                         statusCode: StatusCodes.Status413PayloadTooLarge);
 
                 var id = (Guid)(await Cmd(c, t, """
@@ -165,7 +165,7 @@ public static class ReceiptScanEndpoints
             await using var cmd = Cmd(c, t, "select content_type, image from app.receipt_scans where id = @id").P("id", id, NpgsqlDbType.Uuid);
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return Results.NotFound();
-            if (r.IsDBNull(1)) return Results.Problem("The photo was deleted after the receipt was applied (retention)", statusCode: StatusCodes.Status410Gone);
+            if (r.IsDBNull(1)) return Results.Problem("The photo was deleted after the receipt was added to the ledger", statusCode: StatusCodes.Status410Gone);
             ctx.Response.Headers.CacheControl = "private, no-store";
             return Results.File(r.GetFieldValue<byte[]>(1), r.GetString(0));
         }));
@@ -190,7 +190,7 @@ public static class ReceiptScanEndpoints
         {
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility))
                 return Task.FromResult(Results.BadRequest("Unknown visibility"));
-            if (b.PaidMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.PaidMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             return Run(ctx, db, async (c, t) =>
             {
                 var receiptId = (Guid)(await Cmd(c, t, "select app.apply_receipt_scan(@scan, @account, @vis, @cat, @card, @paid)")

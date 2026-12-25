@@ -19,7 +19,7 @@ export function Communities() {
     <main className="page">
       <PageHead title={t("Communities")}><NewButton onClick={() => setAdding(true)}>{t("New community")}</NewButton></PageHead>
       <Split id="new" onClose={close} panel={adding && <NewCommunity onClose={close} />}>
-        <p className="muted">{t("A community is any group that keeps something together: a household, a family, a building, a club. It can own accounts, assets and lists itself, and its members can share their own with it.")}</p>
+        <p className="muted">{t("A community is a group that manages shared finances and records, such as a household, a residents' association or a club. It can own accounts, assets and lists, and its members can share their own with it.")}</p>
         {invitations.data && invitations.data.length > 0 && (
           <Section title={t("Invitations for you")}>
             <div className="list">
@@ -37,7 +37,7 @@ export function Communities() {
           </Section>
         )}
         {communities.isLoading ? <Loading /> : communities.data?.length ? <CommunityCards communities={communities.data} />
-          : <Empty>{t("You are not in a community yet. Create one, or ask someone to invite your email.")}</Empty>}
+          : <Empty>{t("You are not a member of any community. Create one, or ask to be invited by email address.")}</Empty>}
       </Split>
     </main>
   );

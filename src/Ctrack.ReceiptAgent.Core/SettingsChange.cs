@@ -6,7 +6,7 @@ namespace Ctrack.ReceiptAgent;
 public static class SettingsChange
 {
     public const string StopFirst = "Stop the agent first.";
-    public const string CannotSave = "agent.json in the agent's folder can't be read or changed, so the pairing couldn't be kept.";
+    public const string CannotSave = "agent.json in the agent's folder cannot be read or changed, so the pairing could not be kept.";
 
     /// <summary>
     /// Holds the folder until disposed, or null with what to tell the person. Asked before a pairing code is used: a code

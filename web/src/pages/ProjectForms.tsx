@@ -9,7 +9,7 @@ import { PanelForm } from "../panel";
 import { ErrorText, Field, Loading, useAction, useDefaults } from "../ui";
 import { t, tx } from "../t";
 
-export const seenHint = t("Everyone who sees this project sees the date and amount of what is assigned to it. Shop, category and account stay visible only to those who may see them anyway.");
+export const seenHint = t("All project members can view the date and amount of assigned payments. Shop, category and account are visible only to those who already have access to them.");
 
 export const useAssign = (p: Project) => useAction(({ id, lineId, out }: { id: string; lineId?: string | null; out?: boolean }) =>
   api.put(`/api/entries/${id}/project`, { projectId: out ? null : p.id, lineId: lineId ?? null }), [["projects"], ["entry-project"]]);
@@ -51,32 +51,32 @@ export function BuyForm({ project: p, line, lines, onClose }: { project: Project
       onSubmit={() => {
         if (there) return save.mutate({ entryId: entry }, { onSuccess: onClose });
         const amountMinor = parseMoney(amount);
-        if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, t("Enter an amount above zero")));
+        if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, t("Enter an amount greater than zero")));
         setWrong("");
         save.mutate({ entryId: id, accountId: account, amountMinor, paidOn: on, payee: shop, visibility: defaults.defaultVisibility }, { onSuccess: onClose });
       }}
       after={
         <div className="stack">
           <div className="row">
-            <button type="button" className="small" onClick={() => { setThere(!there); setWrong(""); }}>{there ? t("Enter it new") : t("It is already in the ledger")}</button>
-            {line && line.state !== "bought" && <button type="button" className="small" disabled={waiting} onClick={() => mark.mutate(undefined, { onSuccess: onClose })}>{t("Only mark as bought")}</button>}
+            <button type="button" className="small" onClick={() => { setThere(!there); setWrong(""); }}>{there ? t("Record as new") : t("Select an existing entry")}</button>
+            {line && line.state !== "bought" && <button type="button" className="small" disabled={waiting} onClick={() => mark.mutate(undefined, { onSuccess: onClose })}>{t("Mark as purchased only")}</button>}
           </div>
           {p.communityId && <p className="muted small">{seenHint}</p>}
         </div>
       }>
       {line && line.planned.length > 0 && (
-        <p className="warn small">{tx("Planned for this: {0}. If this is that payment, {1}, so that it isn't expected twice.", line.planned.map((x) => t("{0} on {1}", money(x.minor, p.currency), date(x.nextDue))).join(", "), <Link to="/planned">{t("pay it under Planned")}</Link>)}</p>
+        <p className="warn small">{tx("Planned for this line: {0}. If this is the same payment, {1} so that it is not counted twice.", line.planned.map((x) => t("{0} on {1}", money(x.minor, p.currency), date(x.nextDue))).join(", "), <Link to="/planned">{t("record it as paid under Planned")}</Link>)}</p>
       )}
       {there ? <PickEntry project={p} near={parseMoney(amount)} shop={shop} chosen={entry} onChoose={setEntry} />
-        : none ? <p className="warn">{tx("You have no account in {0} to pay from. Entries of a project are in its currency.", p.currency)}</p> : (
+        : none ? <p className="warn">{tx("You have no account in {0}. Project payments must be made in the currency of the project.", p.currency)}</p> : (
         <>
           <div className="fields">
             <Field label={t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="0,00" /></Field>
             <Field label={t("Shop")}><ContactInput value={shop} onChange={setShop} placeholder={t("Search or type a name")} /></Field>
             <Field label={t("Account")}><select value={account} onChange={(e) => setPicked(e.target.value)} required>{accounts.list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-            <Field label={t("Day")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+            <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
           </div>
-          <p className="muted small">{t("This adds an expense to your ledger.")}</p>
+          <p className="muted small">{t("This records an expense in your ledger.")}</p>
         </>
       )}
       {!line && lines.length > 0 && <Field label={t("For")}><select value={lineId} onChange={(e) => setLineId(e.target.value)}><option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}</select></Field>}
@@ -105,7 +105,7 @@ function PickEntry({ project: p, near, shop, chosen, onChoose }: { project: Proj
     <div className="stack">
       <div className="fields"><Field label={t("Search your entries")} wide><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Shop, amount or account")} /></Field></div>
       <fieldset className="plain choices">
-        <legend className="muted small">{words.length ? t("Found") : near ? t("Likely ones first") : t("Newest first")}</legend>
+        <legend className="muted small">{words.length ? t("Results") : near ? t("Best matches first") : t("Newest first")}</legend>
         {rows.map((c) => (
           <label key={c.id} className="check">
             <input type="radio" name="entry" checked={chosen === c.id} onChange={() => onChoose(c.id)} />
@@ -113,7 +113,7 @@ function PickEntry({ project: p, near, shop, chosen, onChoose }: { project: Proj
             <b className="num">{money(signed(c), p.currency)}</b>
           </label>
         ))}
-        {rows.length === 0 && <p className="muted">{all.length === 0 ? t("You have no entries in {0} that aren't in a project yet.", p.currency) : t("Nothing found.")}</p>}
+        {rows.length === 0 && <p className="muted">{all.length === 0 ? t("You have no entries in {0} that are not already assigned to a project.", p.currency) : t("No results.")}</p>}
       </fieldset>
       <ErrorText error={found.error} />
     </div>
@@ -143,21 +143,21 @@ export function LineForm({ line, project: p, sections, onClose }: { line: Projec
         const unitPriceMinor = price.trim() ? parseMoney(price) : null;
         if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, t("Enter the price as an amount, e.g. 12,50")));
         const count = quantity(qty);
-        if (count === null) return setWrong(t("Enter a quantity above zero"));
+        if (count === null) return setWrong(t("Enter a quantity greater than zero"));
         setWrong("");
         save.mutate({ sectionId: section, text, qty: count, unit: unit || null, unitPriceMinor, contact: contact || null, link: link.trim() || null, note: note || null, state: line.state }, { onSuccess: onClose });
       }}>
       <div className="fields">
-        <Field label={t("What is needed")} wide><input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required /></Field>
+        <Field label={t("Description")} wide><input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required /></Field>
         <Field label={t("Quantity")}><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} required /></Field>
         <Field label={t("Unit")}><input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} placeholder={t("pcs, m², h")} /></Field>
-        {line.offers.length === 0 && <Field label={t("Price each")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("Not known yet")} /></Field>}
+        {line.offers.length === 0 && <Field label={t("Unit price")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("Not known")} /></Field>}
         {sections.length > 1 && <Field label={t("Section")}><select value={section} onChange={(e) => setSection(e.target.value)}>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
         <Field label={t("Contact")}><ContactInput value={contact} onChange={setContact} placeholder={t("Search or type a name")} /></Field>
         <Field label={t("Link")} wide><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("https://")} /></Field>
         <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
-      {line.offers.length > 0 && <p className="muted small">{t("The price is that of the chosen offer. The arrow in front of the line shows the offers.")}</p>}
+      {line.offers.length > 0 && <p className="muted small">{t("The price is taken from the selected offer. Select the arrow at the start of the line to view the offers.")}</p>}
     </PanelForm>
   );
 }
@@ -190,19 +190,19 @@ function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }
             </select></Field>
             <button type="button" disabled={plan.isPending || !due} onClick={() => {
               const amountMinor = parseMoney(amount);
-              if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, t("Enter an amount above zero")));
+              if (!amountMinor || amountMinor <= 0) return setWrong(amountProblem(amount, t("Enter an amount greater than zero")));
               setWrong("");
               plan.mutate({ dueOn: due, amountMinor, accountId: account || null }, { onSuccess: () => setAmount("") });
             }}>{t("Add to planned costs")}</button>
           </div>
-          <p className="muted small">{t("When it is paid there, it counts as spending of this project.")}</p>
+          <p className="muted small">{t("Once paid there, the amount is included in the spending of this project.")}</p>
           {wrong && <p className="error">{wrong}</p>}
           <ErrorText error={plan.error} />
         </div>
       </details>
       {mine.length > 0 && !onList && line.state !== "bought" && (
         <details>
-          <summary>{t("Put on another purchase list")}</summary>
+          <summary>{t("Add to another purchase list")}</summary>
           <div className="fields">
             <Field label={t("Purchase list")}><select value={list} onChange={(e) => setList(e.target.value)}>
               <option value="">{t("General")}</option>{mine.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

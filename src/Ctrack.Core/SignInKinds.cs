@@ -47,8 +47,8 @@ public abstract class SignInKind
             }
             var value = settings.GetValueOrDefault(f.Id, "");
             if (value.Length == 0) { if (f.Required) return $"{f.Label} is missing."; continue; }
-            if (value.Length > 1000 || value.Any(char.IsControl)) return $"{f.Label} can't be used like this.";
-            if (f.Options is not null && f.Options.All(o => o.Value != value)) return $"{f.Label}: choose from the list.";
+            if (value.Length > 1000 || value.Any(char.IsControl)) return $"{f.Label}: the value is not valid.";
+            if (f.Options is not null && f.Options.All(o => o.Value != value)) return $"{f.Label}: select a value from the list.";
             if (f.Check?.Invoke(value) is { } wrong) return wrong;
         }
         return null;
@@ -83,9 +83,9 @@ public abstract partial class OpenIdKind : SignInKind
     /// <summary>Asks people who they are again, as far as this provider can.</summary>
     public virtual string AskAgain => "login";
 
-    protected static readonly MethodField ClientId = new("clientId", "Client ID", "From the provider's page for this application. If you change it later, the people who have signed in before get in again only after the server's command approve-client (docs/operations.md).", Required: true,
-        Check: v => v.Length > 300 || v.Any(char.IsWhiteSpace) ? "The client ID has no spaces." : null);
-    protected static readonly MethodField ClientSecret = new("clientSecret", "Client secret", "Stored encrypted. It can be replaced here, never read.", Required: true, Secret: true);
+    protected static readonly MethodField ClientId = new("clientId", "Client ID", "From the provider's page for this application. If it is changed later, existing users can sign in only after the server command approve-client has been run (docs/operations.md).", Required: true,
+        Check: v => v.Length > 300 || v.Any(char.IsWhiteSpace) ? "The client ID must not contain spaces." : null);
+    protected static readonly MethodField ClientSecret = new("clientSecret", "Client secret", "Stored encrypted. It can be replaced but not displayed.", Required: true, Secret: true);
 
     [GeneratedRegex("^https://login\\.microsoftonline\\.com/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/v2\\.0$")]
     protected static partial Regex EntraIssuer();
@@ -96,14 +96,14 @@ public sealed class GoogleKind : OpenIdKind
     private const string Issuer = "https://accounts.google.com";
     public override string Id => "google";
     public override string Name => "Google";
-    public override string What => "People sign in with their Google account.";
+    public override string What => "Users sign in with their Google account.";
     public override int Position => 10;
     public override IReadOnlyList<string> Guide =>
     [
-        "Open console.cloud.google.com, make a project, and set up Google Auth Platform (the consent screen) with the user type External.",
-        "Under Clients, create one of the type Web application. As the authorised redirect URI enter {callback}",
+        "Open console.cloud.google.com, create a project, and set up Google Auth Platform (the consent screen) with the user type External.",
+        "Under Clients, create one of the type Web application. Enter {callback} as the authorised redirect URI",
         "Copy the client ID and the client secret into the fields here.",
-        "While the app is in testing at Google, add the people who will sign in as test users, or publish it.",
+        "While the app is in testing at Google, add all users as test users, or publish the app.",
     ];
     public override IReadOnlyList<MethodField> Fields { get; } = [ClientId, ClientSecret];
     public override string AskAgain => "select_account"; // Google doesn't know "login"
@@ -126,23 +126,23 @@ public sealed partial class EntraKind : OpenIdKind
 
     public override string Id => "entra";
     public override string Name => "Microsoft";
-    public override string What => "People sign in with a Microsoft account of an organisation (Entra), or a personal one.";
+    public override string What => "Users sign in with a Microsoft account of an organisation (Entra) or a personal account.";
     public override int Position => 20;
     public override IReadOnlyList<string> Guide =>
     [
         "Open portal.azure.com, Microsoft Entra ID, App registrations, New registration.",
-        "As the redirect URI choose the platform Web and enter {callback}",
-        "Under Certificates & secrets make a client secret and copy its value, not its ID. It ends after some time: write down when.",
+        "For the redirect URI, select the platform Web and enter {callback}",
+        "Under Certificates & secrets, create a client secret and copy its value, not its ID. Note its expiry date.",
         "Copy the application (client) ID and the directory (tenant) ID from the overview into the fields here.",
-        "Microsoft's addresses count as confirmed only for the directories named in the server's own settings (docs/auth.md). Others can sign in, but the address list doesn't let them join.",
+        "Microsoft addresses are accepted as verified only for the directories listed in the server settings (docs/auth.md). Users from other directories can sign in, but cannot register through the address list.",
     ];
     public override IReadOnlyList<MethodField> Fields { get; } =
     [
         ClientId, ClientSecret,
-        new("tenant", "Directory (tenant) ID", "Your organisation's ID. Or: common for everybody with a Microsoft account, organizations for every organisation, consumers for personal accounts.",
-            Required: true, Check: v => TenantName().IsMatch(v) ? null : "The directory is an ID, a name like example.com, or one of the three words."),
-        new("tenants", "Only these directories", "With common or organizations: the IDs of the directories whose people may sign in, with commas between them. Empty: all.",
-            Check: v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(t => Guid.TryParse(t, out _)) ? null : "Directories are IDs like 9188040d-6c67-4c5b-b112-36a304b66dad, with commas between them."),
+        new("tenant", "Directory (tenant) ID", "The ID of your organisation, or: common for all Microsoft accounts, organizations for all organisations, consumers for personal accounts.",
+            Required: true, Check: v => TenantName().IsMatch(v) ? null : "Enter a directory ID, a name such as example.com, or one of the three keywords."),
+        new("tenants", "Only these directories", "For common or organizations: the IDs of the permitted directories, separated by commas. Leave empty to allow all.",
+            Check: v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(t => Guid.TryParse(t, out _)) ? null : "Enter directory IDs such as 9188040d-6c67-4c5b-b112-36a304b66dad, separated by commas."),
     ];
     public override string Provider(IReadOnlyDictionary<string, string> settings) => "entra";
     public override string Authority(IReadOnlyDictionary<string, string> settings) => $"{Host}/{Tenant(settings)}/v2.0";
@@ -166,16 +166,16 @@ public sealed class OidcKind : OpenIdKind
 {
     public override string Id => "oidc";
     public override string Name => "OpenID Connect";
-    public override string What => "Any other provider that speaks OpenID Connect: Keycloak, Authentik, Authelia, Zitadel, Auth0 and others.";
+    public override string What => "Any other provider that supports OpenID Connect: Keycloak, Authentik, Authelia, Zitadel, Auth0 and others.";
     public override bool Several => true;
     public override bool TypedAddress => true;
     public override int Position => 50;
     public override IReadOnlyList<string> Guide =>
     [
         "At the provider, create a confidential client (web application) for the authorization code flow.",
-        "As the redirect URI enter {callback} (it is known once the method has been saved)",
+        "Enter {callback} as the redirect URI (available after the method has been saved)",
         "Copy the issuer exactly as the provider writes it, with or without a slash at the end, then the client ID and the secret.",
-        "The issuer can't be changed later: it says who vouches for people. Another issuer is another method, and whoever was connected to the old one connects again.",
+        "The issuer cannot be changed later because it identifies the provider. A different issuer is a separate method, and users must connect their accounts again.",
         "A provider in your own network is refused unless its name is in CTRACK_SIGNIN_PRIVATE_HOSTS in the server's .env (docs/auth.md).",
     ];
     public override IReadOnlyList<MethodField> Fields { get; } =
@@ -187,8 +187,8 @@ public sealed class OidcKind : OpenIdKind
     public static string? WrongIssuer(string v)
     {
         if (v.Length > 250 || !Uri.TryCreate(v, UriKind.Absolute, out var u) || u.Scheme != "https" || !v.StartsWith("https://", StringComparison.Ordinal) || u.UserInfo.Length > 0
-            || u.Query.Length > 0 || u.Fragment.Length > 0 || v.Any(ch => ch is <= ' ' or > '~' or '?' or '#' or '\\')) return "The issuer is an address that begins with https:// and has nothing after ? or #.";
-        return u.Host is "accounts.google.com" or "login.microsoftonline.com" ? "For Google and Microsoft use the methods made for them." : null;
+            || u.Query.Length > 0 || u.Fragment.Length > 0 || v.Any(ch => ch is <= ' ' or > '~' or '?' or '#' or '\\')) return "The issuer must be an address that begins with https:// and does not contain ? or #.";
+        return u.Host is "accounts.google.com" or "login.microsoftonline.com" ? "For Google and Microsoft, use the dedicated methods." : null;
     }
 
     public override string? Provider(IReadOnlyDictionary<string, string> settings) => settings.GetValueOrDefault("issuer") is { Length: > 0 } issuer ? "oidc:" + issuer : null;
@@ -203,18 +203,18 @@ public sealed class LocalKind : SignInKind
 {
     public override string Id => "local";
     public override string Name => "Password";
-    public override string What => "People sign in with an address and a password of their own. Nobody can register alone: you invite them below.";
+    public override string What => "Users sign in with an email address and a password. Registration requires an invitation, created below.";
     public override int Position => 100;
     public override IReadOnlyList<string> Guide =>
     [
-        "Switch it on, then make an invitation below and send the link to the person. They choose their password themselves.",
-        "You can never see, set or reset anybody's password or second factor here. Who has lost everything gets a link from the server's command (docs/operations.md).",
+        "Turn on the method, create an invitation below and send the link to the user. The user sets the password.",
+        "Passwords and second factors cannot be displayed, set or reset here. For users who have lost all their methods, create a link with the server command (docs/operations.md).",
     ];
     public override IReadOnlyList<MethodField> Fields { get; } =
     [
-        new("secondFactor", "Second factor (codes from an app)", "Who has one always needs it, whatever is chosen here.", Default: "optional", Options:
+        new("secondFactor", "Second factor (codes from an app)", "Users who have set one up always need it, regardless of this setting.", Default: "optional", Options:
         [
-            ("off", "Not offered"), ("optional", "Everybody decides for themselves"), ("required", "Required: set up at the next sign-in"),
+            ("off", "Not offered"), ("optional", "Optional for each user"), ("required", "Required: set up at the next sign-in"),
         ]),
     ];
     public override string Provider(IReadOnlyDictionary<string, string> settings) => "local";

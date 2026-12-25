@@ -18,7 +18,7 @@ An account would hold the money a second time. A project has an estimate, a budg
 
 ## Who sees what
 
-- Everyone who sees the cost centre sees date, amount and who paid (`app.cost_centre_spending`). Contact, category and account only for those who may see them anyway, and that it is a part of a bigger payment only for those who may see the payment. Others' categories show as "Not shown to you". The forms say so before saving.
+- Everyone who sees the cost centre sees date, amount and who paid (`app.cost_centre_spending`). Contact, category and account only for those who may see them anyway, and that it is a part of a bigger payment only for those who may see the payment. Others' categories show as "Not visible to you". The forms say so before saving.
 - Only one's own payments can be counted, by whoever may edit the cost centre. Taking one out: whoever may edit it, or whoever paid.
 - Someone who leaves the community leaves their payments counted: that is what it cost.
 - Totals end today; what is dated ahead is listed and counts when its day comes. The average takes the full months since the first payment, within the 12 shown.

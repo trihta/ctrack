@@ -38,7 +38,7 @@ public static class ServiceControl
                 0 => null,
                 PkexecDismissed or PkexecNotAuthorized when !windows => declined,
                 // An elevated program's output can't be read on Windows.
-                _ when error.Length == 0 => $"That didn't work (exit code {process.ExitCode}). Run {ServiceManager.Hint(action)} to see why.",
+                _ when error.Length == 0 => $"That did not work (exit code {process.ExitCode}). Run {ServiceManager.Hint(action)} to see why.",
                 _ => error,
             };
         }

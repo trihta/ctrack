@@ -97,20 +97,20 @@ function Editor({ doc, start, from }: { doc?: Doc; start: string; from: string |
           </span>}
         </div>
         {status.data?.closed && !readOnly && <p className="empty">{closedText[status.data.closed]}</p>}
-        {before && dirty && <p className="warn">{tx("This is the text you had not saved. {0}", <button type="button" className="linklike" onClick={() => { setText(start); setBase(from); if (!doc) setTitle(""); }}>{t("Throw it away")}</button>)}</p>}
+        {before && dirty && <p className="warn">{tx("This is your unsaved text. {0}", <button type="button" className="linklike" onClick={() => { setText(start); setBase(from); if (!doc) setTitle(""); }}>{t("Delete")}</button>)}</p>}
         {!doc && <Field label={t("Title")}><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required autoFocus /></Field>}
-        {!doc && <p className="muted small">{tx("{0} You can change that and attach it to something once it is saved.", community ? <>{tx("Shared with {0}.", <b>{community.name}</b>)}</> : t("Only for you."))}</p>}
+        {!doc && <p className="muted small">{tx("{0} You can change this and attach it to a record after saving.", community ? <>{tx("Shared with {0}.", <b>{community.name}</b>)}</> : t("Only for you."))}</p>}
         {reading ? <div className="card"><Boundary><Suspense fallback={<Loading />}>{text.trim() ? <Markdown text={text} /> : <p className="muted">{t("The page is empty.")}</p>}</Suspense></Boundary></div> : (
           <>
             <textarea className="page-text" aria-label={t("Text")} value={text} onChange={(e) => setText(e.target.value)} spellCheck placeholder={t("# Heading\n\nWrite here.")}
               onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) e.currentTarget.form?.requestSubmit(); } }} />
-            <p className="muted small">{t("# heading, **bold**, *italic*, - list, - [ ] task, [link](https://…). Every save is a version you can go back to under Details.")}</p>
+            <p className="muted small">{t("# heading, **bold**, *italic*, - list, - [ ] task, [link](https://…). Each save creates a version that you can restore under Details.")}</p>
           </>
         )}
         {conflict ? (
           <div className="error" role="alert">
-            <p>{t("Someone has saved a newer version since you opened this page. Open it in another tab to compare, or save yours on top; theirs stays among the versions.")}</p>
-            <button type="button" onClick={() => submit(true)}>{t("Save mine on top")}</button>
+            <p>{t("A newer version has been saved since you opened this page. Open it in another tab to compare, or save your text as the latest version. Both versions are kept.")}</p>
+            <button type="button" onClick={() => submit(true)}>{t("Save as latest version")}</button>
           </div>
         ) : <ErrorText error={save.error} />}
         {doc && !dirty && <p className="muted small">{tx("Saved {0}", dateTime(doc.changedAt))}</p>}

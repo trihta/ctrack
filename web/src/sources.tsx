@@ -29,13 +29,13 @@ const nameOf = (s: Source) => [s.name, s.number].filter(Boolean).join(", ");
 
 /** How it is doing, and whether that needs the person. */
 function stateOf(s: Source): { text: string; tone: "" | "green" | "amber" | "red" } {
-  if (s.status === "expired") return { text: t("approve again"), tone: "red" };
-  if (!s.accountId) return { text: t("not bound yet"), tone: "amber" };
-  if (s.status === "error") return { text: t("not working"), tone: "red" };
+  if (s.status === "expired") return { text: t("approval required"), tone: "red" };
+  if (!s.accountId) return { text: t("not connected"), tone: "amber" };
+  if (s.status === "error") return { text: t("error"), tone: "red" };
   if (s.waiting) return { text: t("{0} to review", s.waiting), tone: "amber" };
-  if (s.problem === "away") return { text: t("waits for your computer"), tone: "amber" };
-  if (s.problem) return { text: t("tries again later"), tone: "amber" };
-  if (!s.lastSyncAt) return { text: t("reading for the first time"), tone: "amber" };
+  if (s.problem === "away") return { text: t("waiting for your computer"), tone: "amber" };
+  if (s.problem) return { text: t("retrying later"), tone: "amber" };
+  if (!s.lastSyncAt) return { text: t("first import"), tone: "amber" };
   return { text: t("working"), tone: "green" };
 }
 
@@ -43,12 +43,12 @@ function stateOf(s: Source): { text: string; tone: "" | "green" | "amber" | "red
 export function SourceLine({ account }: { account: Account }) {
   const list = useSources(account.source === "mine");
   const s = list.data?.find((x) => x.accountId === account.id);
-  if (account.source === "other") return <span className="muted small">{t("Its payments come from the bank by themselves.")}</span>;
+  if (account.source === "other") return <span className="muted small">{t("Payments of this account are imported from the bank automatically.")}</span>;
   if (!s) return null;
   const state = stateOf(s);
   return (
     <div className="stack">
-      <div className="row between"><span className="muted small">{tx("Bound to {0}", <Link to={`/p/${s.plugin}/main`}>{nameOf(s)}</Link>)}</span><span className={`chip ${state.tone}`}>{state.text}</span></div>
+      <div className="row between"><span className="muted small">{tx("Connected to {0}", <Link to={`/p/${s.plugin}/main`}>{nameOf(s)}</Link>)}</span><span className={`chip ${state.tone}`}>{state.text}</span></div>
       <Difference account={account} source={s} />
     </div>
   );
@@ -86,8 +86,8 @@ export function Sources({ plugin, selected, onBind, onApprove, onReview }: { plu
 }
 
 const problems: Record<string, string> = {
-  away: t("Your computer was off. It is read when it is back."), busy: t("The bank allows only a few requests a day."), refused: t("The bank refused the request."), unreachable: t("The bank couldn't be reached."),
-  missing: t("The plugin wasn't running."), gone: t("The key can't be opened any more. Remove your data of this plugin and set it up again."),
+  away: t("Your computer was switched off. The account is updated when the connection is restored."), busy: t("The bank permits only a few requests per day."), refused: t("The bank rejected the request."), unreachable: t("The bank was not reachable."),
+  missing: t("The plugin was not running."), gone: t("The key is no longer accessible. Remove your data of this plugin and set it up again."),
 };
 
 function SourceCard({ source: s, account, selected, onBind, onApprove }: { source: Source; account?: Account; selected: boolean; onBind: () => void; onApprove?: () => void }) {
@@ -104,10 +104,10 @@ function SourceCard({ source: s, account, selected, onBind, onApprove }: { sourc
       {account && <Difference account={account} source={s} />}
       <div className="row bottom">
         {s.status === "expired" ? onApprove && <button type="button" className="small primary" onClick={onApprove}>{t("Approve again")}</button>
-          : !s.accountId ? <button type="button" className="small primary" onClick={onBind}>{t("Choose the account here")}</button>
-            : <button type="button" className="small" disabled={read.isPending} onClick={() => read.mutate(undefined)}>{read.isSuccess ? t("In a moment…") : t("Read now")}</button>}
-        {s.accountId ? <button type="button" className="small" disabled={unbind.isPending} onClick={() => window.confirm(t("Stop entering payments from {0}? The entries stay, and you can bind it again.", nameOf(s))) && unbind.mutate(undefined)}>{t("Unbind")}</button>
-          : <button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Remove {0}? To have it back you approve it at the bank once more.", nameOf(s))) && remove.mutate(undefined)}>{t("Remove")}</button>}
+          : !s.accountId ? <button type="button" className="small primary" onClick={onBind}>{t("Select account")}</button>
+            : <button type="button" className="small" disabled={read.isPending} onClick={() => read.mutate(undefined)}>{read.isSuccess ? t("Requested") : t("Update now")}</button>}
+        {s.accountId ? <button type="button" className="small" disabled={unbind.isPending} onClick={() => window.confirm(t("Stop importing payments from {0}? Existing entries are kept. You can connect the account again later.", nameOf(s))) && unbind.mutate(undefined)}>{t("Disconnect")}</button>
+          : <button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Remove {0}? To restore it, you must approve access at the bank again.", nameOf(s))) && remove.mutate(undefined)}>{t("Remove")}</button>}
       </div>
       <ErrorText error={read.error ?? unbind.error ?? remove.error} />
     </div>
@@ -128,17 +128,17 @@ export function BindSource({ id, onClose }: { id: string; onClose: () => void })
   }, sourceKeys);
   if (!source) return null;
   return (
-    <PanelForm title={t("Bind {0}", source.name)} label={t("Choose the account here")} submit={t("Bind")} onClose={onClose} pending={bind.isPending} error={bind.error} onSubmit={() => bind.mutate(undefined, { onSuccess: onClose })}>
+    <PanelForm title={t("Connect {0}", source.name)} label={t("Select account")} submit={t("Connect")} onClose={onClose} pending={bind.isPending} error={bind.error} onSubmit={() => bind.mutate(undefined, { onSuccess: onClose })}>
       <p className="muted">{nameOf(source)}</p>
       <div className="fields">
-        <Field label={t("Account here")} wide><select value={account} onChange={(e) => setAccount(e.target.value)} required>
-          <option value="">{t("Choose")}</option><option value="new">{t("Make a new account")}</option>{fits.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        <Field label={t("Account in cTrack")} wide><select value={account} onChange={(e) => setAccount(e.target.value)} required>
+          <option value="">{t("Select")}</option><option value="new">{t("Create a new account")}</option>{fits.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select></Field>
-        <Field label={t("Enter payments from")} wide><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} required /></Field>
+        <Field label={t("Import payments from")} wide><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} required /></Field>
       </div>
-      {own && <label className="check"><input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} /> {t("Then set the opening balance so that both have the same balance")}</label>}
+      {own && <label className="check"><input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} /> {t("Adjust the opening balance after the first import so that both balances match")}</label>}
       <p className="muted small">{t("If another person has connected the same bank account, connect it only once in accounts that you both see. Otherwise its payments are counted twice.")}</p>
-      <p className="muted small">{t("Payments that you entered yourself are recognised by day and amount and not entered twice. Whoever sees the account here sees the payments too.")}</p>
+      <p className="muted small">{t("Payments you have already recorded are matched by date and amount and are not recorded twice. Everyone with access to the account can view the payments.")}</p>
     </PanelForm>
   );
 }

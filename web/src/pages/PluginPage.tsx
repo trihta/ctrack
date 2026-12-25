@@ -35,7 +35,7 @@ export function PluginPage() {
   const about = plugins.data?.find((p) => p.id === plugin && p.on);
   const at = about?.pages.find((p) => p.id === page);
   if (plugins.isLoading) return <main className="page"><Loading /></main>;
-  if (!about || !at) return <main className="page"><PageHead title={t("Plugins")} /><Empty>{t("This plugin isn't switched on.")} <Link to="/settings/plugins">{t("Go to Plugins")}</Link></Empty></main>;
+  if (!about || !at) return <main className="page"><PageHead title={t("Plugins")} /><Empty>{t("This plugin is not turned on.")} <Link to="/settings/plugins">{t("Go to Plugins")}</Link></Empty></main>;
   if (about.runs === "computer" && !about.computer) return <main className="page"><PageHead title={say(at.title)} /><Pair plugin={about} /></main>;
   return <Drawn key={`${plugin}/${page}`} about={about} page={page} name={say(at.title)} shared={at.shared} />;
 }
@@ -47,10 +47,10 @@ function Pair({ plugin: p }: { plugin: Plugin }) {
   return (
     <Section title={t("Connect your computer")}>
       <ol className="stack steps">
-        <li>{tx("Download {0} from {1} and unpack it. There is one for Windows and one for Linux.", <code>{program}</code>, <a href="https://github.com/trihta/ctrack/releases" target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
-        <li><div className="stack"><span>{t("Get a code, open a terminal in that folder and run the command. This page goes on by itself then.")}</span>
+        <li>{tx("Download {0} for Windows or Linux and extract it ({1}).", <code>{program}</code>, <a href="https://github.com/trihta/ctrack/releases" target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
+        <li><div className="stack"><span>{t("Create a code, open a terminal in that folder and run the command. This page then continues automatically.")}</span>
           {pair.data ? <PairingCode code={pair.data.code} expiresAt={pair.data.expiresAt} command={`${program} pair ${window.location.origin} ${pair.data.code}`} />
-            : <div className="row"><button type="button" className="primary" disabled={pair.isPending} onClick={() => pair.mutate(undefined)}>{t("Get a code")}</button></div>}
+            : <div className="row"><button type="button" className="primary" disabled={pair.isPending} onClick={() => pair.mutate(undefined)}>{t("Create code")}</button></div>}
           <ErrorText error={pair.error} /></div></li>
       </ol>
     </Section>
@@ -61,9 +61,9 @@ function Computer({ plugin: p }: { plugin: Plugin }) {
   const c = p.computer!;
   return (
     <div className="stack">
-      <span><span className={`dot${c.online ? " on" : ""}`} />{t("Runs on {0}.", c.name)} <span className="muted small">{t("last heard {0}", ago(c.lastSeenAt))}</span></span>
+      <span><span className={`dot${c.online ? " on" : ""}`} />{t("Runs on {0}.", c.name)} <span className="muted small">{t("last contact {0}", ago(c.lastSeenAt))}</span></span>
       <BuildLine fit={c.fit} />
-      {!c.online && <p className="warn small">{t("Your computer is off, or {0} isn't running there. This page goes on when it is back.", `ctrack-${p.id}`)}</p>}
+      {!c.online && <p className="warn small">{t("Your computer is switched off or {0} is not running. This page continues when the connection is restored.", `ctrack-${p.id}`)}</p>}
     </div>
   );
 }
@@ -120,7 +120,7 @@ function Drawn({ about, page, name, shared }: { about: Plugin; page: string; nam
         <PluginForm form={open.form} start={open.values} pending={act.isPending} error={act.error} onClose={close} onSubmit={(values) => run(open.form.do, values, () => setOpen(null))} />)}>
         {about.computer && <Computer plugin={about} />}
         <ErrorText error={(asleep ? null : view.error) ?? (open ? null : act.error)} />
-        {act.isPending && act.variables?.what === "back" && <Loading what={t("Finishing the approval")} />}
+        {act.isPending && act.variables?.what === "back" && <Loading what={t("Completing the approval")} />}
         {act.data?.say && <p className="pos" role="status">{act.data.say}</p>}
         {enters && <Sources plugin={plugin} selected={binding} onBind={(id) => { setOpen(null); act.reset(); setBinding(id); }} onReview={() => { setOpen(null); act.reset(); setBinding("review"); }} onApprove={view.data?.main && (() => press(view.data!.main!))} />}
         {view.isLoading ? <Loading /> : view.data?.blocks.map((b, i) => <Drawing key={i} block={b} button={button} />)}
@@ -157,7 +157,7 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
           {!!c.actions?.length && <div className="row bottom">{c.actions.map(button)}</div>}
         </div>
       ))}</div>
-    ) : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
+    ) : <Empty>{b.empty ?? t("No data yet.")}</Empty>;
     case "table": {
       const numbers = b.columns!.map((_, i) => b.rows!.some((r) => isNumber(r.cells[i])));
       return b.rows!.length ? (
@@ -168,14 +168,14 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
             {b.rows!.some((x) => x.actions?.length) && <td className="acts"><div className="row">{r.actions?.map(button)}</div></td>}</tr>
         ))}</tbody>
       </table></div>
-      ) : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
+      ) : <Empty>{b.empty ?? t("No data yet.")}</Empty>;
     }
     case "bars": {
       const size = (v: Value) => Math.abs(v.minor ?? v.number ?? 0);
       const most = Math.max(...b.bars!.map((x) => size(x.value)), 1e-9);
       return b.bars!.length ? <ul className="plugbars">{b.bars!.map((x, i) => (
         <li key={i}><span>{x.label}</span><i aria-hidden="true"><i style={{ width: `${(size(x.value) / most) * 100}%` }} /></i><b className="num"><Shown v={x.value} /></b></li>
-      ))}</ul> : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
+      ))}</ul> : <Empty>{b.empty ?? t("No data yet.")}</Empty>;
     }
   }
 }
@@ -211,7 +211,7 @@ function PluginForm({ form, start, pending, error, onSubmit, onClose }: { form: 
   };
   const input = (f: FormField) => {
     const p = { value: values[f.name], required: f.required, onChange: (e: { target: { value: string } }) => set(f.name, e.target.value) };
-    return f.kind === "choice" ? <select {...p}>{!f.choices!.some((c) => c.value === "") && <option value="">{t("Choose")}</option>}{f.choices!.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+    return f.kind === "choice" ? <select {...p}>{!f.choices!.some((c) => c.value === "") && <option value="">{t("Select")}</option>}{f.choices!.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
       : f.kind === "long" ? <textarea rows={4} maxLength={10_000} {...p} /> : f.kind === "date" ? <input type="date" {...p} />
         : f.kind === "money" || f.kind === "number" ? <input inputMode="decimal" {...p} /> : <input maxLength={2000} autoComplete="off" {...p} />;
   };

@@ -66,7 +66,7 @@ public sealed class BackupClient : IDisposable
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         HttpResponseMessage response;
         try { response = await _http.SendAsync(request, headersOnly ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, stop.Token); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("The server didn't answer in time."); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new HttpRequestException("The server did not answer in time."); }
         try { await WrongBuildException.ThrowIfAsync(response, Compatibility.BackupAgent, paired: !refusedIsCode, NeedsServer, ct); }
         catch { response.Dispose(); throw; }
         if (response.IsSuccessStatusCode) return response;

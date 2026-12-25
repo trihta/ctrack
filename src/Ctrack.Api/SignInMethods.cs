@@ -66,7 +66,7 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
     {
         try { await ReloadAsync(ct); await TestAsync(ct); }
         // Whatever it is, the methods stay as they were and the server goes on.
-        catch (Exception e) when (e is not OperationCanceledException) { Tell("database", $"The sign-in methods can't be read ({e.GetType().Name})"); }
+        catch (Exception e) when (e is not OperationCanceledException) { Tell("database", $"The sign-in methods cannot be read ({e.GetType().Name})"); }
     }
 
     private sealed record Row(Guid Id, string Kind, string Name, int Position, bool Enabled, string Settings, byte[]? Secret);
@@ -118,12 +118,12 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
             if (row.Secret is not null)
             {
                 try { secret = keys.Open(row.Secret, open.SecretPurpose(settings)); }
-                catch (SealBrokenException e) { Tell(row.Id.ToString(), $"The secret of a sign-in method ({row.Kind}) can't be opened: {e.Message}"); return null; }
+                catch (SealBrokenException e) { Tell(row.Id.ToString(), $"The secret of a sign-in method ({row.Kind}) cannot be opened: {e.Message}"); return null; }
             }
             // Saved in the console without typing the secret again: the one in .env, as long as it is for the same client.
             else if (FromServer(config, kind.Id) is { } env && env.Settings["clientId"] == settings.GetValueOrDefault("clientId")) secret = env.Secret;
         }
-        else if (!keys.CanKeepPasswords) { Tell("keys", "Local accounts are switched on, but CTRACK_SIGNIN_KEY or CTRACK_PASSWORD_KEY is missing in .env"); return null; }
+        else if (!keys.CanKeepPasswords) { Tell("keys", "Local accounts are turned on, but CTRACK_SIGNIN_KEY or CTRACK_PASSWORD_KEY is missing in .env"); return null; }
         if (kind.Problem(settings, secret is not null) is not null) return null;
         return new SignInMethod(kind.Several ? $"{kind.Id}-{row.Id:N}" : kind.Id, kind, row.Name, settings, secret);
     }
@@ -188,8 +188,8 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
     /// <summary>What can be found out without a person. Ok null: couldn't be checked.</summary>
     private async Task<List<(bool? Ok, string Text)>> TestAsync(Row row, CancellationToken ct)
     {
-        if (Ready(row) is not { } method) return [(false, "The settings are not complete, or the secret was made for other settings. Enter the secret again.")];
-        if (method.Kind is not OpenIdKind kind) return OtherPasswordKey ? [(false, "Passwords were stored with another key than the server has now (CTRACK_PASSWORD_KEY in .env). Put the old one back.")] : [(true, "The server's keys for passwords are there. Whether people get in only they can try.")];
+        if (Ready(row) is not { } method) return [(false, "The settings are incomplete, or the secret belongs to different settings. Enter the secret again.")];
+        if (method.Kind is not OpenIdKind kind) return OtherPasswordKey ? [(false, "Existing passwords were stored with a different key than the current one (CTRACK_PASSWORD_KEY in .env). Restore the previous key.")] : [(true, "The server's keys for passwords are available. Sign-in itself can be tested only by a user.")];
         var results = new List<(bool?, string)>();
         var http = client.For(kind) ?? ProviderClient.Limit(new HttpClientHandler { AllowAutoRedirect = false });
         try
@@ -199,26 +199,26 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
             {
                 if (!answer.IsSuccessStatusCode)
                 {
-                    results.Add((false, $"The provider answers, but not with its settings (status {(int)answer.StatusCode}). Check the issuer."));
+                    results.Add((false, $"The provider responds, but does not return its configuration (status {(int)answer.StatusCode}). Check the issuer."));
                     return results;
                 }
                 found = OpenIdConnectConfiguration.Create(await answer.Content.ReadAsStringAsync(ct));
             }
-            results.Add((true, "The provider answers."));
+            results.Add((true, "The provider responds."));
             var issuer = found.Issuer ?? "";
             var right = kind.TypedAddress ? issuer == kind.Authority(method.Settings) : issuer.StartsWith(new Uri(kind.Authority(method.Settings)).GetLeftPart(UriPartial.Authority), StringComparison.Ordinal);
-            results.Add(right ? (true, "The issuer is right.") : (false, $"The provider calls itself {(issuer.Length > 200 ? issuer[..200] : issuer)}. The issuer here must be exactly the same."));
+            results.Add(right ? (true, "The issuer is correct.") : (false, $"The provider identifies itself as {(issuer.Length > 200 ? issuer[..200] : issuer)}. The issuer entered here must be identical."));
             if (right) results.Add(await SecretAsync(http, found.TokenEndpoint, method, ct));
         }
         catch (Exception e) when (e is AddressRefusedException || e.InnerException is AddressRefusedException)
         {
-            results.Add((false, "This address is in the server's own network, or not https. Such a provider must be allowed in the server's .env (CTRACK_SIGNIN_PRIVATE_HOSTS)."));
+            results.Add((false, "This address is in the server's own network or does not use https. The provider must be allowed in the server's .env (CTRACK_SIGNIN_PRIVATE_HOSTS)."));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            results.Add((false, "The provider can't be reached, or its answer can't be read."));
+            results.Add((false, "The provider is not reachable, or its response is not valid."));
         }
-        results.Add((null, "Whether people get in, and whether the callback address is registered, only a real sign-in shows."));
+        results.Add((null, "Sign-in and the registered callback address can be verified only by an actual sign-in."));
         return results;
     }
 
@@ -227,7 +227,7 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
     /// </summary>
     private static async Task<(bool?, string)> SecretAsync(HttpClient http, string? endpoint, SignInMethod method, CancellationToken ct)
     {
-        const string unknown = "Whether the client ID and the secret are right can't be checked with this provider.";
+        const string unknown = "The client ID and the secret cannot be verified with this provider.";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var address) || address.Scheme != "https") return (null, unknown);
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -245,7 +245,7 @@ public sealed class SignInMethods(NpgsqlDataSource data, IConfiguration config, 
         catch (JsonException) { }
         return error switch
         {
-            "invalid_client" or "unauthorized_client" => (false, "The provider doesn't accept the client ID or the secret."),
+            "invalid_client" or "unauthorized_client" => (false, "The provider does not accept the client ID or the secret."),
             "invalid_grant" or "redirect_uri_mismatch" => (true, "The provider accepts the client ID and the secret."),
             _ => (null, unknown),
         };

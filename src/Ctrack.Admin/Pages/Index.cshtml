@@ -2,9 +2,9 @@
 @model IndexModel
 @{ ViewData["Title"] = "Overview"; }
 <h1>Overview</h1>
-<p class="muted" style="margin:0 0 24px">Admins manage the service. They cannot open anyone's accounts or entries.</p>
+<p class="muted" style="margin:0 0 24px">Administrators manage the service. They have no access to users' accounts or entries.</p>
 
-<p>User database: @(Model.DatabaseOk ? "reachable" : "NOT reachable")</p>
+<p>User database: @(Model.DatabaseOk ? "available" : "NOT available")</p>
 <p>Exchange rates: @(Model.RatesUntil is { } day ? $"European Central Bank, up to {day:yyyy-MM-dd}" : "none loaded yet")</p>
 
 @foreach (var a in Model.BackupProblems) { <p class="warn" role="alert">Backup to @a.Name: @a.Problem. <a asp-page="/Backups">Backups</a></p> }

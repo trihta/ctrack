@@ -20,7 +20,7 @@ const groups: [Group, string, Kind[]][] = [
 const groupOf = (kind: Kind) => groups.find(([, , kinds]) => kinds.includes(kind))![0];
 /** What a date means, where the name alone doesn't say it. */
 const means: Record<Kind, string> = {
-  planned: "", loan: t("instalment"), source: t("allow access again"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"), plugin: "",
+  planned: "", loan: t("instalment"), source: t("approve access again"), document: t("ends"), notice: t("notice deadline"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("target date"), plugin: "",
 };
 const linkOf = (d: Day) => d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
   : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : d.kind === "plugin" ? "/settings/plugins" : d.kind === "source" ? "/accounts" : `/projects/${d.id}`;
@@ -61,15 +61,15 @@ export function Calendar() {
           <input type="month" aria-label={t("Month")} value={month} onChange={(e) => go(e.target.value || thisMonth())} />
           <button type="button" aria-label={t("Next month")} onClick={() => go(shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
-        <button type="button" onClick={() => setPanel("feed")}>{t("Show on my phone")}</button>
+        <button type="button" onClick={() => setPanel("feed")}>{t("Add to phone calendar")}</button>
       </PageHead>
       <Split id={panel ?? ""} onClose={close} panel={panel === "feed" ? <Feed onClose={close} /> : panel && (
         <PanelCard title={`${longDay(panel)}, ${date(panel)}`} label={date(panel)} onClose={close}>
-          {on(panel).length ? <Dates days={on(panel)} /> : <p className="muted">{t("Nothing on this day.")}</p>}
+          {on(panel).length ? <Dates days={on(panel)} /> : <p className="muted">{t("No dates on this day.")}</p>}
         </PanelCard>
       )}>
         <div className="calfilter">
-          <div className="row" role="group" aria-label={t("What to show")}>
+          <div className="row" role="group" aria-label={t("Content")}>
             {shown.map(([id, name]) => (
               <button key={id} type="button" className={`small calkind ${id}`} aria-pressed={!off.includes(id)} onClick={() => setOff(off.includes(id) ? off.filter((g) => g !== id) : [...off, id])}>{name}</button>
             ))}
@@ -108,9 +108,9 @@ export function Calendar() {
                 <h2 className={day === today() ? "pos" : undefined}>{longDay(day)}, {date(day)}{day === today() && ` · ${t("Today")}`}</h2>
                 <Dates days={on(day)} />
               </section>
-            )) : <p className="empty">{t("Nothing in this month.")}</p>}
+            )) : <p className="empty">{t("No dates in this month.")}</p>}
           </div>
-          <p className="muted small">{t("These dates come from planned costs, loans, documents, warranties, stock and projects. Change them there.")}</p>
+          <p className="muted small">{t("These dates are taken from planned costs, loans, documents, warranties, stock and projects. Edit them there.")}</p>
         </>}
       </Split>
     </main>
@@ -136,7 +136,7 @@ interface FeedState { kinds: Group[]; amounts: boolean; createdAt: string; lastR
 /** An address that the calendar on a phone reads by itself. It has a secret in it and is shown once. */
 function Feed({ onClose }: { onClose: () => void }) {
   const state = useQuery({ queryKey: ["calendar-feed"], queryFn: () => api.get<{ feed: FeedState | null }>("/api/calendar/feed") });
-  if (!state.data) return <PanelCard title={t("Show on my phone")} label={t("Show on my phone")} onClose={onClose}>{state.error ? <ErrorText error={state.error} /> : <Loading />}</PanelCard>;
+  if (!state.data) return <PanelCard title={t("Add to phone calendar")} label={t("Add to phone calendar")} onClose={onClose}>{state.error ? <ErrorText error={state.error} /> : <Loading />}</PanelCard>;
   return <FeedForm feed={state.data.feed} onClose={onClose} />;
 }
 
@@ -154,36 +154,36 @@ function FeedForm({ feed, onClose }: { feed: FeedState | null; onClose: () => vo
   const create = () => make.mutate(body, { onSuccess: (r) => { setCopied(false); setAddress(window.location.origin + r.path); } });
 
   return (
-    <PanelCard title={t("Show on my phone")} label={t("Show on my phone")} onClose={onClose}>
-      <form className="stack" aria-label={t("Show on my phone")} onSubmit={(e) => { e.preventDefault(); if (feed) save.mutate(body); else create(); }}>
-        <p>{t("Your phone's calendar can show these dates by itself. {app} gives you an address for it, and new dates follow within a few hours.")}</p>
+    <PanelCard title={t("Add to phone calendar")} label={t("Add to phone calendar")} onClose={onClose}>
+      <form className="stack" aria-label={t("Add to phone calendar")} onSubmit={(e) => { e.preventDefault(); if (feed) save.mutate(body); else create(); }}>
+        <p>{t("Display these dates in the calendar on your phone. {app} provides an address for this purpose; changes appear within a few hours.")}</p>
         {address && <>
           <Field label={t("Address")}><input readOnly value={address} onFocus={(e) => e.target.select()} /></Field>
           <div className="row"><button type="button" className="primary" onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true), () => { /* not allowed here: it can be marked by hand */ })}>{copied ? t("Copied") : t("Copy")}</button>
             <a className="btn" href={address.replace(/^https?:/, "webcal:")}>{t("Open in the calendar")}</a></div>
-          <p className="warn small">{t("It is shown only now. Whoever has it can see these dates without signing in, so keep it to yourself.")}</p>
+          <p className="warn small">{t("This address is displayed only once. Anyone who has it can view these dates without signing in. Do not share it.")}</p>
           <ul className="small">
-            <li>{tx("{0} on a computer, open Google Calendar, choose + beside Other calendars, then From URL, and paste the address.", <b>{t("Google Calendar:")}</b>)}</li>
-            <li>{tx("{0} press Open in the calendar.", <b>iPhone:</b>)}</li>
+            <li>{tx("{0} on a computer, open Google Calendar, select + next to Other calendars, then From URL, and enter the address.", <b>{t("Google Calendar:")}</b>)}</li>
+            <li>{tx("{0} select Open in the calendar.", <b>iPhone:</b>)}</li>
             <li>{tx("{0} Add calendar, then Subscribe from web.", <b>Outlook:</b>)}</li>
           </ul>
         </>}
-        <fieldset className="checks"><legend>{t("What it shows")}</legend>
+        <fieldset className="checks"><legend>{t("Content")}</legend>
           {groups.filter(([id]) => id !== "plugins" || usesPlugins || kinds.includes(id)).map(([id, name]) => (
             <label key={id} className="check"><input type="checkbox" checked={kinds.includes(id)} onChange={(e) => { save.reset(); setKinds(e.target.checked ? [...kinds, id] : kinds.filter((k) => k !== id)); }} /> {name}</label>
           ))}
-          <label className="check"><input type="checkbox" checked={amounts} onChange={(e) => { save.reset(); setAmounts(e.target.checked); }} /> {t("Also the amounts of payments")}</label>
+          <label className="check"><input type="checkbox" checked={amounts} onChange={(e) => { save.reset(); setAmounts(e.target.checked); }} /> {t("Include payment amounts")}</label>
         </fieldset>
-        <p className="muted small">{t("Names and dates go to whoever runs that calendar, such as Google or Apple.")}</p>
+        <p className="muted small">{t("Names and dates are transferred to the provider of that calendar, e.g. Google or Apple.")}</p>
         <ErrorText error={make.error ?? save.error ?? stop.error} />
         {feed ? <>
           <div className="row"><button className="primary" disabled={!kinds.length || save.isPending}>{t("Save")}</button>{save.isSuccess && <span className="pos" role="status">{t("The settings have been saved.")}</span>}</div>
-          <p className="muted small">{feed.lastReadAt ? t("Read last {0}.", dateTime(feed.lastReadAt)) : t("No calendar has read it yet.")}</p>
+          <p className="muted small">{feed.lastReadAt ? t("Last retrieved {0}.", dateTime(feed.lastReadAt)) : t("Not used by a calendar yet.")}</p>
           {!address && <div className="row">
-            <button type="button" disabled={!kinds.length || make.isPending} onClick={() => window.confirm(t("Make a new address? Calendars with the old one get nothing any more.")) && create()}>{t("New address")}</button>
-            <button type="button" className="danger" disabled={stop.isPending} onClick={() => window.confirm(t("Stop it? Calendars with this address get nothing any more.")) && stop.mutate(undefined, { onSuccess: onClose })}>{t("Stop")}</button>
+            <button type="button" disabled={!kinds.length || make.isPending} onClick={() => window.confirm(t("Create a new address? Calendars that use the current address will no longer be updated.")) && create()}>{t("New address")}</button>
+            <button type="button" className="danger" disabled={stop.isPending} onClick={() => window.confirm(t("Stop sharing? Calendars that use this address will no longer be updated.")) && stop.mutate(undefined, { onSuccess: onClose })}>{t("Stop")}</button>
           </div>}
-        </> : <div className="row"><button className="primary" disabled={!kinds.length || make.isPending}>{t("Get the address")}</button></div>}
+        </> : <div className="row"><button className="primary" disabled={!kinds.length || make.isPending}>{t("Create address")}</button></div>}
       </form>
     </PanelCard>
   );

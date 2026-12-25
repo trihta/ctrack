@@ -67,7 +67,7 @@ export function Accounts() {
             </div>
             <Pager pages={pages} of="accounts" />
           </>
-        ) : <Empty>{t("No accounts yet. Add the first one, such as your everyday account.")}</Empty>}
+        ) : <Empty>{t("No accounts yet. Add your first account, e.g. a current account.")}</Empty>}
         <ErrorText error={accounts.error} />
       </Split>
     </main>
@@ -102,10 +102,10 @@ function NewAccount({ onClose }: { onClose: () => void }) {
           const openingMinor = type === "loan" && typed ? -Math.abs(typed) : typed;
           if (withPlan) {
             const answer = loanTerms(loan);
-            if (!typed) return setWrong(t("Enter how much you owe"));
+            if (!typed) return setWrong(t("Enter the outstanding amount"));
             if ("wrong" in answer) return setWrong(answer.wrong);
             const arrivedMinor = suggestion.needed ? parseMoney(arrived ?? suggestion.text) : null;
-            if (suggestion.needed && !arrivedMinor) return setWrong(amountProblem(arrived ?? "", t("Enter how much arrived in {0}", into?.currency)));
+            if (suggestion.needed && !arrivedMinor) return setWrong(amountProblem(arrived ?? "", t("Enter the amount received in {0}", into?.currency)));
             setWrong("");
             return createLoan.mutate({ name, currency, owedMinor: Math.abs(typed), terms: answer.terms, arrivedInId: into?.id ?? null, arrivedOn: into ? arrivedOn : null, arrivedMinor }, { onSuccess: onClose });
           }
@@ -120,16 +120,16 @@ function NewAccount({ onClose }: { onClose: () => void }) {
           </select>
         </Field>
         <Field label={t("Currency")}><CurrencySelect value={currency} onChange={(c) => { setCurrency(c); setArrived(null); }} /></Field>
-        <Field label={type === "loan" ? t("How much do you owe?") : t("Opening balance")}><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" /></Field>
+        <Field label={type === "loan" ? t("Outstanding amount") : t("Opening balance")}><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" /></Field>
         {isLoan && <>
           <LoanInputs value={loan} onChange={setLoan} owedMinor={parseMoney(opening)} currency={currency} assetAsked={went === "seller"} />
-          <Field label={t("Where did the money go?")} wide><select value={went} onChange={(e) => { setWent(e.target.value); setArrived(null); }}>
-            <option value="">{t("I already had this loan")}</option><option value="seller">{t("Straight to the seller")}</option>
+          <Field label={t("Use of the loan")} wide><select value={went} onChange={(e) => { setWent(e.target.value); setArrived(null); }}>
+            <option value="">{t("Existing loan")}</option><option value="seller">{t("Paid directly to the seller")}</option>
             {accounts.data?.filter((a) => a.role !== "viewer" && a.type !== "loan").map((a) => <option key={a.id} value={a.id}>{t("Into {0}", a.name)}</option>)}
           </select></Field>
-          {went === "seller" && <AssetSelect label={t("What was bought?")} value={loan.itemId} onChange={(itemId) => setLoan({ ...loan, itemId })} />}
-          {into && <Field label={t("Arrived on")}><input type="date" value={arrivedOn} onChange={(e) => setArrivedOn(e.target.value)} /></Field>}
-          {suggestion.needed && <Field label={t("Arrived in {0}", into?.currency)}><input inputMode="decimal" value={arrived ?? suggestion.text} onChange={(e) => setArrived(e.target.value)} /></Field>}
+          {went === "seller" && <AssetSelect label={t("Purchased asset")} value={loan.itemId} onChange={(itemId) => setLoan({ ...loan, itemId })} />}
+          {into && <Field label={t("Date received")}><input type="date" value={arrivedOn} onChange={(e) => setArrivedOn(e.target.value)} /></Field>}
+          {suggestion.needed && <Field label={t("Amount received in {0}", into?.currency)}><input inputMode="decimal" value={arrived ?? suggestion.text} onChange={(e) => setArrived(e.target.value)} /></Field>}
         </>}
         <ShareSelect value={community} onChange={setCommunity} />
       </div>
@@ -142,8 +142,8 @@ function Owed({ account }: { account: Account }) {
   const flip = useAction(() => api.put(`/api/accounts/${account.id}/opening`, { openingMinor: -account.openingMinor }), balanceKeys);
   return (
     <div className="row">
-      <span className="warn">{t("Shown as money you have. Is this what you owe?")}</span>
-      <button type="button" className="small" disabled={flip.isPending} onClick={() => flip.mutate(undefined)}>{t("Yes, I owe it")}</button>
+      <span className="warn">{t("This amount is shown as an asset. Is it a debt?")}</span>
+      <button type="button" className="small" disabled={flip.isPending} onClick={() => flip.mutate(undefined)}>{t("Yes, it is a debt")}</button>
       <ErrorText error={flip.error} />
     </div>
   );
@@ -151,7 +151,7 @@ function Owed({ account }: { account: Account }) {
 
 const balanceKeys = [["accounts"], ["entries"], ["networth"], ["forecasts"], ["loan"], ["planned"]];
 
-const openingName = (a: Account) => (a.type === "loan" ? t("Owed at the start") : t("Opening balance"));
+const openingName = (a: Account) => (a.type === "loan" ? t("Outstanding at the start") : t("Opening balance"));
 
 /** To correct what was entered when the account was made. */
 function Opening({ account, onClose }: { account: Account; onClose: () => void }) {
@@ -167,9 +167,9 @@ function Opening({ account, onClose }: { account: Account; onClose: () => void }
       save.mutate(sign * minor || 0, { onSuccess: onClose });
     }}>
       <div className="fields">
-        <Field label={sign < 0 ? t("How much did you owe before the first entry?") : t("Balance before the first entry")} wide><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
+        <Field label={sign < 0 ? t("What was the outstanding amount before the first entry?") : t("Balance before the first entry")} wide><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
       </div>
-      <p className="muted small">{t("Every balance of this account changes by the same amount.")}</p>
+      <p className="muted small">{t("All balances of this account change by the same amount.")}</p>
     </PanelForm>
   );
 }
@@ -198,8 +198,8 @@ function Sharing({ account, onClose }: { account: Account; onClose: () => void }
           <div className="row"><button className="primary" disabled={share.isPending}>{t("Save")}</button><button type="button" onClick={onClose}>{t("Cancel")}</button></div>
         </form>
       )}
-      <form className="stack" aria-label={t("Add one person")} onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
-        <h3>{account.role === "owner" ? t("Or add one person") : t("Add one person")}</h3>
+      <form className="stack" aria-label={t("Add a person")} onSubmit={(e) => { e.preventDefault(); addMember.mutate({ email, role: memberRole }, { onSuccess: () => setEmail("") }); }}>
+        <h3>{account.role === "owner" ? t("Or add a person") : t("Add a person")}</h3>
         <div className="fields">
           <Field label={t("Email")} wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
           <Field label={t("Role")} wide><select value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>{roles}</select></Field>

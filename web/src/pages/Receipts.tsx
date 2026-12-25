@@ -37,7 +37,7 @@ export function Receipts() {
   useEffect(() => {
     if (!shared) return;
     setParams({}, { replace: true });
-    if (shared === "failed") setShareError(t("The shared files could not be taken over: photos and PDFs up to 10 MB each. Add them here instead."));
+    if (shared === "failed") setShareError(t("The shared files could not be imported. Photos and PDFs of up to 10 MB each are supported. Add them here instead."));
     else void takeShared().then((files) => setOffered((o) => [...o, ...files]));
   }, [shared, setParams]);
 
@@ -69,24 +69,24 @@ export function Receipts() {
       </PageHead>
       <Split id={selected ?? ""} onClose={close} panel={selected && <Review id={selected} onClose={close} />}>
       <div className="section">
-        <p className="muted">{t("Choose as many files as you like, one receipt or payment slip each: JPEG, PNG or PDF, up to 10 MB. A receipt agent reads PDFs of up to 5 pages from version 0.3.0 on; older ones can't read PDFs. Photos: flat, well lit, the whole receipt. Photos are deleted automatically 30 days after you add the receipt to the ledger unless you keep them in Documents, and unused scans after 90 days (the server's admin can change these).")}</p>
+        <p className="muted">{t("Select one or more files, each containing one receipt or payment slip: JPEG, PNG or PDF, up to 10 MB. Receipt agents from version 0.3.0 can read PDFs of up to 5 pages. Photos should be flat, well lit and show the complete receipt. They are deleted automatically 30 days after the receipt is added to the ledger, unless you keep them in Documents. Unused scans are deleted after 90 days. The server administrator can change these periods.")}</p>
         <ErrorText error={shareError} />
         {offered.length > 0 && (
           <div role="group" aria-label={t("Shared with {app}")} className="stack">
-            <p><b>{t("Shared with {app}:")}</b> {offered.map((f) => f.name).join(", ")}</p>
+            <p><b>{t("Received from another app:")}</b> {offered.map((f) => f.name).join(", ")}</p>
             <div className="row">
-              <button type="button" className="primary" disabled={uploading} onClick={() => { const files = offered; setOffered([]); void upload(files); }}>{offered.length === 1 ? t("Add it") : t("Add all {0}", offered.length)}</button>
+              <button type="button" className="primary" disabled={uploading} onClick={() => { const files = offered; setOffered([]); void upload(files); }}>{offered.length === 1 ? t("Add") : t("Add all {0}", offered.length)}</button>
               <button type="button" onClick={() => setOffered([])}>{t("Discard")}</button>
             </div>
           </div>
         )}
         {uploads.length > 0 && (
           <div role="status">
-            <p>{uploading ? t("Working on {0} of {1}…", uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1, uploads.length) : uploads.every((u) => u.state === "bill") ? "" : t("{0} of {1} sent.", uploads.filter((u) => u.state === "sent").length, uploads.filter((u) => u.state !== "bill").length)}
-              {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted">{" "}{lastReader === "agent" ? t("Your receipt agent reads them one by one; they appear below.") : t("The server reads them one by one; they appear below.")}</span>}</p>
+            <p>{uploading ? t("Processing {0} of {1}…", uploads.filter((u) => u.state !== "waiting" && u.state !== "sending").length + 1, uploads.length) : uploads.every((u) => u.state === "bill") ? "" : t("{0} of {1} sent.", uploads.filter((u) => u.state === "sent").length, uploads.filter((u) => u.state !== "bill").length)}
+              {!uploading && lastReader && uploads.some((u) => u.state === "sent") && <span className="muted">{" "}{lastReader === "agent" ? t("Your receipt agent processes them one at a time. The results appear below.") : t("The server processes them one at a time. The results appear below.")}</span>}</p>
             {bills.length > 0 && !uploading && (
               <p className="row"><span>{bills.length === 1 ? t("1 payment slip found.") : t("{0} payment slips found.", bills.length)}</span>
-                <Link className="btn small" to="/planned" state={{ bills }}>{bills.length === 1 ? t("Review it") : t("Review them")}</Link></p>
+                <Link className="btn small" to="/planned" state={{ bills }}>{bills.length === 1 ? t("Review") : t("Review")}</Link></p>
             )}
             {uploads.filter((u) => u.state === "failed").map((u, i) => <p key={i} className="error">{u.name}: {u.error}</p>)}
           </div>
@@ -182,7 +182,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
   // Nothing that can't be read is saved as zero.
   const bad = named.find((l) => parseMoney(l.total) === null || parseQuantity(l.qty) === null);
   const unreadable = total.trim() && parseMoney(total) === null ? t("Total: {0}", amountProblem(total))
-    : bad ? `${bad.text}: ${parseMoney(bad.total) === null ? amountProblem(bad.total) : t("enter a quantity above zero")}` : null;
+    : bad ? `${bad.text}: ${parseMoney(bad.total) === null ? amountProblem(bad.total) : t("enter a quantity greater than zero")}` : null;
   const result = () => ({
     store, purchasedOn: on, totalMinor: parseMoney(total), currency: currency || null,
     lines: named.map((l) => ({ text: l.text, qty: parseQuantity(l.qty)!, totalMinor: parseMoney(l.total)! })),
@@ -193,11 +193,11 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="row between">
         <span className={statusChip[s.status]}>{word(s.status)}</span>
         <button type="button" className="small danger" disabled={remove.isPending} onClick={() => {
-          if (window.confirm(t("Delete this scan and its photo? An entry already added to the ledger stays."))) remove.mutate(undefined, { onSuccess: onClose });
+          if (window.confirm(t("Delete this scan and its photo? An entry already added to the ledger is kept."))) remove.mutate(undefined, { onSuccess: onClose });
         }}>{t("Delete")}</button>
       </div>
       <ErrorText error={remove.error} />
-      {(s.status === "pending" || s.status === "reading") && <p className="muted">{tx("Being read{0}… this page updates by itself.", s.reader === "agent" ? t(" by the receipt agent") : "")}</p>}
+      {(s.status === "pending" || s.status === "reading") && <p className="muted">{tx("Processing{0}… This page updates automatically.", s.reader === "agent" ? t(" by the receipt agent") : "")}</p>}
       {s.status === "failed" && <p className="error">{s.error}</p>}
       {s.status === "failed" && !s.imagePurgedAt && <div className="row"><button type="button" className="small" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>{t("Read again")}</button></div>}
       <ErrorText error={retry.error} />
@@ -207,7 +207,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
             <Field label={t("Merchant")} wide><ContactInput value={store} onChange={setStore} disabled={s.status === "applied"} /></Field>
             <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} disabled={s.status === "applied"} /></Field>
             <Field label={t("Total")}><input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} disabled={s.status === "applied"} /></Field>
-            {s.status === "read" && <Field label={t("Currency")}><CurrencySelect value={currency} onChange={(v) => { setCurrency(v); setTyped(null); }} follow={t("As the account")} /></Field>}
+            {s.status === "read" && <Field label={t("Currency")}><CurrencySelect value={currency} onChange={(v) => { setCurrency(v); setTyped(null); }} follow={t("As set for the account")} /></Field>}
           </div>
           {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
@@ -226,32 +226,32 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
             </table>
           </div>
           {s.status === "read" && unreadable && <p className="error">{unreadable}</p>}
-          <p className={parseMoney(total) === sum ? "muted" : "warn"}>{tx("Items add up to {0}{1}", money(sum, currency || undefined), parseMoney(total) !== sum ? t(" — check the total or the items") : "")}</p>
+          <p className={parseMoney(total) === sum ? "muted" : "warn"}>{tx("Items add up to {0}{1}", money(sum, currency || undefined), parseMoney(total) !== sum ? t(" – check the total or the items") : "")}</p>
           {s.status === "read" && (
             <>
               <div className="row">
                 <button type="button" onClick={() => setLines([...lines, { text: "", qty: "1", total: "" }])}>{t("Add item")}</button>
                 <button type="button" onClick={() => save.mutate(result())} disabled={save.isPending || !!unreadable}>{t("Save corrections")}</button>
               </div>
-              {suggestion.needed && <p className="muted small">{tx("The receipt is in {0}, {1} in {2}. {3} Enter what really left the account.", currency, paying?.name, paying?.currency, suggestion.hint)}</p>}
+              {suggestion.needed && <p className="muted small">{tx("The receipt is in {0}, {1} in {2}. {3} Enter the amount actually debited.", currency, paying?.name, paying?.currency, suggestion.hint)}</p>}
               <div className="fields">
                 <Field label={t("Pay from account")}>
                   <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); setCosts(noCosts); }}>
-                    <option value="">{t("Choose…")}</option>
+                    <option value="">{t("Select…")}</option>
                     {accounts.data?.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 </Field>
-                {suggestion.needed && <Field label={t("Left the account in {0}", paying?.currency)}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} /></Field>}
+                {suggestion.needed && <Field label={t("Amount debited in {0}", paying?.currency)}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} /></Field>}
                 <Field label={t("Category")}>
                   <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                    <option value="">{t("From the merchant, if known")}</option>
+                    <option value="">{t("As set for the merchant")}</option>
                     {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
                 {accounts.data?.some((a) => a.id === accountId) && <ProjectSelect value={project} onChange={setProject} currency={accounts.data.find((a) => a.id === accountId)!.currency} />}
                 {paying && <CostSelect value={costs} onChange={setCosts} currency={paying.currency} totalMinor={paid} />}
                 {typeof parts === "string" && <p className="error wide">{parts}</p>}
-                <Field label={t("Who sees the details")}>
+                <Field label={t("Visibility of details")}>
                   <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
                     <option value="">{t("Account default")}</option><option value="account">{t("Everyone on the account")}</option><option value="amount_only">{t("Amount only")}</option>
                   </select>
@@ -288,7 +288,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
         : !s.imagePurgedAt && <p><button type="button" className="small" disabled={keeping.isPending} onClick={() => keeping.mutate(undefined)}>{t("Keep the photo in Documents")}</button></p>)}
       <ErrorText error={keeping.error} />
       {s.imagePurgedAt
-        ? <p className="muted">{tx("The photo was removed {0} after the receipt was added (photos are kept 30 days by default).", date(s.imagePurgedAt))}</p>
+        ? <p className="muted">{tx("The photo was deleted {0} after the receipt had been added. By default, photos are kept for 30 days.", date(s.imagePurgedAt))}</p>
         : s.contentType === "application/pdf"
           ? <p><a href={`/api/receipts/scans/${id}/image`} target="_blank" rel="noopener">{t("Open the PDF")}</a></p> // the browser's own viewer, not inside this page
           : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt={t("Receipt photo")} />}
@@ -319,17 +319,17 @@ function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }
         {state.map((l) => (
           <div key={l.id}>
             <span>{l.text} <span className="muted">{money(l.totalMinor, currency || undefined)}</span></span>
-            {l.matched ? <span className="chip green">{l.productName}{l.packQty !== null && l.packQty !== 1 && t(", {0} {1} each", decimal(l.packQty), word(l.unit))}</span>
+            {l.matched ? <span className="chip green">{l.productName}{l.packQty !== null && l.packQty !== 1 && t(", {0} {1} per unit", decimal(l.packQty), word(l.unit))}</span>
               : l.totalMinor <= 0 ? <span className="muted small">{l.totalMinor < 0 ? t("Discount or return") : t("Free")}</span>
               : asked?.id === l.id ? (
               <form className="row" onSubmit={(e) => {
                 e.preventDefault();
                 const size = parseQuantity(asked.size);
-                if (size === null) return setWrong(t("Enter how much one piece is in {0}", word(asked.unit)));
+                if (size === null) return setWrong(t("Enter the size of one unit in {0}", word(asked.unit)));
                 setWrong("");
                 save(l.id, asked.productId, size);
               }}>
-                <label className="row small">{tx("One piece on the receipt is {0} {1}", <input inputMode="decimal" value={asked.size} onChange={(e) => setAsked({ ...asked, size: e.target.value })} style={{ width: 80 }} autoFocus required />, asked.unit)}</label>
+                <label className="row small">{tx("One unit on the receipt is {0} {1}", <input inputMode="decimal" value={asked.size} onChange={(e) => setAsked({ ...asked, size: e.target.value })} style={{ width: 80 }} autoFocus required />, asked.unit)}</label>
                 <button className="small primary" disabled={match.isPending}>{t("Save")}</button>
                 <button type="button" className="small" onClick={() => setAsked(null)}>{t("Cancel")}</button>
               </form>

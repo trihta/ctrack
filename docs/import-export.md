@@ -9,7 +9,7 @@ The full copy of a person's data (Profile) is something else: ExportEndpoints.cs
 ## Lists
 
 - One definition per list in `ListDefinitions.cs`: its columns, their types and other names (English and Slovenian), and the SELECT. `POST /api/export/{list}` gets the ids the page shows, so the file has the same rows in the same order. In Excel numbers and days are real ones; a CSV has the person's decimal sign, `;` with a comma, and a byte order mark.
-- Import adds rows and never changes any. A row like one that is there is marked "Already here" and left out. The columns are those of the export; those that are worked out are ignored.
+- Import adds rows and never changes any. A row like one that is there is marked "Already exists" and left out. The columns are those of the export; those that are worked out are ignored.
 - A new list: a definition, a branch in `app.import_known` (like one that is there, what will be different, why not) and in `app.import_list` (the INSERT), its table in `app.import_mark`, and `useImportExport` on the page.
 - One project's lines and one forecast's rows belong to a record (`into`); a forecast has a column for each period.
 

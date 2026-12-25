@@ -199,7 +199,7 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
         catch (JsonException) { log("An answer of Enable Banking could not be read"); throw new BankException(BankException.Bank); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
-            log($"Enable Banking can't be reached: {e.GetType().Name}");
+            log($"Enable Banking cannot be reached: {e.GetType().Name}");
             throw new BankException(BankException.Unreachable);
         }
     }

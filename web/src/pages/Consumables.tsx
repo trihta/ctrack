@@ -30,9 +30,9 @@ export function Consumables() {
     <main className="page">
       <PageHead title={t("Consumables")}>{io.button}<NewButton onClick={() => setAdding(true)}>{t("Add stock")}</NewButton></PageHead>
       <Split {...io.split({ id: "new", onClose: close, panel: adding && <AddStock locations={locations.data ?? []} onClose={close} /> })}>
-        <p className="muted">{tx("Thrown away this month: {0}{1}", <b className={waste.data?.totalMinor ? "neg" : undefined}>{money(waste.data?.totalMinor ?? 0)}</b>, !!waste.data?.leftOut.length && t(" and something in {0}, which has no exchange rate", waste.data.leftOut.join(", ")))}</p>
-        <Section title={t("Use soon")}>
-          {expiring.data?.length ? <Batches batches={expiring.data} urgent of={t("what to use soon")} /> : <p className="muted">{t("Nothing expires in the next 3 days.")}</p>}
+        <p className="muted">{tx("Wasted this month: {0}{1}", <b className={waste.data?.totalMinor ? "neg" : undefined}>{money(waste.data?.totalMinor ?? 0)}</b>, !!waste.data?.leftOut.length && t(" and amounts in {0}, for which no exchange rate is available", waste.data.leftOut.join(", ")))}</p>
+        <Section title={t("Expiring soon")}>
+          {expiring.data?.length ? <Batches batches={expiring.data} urgent of={t("items expiring soon")} /> : <p className="muted">{t("No items expire within the next 3 days.")}</p>}
         </Section>
         <Section
           title={t("In stock")}
@@ -43,7 +43,7 @@ export function Consumables() {
             </select>
           }
         >
-          {stock.isLoading ? <Loading /> : stock.data?.length ? <Batches batches={stock.data} reset={location} of="stock" /> : <Empty>{location ? t("Nothing in stock there.") : t("Nothing in stock yet. Add stock, or scan a receipt.")}</Empty>}
+          {stock.isLoading ? <Loading /> : stock.data?.length ? <Batches batches={stock.data} reset={location} of="stock" /> : <Empty>{location ? t("No stock at this location.") : t("No stock recorded. Add stock or scan a receipt.")}</Empty>}
           <ErrorText error={stock.error} />
         </Section>
       </Split>
@@ -108,13 +108,13 @@ function AddStock({ locations, onClose }: { locations: Location[]; onClose: () =
   const editItems = <p className="small"><Link to="/settings/lists?list=items">{t("Edit items")}</Link></p>;
   if (products.isSuccess && tracked.length === 0) return (
     <PanelCard title={t("Add stock")} label={t("Add stock")} onClose={onClose}>
-      <Empty>{tx("Nothing is counted at home yet. {0} with “Count at home”.", <Link to="/settings/lists?list=items">{t("Add an item")}</Link>)}</Empty>
+      <Empty>{tx("No consumables are tracked yet. {0} with “Track stock”.", <Link to="/settings/lists?list=items">{t("Add an item")}</Link>)}</Empty>
     </PanelCard>
   );
   return (
     <PanelForm title={t("Add stock")} submit={t("Add")} onClose={onClose} pending={add.isPending} wrong={wrong} error={add.error} after={editItems} onSubmit={() => {
       const [amount, totalMinor] = [parseQuantity(qty), price.trim() ? parseMoney(price) : null];
-      if (amount === null) return setWrong(t("Enter a quantity above zero"));
+      if (amount === null) return setWrong(t("Enter a quantity greater than zero"));
       if (price.trim() && (totalMinor === null || totalMinor < 0)) return setWrong(amountProblem(price));
       setWrong("");
       add.mutate({ productId, qty: amount, totalMinor, bestBefore: best || null, locationId: loc || null, store: store || null }, { onSuccess: onClose });
@@ -122,7 +122,7 @@ function AddStock({ locations, onClose }: { locations: Location[]; onClose: () =
       <div className="fields">
         <Field label={t("Item")} wide>
           <select value={productId} onChange={(e) => setProductId(e.target.value)} required>
-            <option value="">{t("Choose…")}</option>
+            <option value="">{t("Select…")}</option>
             {tracked.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>

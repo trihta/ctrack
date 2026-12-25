@@ -28,7 +28,7 @@ public static class AdminCli
         await users.ResetAuthenticatorKeyAsync(user);
         var key = await users.GetAuthenticatorKeyAsync(user);
         Console.WriteLine();
-        Console.WriteLine("Add this to your authenticator app (or type the secret in by hand):");
+        Console.WriteLine("Add this to your authenticator app (or enter the secret manually):");
         Console.WriteLine($"  otpauth://totp/ctrack-admin:{Uri.EscapeDataString(userName)}?secret={key}&issuer=ctrack-admin&digits=6");
         Console.WriteLine($"  secret: {key}");
         Console.Write("Enter the 6-digit code it shows: ");

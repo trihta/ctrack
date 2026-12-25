@@ -36,7 +36,7 @@ public static class CostCentreEndpoints
     private static string? Wrong(CostCentreBody b) =>
         string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100 ? "Enter a name, up to 100 characters"
         : b.Note?.Length > 2000 ? "The note is too long"
-        : b.Currency?.Trim().Length != 3 ? "Choose a currency from the list" : null;
+        : b.Currency?.Trim().Length != 3 ? "Select a currency from the list" : null;
 
     private static NpgsqlCommand Values(NpgsqlCommand cmd, CostCentreBody b) => cmd
         .P("name", b.Name.Trim(), NpgsqlDbType.Text).P("note", string.IsNullOrWhiteSpace(b.Note) ? null : b.Note.Trim(), NpgsqlDbType.Text)
@@ -52,7 +52,7 @@ public static class CostCentreEndpoints
         // month: the last one shown. months: 1, or 12 for the year that ends with it.
         api.MapGet("/cost-centres/{id:guid}", (Guid id, DateOnly? month, int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (months is not (null or 1 or 12) || month is { Year: < 1970 or > 2200 }) return Results.BadRequest("Choose a month");
+            if (months is not (null or 1 or 12) || month is { Year: < 1970 or > 2200 }) return Results.BadRequest("Select a month");
             var centre = await Cmd(c, t, CentreSql + " where c.id = @id").P("id", id, NpgsqlDbType.Uuid).RowAsync();
             if (centre is null) return Results.NotFound();
             var at = month ?? await TodayAsync(c, t);
@@ -83,7 +83,7 @@ public static class CostCentreEndpoints
         api.MapPost("/cost-centres", (CostCentreBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             if (Wrong(b) is { } wrong) return Results.BadRequest(wrong);
-            if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+            if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
             var id = await Values(Cmd(c, t, "insert into app.cost_centres (owner_id, community_id, name, note, currency) values (app.current_user_id(), @community, @name, @note, @currency) returning id"), b).ExecuteScalarAsync();
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "cost-centre.create", id!.ToString());
             return Results.Created($"/api/cost-centres/{id}", new { id });
@@ -93,7 +93,7 @@ public static class CostCentreEndpoints
         {
             if (Wrong(b) is { } wrong) return Results.BadRequest(wrong);
             if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
-            if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+            if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
             var n = await Values(Cmd(c, t, """
                 update app.cost_centres set name = @name, note = @note, currency = @currency, community_id = case when owner_id is null then community_id else @community end where id = @id
                 """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
@@ -124,7 +124,7 @@ public static class CostCentreEndpoints
         // Several at once, each as a whole. One that counts somewhere already is refused, and then none is saved.
         api.MapPost("/cost-centres/{id:guid}/entries", (Guid id, CostEntriesBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (b.EntryIds is not { Length: > 0 and <= MostRows }) return Results.BadRequest("Choose at least one payment");
+            if (b.EntryIds is not { Length: > 0 and <= MostRows }) return Results.BadRequest("Select at least one payment");
             await Cmd(c, t, "insert into app.cost_centre_entries (entry_id, centre_id) select distinct unnest(@ids), @id")
                 .P("ids", b.EntryIds, NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return Results.NoContent();
@@ -139,7 +139,7 @@ public static class CostCentreEndpoints
         // All parts at once. The database checks at the end that they aren't more than the payment.
         api.MapPut("/entries/{id:guid}/cost-centres", (Guid id, CostPartsBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (b.Parts is not { Length: <= 20 } || b.Parts.Any(p => p.AmountMinor is <= 0) || b.Parts.DistinctBy(p => p.CentreId).Count() != b.Parts.Length) return Results.BadRequest("Give each cost centre one amount above zero");
+            if (b.Parts is not { Length: <= 20 } || b.Parts.Any(p => p.AmountMinor is <= 0) || b.Parts.DistinctBy(p => p.CentreId).Count() != b.Parts.Length) return Results.BadRequest("Each cost centre requires one amount greater than zero");
             if (await Cmd(c, t, "select 1 from app.entries where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null) return Results.NotFound();
             await Cmd(c, t, "delete from app.cost_centre_entries where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             foreach (var p in b.Parts)

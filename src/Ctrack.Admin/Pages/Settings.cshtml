@@ -2,7 +2,7 @@
 @model SettingsModel
 @{ ViewData["Title"] = "System defaults"; }
 <h1>System defaults</h1>
-<p class="muted" style="margin:0 0 24px">These settings apply to all users. Each user can override them under Settings › Defaults, except where it says otherwise.</p>
+<p class="muted" style="margin:0 0 24px">These settings apply to all users. Each user can override them under Settings › Defaults, unless stated otherwise.</p>
 @if (Model.Saved) { <p class="ok" role="status">The settings have been saved.</p> }
 @if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
 <form method="post" class="settings">
@@ -21,14 +21,14 @@
         <option value="false" selected="@(!Model.LedgerShowsAll)">Default account</option>
         <option value="true" selected="@Model.LedgerShowsAll">All accounts</option>
     </select>
-    <label for="Language"><b>Language</b><span>Language of the app. This console stays in English.</span></label>
+    <label for="Language"><b>Language</b><span>Language of the application. This console is available only in English.</span></label>
     <select id="Language" name="Language">
         @foreach (var l in SettingsModel.Languages) { <option value="@l.Id" selected="@(l.Id == Model.Language)">@l.Name</option> }
     </select>
-    <label for="LanguageForced"><b>Choice of language</b><span>Whether users may choose another one for themselves.</span></label>
+    <label for="LanguageForced"><b>Language selection</b><span>Whether users can select a different language.</span></label>
     <select id="LanguageForced" name="LanguageForced">
-        <option value="false" selected="@(!Model.LanguageForced)">Each user can choose</option>
-        <option value="true" selected="@Model.LanguageForced">The same for everyone</option>
+        <option value="false" selected="@(!Model.LanguageForced)">Users can select a language</option>
+        <option value="true" selected="@Model.LanguageForced">One language for all users</option>
     </select>
     <label for="Locale"><b>Regional format</b><span>Format of numbers, amounts and dates.</span></label>
     <select id="Locale" name="Locale">

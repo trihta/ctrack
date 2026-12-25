@@ -24,7 +24,7 @@ public class FilesModel(AdminData data, IConfiguration config) : PageModel
             await data.SaveFileSettingsAsync(maxFileMb, maxPersonMb, withoutBackup, User.Identity?.Name ?? "unknown");
             return RedirectToPage(new { saved = true });
         }
-        Error = "A file can have 1 to 200 MB, and a person 10 to 1,000,000 MB.";
+        Error = "The file size must be 1 to 200 MB and the storage per user 10 to 1,000,000 MB.";
         Settings = await data.FileSettingsAsync();
         return Page();
     }

@@ -70,8 +70,8 @@ public sealed class BankAgentTests
         Ask Press(string what, string address, string name, string value) => look with { Do = what, Address = address, Values = new() { [name] = value } };
         foreach (var wrong in new[] { "https://evil.example/p/bank/main", $"{Server}.evil.example/p/bank/main", $"{Server}/other", "" })
         {
-            Assert.Contains("another address", (await BankHost.OverTheWireAsync(plugin, Press("application", wrong, "id", FakeEnableBanking.ApplicationId))).Problem);
-            Assert.Contains("another address", (await BankHost.OverTheWireAsync(plugin, Press("start", wrong, "bank", "Test Bank"))).Problem);
+            Assert.Contains("does not match the server", (await BankHost.OverTheWireAsync(plugin, Press("application", wrong, "id", FakeEnableBanking.ApplicationId))).Problem);
+            Assert.Contains("does not match the server", (await BankHost.OverTheWireAsync(plugin, Press("start", wrong, "bank", "Test Bank"))).Problem);
         }
         Assert.Empty(bank.Asked);
         Assert.Null((await BankHost.OverTheWireAsync(plugin, Press("application", FakeEnableBanking.ReturnTo, "id", FakeEnableBanking.ApplicationId))).Problem);
@@ -108,7 +108,7 @@ public sealed class BankAgentTests
 
         // Paired but not heard of yet: said at once, without waiting.
         Assert.Equal(("computer", false), ((await AboutAsync(a)).GetProperty("kept").GetString(), (await AboutAsync(a)).GetProperty("computer").GetProperty("online").GetBoolean()));
-        Assert.Contains("Your computer doesn't answer", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
+        Assert.Contains("Your computer does not answer", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
 
         using var stop = new CancellationTokenSource();
         var client = new BankClient(api.CreateClient(), pairing.Token);

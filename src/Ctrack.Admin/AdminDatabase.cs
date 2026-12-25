@@ -33,15 +33,15 @@ public sealed partial class AdminData
     [
         new("migrations", "Applied migrations", "Changes to the database's structure, one per file.", "public.schema_migrations", "applied_at desc, name desc",
             [("File", "name"), ("Applied (UTC)", Time("applied_at"))]),
-        new("jobs", "Background jobs", "What the worker has done and still has to do.", "app.jobs", "jobs.id desc",
+        new("jobs", "Background jobs", "Completed and pending jobs of the worker.", "app.jobs", "jobs.id desc",
             [("Number", Text("id")), ("Kind", "kind"), ("Status", "status"), ("Runs at (UTC)", Time("run_at")), ("Attempts", "attempts || ' of ' || max_attempts"), ("Created (UTC)", Time("created_at")), ("Finished (UTC)", Time("finished_at"))]),
-        new("backups", "Server backups", "Encrypted copies the server has made.", "app.system_backups", "requested_at desc",
+        new("backups", "Server backups", "Encrypted backups created by the server.", "app.system_backups", "requested_at desc",
             [("Requested (UTC)", Time("requested_at")), ("Ready (UTC)", Time("created_at")), ("Finished (UTC)", Time("finished_at")), ("Bytes", Text("bytes")), ("With documents", YesNo("with_files")), ("Missing documents", Text("missing_files")), ("Error", "error")]),
-        new("settings", "System defaults", "What new users start with.", "app.system_settings", "only_row",
+        new("settings", "System defaults", "Default settings for new users.", "app.system_settings", "only_row",
             [("Currency", Text("default_currency")), ("Visibility", "default_visibility"), ("Ledger shows all accounts", YesNo("ledger_shows_all")), ("Format", "locale"), ("Changed (UTC)", Time("updated_at"))]),
-        new("currencies", "Currencies", "The currencies cTrack knows.", "app.currencies", "code",
+        new("currencies", "Currencies", "Currencies supported by cTrack.", "app.currencies", "code",
             [("Code", Text("code")), ("Name", "name"), ("Type", "type"), ("Decimals", Text("decimals")), ("In use", YesNo("active"))]),
-        new("rates", "Exchange rates", "How much one euro was worth, from the European Central Bank.", "app.exchange_rates", "on_date desc, currency",
+        new("rates", "Exchange rates", "Reference rates for one euro, published by the European Central Bank.", "app.exchange_rates", "on_date desc, currency",
             [("Day", Text("on_date")), ("Currency", Text("currency")), ("Per euro", Text("per_euro")), ("Source", "source")]),
     ];
 

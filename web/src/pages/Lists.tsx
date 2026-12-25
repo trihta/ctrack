@@ -60,7 +60,7 @@ function ListPage<T extends { id: string; name: string; archived?: boolean }>({ 
         <NewButton onClick={() => setPanel("new")}>{add}</NewButton>
       </PageHead>
       <Split {...(io ? io.split(side) : side)}>
-        <p className="muted">{t("What you can choose from when you add entries, receipts and stock.")}</p>
+        <p className="muted">{t("Values available when you add entries, receipts and stock.")}</p>
         {which}
         {archived > 0 && <label className="check"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{" "}{tx("Show archived ({0})", archived)}</label>}
         {loading ? <Loading /> : shown.length ? (
@@ -92,7 +92,7 @@ function Categories({ which }: Which) {
   const home = useHomeName();
   return (
     <ListPage file="categories"
-      which={which} add={t("New category")} rows={categories.data} loading={categories.isLoading} empty={t("No categories yet. Add the first one, such as Groceries.")}
+      which={which} add={t("New category")} rows={categories.data} loading={categories.isLoading} empty={t("No categories yet. Add your first category, e.g. Groceries.")}
       columns={[{ label: t("Group"), hideSm: true }, { label: t("Type") }, { label: t("Belongs to"), hideSm: true }]}
       cells={(c) => [c.group, c.kind === "income" ? t("Income") : t("Expense"), home(c)]}
       form={(c, close) => <CategoryForm category={c} onClose={close} />}
@@ -118,7 +118,7 @@ function CategoryForm({ category, onClose }: { category: Category | null; onClos
   return (
     <PanelForm
       title={category ? t("Edit category") : t("New category")} onSubmit={() => submit(category?.archived ?? false)} onClose={onClose} pending={save.isPending} error={save.error}
-      more={category && <button type="button" onClick={() => submit(!category.archived)}>{category.archived ? t("Bring back") : t("Archive")}</button>}
+      more={category && <button type="button" onClick={() => submit(!category.archived)}>{category.archived ? t("Restore") : t("Archive")}</button>}
     >
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Groceries")} /></Field>
@@ -135,8 +135,8 @@ function Items({ which }: Which) {
   const home = useHomeName();
   return (
     <ListPage file="products"
-      which={which} add={t("New item")} rows={products.data} loading={products.isLoading} empty={t("No items yet. Items are what you buy again: milk, coffee, detergent.")}
-      columns={[{ label: t("Unit") }, { label: t("Counted at home"), hideSm: true }, { label: t("At home"), num: true }, { label: t("Minimum"), num: true, hideSm: true }, { label: t("Belongs to"), hideSm: true }]}
+      which={which} add={t("New item")} rows={products.data} loading={products.isLoading} empty={t("No items yet. Items are products that you buy regularly, such as milk, coffee or detergent.")}
+      columns={[{ label: t("Unit") }, { label: t("Stock tracked"), hideSm: true }, { label: t("In stock"), num: true }, { label: t("Minimum"), num: true, hideSm: true }, { label: t("Belongs to"), hideSm: true }]}
       cells={(p) => [p.unit, p.trackMode === "stock" ? t("Yes") : t("Prices only"), p.trackMode === "stock" ? p.onHand : "", p.minQty ?? "", home(p)]}
       form={(p, close) => <ItemForm product={p} onClose={close} />}
       fill={(close) => <Suggestions what="items" existing={products.data ?? []} onClose={close} keys={[["products"]]}
@@ -174,15 +174,15 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
         brand: product?.brand ?? null, category: product?.category ?? "", barcode: product?.barcode ?? null, sharedAccountId: product?.mine ? product.sharedAccountId : null,
         }, { onSuccess: onClose });
       }}
-      more={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? t("Bring back") : t("Archive")}</button>}
+      more={product && <button type="button" onClick={() => archive.mutate(!product.archived, { onSuccess: onClose })}>{product.archived ? t("Restore") : t("Archive")}</button>}
     >
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Milk 3.5%, 1 l")} /></Field>
       <Field label={t("Unit")}><select value={unit} onChange={(e) => setUnit(e.target.value)}>{["pcs", "g", "kg", "ml", "l"].map((u) => <option key={u} value={u}>{word(u)}</option>)}</select></Field>
-      <Field label={t("Track")}><select value={mode} onChange={(e) => setMode(e.target.value)}><option value="stock">{t("Count at home")}</option><option value="spending">{t("Prices only")}</option></select></Field>
+      <Field label={t("Track")}><select value={mode} onChange={(e) => setMode(e.target.value)}><option value="stock">{t("Track stock")}</option><option value="spending">{t("Prices only")}</option></select></Field>
       <Field label={t("Minimum")}><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder={t("adds to shopping")} /></Field>
-      <Field label={t("Keeps once opened (days)")}><input inputMode="numeric" value={keeps} onChange={(e) => setKeeps(e.target.value)} /></Field>
-      <Field label={t("Usually in")}>
+      <Field label={t("Shelf life after opening (days)")}><input inputMode="numeric" value={keeps} onChange={(e) => setKeeps(e.target.value)} /></Field>
+      <Field label={t("Usual location")}>
         <select value={place} onChange={(e) => setPlace(e.target.value)}>
           <option value="">—</option>
           {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -200,7 +200,7 @@ function Locations({ which }: Which) {
   const home = useHomeName();
   return (
     <ListPage
-      which={which} add={t("New location")} rows={locations.data} loading={locations.isLoading} empty={t("No locations yet. Add where you keep things, such as the kitchen fridge.")}
+      which={which} add={t("New location")} rows={locations.data} loading={locations.isLoading} empty={t("No locations yet. Add storage locations, e.g. the kitchen fridge.")}
       columns={[{ label: t("Type") }, { label: t("Belongs to"), hideSm: true }]}
       cells={(l) => [l.type, home(l)]}
       form={(l, close) => <LocationForm location={l} onClose={close} />}
@@ -221,7 +221,7 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
     <PanelForm
       title={location ? t("Edit location") : t("New location")} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
       onSubmit={() => save.mutate({ name, typeId: type || null }, { onSuccess: onClose })}
-      deleting={remove.isPending} onDelete={location ? () => { if (window.confirm(t("Delete {0}? What is kept there stays in stock, without a location.", location.name))) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
+      deleting={remove.isPending} onDelete={location ? () => { if (window.confirm(t("Delete {0}? Stock at this location is kept without a location.", location.name))) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
     >
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Kitchen fridge")} /></Field>
@@ -243,7 +243,7 @@ function LocationTypes({ which }: Which) {
   const home = useHomeName();
   return (
     <ListPage
-      which={which} add={t("New location type")} rows={types.data} loading={types.isLoading} empty={t("No types yet. Add your own, or start from suggestions.")}
+      which={which} add={t("New location type")} rows={types.data} loading={types.isLoading} empty={t("No types yet. Add your own or use the suggestions.")}
       columns={[{ label: t("Belongs to") }]} cells={(t) => [home(t)]}
       form={(t, close) => <LocationTypeForm type={t} onClose={close} />}
       fill={(close) => <Suggestions what="locationTypes" existing={types.data ?? []} onClose={close} keys={[["location-types"]]}
@@ -263,7 +263,7 @@ function LocationTypeForm({ type, onClose }: { type: LocationType | null; onClos
     <PanelForm
       title={type ? t("Edit location type") : t("New location type")} onClose={onClose} pending={save.isPending} error={save.error ?? remove.error}
       onSubmit={() => save.mutate({ name }, { onSuccess: onClose })}
-      deleting={remove.isPending} onDelete={type ? () => { if (window.confirm(t("Delete {0}? Locations of this type stay, without a type.", type.name))) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
+      deleting={remove.isPending} onDelete={type ? () => { if (window.confirm(t("Delete {0}? Locations of this type are kept without a type.", type.name))) remove.mutate(undefined, { onSuccess: onClose }); } : undefined}
     >
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Fridge")} /></Field>
@@ -279,7 +279,7 @@ function Payees({ which }: Which) {
   const home = useHomeName();
   return (
     <ListPage file="contacts"
-      which={which} add={t("New contact")} rows={payees.data} loading={payees.isLoading} empty={t("No contacts yet. A contact is whoever you pay or receive money from: a merchant, landlord or employer. Add a merchant and its usual category, and scanned receipts from it are filed there.")}
+      which={which} add={t("New contact")} rows={payees.data} loading={payees.isLoading} empty={t("No contacts yet. A contact is a person or company that you pay or receive money from, such as a merchant, landlord or employer. Set a usual category to have scanned receipts from a merchant categorised automatically.")}
       columns={[{ label: t("Usual category") }, { label: t("Belongs to"), hideSm: true }]}
       cells={(p) => [categories.data?.find((c) => c.id === p.defaultCategoryId)?.name ?? "", home(p)]}
       form={(p, close) => <PayeeForm payee={p} categories={categories.data ?? []} onClose={close} />}

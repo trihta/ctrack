@@ -67,7 +67,7 @@ public static class PlannedEndpoints
             if (Problem(b) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
-                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
                 if (b.Iban is not null && !b.AllowDuplicate)
                 {
                     // Bills without a real reference (SI99) are told apart by amount and due date.
@@ -81,10 +81,10 @@ public static class PlannedEndpoints
                         .P("amount", b.ExpectedMinor, NpgsqlDbType.Bigint).P("due", b.NextDue, NpgsqlDbType.Date).RowAsync();
                     if (same is not null)
                         return Results.Conflict(same["paid_on"] is null
-                            ? "This bill is already in Planned." : "This bill was already paid.");
+                            ? "This bill is already in Planned." : "This bill has already been paid.");
                 }
                 if (b.ToAccountId is not null && await Cmd(c, t, "select 1 from app.loan_terms where account_id = @id").P("id", b.ToAccountId, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
-                    return Results.BadRequest("The instalments of this loan are planned already");
+                    return Results.BadRequest("The instalments of this loan are already planned");
                 var id = await Values(Cmd(c, t, """
                     insert into app.recurring_costs (owner_id, community_id, name, kind, interval_unit, interval_count, next_due, expected_minor,
                         category_id, account_id, to_account_id, note, iban, reference, currency)
@@ -101,7 +101,7 @@ public static class PlannedEndpoints
             if (Problem(b) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
-                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+                if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
                 var n = await Values(Cmd(c, t, """
                     update app.recurring_costs set community_id = @community, name = @name, interval_unit = @unit, interval_count = @count,
                         next_due = @due, expected_minor = @expected, category_id = @category, account_id = @account, to_account_id = @to,
@@ -109,7 +109,7 @@ public static class PlannedEndpoints
                     where id = @id and active and kind = 'cost' and (@seen is null or next_due = @seen)
                     """), b).P("id", id, NpgsqlDbType.Uuid).P("seen", b.SeenDue, NpgsqlDbType.Date).ExecuteNonQueryAsync();
                 if (n == 0 && await Cmd(c, t, "select 1 from app.recurring_costs where id = @id and kind = 'cost'").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
-                    return Results.Conflict("Someone has paid or changed this meanwhile. Reload the page, then change it.");
+                    return Results.Conflict("This record has been paid or changed since you opened it. Reload the page before editing.");
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });
@@ -124,7 +124,7 @@ public static class PlannedEndpoints
         // Writes the entry (a transfer when it pays off a loan) and moves on to the next due date; a one-off is closed.
         api.MapPost("/{id:guid}/pay", (Guid id, PayBody b, HttpContext ctx, Db db) =>
         {
-            if (b.AmountMinor <= 0 || b.ToAmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.AmountMinor <= 0 || b.ToAmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (b.PaidOn.Year < 1970) return Task.FromResult(Results.BadRequest("Date is required"));
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             return Run(ctx, db, async (c, t) =>
@@ -137,7 +137,7 @@ public static class PlannedEndpoints
                     """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
                 if (plan is null) return Results.NotFound();
                 if (plan["active"] is false || (DateOnly)plan["next_due"]! != b.DueOn)
-                    return Results.Conflict("Someone has already paid or changed this. Reload the page.");
+                    return Results.Conflict("This record has already been paid or changed. Reload the page.");
 
                 var entry = await Cmd(c, t, """
                     insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility)
@@ -185,10 +185,10 @@ public static class PlannedEndpoints
     private static string? Problem(PlannedBody b) =>
         string.IsNullOrWhiteSpace(b.Name) ? "Name is required"
         : b.NextDue.Year < 1970 ? "Due date is required"
-        : b.ExpectedMinor <= 0 ? "Amount must be above zero"
+        : b.ExpectedMinor <= 0 ? "Amount must be greater than zero"
         : b.IntervalUnit is not null && !Units.Contains(b.IntervalUnit) ? "Repeats must be day, week, month or year"
         : b.IntervalCount is < 1 or > 1000 ? "Repeat count must be between 1 and 1000"
-        : b.ToAccountId is not null && b.ToAccountId == b.AccountId ? "Pay a loan from another account"
+        : b.ToAccountId is not null && b.ToAccountId == b.AccountId ? "Select a different account for paying this loan"
         : null;
 
     private static string? Compact(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Replace(" ", "").ToUpperInvariant();

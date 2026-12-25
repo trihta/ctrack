@@ -7,7 +7,7 @@ function standing(p: Project) {
   if (p.budgetMinor === null) return null;
   const over = p.withReserveMinor - p.budgetMinor;
   if (over > 0) return { tone: "red", words: t("Over budget by {0}", money(over, p.currency)) };
-  return p.withReserveMinor > p.budgetMinor * 0.9 ? { tone: "amber", words: t("Close to the budget") } : { tone: "green", words: t("Within budget") };
+  return p.withReserveMinor > p.budgetMinor * 0.9 ? { tone: "amber", words: t("Budget nearly reached") } : { tone: "green", words: t("Within budget") };
 }
 
 /** Committed (solid) and expected (lighter) as parts of the budget. When more is expected, the mark shows where the budget ends. */

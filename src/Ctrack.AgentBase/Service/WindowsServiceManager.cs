@@ -56,7 +56,7 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
         var dir = agentDir.TrimEnd('\\');
         // A drive root would be granted to the service as a whole ("C:" even means the current folder on C).
         if (dir is [_, ':'])
-            throw new InvalidOperationException("The service can't be installed in the root of a drive: move the agent to a folder of its own.");
+            throw new InvalidOperationException("The service cannot be installed in the root of a drive: move the agent to a folder of its own.");
         // The agent can't create files in its folder, so those it writes are made now and never deleted or replaced
         // (which would drop the permission): see AgentStatusFile and InstanceLock.
         ServiceCommand Writable(string file) => Grant($@"{dir}\{file}", "M", $@"{dir}\{file}");

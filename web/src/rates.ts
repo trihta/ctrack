@@ -16,6 +16,6 @@ export function useSuggestion(minor: number | null, from: string | undefined, to
   return {
     needed,
     text: needed && rate.data && minor ? minorToInput(Math.round(minor * rate.data.rate)) : "",
-    hint: !needed ? "" : rate.data ? t(rate.data.old ? "Suggested from the central bank's rate ({0}, which is old)." : "Suggested from the central bank's rate ({0}).", date(rate.data.on)) : rate.isError ? t("There is no exchange rate to suggest an amount.") : "",
+    hint: !needed ? "" : rate.data ? t(rate.data.old ? "Suggested using an older ECB reference rate ({0})." : "Suggested using the ECB reference rate ({0}).", date(rate.data.on)) : rate.isError ? t("No exchange rate is available to suggest an amount.") : "",
   };
 }

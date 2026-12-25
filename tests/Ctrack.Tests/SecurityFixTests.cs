@@ -323,7 +323,7 @@ public sealed class SecurityFixTests : IDisposable
         async Task TooLongAsync(string url, object body)
         {
             var answer = await a.PostAsJsonAsync(url, body);
-            Assert.Equal((HttpStatusCode.BadRequest, "\"A text is too long\""), (answer.StatusCode, await answer.Content.ReadAsStringAsync()));
+            Assert.Equal((HttpStatusCode.BadRequest, "\"The text is too long\""), (answer.StatusCode, await answer.Content.ReadAsStringAsync()));
         }
         var name = new string('x', 2000);
         foreach (var path in new[] { "accounts", "categories", "payees", "locations", "location-types", "items", "products", "communities" }) await TooLongAsync($"/api/{path}", new { name });

@@ -23,13 +23,13 @@ export function readCosts(costs: Costs, totalMinor: number | null): CostPart[] |
   const parts: CostPart[] = [];
   for (const { centreId, text } of costs.parts) {
     if (!centreId && !text.trim()) continue;
-    if (!centreId) return t("Choose a cost centre for every part");
+    if (!centreId) return t("Select a cost centre for each part");
     const minor = parseMoney(text);
-    if (!minor || minor <= 0) return amountProblem(text, t("Enter an amount for every part, e.g. 12,50"));
-    if (parts.some((p) => p.centreId === centreId)) return t("Give each cost centre one amount above zero");
+    if (!minor || minor <= 0) return amountProblem(text, t("Enter an amount for each part, e.g. 12,50"));
+    if (parts.some((p) => p.centreId === centreId)) return t("Each cost centre requires one amount greater than zero");
     parts.push({ centreId, amountMinor: minor });
   }
-  if (totalMinor !== null && parts.reduce((s, p) => s + p.amountMinor!, 0) > totalMinor) return t("The parts for cost centres are more than the amount");
+  if (totalMinor !== null && parts.reduce((s, p) => s + p.amountMinor!, 0) > totalMinor) return t("The parts exceed the amount of the payment");
   return parts;
 }
 
@@ -44,12 +44,12 @@ export function CostSelect({ value, onChange, currency, totalMinor }: { value: C
   if (!open.length) return null;
   const others = open.filter((c) => c.communityId && used.includes(c.id)).map((c) => c.name);
   const options = open.map((c) => <option key={c.id} value={c.id}>{c.name}</option>);
-  const hint = others.length > 0 && <p className="muted small wide">{t("Everyone who sees {0} will see the date and amount of this entry.", others.join(", "))}</p>;
+  const hint = others.length > 0 && <p className="muted small wide">{t("All members of {0} can view the date and amount of this entry.", others.join(", "))}</p>;
   if (!split) return (
     <>
       <Field label={t("Cost centre")}>
         <select value={value.centre} onChange={(e) => onChange(e.target.value === "split" ? { parts: [{ centreId: value.centre, text: "" }] } : { centre: e.target.value })}>
-          <option value="">{t("None")}</option>{options}<option value="split">{t("Only a part, or several…")}</option>
+          <option value="">{t("None")}</option>{options}<option value="split">{t("Split amount…")}</option>
         </select>
       </Field>
       {hint}
@@ -62,14 +62,14 @@ export function CostSelect({ value, onChange, currency, totalMinor }: { value: C
       <legend>{t("Cost centres")}</legend>
       {value.parts.map((p, i) => (
         <div key={i} className="costpart">
-          <select aria-label={t("Cost centre {0}", i + 1)} value={p.centreId} onChange={(e) => set(i, { centreId: e.target.value })}><option value="">{t("Choose…")}</option>{options}</select>
+          <select aria-label={t("Cost centre {0}", i + 1)} value={p.centreId} onChange={(e) => set(i, { centreId: e.target.value })}><option value="">{t("Select…")}</option>{options}</select>
           <input aria-label={t("Amount {0}", i + 1)} inputMode="decimal" placeholder="0,00" value={p.text} onChange={(e) => set(i, { text: e.target.value })} />
           <button type="button" className="icon" aria-label={t("Remove part {0}", i + 1)} onClick={() => onChange(value.parts.length > 1 ? { parts: value.parts.filter((_, j) => j !== i) } : noCosts)}><Icon name="close" size={16} /></button>
         </div>
       ))}
       <div className="row between">
         {open.length > value.parts.length ? <button type="button" className="small" onClick={() => onChange({ parts: [...value.parts, { centreId: "", text: left && left > 0 ? minorToInput(left) : "" }] })}>{t("Add part")}</button> : <span />}
-        {left !== null && <span className={`small ${left < 0 ? "neg" : "muted"}`}>{left < 0 ? tx("{0} too much", money(-left, currency)) : tx("{0} counts nowhere", money(left, currency))}</span>}
+        {left !== null && <span className={`small ${left < 0 ? "neg" : "muted"}`}>{left < 0 ? tx("{0} over the amount", money(-left, currency)) : tx("{0} not assigned", money(left, currency))}</span>}
       </div>
       {hint}
     </fieldset>

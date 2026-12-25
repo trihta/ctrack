@@ -39,7 +39,7 @@ public sealed class Passwords(SignInKeys keys, ILogger<Passwords> log)
     {
         var s = Read(stored);
         var pepper = s is null ? null : keys.Pepper(s.Value.Key, password);
-        if (s is not null && pepper is null) log.LogError("A password was stored with a key that isn't in CTRACK_PASSWORD_KEY any more");
+        if (s is not null && pepper is null) log.LogError("A password was stored with a key that is not in CTRACK_PASSWORD_KEY any more");
         if (s is null || pepper is null)
         {
             await CalculateAsync(keys.Pepper(keys.NewestPasswordKey, password)!, new byte[SaltSize], MemoryKb, Rounds, Lanes, HashSize, known, ct);
@@ -106,13 +106,13 @@ public static class PasswordRules
     /// </summary>
     public static string? Problem(string? password, params ReadOnlySpan<string> own)
     {
-        if (password is null || password.Length > 4 * Most || password.EnumerateRunes().Count() is var n && (n < Least || n > Most)) return $"The password needs {Least} to {Most} characters.";
+        if (password is null || password.Length > 4 * Most || password.EnumerateRunes().Count() is var n && (n < Least || n > Most)) return $"The password must have {Least} to {Most} characters.";
         var small = password.ToLowerInvariant();
-        if (Common.Value.Contains(small)) return "Many people use this password, so it is one of the first to be tried. Choose another one.";
+        if (Common.Value.Contains(small)) return "This password is too common. Select a different password.";
         if (small.Contains("ctrack", StringComparison.Ordinal)) return "The password must not contain \"ctrack\".";
         foreach (var text in own)
             foreach (var word in text.ToLowerInvariant().Split([' ', '@', '.', '-', '_', '+', '\''], StringSplitOptions.RemoveEmptyEntries).Append(text.ToLowerInvariant().Split('@')[0]))
-                if (word.Length >= 4 && small.Contains(word, StringComparison.Ordinal)) return "The password must not contain your name or your address.";
+                if (word.Length >= 4 && small.Contains(word, StringComparison.Ordinal)) return "The password must not contain your name or email address.";
         return null;
     }
 

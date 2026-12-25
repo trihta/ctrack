@@ -21,7 +21,7 @@ app.Use(async (ctx, next) =>
     // Docker's own words never go out: they can name anything on the server.
     catch (Exception e) when (e is HttpRequestException or SocketException or IOException or InvalidDataException or System.Text.Json.JsonException)
     {
-        app.Logger.LogError("Docker can't be used: {Kind}", e.GetType().Name);
+        app.Logger.LogError("Docker cannot be used: {Kind}", e.GetType().Name);
         if (!ctx.Response.HasStarted) ctx.Response.StatusCode = StatusCodes.Status502BadGateway;
     }
     catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested)

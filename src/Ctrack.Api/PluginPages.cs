@@ -63,7 +63,7 @@ public static class PluginPages
 
         api.MapPost("/{what}", (string id, string page, string what, string? language, PluginDoBody b, HttpContext ctx, Db db, PluginClient plugins, IConfiguration config) => Run(async () =>
         {
-            if (!Check.Name.IsMatch(what) || b.Values is { Count: > 60 } || b.Values?.Any(v => !Check.Name.IsMatch(v.Key) || v.Value is null or { Length: > 10_000 } || v.Value.Contains('\0')) == true) return Results.BadRequest("Something here can't be sent to the plugin");
+            if (!Check.Name.IsMatch(what) || b.Values is { Count: > 60 } || b.Values?.Any(v => !Check.Name.IsMatch(v.Key) || v.Value is null or { Length: > 10_000 } || v.Value.Contains('\0')) == true) return Results.BadRequest("The input contains values that the plugin does not accept");
             var me = ctx.User.UserId();
             var (open, ask) = await db.AsUserAsync(me, async (c, t) => await OpenAsync(c, t, id, page, b.Whose) is { } o ? (o, await QuestionAsync(c, t, o, b.Whose, language, AddressOf(ctx, config, id, page), what, b.Values ?? [])) : ((Open?)null, (Ask?)null));
             if (open is null) return Results.NotFound();
@@ -89,7 +89,7 @@ public static class PluginPages
                             .P("id", id, NpgsqlDbType.Text).P("kind", r.Kind, NpgsqlDbType.Text).P("key", r.Key, NpgsqlDbType.Text).P("w", b.Whose, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                     var many = (long)(await Cmd(c, t, "select count(*) from app.plugin_records where plugin = @id and (@w is null and owner_id = app.current_user_id() or community_id = @w)")
                         .P("id", id, NpgsqlDbType.Text).P("w", b.Whose, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
-                    if (many > MostRecords) throw new PluginAnswerException("wrong", "The plugin keeps too much. Delete something there first.");
+                    if (many > MostRecords) throw new PluginAnswerException("wrong", "The storage limit of the plugin has been reached. Delete some of its records first.");
                     if (answer.Sources is { Count: > 0 } sources) await SourceEndpoints.FoundAsync(c, t, id, me, sources);
                     return true;
                 });

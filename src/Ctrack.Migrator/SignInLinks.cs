@@ -58,7 +58,7 @@ public static class SignInLinks
         }
         await Audit.WriteAsync(conn, tx, "system", "server", "sign_in.client_approved");
         await tx.CommitAsync();
-        await say.WriteLineAsync("Approved. Compare it once more with the client ID at the provider: whoever owns that client could sign in as others.");
+        await say.WriteLineAsync("Approved. Verify the client ID with the provider: the owner of that client could sign in as other users.");
         return 0;
     }
 
@@ -73,16 +73,16 @@ public static class SignInLinks
             cmd.Parameters.AddWithValue("e", email);
             cmd.Parameters.AddWithValue("n", name);
             try { await cmd.ExecuteNonQueryAsync(); }
-            catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { await wrong.WriteLineAsync("This address has an account with a password already."); return false; }
+            catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { await wrong.WriteLineAsync("An account with a password already exists for this address."); return false; }
         }
         // On a new server without any provider the first person comes in this way.
         await using (var on = new NpgsqlCommand("""
             insert into app.sign_in_methods (kind, name, position, enabled, settings) values ('local', 'Password', 100, true, '{"secondFactor": "optional"}')
             on conflict (kind) where kind in ('google', 'entra', 'local') do nothing
             """, conn, tx))
-            if (await on.ExecuteNonQueryAsync() > 0) await say.WriteLineAsync("Signing in with a password was not set up yet and has been switched on.");
+            if (await on.ExecuteNonQueryAsync() > 0) await say.WriteLineAsync("Password sign-in was not set up yet and has been turned on.");
         await using (var off = new NpgsqlCommand("select not enabled from app.sign_in_methods where kind = 'local'", conn, tx))
-            if (await off.ExecuteScalarAsync() is true) await say.WriteLineAsync("Signing in with a password is switched off: switch it on in the admin console before the link is used.");
+            if (await off.ExecuteScalarAsync() is true) await say.WriteLineAsync("Password sign-in is turned off. Turn it on in the admin console before the link is used.");
         await Audit.WriteAsync(conn, tx, "system", "server", "sign_in.invited");
         await tx.CommitAsync();
         await say.WriteLineAsync("The link for the new account:");
@@ -112,13 +112,13 @@ public static class SignInLinks
             {
                 var (own, confirmed) = (r.GetBoolean(3), r.GetBoolean(4));
                 found.Add((r.GetGuid(0), r.GetString(1), r.GetString(2), own || confirmed,
-                    $"{(confirmed ? "confirmed by the provider" : own ? "typed for an invitation" : "NOT confirmed, anybody can claim it")}; signs in with {(r.IsDBNull(5) ? "nothing" : r.GetString(5))}; since {r.GetDateTime(6):yyyy-MM-dd}"));
+                    $"{(confirmed ? "confirmed by the provider" : own ? "typed for an invitation" : "NOT verified, can be claimed by anyone")}; signs in with {(r.IsDBNull(5) ? "nothing" : r.GetString(5))}; since {r.GetDateTime(6):yyyy-MM-dd}"));
             }
         }
-        if (found.Count == 0) { await wrong.WriteLineAsync("Nobody active has this address. The numbers of people are in app.users (docs/operations.md)."); return false; }
+        if (found.Count == 0) { await wrong.WriteLineAsync("No active user has this address. The user IDs are in app.users (docs/operations.md)."); return false; }
         if (!byNumber && (found.Count > 1 || !found[0].Certain))
         {
-            await wrong.WriteLineAsync(found.Count > 1 ? "Several accounts have this address. Find out whose is whose, and use the number of the right one:" : "This address isn't confirmed. If you are sure that this is the person, use the number:");
+            await wrong.WriteLineAsync(found.Count > 1 ? "Several accounts have this address. Find out whose is whose, and use the number of the right one:" : "This address is not confirmed. If you are sure that this is the person, use the number:");
             foreach (var f in found) await wrong.WriteLineAsync($"  {f.Id}  {f.Name}  ({f.How})");
             return false;
         }
@@ -138,7 +138,7 @@ public static class SignInLinks
         }
         await Audit.WriteAsync(conn, tx, "system", "server", "sign_in.reset_link", id.ToString());
         await tx.CommitAsync();
-        await say.WriteLineAsync($"{name} can set a new password{(clear ? ", and the second factor will be switched off" : "")}. All their sessions end then, and they are told that this was done. The link:");
+        await say.WriteLineAsync($"{name} can set a new password{(clear ? ", and the second factor will be turned off" : "")}. All sessions of the user then end, and the user is notified of the change. The link:");
         return true;
     }
 }

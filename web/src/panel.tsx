@@ -56,7 +56,7 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || covered()) return;
       if (e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) return; // it empties the field
-      if (typed.current && !window.confirm(t("Close without saving what you typed?"))) return;
+      if (typed.current && !window.confirm(t("Close without saving your changes?"))) return;
       close.current();
     };
     // Before the menus: they are gone from the page once their own Escape has run.
@@ -107,7 +107,7 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
     <div className="panel" ref={box} tabIndex={-1} style={width === null ? undefined : { width: `clamp(${least}px, ${width}px, 60%)` }}
       onInput={() => { typed.current = true; }}>
       <div className="grab" role="separator" aria-orientation="vertical" aria-label={t("Width of the panel")} aria-valuemin={least} aria-valuemax={size.most} aria-valuenow={size.now} tabIndex={0}
-        title={t("Drag to change the width, double-click for the usual one")} onPointerDown={drag} onKeyDown={press} onDoubleClick={() => { keepWidth(null); setWidth(null); }} />
+        title={t("Drag to change the width; double-click to restore the default")} onPointerDown={drag} onKeyDown={press} onDoubleClick={() => { keepWidth(null); setWidth(null); }} />
       <div className="inside">{children}</div>
     </div>
   );

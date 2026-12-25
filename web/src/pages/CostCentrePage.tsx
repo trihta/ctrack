@@ -55,7 +55,7 @@ export function CostCentrePage() {
         {c.canEdit && !c.archived && <NewButton onClick={() => setOpen("add")}>{t("Add payments")}</NewButton>}
       </PageHead>
       <Split id={open ?? ""} onClose={close} panel={open === "edit" ? <CentreForm centre={all.data?.find((x) => x.id === c.id) ?? c} onClose={close} onSaved={close} /> : open === "add" && <AddPayments centre={c} onClose={close} />}>
-        <p className="muted">{t("Collects what something costs you. It holds no money.")}{c.note && ` ${c.note}`}</p>
+        <p className="muted">{t("Tracks what something costs you. A cost centre does not hold money.")}{c.note && ` ${c.note}`}</p>
         <ErrorText error={archive.error ?? remove.error} />
         <div className="seg" role="group" aria-label={t("Period")}>
           <button type="button" aria-pressed={!year} onClick={() => set("show", "")}>{t("One month")}</button>
@@ -70,14 +70,14 @@ export function CostCentrePage() {
         </Section>
         {people.length > 0 && <div className="cards wide-cards">
           <div className="card" role="group" aria-label={t("By category")}><h3>{t("By category")}</h3>
-            <Bars rows={categories.map((x) => ({ key: `${x.hidden} ${x.name}`, name: x.hidden ? <i className="muted">{t("Not shown to you")}</i> : x.name ?? t("Without category"), minor: x.minor }))} money={m} /></div>
+            <Bars rows={categories.map((x) => ({ key: `${x.hidden} ${x.name}`, name: x.hidden ? <i className="muted">{t("Not visible to you")}</i> : x.name ?? t("Without category"), minor: x.minor }))} money={m} /></div>
           <div className="card" role="group" aria-label={t("Who paid")}><h3>{t("Who paid")}</h3>
             <Bars rows={people.map((x) => ({ key: x.id, name: x.mine ? t("You") : x.name, minor: x.minor }))} money={m} /></div>
         </div>}
         <Payments centre={c} entries={entries} period={period} more={more} />
         <div className="row">
-          {c.canEdit && <button type="button" className="small" disabled={archive.isPending} onClick={() => archive.mutate(!c.archived)}>{c.archived ? t("Use it again") : t("Archive")}</button>}
-          {c.canDelete && <button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0}? The payments stay in their accounts, only what was counted here is gone. This can't be undone.", c.name)) && remove.mutate(undefined, { onSuccess: () => go("/cost-centres") })}>{t("Delete")}</button>}
+          {c.canEdit && <button type="button" className="small" disabled={archive.isPending} onClick={() => archive.mutate(!c.archived)}>{c.archived ? t("Reactivate") : t("Archive")}</button>}
+          {c.canDelete && <button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0}? The payments are kept in their accounts. This action cannot be undone.", c.name)) && remove.mutate(undefined, { onSuccess: () => go("/cost-centres") })}>{t("Delete")}</button>}
         </div>
       </Split>
     </main>
@@ -106,16 +106,16 @@ function Payments({ centre: c, entries, period, more }: { centre: CostCentre; en
                   <td className="hide-sm">{s.category ?? "—"}</td>
                   <td className="hide-sm">{s.account ?? "—"}</td>
                   <td>{s.mine ? t("You") : s.paidBy}</td>
-                  <td className="num">{money(s.minor, c.currency)}{s.part && <div className="muted small">{t("a part")}</div>}</td>
-                  <td>{(c.canEdit || s.mine) && <button type="button" className="icon" disabled={out.isPending} aria-label={t("Don't count {0} of {1} here", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Don't count it here. It stays in the ledger.")} onClick={() => out.mutate(s.entryId)}><Icon name="close" size={16} /></button>}</td>
+                  <td className="num">{money(s.minor, c.currency)}{s.part && <div className="muted small">{t("partial")}</div>}</td>
+                  <td>{(c.canEdit || s.mine) && <button type="button" className="icon" disabled={out.isPending} aria-label={t("Remove {0} of {1}", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Remove from this cost centre. The entry is kept in the ledger.")} onClick={() => out.mutate(s.entryId)}><Icon name="close" size={16} /></button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : <Empty>{t("Nothing counted here in {0}. Press Add payments, or choose the cost centre when you add an entry or a receipt.", period)}</Empty>}
+      ) : <Empty>{t("No payments in {0}. Select Add payments, or select the cost centre when adding an entry or a receipt.", period)}</Empty>}
       <Pager pages={pages} of="payments" />
-      {more && <p className="muted small">{t("Only the newest {0} are listed; the figures above count all of them.", entries.length)}</p>}
+      {more && <p className="muted small">{t("Only the {0} most recent payments are listed. The totals include all payments.", entries.length)}</p>}
       <ErrorText error={out.error} />
     </Section>
   );
@@ -134,8 +134,8 @@ function AddPayments({ centre: c, onClose }: { centre: CostCentre; onClose: () =
   const fits = (found.data ?? []).filter((x) => words.every((w) => text(x).includes(w)));
   const total = (found.data ?? []).filter((x) => chosen.includes(x.id)).reduce((s, x) => s + signed(x), 0);
   return (
-    <PanelForm title={t("Add payments")} submit={chosen.length ? t("Count {0} here", money(total, c.currency)) : t("Count here")} disabled={!chosen.length} onClose={onClose} pending={add.isPending} error={found.error ?? add.error} onSubmit={() => add.mutate(undefined, { onSuccess: onClose })}>
-      <p className="muted small">{t("Your payments that aren't in a cost centre yet. To count only a part of one, open it in the ledger.")}</p>
+    <PanelForm title={t("Add payments")} submit={chosen.length ? t("Assign {0}", money(total, c.currency)) : t("Assign")} disabled={!chosen.length} onClose={onClose} pending={add.isPending} error={found.error ?? add.error} onSubmit={() => add.mutate(undefined, { onSuccess: onClose })}>
+      <p className="muted small">{t("Your payments that are not assigned to a cost centre. To assign only a part of a payment, open it in the ledger.")}</p>
       <div className="fields"><Field label={t("Search your entries")} wide><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Shop, category, amount or account")} /></Field></div>
       {found.isLoading ? <Loading /> : (
         <fieldset className="plain choices">
@@ -147,7 +147,7 @@ function AddPayments({ centre: c, onClose }: { centre: CostCentre; onClose: () =
               <b className="num">{money(signed(x), c.currency)}</b>
             </label>
           ))}
-          {!fits.length && <p className="muted">{found.data?.length ? t("Nothing found.") : tx("You have no payments in {0} that aren't in a cost centre yet.", c.currency)}</p>}
+          {!fits.length && <p className="muted">{found.data?.length ? t("No results.") : tx("You have no payments in {0} that are not already assigned to a cost centre.", c.currency)}</p>}
         </fieldset>
       )}
       {fits.length > most && <div className="row"><button type="button" className="small" onClick={() => setMost(most + 100)}>{t("Show more")}</button></div>}

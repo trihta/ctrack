@@ -426,7 +426,7 @@ public sealed class ReceiptReadingTests
     [InlineData("""{"date":"2026-12-20"}""", "2026-12-20")]
     [InlineData("""{"date":"20.12.2026"}""", "2026-12-20")]
     [InlineData("""{"date":null}""", null)]
-    [InlineData("""I can't read it.""", null)]
+    [InlineData("""I cannot read it.""", null)]
     [InlineData("""{"date":"2026-13-41"}""", null)]
     public async Task Second_question_is_for_the_date_only(string answer, string? expected)
     {
@@ -540,7 +540,7 @@ public sealed class ReceiptReadingTests
     }
 
     [Theory]
-    [InlineData("Sorry, I can't read this.")]
+    [InlineData("Sorry, I cannot read this.")]
     [InlineData("} nothing {")]
     [InlineData("{\"store\": \"LIPA\", ")]
     [InlineData("{\"store\": \"LIPA\" oops}")]

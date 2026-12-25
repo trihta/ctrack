@@ -34,7 +34,7 @@ public sealed class ShellViewModel : Observable
     private object PageFor(AgentConfig? config) => config switch
     {
         // No details: they could quote the file, which holds the token.
-        null => new ProblemViewModel("The settings file agent.json next to this program can't be read. Correct it, or delete it and pair this computer again. This window goes on by itself."),
+        null => new ProblemViewModel("The settings file agent.json next to this program cannot be read. Correct it, or delete it and pair this computer again. This window continues automatically."),
         { ServerUrl.Length: > 0, Token.Length: > 0 } => Main,
         _ => Pairing,
     };

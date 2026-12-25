@@ -29,12 +29,12 @@ public sealed record EndSessionsBody(Guid? Id);
 public static class SignInEndpoints
 {
     // One answer for a wrong password, an address nobody has, and a disabled account.
-    private const string Wrong = "The address or the password is not right.";
-    private const string WrongCode = "This code is not right, or it was used already.";
-    private const string LinkOver = "This link is not valid any more. It works once, for 7 days, and for an hour after it was first opened. Ask for a new one.";
-    private const string SomebodyElse = "Somebody is signed in in this browser. Going on signs them out here.";
-    private const string OtherKey = "Something on the server doesn't fit: the key that passwords and codes were stored with is another one now. Yours isn't wrong. Tell whoever runs this server.";
-    private const string Busy = "The server is busy. Try again in a moment.";
+    private const string Wrong = "The email address or password is incorrect.";
+    private const string WrongCode = "The code is incorrect or has already been used.";
+    private const string LinkOver = "This link is no longer valid. A link can be used once within 7 days, and expires one hour after it is first opened. Request a new link.";
+    private const string SomebodyElse = "Another user is signed in in this browser. If you continue, that user will be signed out.";
+    private const string OtherKey = "Passwords cannot be verified because the encryption key on the server has changed. Your password is not affected. Contact the server administrator.";
+    private const string Busy = "The server is busy. Try again shortly.";
 
     public static void MapSignInEndpoints(this WebApplication app)
     {
@@ -67,7 +67,7 @@ public static class SignInEndpoints
         var local = app.MapGroup("/auth/local").AddEndpointFilter(async (ctx, next) =>
         {
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";
-            if (ctx.HttpContext.RequestServices.GetRequiredService<SignInMethods>().Local is null) return Results.NotFound("Signing in with a password is switched off on this server.");
+            if (ctx.HttpContext.RequestServices.GetRequiredService<SignInMethods>().Local is null) return Results.NotFound("Password sign-in is turned off on this server.");
             if (ctx.HttpContext.RequestServices.GetRequiredService<SignInMethods>().OtherPasswordKey) return Results.Text(OtherKey, statusCode: StatusCodes.Status503ServiceUnavailable);
             try { return await next(ctx); }
             catch (WrongKeyException) { return Results.Text(OtherKey, statusCode: StatusCodes.Status503ServiceUnavailable); }
@@ -90,7 +90,7 @@ public static class SignInEndpoints
         // Forgotten: a recovery code and a new password. Nobody is signed in by it: the second factor is still asked for afterwards.
         local.MapPost("/recover", async (RecoverBody b, HttpContext ctx, NpgsqlDataSource data, SignInTries tries, SignInKeys keys, Passwords passwords, Sessions sessions) =>
         {
-            const string no = "The address or the recovery code is not right.";
+            const string no = "The email address or recovery code is incorrect.";
             if (PasswordRules.Problem(b.Password, b.Email ?? "") is { } problem) return Results.BadRequest(problem);
             if (PasswordRules.Address(b.Email) is not { } email) return Results.BadRequest(no);
             var (wait, right, _) = await tries.BeginAsync(ctx, "code", email);
@@ -205,7 +205,7 @@ public static class SignInEndpoints
         var change = api.MapGroup("").AddEndpointFilter(async (ctx, next) =>
         {
             var session = await ctx.HttpContext.RequestServices.GetRequiredService<Sessions>().CurrentAsync(ctx.HttpContext.User);
-            return session is { } s && s.FreshUntil > DateTime.UtcNow ? await next(ctx) : Results.Text("Confirm first that it is you.", statusCode: StatusCodes.Status403Forbidden);
+            return session is { } s && s.FreshUntil > DateTime.UtcNow ? await next(ctx) : Results.Text("Confirm your identity first.", statusCode: StatusCodes.Status403Forbidden);
         });
 
         // Starting again. Deleting everything asks for the same proof as changing the password.
@@ -251,7 +251,7 @@ public static class SignInEndpoints
                     return true;
                 });
             }
-            catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("First pass on or delete the communities you own that have other members."); }
+            catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("You own communities that have other members. Transfer or delete these communities first."); }
             await PluginEndpoints.EndAsync(plugins, taken);
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
@@ -263,7 +263,7 @@ public static class SignInEndpoints
         {
             var result = await SignInSql.DisconnectAsync(data, ctx.User.UserId(), b.Provider ?? "", methods.Providers, Sessions.HashOf(ctx.User)!);
             sessions.Forget(ctx.User.UserId());
-            return result switch { "ok" => Results.NoContent(), "last" => Results.BadRequest("This is the only way you can sign in. Add another one first."), _ => Results.NotFound() };
+            return result switch { "ok" => Results.NoContent(), "last" => Results.BadRequest("This is your only sign-in method. Add another one before removing it."), _ => Results.NotFound() };
         });
 
         change.MapPost("/password", async (NewPasswordBody b, HttpContext ctx, NpgsqlDataSource data, SignInMethods methods, LocalSignIn signIn, Passwords passwords, Sessions sessions, Db db) =>
@@ -288,11 +288,11 @@ public static class SignInEndpoints
             try { await SignInSql.AddLocalAsync(data, user, hash, hashes, keep); }
             catch (PostgresException e) when (e.SqlState == PgErrors.InsufficientPrivilege)
             {
-                return Results.BadRequest("Your provider's word for your address doesn't count on this server, so you can't sign in with it. Whoever runs this server can make you a link for a password.");
+                return Results.BadRequest("Email addresses from this provider are not accepted as verified on this server, so you cannot sign in with it. The server administrator can create a password link for you.");
             }
             catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation)
             {
-                return Results.BadRequest("Another account signs in with this address and a password already, so it can't be added here.");
+                return Results.BadRequest("This email address is already used for password sign-in by another account.");
             }
             sessions.Forget(user);
             return Results.Ok(new { codes });
@@ -301,7 +301,7 @@ public static class SignInEndpoints
         change.MapPost("/factor", async (HttpContext ctx, NpgsqlDataSource data, SignInMethods methods, LocalSignIn signIn) =>
         {
             if (methods.Local is not { } l || await SignInSql.LocalAsync(data, null, ctx.User.UserId()) is not { } a) return Results.NotFound();
-            return l.Settings.GetValueOrDefault("secondFactor") == "off" ? Results.BadRequest("A second factor is not offered on this server.") : await signIn.BeginFactorAsync(ctx, a);
+            return l.Settings.GetValueOrDefault("secondFactor") == "off" ? Results.BadRequest("Second factors are not enabled on this server.") : await signIn.BeginFactorAsync(ctx, a);
         });
         change.MapPost("/factor/confirm", async (CodeBody b, HttpContext ctx, NpgsqlDataSource data, SignInMethods methods, LocalSignIn signIn, Sessions sessions) =>
         {
@@ -336,7 +336,7 @@ public static class SignInEndpoints
         {
             [OpenIdSignIn.Intent] = intent, [OpenIdSignIn.IntentUser] = ctx.User.UserId().ToString(), [OpenIdSignIn.IntentSession] = session.Id.ToString(),
         }) { RedirectUri = "/profile" };
-        if (await OpenIdSignIn.AskAsync(ctx, method, asked) is not { } url) return Results.Text("The provider can't be reached now. Try again in a moment.", statusCode: StatusCodes.Status502BadGateway);
+        if (await OpenIdSignIn.AskAsync(ctx, method, asked) is not { } url) return Results.Text("The provider is currently unavailable. Try again shortly.", statusCode: StatusCodes.Status502BadGateway);
         ctx.Response.Headers.Remove("Location");
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         return Results.Ok(new { url });
@@ -350,14 +350,14 @@ public static class SignInEndpoints
     internal static IResult Wait(HttpContext ctx, int seconds)
     {
         ctx.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
-        return Results.Text($"Too many tries. Wait {(seconds < 90 ? $"{seconds} seconds" : $"{(seconds + 59) / 60} minutes")} and try again. Another way to sign in is not affected.", statusCode: StatusCodes.Status429TooManyRequests);
+        return Results.Text($"Too many attempts. Try again in {(seconds < 90 ? $"{seconds} seconds" : $"{(seconds + 59) / 60} minutes")}. Other sign-in methods are not affected.", statusCode: StatusCodes.Status429TooManyRequests);
     }
 
     /// <summary>The steps of signing in with an address and a password.</summary>
     public sealed class LocalSignIn(NpgsqlDataSource data, SignInKeys keys, Passwords passwords, SignInTries tries, SignInMethods methods, Sessions sessions,
         IDataProtectionProvider protection, IConfiguration config)
     {
-        public const string StartAgain = "That took too long. Start again with your address and password.";
+        public const string StartAgain = "The sign-in attempt has expired. Start again with your email address and password.";
         private const string StepCookie = "ctrack_step";
         private static readonly TimeSpan StepTime = TimeSpan.FromMinutes(10);
         private readonly ITimeLimitedDataProtector _step = protection.CreateProtector("ctrack.sign-in-step.v1").ToTimeLimitedDataProtector();
@@ -429,10 +429,10 @@ public static class SignInEndpoints
         public async Task<IResult?> ConfirmAsync(HttpContext ctx, string? password, string? code)
         {
             if (methods.Local is null || await SignInSql.LocalAsync(data, null, ctx.User.UserId()) is not { Active: true } account) return Results.NotFound();
-            if (string.IsNullOrEmpty(password) || password.Length > 4 * PasswordRules.Most) return Results.BadRequest("The password is not right.");
+            if (string.IsNullOrEmpty(password) || password.Length > 4 * PasswordRules.Most) return Results.BadRequest("The password is incorrect.");
             var (wait, right, _) = await tries.BeginAsync(ctx, "password", account.Email);
             if (wait > 0) return Wait(ctx, wait);
-            if (!(await passwords.CheckAsync(account.Hash, password, true, ctx.RequestAborted)).Right) return Results.BadRequest("The password is not right.");
+            if (!(await passwords.CheckAsync(account.Hash, password, true, ctx.RequestAborted)).Right) return Results.BadRequest("The password is incorrect.");
             await right();
             if (account.Factor is null) return null;
             (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString(), afterPassword: true);
@@ -446,7 +446,7 @@ public static class SignInEndpoints
         public async Task<IResult> BeginFactorAsync(HttpContext ctx, LocalAccount account)
         {
             var secret = OneTimeCode.NewSecret();
-            if (!await SignInSql.BeginFactorAsync(data, account.UserId, keys.SealFactor(account.UserId, secret))) return Results.BadRequest("There is a second factor already. Switch it off first.");
+            if (!await SignInSql.BeginFactorAsync(data, account.UserId, keys.SealFactor(account.UserId, secret))) return Results.BadRequest("A second factor is already active. Turn it off first.");
             var site = config["Auth:Domain"] is { Length: > 0 } d ? d : ctx.Request.Host.Host;
             return Results.Ok(new { secret = OneTimeCode.ToBase32(secret), address = OneTimeCode.Address(secret, account.Email, site) });
         }
@@ -454,13 +454,13 @@ public static class SignInEndpoints
         /// <summary>The recovery codes that come with it, or what is wrong. All other sessions end.</summary>
         public async Task<(string[]? Codes, IResult? Problem)> ConfirmFactorAsync(HttpContext ctx, LocalAccount account, string? code, byte[]? keep)
         {
-            if (account.PendingFactor is null || account.Factor is not null) return (null, Results.BadRequest("Start setting it up again."));
+            if (account.PendingFactor is null || account.Factor is not null) return (null, Results.BadRequest("Restart the setup."));
             var (wait, right, _) = await tries.BeginAsync(ctx, "code", account.UserId.ToString(), afterPassword: true);
             if (wait > 0) return (null, Wait(ctx, wait));
             if (OneTimeCode.Step(keys.OpenFactor(account.UserId, account.PendingFactor), OneTimeCode.Digits(code), DateTimeOffset.UtcNow) is not { } step)
-                return (null, Results.BadRequest("This code is not right. Check that the clock of your phone is set automatically."));
+                return (null, Results.BadRequest("The code is incorrect. Check that the time on your phone is set automatically."));
             var (codes, hashes) = Codes(account.UserId);
-            if (!await SignInSql.FactorOnAsync(data, account.UserId, account.PendingFactor, step, hashes, keep)) return (null, Results.BadRequest("Start setting it up again."));
+            if (!await SignInSql.FactorOnAsync(data, account.UserId, account.PendingFactor, step, hashes, keep)) return (null, Results.BadRequest("Restart the setup."));
             sessions.Forget(account.UserId);
             await right();
             return (codes, null);

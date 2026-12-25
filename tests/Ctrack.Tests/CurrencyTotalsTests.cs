@@ -71,7 +71,7 @@ public class CurrencyTotalsTests
         var scan = await ScanAsync("USD");
         var refused = await c.PostAsJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = eur });
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("how much left the account", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("the amount debited", await refused.Content.ReadAsStringAsync());
         var entry = (await c.PostJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = eur, paidMinor = 205 })).GetProperty("entryId").GetGuid();
         Assert.Equal("205 EUR", await Q.Scalar<string>(super, null, $"select amount_minor || ' ' || currency from app.entries where id = '{entry}'"));
         Assert.Equal("800 USD", await Q.Scalar<string>(super, null, $"select total_minor || ' ' || currency from app.receipts where entry_id = '{entry}'"));

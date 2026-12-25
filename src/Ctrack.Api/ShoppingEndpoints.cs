@@ -72,7 +72,7 @@ public static class ShoppingEndpoints
 
         api.MapPost("/shopping", (ShoppingBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (b.Qty is <= 0) return Results.BadRequest("Quantity must be above zero");
+            if (b.Qty is <= 0) return Results.BadRequest("Quantity must be greater than zero");
             var id = await Cmd(c, t, """
                 insert into app.shopping_items (owner_id, shared_account_id, community_id, product_id, text, qty, list_id)
                 values (@me, @shared, @community, @product, @text, @qty, @list) returning id
@@ -94,7 +94,7 @@ public static class ShoppingEndpoints
             decimal qty = 0;
             Guid list = default;
             if (hasText && string.IsNullOrEmpty(text)) return Task.FromResult(Results.BadRequest("Enter what to buy"));
-            if (hasQty && q0.ValueKind != JsonValueKind.Null && !(q0.ValueKind == JsonValueKind.Number && q0.TryGetDecimal(out qty) && qty > 0)) return Task.FromResult(Results.BadRequest("Quantity must be above zero"));
+            if (hasQty && q0.ValueKind != JsonValueKind.Null && !(q0.ValueKind == JsonValueKind.Number && q0.TryGetDecimal(out qty) && qty > 0)) return Task.FromResult(Results.BadRequest("Quantity must be greater than zero"));
             if (hasDone && d0.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Task.FromResult(Results.BadRequest("Done is yes or no"));
             if (hasList && l0.ValueKind != JsonValueKind.Null && !(l0.ValueKind == JsonValueKind.String && l0.TryGetGuid(out list))) return Task.FromResult(Results.BadRequest("Unknown list"));
             return Run(ctx, db, async (c, t) =>

@@ -73,13 +73,13 @@ function SignedIn() {
 
   if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
   if (other) return null;
-  if (!me.data) return out ? <Login onHold={setHeld} /> : <div className="page"><p className="error">{t("The server is not reachable. This page tries again by itself.")}</p></div>;
+  if (!me.data) return out ? <Login onHold={setHeld} /> : <div className="page"><p className="error">{t("The server is not reachable. This page retries automatically.")}</p></div>;
 
   // Signed out in the middle of something: the page is only hidden, so that what was typed is still there after signing in again.
   return (
     <>
       {out && <Login resume onHold={setHeld} />}
-      {me.error && !out && <p className="card error offline" role="status">{t("The server is not reachable. What you typed is still here; {app} goes on as soon as it answers.")}</p>}
+      {me.error && !out && <p className="card error offline" role="status">{t("The server is not reachable. Your input has been kept. {app} continues as soon as the connection is restored.")}</p>}
       <div hidden={out}>{pathname === "/scan" ? !out && <Scan /> /* the camera takes the whole screen */ : <Pages me={me.data} />}</div>
     </>
   );

@@ -12,7 +12,7 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 
 - Nest with `parent_id` (Apartment → Kitchen → Fridge). Costs roll up the tree.
 - Purchase: `purchased_on`, `purchase_minor`, optional `purchase_entry_id`. Sale/disposal: `POST /api/items/{id}/sell` sets status, `sold_minor`, `sold_entry_id`.
-- Value (`app.asset_value`, the only function for it; `app.value_on` for a day), chosen by "How does its value change?":
+- Value (`app.asset_value`, the only function for it; `app.value_on` for a day), chosen by "Change in value":
   - `manual`: the value entered last (`current_value_minor` of `value_as_of`), else the price.
   - `linear`: evenly to `residual_minor` over `useful_life_months`. After an appraisal the end of use stays, and the rest is spread over the months left.
   - `yearly`: by `yearly_change` % a year from the price or the appraisal, by whole months.

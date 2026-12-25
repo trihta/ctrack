@@ -6,7 +6,7 @@ const deepest = 50;
 
 /** Why a text is better shown as it was written, or null when it can be formatted. Quick: it looks at each character a few times at most. */
 export function whyPlain(text: string): string | null {
-  if (text.length > longest) return t("This page is too long to be shown with its formatting.");
+  if (text.length > longest) return t("This page is too long to be displayed with formatting.");
   let brackets = 0, marks = 0;
   for (const line of text.split("\n")) {
     if (!line.trim()) { brackets = marks = 0; continue; } // what is inside a line ends with its paragraph
@@ -30,7 +30,7 @@ export function whyPlain(text: string): string | null {
   }
   return null;
 }
-const tooDeep = t("This page is nested too deeply to be shown with its formatting.");
+const tooDeep = t("This page is nested too deeply to be displayed with formatting.");
 
 /** How many quotes and lists a line is in: the signs at its start, and two spaces for each list around it. */
 function blocks(line: string): number {
