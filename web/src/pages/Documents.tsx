@@ -82,11 +82,11 @@ export function Documents({ view }: { view: View }) {
       <ErrorText error={documents.error} />
       <div className="fields" role="search">
         <Field label={t("Search")} wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Title, other party, tag, or words in the file")} /></Field>
-        {types.length > 0 && <Field label={t("Type")}><select value={type} onChange={(e) => setType(e.target.value)}><option value="">{t("All")}</option>{types.map((t) => <option key={t}>{t}</option>)}</select></Field>}
+        {types.length > 0 && <Field label={t("Type")}><Choose value={type} onChange={(e) => setType(e.target.value)}><option value="">{t("All")}</option>{types.map((t) => <option key={t}>{t}</option>)}</Choose></Field>}
         {!!communities.data?.length && (
-          <Field label={t("Belongs to")}><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label={t("Belongs to")}><Choose value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Choose></Field>
         )}
-        <Field label={t("About")}><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Not assigned")}</option></select></Field>
+        <Field label={t("About")}><Choose value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Not assigned")}</option></Choose></Field>
       </div>
         <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}

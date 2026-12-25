@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { keepPreviousData, useQuery, type Query, type QueryKey } from "@tanstack/react-query";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
@@ -72,7 +73,7 @@ export function Pager({ pages: p, of }: { pages: Pages; /** What is listed, for 
       <span className="muted" role="status">{tx("{0}-{1} of {2}", p.from + 1, p.to, p.total)}</span>
       <button type="button" className="icon" aria-label={t("Previous page")} disabled={p.page === 0} onClick={() => go(p.page - 1)}><Icon name="left" size={18} /></button>
       <button type="button" className="icon" aria-label={t("Next page")} disabled={p.to >= p.total} onClick={() => go(p.page + 1)}><Icon name="right" size={18} /></button>
-      <label className="muted">{tx("Rows {0}", <select value={p.size} onChange={(e) => { setSize(Number(e.target.value)); p.go(Math.floor(p.from / Number(e.target.value))); }}>{sizes.map((n) => <option key={n}>{n}</option>)}</select>)}</label>
+      <label className="muted">{tx("Rows {0}", <Choose value={p.size} onChange={(e) => { setSize(Number(e.target.value)); p.go(Math.floor(p.from / Number(e.target.value))); }}>{sizes.map((n) => <option key={n}>{n}</option>)}</Choose>)}</label>
     </nav>
   );
 }

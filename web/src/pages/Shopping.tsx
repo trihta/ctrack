@@ -109,9 +109,9 @@ function LineForm({ line, lists, onClose }: { line: ShoppingItem; lists: Shoppin
       <div className="fields">
         <Field label={t("Name")} wide><input value={f.text} onChange={(e) => set({ text: e.target.value })} maxLength={200} required /></Field>
         <Field label={t("Quantity")}><input inputMode="decimal" value={f.qty} onChange={(e) => set({ qty: e.target.value })} placeholder="1" /></Field>
-        {lists.some((l) => l.canEdit) && <Field label={t("Purchase list")}><select value={f.listId} onChange={(e) => set({ listId: e.target.value })}>
+        {lists.some((l) => l.canEdit) && <Field label={t("Purchase list")}><Choose value={f.listId} onChange={(e) => set({ listId: e.target.value })}>
           <option value="">{t("General")}</option>{lists.filter((l) => l.canEdit || l.id === line.listId).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select></Field>}
+        </Choose></Field>}
         <Field label={t("Note")} wide><input value={f.note} onChange={(e) => set({ note: e.target.value })} maxLength={500} placeholder={t("Brand, size, for whom…")} /></Field>
         <Field label={t("Linked item")} wide><Choose value={f.productId} onChange={(e) => { set({ productId: e.target.value }); setTrack(false); }}>
           <option value="">{t("None")}</option>{products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -192,9 +192,9 @@ function Lines({ list, lists, items, onEdit, onLine, onDeleted }: { list: Shoppi
                 </span>
               </span>
               {lists.some((l) => l.canEdit) && i.canEdit && !isDone(i) && (
-                <select className="hide-sm" aria-label={t("List of {0}", i.text)} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
+                <Choose className="hide-sm" aria-label={t("List of {0}", i.text)} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
                   <option value="">{t("General")}</option>{lists.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
+                </Choose>
               )}
               <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={t("Quantity of {0}", i.text)} disabled={!i.canEdit || isDone(i)}
                 onBlur={(e) => {

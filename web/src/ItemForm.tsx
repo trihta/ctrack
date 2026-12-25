@@ -69,7 +69,7 @@ export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; 
       </div>
       <details open={!!item?.currentValueMinor || undefined}>
         <summary className="muted">{t("More")}</summary>
-        <div className="fields" style={{ marginTop: 10 }}>
+        <div className="fields more">
           <Field label={t("Value, if known")}><input inputMode="decimal" value={f.worth} onChange={(e) => set({ worth: e.target.value })} placeholder={t("Appraisal")} /></Field>
           {f.worth.trim() && <Field label={t("Valuation date")}><input type="date" max={today()} value={f.worthOn} onChange={(e) => set({ worthOn: e.target.value })} /></Field>}
           <Field label={t("Category")}><input value={f.category} onChange={(e) => set({ category: e.target.value })} placeholder={t("property")} /></Field>

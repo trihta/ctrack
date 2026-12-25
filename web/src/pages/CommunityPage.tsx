@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useCostCentres } from "../costs";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -137,7 +138,7 @@ function People({ community, meId }: { community: Community; meId?: string }) {
             <span className="row">
               {admin && m.role !== "owner" && m.userId !== meId ? (
                 <>
-                  <select value={m.role} aria-label={t("Role of {0}", m.email)} style={{ width: "auto" }} onChange={(e) => setMemberRole.mutate({ userId: m.userId, role: e.target.value })}>
+                  <select className="fit" value={m.role} aria-label={t("Role of {0}", m.email)} onChange={(e) => setMemberRole.mutate({ userId: m.userId, role: e.target.value })}>
                     <option value="admin">{t("admin")}</option><option value="member">{t("member")}</option><option value="viewer">{t("viewer")}</option>
                   </select>
                   <button className="small danger" onClick={() => window.confirm(t("Remove {0} from {1}? Records shared by this member will no longer be available to the community.", m.name || m.email, community.name)) && remove.mutate(m.userId)}>{t("Remove")}</button>
@@ -240,10 +241,10 @@ function PassOn({ community, meId, onClose }: { community: Community; meId?: str
     }}>
       <div className="fields">
         <Field label={t("New owner")} wide>
-          <select value={heir} onChange={(e) => setHeir(e.target.value)} required>
+          <Choose value={heir} onChange={(e) => setHeir(e.target.value)} required>
             <option value="">{t("Select…")}</option>
             {others.map((m) => <option key={m.userId} value={m.userId}>{m.name || m.email}</option>)}
-          </select>
+          </Choose>
         </Field>
       </div>
       <p className="muted small">{t("You remain an administrator and can leave the community afterwards.")}</p>

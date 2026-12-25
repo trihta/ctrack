@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -123,10 +124,10 @@ const writable = (accounts: Account[]) => accounts.filter((a) => a.role !== "vie
 function AccountSelect({ label, value, onChange, accounts, empty }: { label: string; value: string; onChange: (v: string) => void; accounts: Account[]; empty?: string }) {
   return (
     <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value)} required={empty === undefined}>
+      <Choose value={value} onChange={(e) => onChange(e.target.value)} required={empty === undefined}>
         <option value="">{empty ?? t("Select…")}</option>
         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      </Choose>
     </Field>
   );
 }
@@ -134,10 +135,10 @@ function AccountSelect({ label, value, onChange, accounts, empty }: { label: str
 function CategorySelect({ value, onChange, categories }: { value: string; onChange: (v: string) => void; categories: Category[] }) {
   return (
     <Field label={t("Category")}>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Choose value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{t("None")}</option>
         {categories.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
-      </select>
+      </Choose>
     </Field>
   );
 }

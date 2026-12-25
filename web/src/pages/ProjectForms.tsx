@@ -168,7 +168,7 @@ export function LineForm({ line, project: p, sections, onClose }: { line: Projec
         <Field label={t("Unit")}><input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} placeholder={t("pcs, m², h")} /></Field>
         {line.offers.length === 0 && <Field label={t("Unit price")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("Not known")} /></Field>}
         {line.offers.length === 0 && <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>}
-        {sections.length > 1 && <Field label={t("Section")}><select value={section} onChange={(e) => setSection(e.target.value)}>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
+        {sections.length > 1 && <Field label={t("Section")}><Choose value={section} onChange={(e) => setSection(e.target.value)}>{sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Choose></Field>}
         <Field label={t("Contact")}><ContactInput value={contact} onChange={setContact} placeholder={t("Search or type a name")} /></Field>
         <Field label={t("Link")} wide><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("https://")} /></Field>
         <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
@@ -220,9 +220,9 @@ function NextSteps({ line, project: p }: { line: ProjectLine; project: Project }
         <details>
           <summary>{t("Add to another purchase list")}</summary>
           <div className="fields">
-            <Field label={t("Purchase list")}><select value={list} onChange={(e) => setList(e.target.value)}>
+            <Field label={t("Purchase list")}><Choose value={list} onChange={(e) => setList(e.target.value)}>
               <option value="">{t("General")}</option>{mine.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select></Field>
+            </Choose></Field>
             <button type="button" disabled={buy.isPending} onClick={() => buy.mutate({ listId: list || null })}>{t("Add to the list")}</button>
           </div>
           <ErrorText error={buy.error} />

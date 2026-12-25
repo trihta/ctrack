@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -139,9 +140,9 @@ function Spending({ project: p, lines, spending, canEdit, onAdd }: { project: Pr
                   <td className="nowrap">{date(s.occurredOn)}{s.occurredOn > today() && <div className="warn small">{t("Dated ahead")}</div>}</td>
                   <td>{s.detailsHidden ? <i className="muted">{tx("Private entry by {0}", s.recordedBy)}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
                   <td>{canEdit && s.mine ? (
-                    <select aria-label={t("Purpose of {0} of {1}", s.contact ?? t("the entry"), date(s.occurredOn))} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
+                    <Choose aria-label={t("Purpose of {0} of {1}", s.contact ?? t("the entry"), date(s.occurredOn))} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
                       <option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
-                    </select>
+                    </Choose>
                   ) : name(s.lineId) ?? <span className="muted">{t("Not in the estimate")}</span>}</td>
                   <td className="hide-sm">{s.account ?? "—"}</td>
                   <td className="num">{s.minor === null ? <span className="warn">{t("No exchange rate")}</span> : money(s.minor, p.currency)}{s.currency !== p.currency && <div className="muted small">{money(s.originalMinor, s.currency)}</div>}</td>

@@ -40,6 +40,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [plugins.md](plugins.md) | What a plugin is, its description, installing, rules | Anything about plugins; a new one | `plugins/`, `src/Ctrack.Plugins/` |
 | [bank-plugin.md](bank-plugin.md) | The bank through Enable Banking: where the keys are, the approval, reading | The bank plugin, `ctrack-bank` | `src/Ctrack.Banking/`, `src/Ctrack.Plugin.Bank/`, `src/Ctrack.BankAgent/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |
+| [design.md](design.md) | How it looks and what a page is made of: layout, colours, sizes, components, phone | Changing or adding any screen | web/src/styles.css, ui.tsx, panel.tsx, Choose.tsx |
 | [deployment.md](deployment.md) | The stack on the server and the workflows: CI, release, security-live, agent | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
 | [versions.md](versions.md) | Build numbers, which builds work together, publishing, what to do when an interface changes | Publishing anything; changing what the server and an agent say to each other, or how backups are made | `compatibility.json`, `src/Ctrack.Versions/`, `deploy/build-number.sh` |
 | [testing.md](testing.md) | Database privacy tests, in-memory HTTP tests, browser end-to-end tests, the attack suite | Writing or running tests | `tests/`, `web/e2e/`, `web/attack/` |

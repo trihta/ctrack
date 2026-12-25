@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { SourceLine } from "../sources";
 import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
@@ -48,7 +49,7 @@ export function Accounts() {
                       <span className="muted">{tx("{0}{1} · {2} · you are {3}", a.kind === "virtual" ? t("Envelope · ") : "", word(a.type), a.currency, word(a.role))}</span>
                     </span>
                     <span className="right">
-                      <span className="num" style={{ fontSize: 20 }}>{a.type === "loan" && a.balanceMinor < 0 ? <><Money minor={-a.balanceMinor} currency={a.currency} /><span className="muted">{" "}{t("owed")}</span></> : <Money minor={a.balanceMinor} currency={a.currency} />}</span>
+                      <span className="num figure">{a.type === "loan" && a.balanceMinor < 0 ? <><Money minor={-a.balanceMinor} currency={a.currency} /><span className="muted">{" "}{t("owed")}</span></> : <Money minor={a.balanceMinor} currency={a.currency} />}</span>
                       {a.laterMinor !== null && <><br /><span className="muted small"><Money minor={a.laterMinor} currency={a.currency} />{" "}{t("after entries dated ahead")}</span></>}
                     </span>
                   </div>
@@ -154,18 +155,18 @@ function NewAccount({ onClose }: { onClose: () => void }) {
       <div className="fields">
         <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Joint household")} /></Field>
         <Field label={t("Type")}>
-          <select value={type} onChange={(e) => setType(e.target.value)}>
+          <Choose value={type} onChange={(e) => setType(e.target.value)}>
             {["checking", "savings", "cash", "credit", "investment", "loan"].map((k) => <option key={k} value={k}>{word(k)}</option>)}
-          </select>
+          </Choose>
         </Field>
         <Field label={t("Currency")}><CurrencySelect value={currency} onChange={(c) => { setCurrency(c); setArrived(null); }} /></Field>
         <Field label={type === "loan" ? t("Outstanding amount") : t("Opening balance")}><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0,00" /></Field>
         {isLoan && <>
           <LoanInputs value={loan} onChange={setLoan} owedMinor={parseMoney(opening)} currency={currency} assetAsked={went === "seller"} />
-          <Field label={t("Use of the loan")} wide><select value={went} onChange={(e) => { setWent(e.target.value); setArrived(null); }}>
+          <Field label={t("Use of the loan")} wide><Choose value={went} onChange={(e) => { setWent(e.target.value); setArrived(null); }}>
             <option value="">{t("Existing loan")}</option><option value="seller">{t("Paid directly to the seller")}</option>
             {accounts.data?.filter((a) => a.role !== "viewer" && a.type !== "loan").map((a) => <option key={a.id} value={a.id}>{t("Into {0}", a.name)}</option>)}
-          </select></Field>
+          </Choose></Field>
           {went === "seller" && <AssetSelect label={t("Purchased asset")} value={loan.itemId} onChange={(itemId) => setLoan({ ...loan, itemId })} />}
           {into && <Field label={t("Date received")}><input type="date" value={arrivedOn} onChange={(e) => setArrivedOn(e.target.value)} /></Field>}
           {suggestion.needed && <Field label={t("Amount received in {0}", into?.currency)}><input inputMode="decimal" value={arrived ?? suggestion.text} onChange={(e) => setArrived(e.target.value)} /></Field>}

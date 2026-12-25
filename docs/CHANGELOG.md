@@ -4,6 +4,7 @@
 - Accounts, assets and cost centres that are no longer used can be deactivated and reactivated; their history is kept. An account without entries and an asset can also be deleted. An asset is retired as sold, or as given away, lost or scrapped.
 - Consumables: one line for each item, also when none is left. *Use* asks how much, and what is used up can go on the purchase list at the same time.
 - Purchase lists: notes, suggestions with the quantity in stock, and an offer to add what you bought to stock. Select a line to change it.
+- The same colours, sizes and drop-downs on every page (docs/design.md).
 - Long lists of choices, such as categories and currencies, can be searched by typing. The calendar has the same filters as other pages.
 - Documents have a section of their own on accounts, assets and projects. *Profile and data*, with resetting and deleting, is also under Settings.
 - A deleted forecast, project or cost centre disappears from its list at once.

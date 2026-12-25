@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -71,13 +72,13 @@ export function Analytics() {
             </div>
           )}
           <div className="fields analytics-menus">
-            <Field label={t("Period")}><select value={look.period} onChange={(e) => set({ period: e.target.value as Look["period"], from, to, step: "auto" })}>
+            <Field label={t("Period")}><Choose value={look.period} onChange={(e) => set({ period: e.target.value as Look["period"], from, to, step: "auto" })}>
               <option value="month">{t("This month")}</option>{["3", "6", "12"].map((n) => <option key={n} value={n}>{t("Last {0} months", n)}</option>)}<option value="year">{t("This year")}</option><option value="own">{t("Custom")}</option>
-            </select></Field>
+            </Choose></Field>
             {look.period === "own" && <Field label={t("From")}><input type="date" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value, to })} /></Field>}
             {look.period === "own" && <Field label={t("To")}><input type="date" value={to} min={from} max={today()} onChange={(e) => e.target.value && set({ from, to: e.target.value })} /></Field>}
-            <Field label={t("Group by")}><select value={look.by} onChange={(e) => set({ by: e.target.value as Group })}>{groups.map((g) => <option key={g} value={g}>{groupName[g]}</option>)}</select></Field>
-            <Field label={t("Interval")}><select value={look.step} onChange={(e) => set({ step: e.target.value as Look["step"] })}>{Object.entries(stepName).map(([s, name]) => <option key={s} value={s}>{name}</option>)}</select></Field>
+            <Field label={t("Group by")}><Choose value={look.by} onChange={(e) => set({ by: e.target.value as Group })}>{groups.map((g) => <option key={g} value={g}>{groupName[g]}</option>)}</Choose></Field>
+            <Field label={t("Interval")}><Choose value={look.step} onChange={(e) => set({ step: e.target.value as Look["step"] })}>{Object.entries(stepName).map(([s, name]) => <option key={s} value={s}>{name}</option>)}</Choose></Field>
             <Field label={t("Compare with")}><select value={look.compare} onChange={(e) => set({ compare: e.target.value as Look["compare"] })}>
               <option value="previous">{t("Previous period")}</option><option value="year">{t("Same period last year")}</option><option value="">{t("No comparison")}</option>
             </select></Field>
