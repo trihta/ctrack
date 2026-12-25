@@ -158,6 +158,7 @@ public static class ExportEndpoints
         ("forecast_accounts", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
         ("forecast_rows", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
         ("cost_centres", "own(x)"),
+        ("analytics_views", "x.owner_id = @me"),
         ("cost_centre_entries", "exists (select 1 from app.cost_centres c where c.id = x.centre_id and own(c))"),
         ("loan_terms", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("loan_rates", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
