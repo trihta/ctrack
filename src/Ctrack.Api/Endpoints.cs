@@ -53,6 +53,7 @@ public static class Endpoints
         app.MapDocumentEndpoints();
         app.MapForecastEndpoints();
         app.MapCostCentreEndpoints();
+        app.MapAnalyticsEndpoints();
         app.MapLoanEndpoints();
 
         app.MapGet("/health", async (NpgsqlDataSource data) =>

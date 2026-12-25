@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Analytics (Overview > Analytics): income and expenses over time, by category, shop, account, person, cost centre or project, with the largest changes compared with the previous period or last year. Select a bar or a name to go into detail. A query line with suggestions filters by several criteria at once, e.g. `category:Groceries amount:>50`. Views can be saved, and the result exported to Excel or CSV.
 - The wording of the whole app, the admin console and the bank plugin has been revised in English and Slovenian: neutral, consistent terms. Several buttons have new names, e.g. "Update now", "Disconnect", "Create code". Messages about signing in are now translated into Slovenian.
 - Cost centres (Finance > Cost centres): what something costs, such as the household or the car, whoever paid and from whichever account. By month, by category and by who paid. Choose it on an entry or a receipt, split a receipt among several, or add many payments at once. No money moves.
 - Bank, the first real plugin: reads your bank accounts through Enable Banking twice a day and enters what is booked. Each real account is bound to one here, the bank's balance stands beside it, and what you entered yourself is recognised. You choose where the key to your bank is: on your own computer with the small program Agent - Bank, so that nobody else can ever get at it, or in a closed container on the server, which also reads while your computer is off.
