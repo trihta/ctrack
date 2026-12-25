@@ -350,7 +350,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     <PanelForm title={t("New entry")} onSubmit={submit} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error}>
         <div className="seg" role="group" aria-label={t("Kind")}>
           {(["expense", "income", "transfer"] as const).map((k) => (
-            <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k[0].toUpperCase() + k.slice(1)}</button>
+            <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k === "expense" ? t("Expense") : k === "income" ? t("Income") : t("Transfer")}</button>
           ))}
         </div>
       {account.source && <p className="muted small">{t("The payments of this account come from the bank. Enter here only what it can't know or hasn't booked yet; it is recognised later.")}</p>}

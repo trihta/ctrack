@@ -19,6 +19,7 @@ Last updated: 2026-12-22
 - Imports (`imports`, `import_rows`, `bank_refs`, `import_memory`): import-export.md.
 - Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
 - Loans (`loan_terms`, `loan_rates`, `loan_payments`): loans.md.
+- Cost centres (`cost_centres`, `cost_centre_entries`): cost-centres.md. They hold no money.
 - Forecasts (`forecasts`, `forecast_accounts`, `forecast_rows`): forecasts.md. `categories.monthly_budget_minor` is only read to start one.
 - `system_settings`: one row of defaults for everyone, changed by the admin, readable by every user (so never a secret). `user_preferences` holds each user's own; null there follows the system.
 - `entry_details`: card, category, payee, note, tags, `classified_by` (user/rule/model). Hidden by RLS when the viewer may not see details.
