@@ -15,7 +15,7 @@ ARG CTRACK_NEWEST_BANK_AGENT=
 RUN dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release -o /out /p:UseAppHost=false "/p:CtrackBuild=${CTRACK_BUILD}" "/p:CtrackBuildDate=${CTRACK_BUILD_DATE}" \
       "/p:CtrackNewestOcrAgent=${CTRACK_NEWEST_OCR_AGENT}" "/p:CtrackNewestBackupAgent=${CTRACK_NEWEST_BACKUP_AGENT}" "/p:CtrackNewestBankAgent=${CTRACK_NEWEST_BANK_AGENT}"
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 ARG PROJECT
 ENV CTRACK_ENTRY="${PROJECT}.dll" \
     ASPNETCORE_URLS=http://+:8080 \
