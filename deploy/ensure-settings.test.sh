@@ -45,6 +45,11 @@ run; [ "$(key)" = "$first" ] || fail "the key was changed"
 [ "$(stat -c %a secrets) $(stat -c %a secrets/plugin-bank.key)" = "700 644" ] || fail "rights of the plugin's key"
 if grep -Fq "$(cat secrets/plugin-bank.key)" said .env; then fail "the plugin's key is somewhere else too"; fi
 bank=$(cat secrets/plugin-bank.key); run; [ "$(cat secrets/plugin-bank.key)" = "$bank" ] || fail "the plugin's key was changed"
+# Gone while what it protects is there: said, and not replaced by one that opens nothing.
+mv secrets/plugin-bank.key old.key
+if run VOLUMES="pgdata files plugin-bank"; then fail "a lost key was replaced without a word"; fi
+grep -q "Restore it" said && [ ! -e secrets/plugin-bank.key ] || fail "nothing said about the lost key"
+mv old.key secrets/plugin-bank.key
 
 # The keys for signing in: a pair that fits together, and none of them is ever changed or printed.
 value() { sed -n "s/^$1=//p" .env; }

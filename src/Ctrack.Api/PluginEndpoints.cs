@@ -42,13 +42,18 @@ public static class PluginEndpoints
         return [.. rows.Where(r => Plugin.Find((string)r["plugin"]!) is not null).Select(r => (Plugin.Find((string)r["plugin"]!)!, new PluginSeat(me, false, new Storage((Guid)r["box"]!, (byte[])r["part"]!))))];
     }
 
-    /// <summary>Has the plugins end what they started, such as approvals at a bank, and delete the boxes. If that doesn't work now, what is left can't be opened.</summary>
-    internal static async Task EndAsync(PluginClient plugins, List<(Plugin Plugin, PluginSeat Seat)> taken)
+    /// <summary>
+    /// Has the plugins end what they started, such as approvals at a bank, and delete the boxes. If that doesn't work now, what is left can't be opened.
+    /// Returns what the person should know about it.
+    /// </summary>
+    internal static async Task<string?> EndAsync(PluginClient plugins, List<(Plugin Plugin, PluginSeat Seat)> taken, string language = "en")
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        string? say = null;
         foreach (var (p, seat) in taken)
-            try { await plugins.AskAsync(p, seat, new Ask(p.Pages.FirstOrDefault()?.Id ?? "main", "en", DateOnly.FromDateTime(DateTime.UtcNow), true, [], End: true), limit.Token); }
-            catch (Exception e) when (e is PluginAnswerException or OperationCanceledException) { /* see above */ }
+            try { say = (await plugins.AskAsync(p, seat, new Ask(p.Pages.FirstOrDefault()?.Id ?? "main", language, DateOnly.FromDateTime(DateTime.UtcNow), true, [], End: true), limit.Token)).Problem ?? say; }
+            catch (Exception e) when (e is PluginAnswerException or OperationCanceledException) { say = "Your data was deleted here. The plugin could not be reached, so approvals given elsewhere may remain valid until they expire."; }
+        return say;
     }
 
     public static void MapPluginEndpoints(this WebApplication app)
@@ -106,20 +111,21 @@ public static class PluginEndpoints
         })));
 
         // All of one's own with this plugin. What it entered into accounts stays.
-        api.MapDelete("/{id}/data", (string id, HttpContext ctx, Db db, PluginClient plugins) => Endpoints.Guard(async () =>
+        api.MapDelete("/{id}/data", (string id, string? language, HttpContext ctx, Db db, PluginClient plugins) => Endpoints.Guard(async () =>
         {
             if (Plugin.Find(id) is null) return Results.NotFound();
             var me = ctx.User.UserId();
-            var taken = await db.AsUserAsync(me, async (c, t) =>
+            var (taken, computer) = await db.AsUserAsync(me, async (c, t) =>
             {
+                var own = await Cmd(c, t, "select 1 from app.plugin_computers where plugin = @id and user_id = app.current_user_id() and paired_at is not null").P("id", id, NpgsqlDbType.Text).ExecuteScalarAsync() is not null;
                 foreach (var what in new[] { "delete from app.integration_connections where plugin = @id and user_id = app.current_user_id()", "delete from app.plugin_records where plugin = @id and owner_id = app.current_user_id()",
                     "delete from app.plugin_people where plugin = @id and user_id = app.current_user_id()" })
                     await Cmd(c, t, what).P("id", id, NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 await Audit.WriteAsync(c, t, "user", me.ToString(), "plugin.remove", id);
-                return await TakeAsync(c, t, me, id);
+                return (await TakeAsync(c, t, me, id), own);
             });
-            await EndAsync(plugins, taken);
-            return Results.NoContent();
+            // The program on a computer keeps what it has until the person deletes it there: nobody else can.
+            return Results.Ok(new { say = await EndAsync(plugins, taken, language is "sl" ? "sl" : "en"), command = computer ? $"ctrack-{id} forget" : null });
         }));
 
         // The code is for the program there, which makes what it keeps itself.

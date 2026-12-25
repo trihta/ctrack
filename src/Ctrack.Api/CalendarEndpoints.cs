@@ -123,7 +123,7 @@ public static class CalendarEndpoints
             Line($"DTSTAMP:{now:yyyyMMdd'T'HHmmss'Z'}");
             Line($"DTSTART;VALUE=DATE:{on:yyyyMMdd}");
             Line($"DTEND;VALUE=DATE:{on.AddDays(1):yyyyMMdd}");
-            Line($"SUMMARY:{Escape($"{word}: {e["title"]}{amount}")}");
+            Line($"SUMMARY:{Escape(kind == "source" ? word : $"{word}: {e["title"]}{amount}") /* not at which bank: other services read this */}");
             Line("TRANSP:TRANSPARENT");
             Line("END:VEVENT");
         }

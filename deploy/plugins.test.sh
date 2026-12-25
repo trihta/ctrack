@@ -41,6 +41,7 @@ mkdir "$t/bin" "$t/stack"; cp "$here/start-stack.sh" "$t/stack/"
 cat > "$t/bin/docker" <<'X'
 #!/usr/bin/env bash
 echo "$*" >> "$LOG"
+if [ -n "${BROKEN:-}" ] && [[ "$*" == *"$BROKEN"* ]]; then exit 1; fi
 case "$*" in
   *"ps --services"*) printf '%s\n' api $RUNNING ;;
   *"config --services"*) printf '%s\n' api worker $KNOWN ;;
@@ -52,5 +53,8 @@ run RUNNING="plugin-a plugin-old" KNOWN="plugin-a plugin-b"
 grep -Fxq "compose --profile plugins pull" "$LOG" && grep -Fxq "compose up -d --remove-orphans" "$LOG" || fail "the core"
 grep -Fxq "compose --profile plugins up -d --no-start --no-deps plugin-a plugin-b" "$LOG" || fail "all of them are put there: $(cat "$LOG")"
 [ "$(grep -c ' start ' "$LOG")" = 1 ] && grep -Fxq "compose --profile plugins start plugin-a" "$LOG" || fail "only what ran is started: $(cat "$LOG")"
+for broken in "ps --services" "config --services"; do
+  if env BROKEN="$broken" RUNNING=plugin-a KNOWN=plugin-a bash "$t/stack/start-stack.sh" > /dev/null 2>&1; then fail "a good release although Docker failed at: $broken"; fi
+done
 run RUNNING= KNOWN=; if grep -Eq "no-start| start " "$LOG"; then fail "nothing to do without plugins"; fi
 echo ok

@@ -42,7 +42,7 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
     private sealed record Money(string? Currency, string? Amount);
     private sealed record Party(string? Name);
     private sealed record Balances([property: JsonPropertyName("balances")] List<BalanceRow?>? List);
-    private sealed record BalanceRow(Money? BalanceAmount, string? BalanceType);
+    private sealed record BalanceRow(Money? BalanceAmount, string? BalanceType, DateOnly? ReferenceDate = null);
 
     private static readonly JsonSerializerOptions Snake = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
@@ -91,22 +91,28 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
         }).DistinctBy(a => a.Ref)];
     }
 
-    /// <summary>Ends the access at the bank too. It ends by itself anyway, so a failure is no reason to stop.</summary>
-    public async Task EndAsync(Contents c, string session)
+    /// <summary>Ends the access at the bank too. It ends by itself anyway, so a failure is no reason to stop. False: it isn't known to have ended.</summary>
+    public async Task<bool> EndAsync(Contents c, string session)
     {
-        try { await SendAsync<JsonElement>(c, HttpMethod.Delete, $"/sessions/{Uri.EscapeDataString(session)}"); }
-        catch (BankException e) { log($"An approval could not be ended at the service: {e.Reason}"); }
+        try { await SendAsync<JsonElement>(c, HttpMethod.Delete, $"/sessions/{Uri.EscapeDataString(session)}"); return true; }
+        catch (BankException e) when (e.Reason == BankException.Expired) { return true; }
+        catch (BankException e) { log($"An approval could not be ended at the service: {e.Reason}"); return false; }
     }
 
-    /// <summary>What the bank has booked; expected amounts are left out, because they change and come back under other names.</summary>
-    public async Task<Balance?> BalanceAsync(Contents c, LinkedAccount a)
+    /// <summary>
+    /// What the bank has booked, and until which day. Nothing else: an available or expected amount has card payments in it that aren't among the lines
+    /// yet, so the opening balance would be set wrongly. ISO 20022: ITBD is booked up to now, CLBD at the end of a day.
+    /// </summary>
+    /// <param name="newest">The day of the newest line that was read.</param>
+    public async Task<Balance?> BalanceAsync(Contents c, LinkedAccount a, DateOnly? newest)
     {
         var rows = (await SendAsync<Balances>(c, HttpMethod.Get, $"/accounts/{Uri.EscapeDataString(a.Uid)}/balances")).List ?? [];
-        // ISO 20022: booked now, booked at the end of the last day, and only then what is available.
-        foreach (var type in new[] { "ITBD", "CLBD", "XPCD", "ITAV", "CLAV" })
-            if (rows.FirstOrDefault(r => r?.BalanceType == type && r.BalanceAmount is { Amount: not null, Currency.Length: 3 }) is { } row)
-                return Minor(row.BalanceAmount!.Amount!) is { } minor ? new Balance(minor, row.BalanceAmount.Currency!) : null;
-        return null;
+        BalanceRow? Of(string type) => rows.Where(r => r?.BalanceType == type && r.BalanceAmount is { Amount: not null, Currency.Length: 3 }).MaxBy(r => r!.ReferenceDate);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        // Where the bank's day has begun already, its lines tell.
+        var now = newest > today ? newest.Value : today;
+        if ((Of("ITBD") ?? Of("CLBD")) is not { } row || Minor(row.BalanceAmount!.Amount!) is not { } minor) return null;
+        return new Balance(minor, row.BalanceAmount.Currency!, row.BalanceType == "CLBD" && row.ReferenceDate is { } day ? day : now);
     }
 
     public async Task<List<Line>> LinesAsync(Contents c, LinkedAccount a, DateOnly from)
@@ -147,8 +153,9 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
         var size = Math.Abs(minor);
         var says = "~" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", on.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), size, currency, arrived, name, iban, about))))[..32];
         var id = t.EntryReference is { Length: > 0 and <= 200 } own ? own : says;
-        // Some banks give one reference to several lines, such as a payment and its fee.
-        if (seen.ContainsKey(id) && id != says) id = $"{id[..Math.Min(id.Length, 150)]}{says}";
+        // Some banks give one reference to several lines, such as a payment and its fee, in any order and not always at once. So the name always says
+        // which of them it is.
+        if (id != says) id = $"{id[..Math.Min(id.Length, 150)]}~{(arrived ? "+" : "-")}{size}{currency}";
         var n = seen[id] = seen.GetValueOrDefault(id) + 1;
         return new Line(n == 1 ? id : $"{id}#{n}", on, size, currency, arrived, name, iban, about);
     }

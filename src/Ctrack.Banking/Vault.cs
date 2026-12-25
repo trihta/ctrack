@@ -40,6 +40,7 @@ public sealed class Contents
 
 /// <summary>There is no such box, or this part doesn't open it. Which of the two isn't said.</summary>
 public sealed class NoBoxException : Exception;
+public sealed class BoxThereException() : Exception("There is such a box already");
 
 /// <summary>
 /// The keys to people's banks, one sealed file per person. A file opens only with two things together: the server's bank key, a file that
@@ -73,15 +74,24 @@ public sealed class Vault
     /// <summary>A new box. The number comes from cTrack; one that is taken already is not written over.</summary>
     public async Task CreateAsync(Guid id, byte[] part, Contents contents)
     {
-        if (File.Exists(PathOf(id))) throw new InvalidOperationException("There is such a box already");
-        if (Directory.EnumerateFiles(_folder).Count() >= MostFiles) throw new InvalidOperationException("Too many boxes");
-        await WriteAsync(id, part, contents);
+        var gate = GateOf(id);
+        await gate.WaitAsync();
+        try
+        {
+            if (File.Exists(PathOf(id))) throw new BoxThereException();
+            if (Directory.EnumerateFiles(_folder).Count() >= MostFiles) throw new InvalidOperationException("Too many boxes");
+            await WriteAsync(id, part, contents);
+        }
+        finally { gate.Release(); }
     }
+
+    /// <summary>One at a time per box, whatever is done with it: two keys made at once would write over each other.</summary>
+    private SemaphoreSlim GateOf(Guid id) => _locks[(id.GetHashCode() & int.MaxValue) % _locks.Length];
 
     /// <summary>Opens a box for the time of <paramref name="work"/>, one at a time per person, and wipes the key afterwards. Saved when the answer says so.</summary>
     public async Task<T> UseAsync<T>(Guid id, byte[] part, Func<Contents, Task<(T Answer, bool Save)>> work)
     {
-        var gate = _locks[(id.GetHashCode() & int.MaxValue) % _locks.Length];
+        var gate = GateOf(id);
         await gate.WaitAsync();
         try
         {
@@ -100,8 +110,15 @@ public sealed class Vault
     /// <summary>Only with the part: whoever reaches this container can't destroy other people's access.</summary>
     public async Task DeleteAsync(Guid id, byte[] part)
     {
-        CryptographicOperations.ZeroMemory((await ReadAsync(id, part)).PrivateKey);
-        File.Delete(PathOf(id));
+        var gate = GateOf(id);
+        await gate.WaitAsync();
+        try
+        {
+            CryptographicOperations.ZeroMemory((await ReadAsync(id, part)).PrivateKey);
+            File.Delete(PathOf(id));
+            File.Delete(PathOf(id) + ".new");
+        }
+        finally { gate.Release(); }
     }
 
     public bool Has(Guid id) => File.Exists(PathOf(id));

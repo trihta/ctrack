@@ -43,7 +43,7 @@ try
     }
 }
 catch (OperationCanceledException) when (cts.IsCancellationRequested) { return 0; }
-catch (DisconnectedException) { Startup.Uninstall(); return 3; }
+catch (DisconnectedException e) { Startup.Uninstall(); Console.Error.WriteLine($"{e.Message} The key was kept. To connect again: ctrack-bank pair, with a new code. To delete the key: ctrack-bank forget."); return 3; }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or WrongBuildException) { Console.Error.WriteLine(e.Message); return 1; }
 
 async Task<int> PairAsync()
@@ -52,8 +52,7 @@ async Task<int> PairAsync()
     if (ServerAddress.Problem(argList[1]) is { } problem) { Console.Error.WriteLine(problem); return 2; }
     // Root's files could not be read by the person, and the administrator is not the person.
     if (!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess) { Console.Error.WriteLine("Run this without sudo, as yourself."); return 2; }
-    if (home.Paired) { Console.Error.WriteLine("This computer is paired already. To start again: remove your data of the plugin Bank in cTrack, then `ctrack-bank forget`."); return 2; }
-    Console.WriteLine("Making your key. This takes a few seconds.");
+    Console.WriteLine(home.Paired ? "Connecting with the key that is on this computer." : "Making your key. This takes a few seconds.");
     var server = ServerAddress.Clean(argList[1]);
     using var client = BankClient.For(server, null);
     await Runner.PairAsync(client, home, server, argList[2], name ?? Environment.MachineName, cts.Token);
@@ -76,10 +75,11 @@ int Start(string? how)
 async Task<int> ForgetAsync()
 {
     using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
-    if (held is null) { Console.Error.WriteLine("Stop the running program first (or remove your data of the plugin in cTrack: then it does this by itself)."); return 4; }
+    if (held is null) { Console.Error.WriteLine("The program is running. Remove your data of the plugin Bank in cTrack, or stop the program, then try again."); return 4; }
     Pairing? p = null;
     try { p = home.Load(); } catch (InvalidOperationException) { /* it can't be opened: then it can only be deleted */ }
-    if (p is not null) await Runner.PluginOf(home, p, EnableBanking.Way(), _ => { }).EndAsync(new Storage(p.Box, p.Part));
+    if (p is not null && await Runner.PluginOf(home, p, EnableBanking.Way(), _ => { }).EndAsync(new Storage(p.Box, p.Part)) is false)
+        Console.WriteLine("The end of the approval could not be confirmed. It ends on its expiry date. To end it now, delete the application in your Enable Banking account.");
     home.Forget();
     Startup.Uninstall();
     Console.WriteLine("The key is deleted. Your entries in cTrack stay.");
@@ -94,6 +94,6 @@ async Task<int> RunAsync()
     if (held is null) { Console.Error.WriteLine("It runs already."); return 4; }
     log.WriteLine($"cTrack Agent - Bank, {Build.Name(Build.Text)}, for {p.Server}");
     using var client = BankClient.For(p.Server, p.Token);
-    try { await new Runner(client, home, p, Runner.PluginOf(home, p, EnableBanking.Way(), log.WriteLine), log).RunAsync(cts.Token); return 0; }
+    try { await new Runner(client, Runner.PluginOf(home, p, EnableBanking.Way(), log.WriteLine), log).RunAsync(cts.Token); return 0; }
     catch (Exception e) when (e is not (OperationCanceledException or DisconnectedException)) { log.WriteLine($"Stopped: {e.GetType().Name}"); throw; }
 }

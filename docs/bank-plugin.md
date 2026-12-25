@@ -30,7 +30,7 @@ Everybody has a key and an Enable Banking account of their own. Its free mode ("
 - *Remove my data*, *Reset my data* and *Delete account* take the person's part away first, so the box is noise at once, then end the approvals at the bank and delete the file.
 - Logs hold a status and Enable Banking's error code, never their text, which can name people.
 
-After a break-in: `rm /opt/ctrack/secrets/plugin-bank.key && bash ensure-settings.sh && docker compose --profile plugins up -d --force-recreate plugin-bank`. All boxes are noise then; everybody deletes their application at Enable Banking, removes their data of the plugin and sets it up again.
+After a break-in: `docker compose --profile plugins rm -sf plugin-bank && docker volume rm ctrack_plugin-bank && rm secrets/plugin-bank.key`, then `bash ensure-settings.sh && docker compose --profile plugins up -d plugin-bank`. All boxes are gone then; everybody deletes their application at Enable Banking, removes their data of the plugin and sets it up again.
 
 ## On one's own computer
 

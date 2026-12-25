@@ -19,7 +19,7 @@ public static class LedgerImport
 {
     private static readonly JsonSerializerOptions Camel = new(JsonSerializerDefaults.Web);
 
-    public static async Task<List<Found>> MatchAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<MatchRow> rows, CancellationToken ct = default)
+    public static async Task<List<Found>> MatchAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<MatchRow> rows, CancellationToken ct = default, IReadOnlySet<Guid>? takenBefore = null)
     {
         if (rows.Count == 0) return [];
         var accounts = rows.Select(r => r.Account).Distinct().ToArray();
@@ -42,7 +42,7 @@ public static class LedgerImport
             while (await r.ReadAsync(ct))
                 candidates.Add(new(r.GetGuid(0), r.GetGuid(1), r.GetFieldValue<DateOnly>(2), r.GetInt64(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5), r.GetBoolean(6)));
         }
-        return BankMatch.Find(rows, known, candidates, await IbansAsync(conn, tx, ct));
+        return BankMatch.Find(rows, known, candidates, await IbansAsync(conn, tx, ct), takenBefore);
     }
 
     private static void Days(NpgsqlCommand cmd, Guid[] accounts, DateOnly from, DateOnly to)

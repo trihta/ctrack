@@ -84,7 +84,9 @@ public sealed record Source(string Ref, string Name, string? Number = null, stri
 /// <param name="Minor">In cents, above zero.</param>
 /// <param name="In">Whether the money arrived.</param>
 public sealed record Line(string Id, DateOnly On, long Minor, string Currency, bool In, string? Name = null, string? Iban = null, string? Text = null);
-public sealed record Balance(long Minor, string Currency);
+/// <summary>Only what is booked: expected or available amounts would make the ledger wrong.</summary>
+/// <param name="On">The last day whose payments are in it.</param>
+public sealed record Balance(long Minor, string Currency, DateOnly On);
 
 /// <summary>What a plugin does. It gets everything it needs with the question and keeps nothing between two of them, apart from storage of its own.</summary>
 public interface IPlugin
@@ -138,9 +140,9 @@ public static partial class Check
         if (a.Page is not null) return "a page where a deed was asked for";
         if (a.Go is not null && !MayLink(p, a.Go)) return "a way to somewhere it doesn't name";
         if (a.Problem is not null && (a.Put is { Count: > 0 } || a.Delete is { Count: > 0 })) return "a problem and a change";
-        if (a.Put?.Count > MostPut || a.Delete?.Count > MostPut) return "too many records at once";
-        if (a.Delete?.Any(d => !Name.IsMatch(d.Kind) || !Key.IsMatch(d.Key)) == true) return "a record's name";
         var kinds = p.Pages.SelectMany(x => x.Kinds).ToHashSet();
+        if (a.Put?.Count > MostPut || a.Delete?.Count > MostPut) return "too many records at once";
+        if (a.Delete?.Any(d => !Key.IsMatch(d.Key) || !(kinds.Contains(d.Kind) || d.Kind == Record.DateKind && p.May.Contains("add:dates"))) == true) return "a record's name";
         foreach (var r in a.Put ?? [])
         {
             if (!Key.IsMatch(r.Key)) return "a record's key";
@@ -165,7 +167,7 @@ public static partial class Check
         if (lines.Any(l => Bad(l.Id, 300) || l.Minor is <= 0 or > 100_000_000_000_000 || l.Currency.Length != 3 || l.On.Year is < 1990 or > 2200 || Long(l.Name, 300) || Long(l.Iban, 34) || Long(l.Text, 2000)
             || new[] { l.Id, l.Name, l.Iban, l.Text }.Any(x => x?.Contains('\0') == true))) return "a line";
         if (lines.Select(l => l.Id).Distinct().Count() != lines.Count) return "two lines of one name";
-        return a.Balance is { Currency.Length: not 3 } ? "a balance" : null;
+        return a.Balance is { } b && (b.Currency.Length != 3 || b.On.Year is < 1990 or > 2200) ? "a balance" : null;
     }
 
     private static bool Bad(string? s, int most) => string.IsNullOrWhiteSpace(s) || s.Length > most;
