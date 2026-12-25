@@ -5,7 +5,7 @@ export interface Module { name: string; icon: IconName; sections: [path: string,
 
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 export const modules: Module[] = [
-  { name: t("Overview"), icon: "overview", sections: [["/", t("Overview")]] },
+  { name: t("Overview"), icon: "overview", sections: [["/", t("Overview")], ["/calendar", t("Calendar")]] },
   { name: t("Finance"), icon: "money", sections: [["/ledger", t("Ledger")], ["/planned", t("Planned")], ["/forecasts", t("Forecasts")], ["/accounts", t("Accounts")]] },
   { name: t("Receipts"), icon: "receipts", sections: [["/receipts", t("Receipts")]] },
   { name: t("Inventory"), icon: "inventory", sections: [["/inventory", t("Assets")], ["/consumables", t("Consumables")], ["/shopping", t("Purchase lists")]] },
@@ -19,8 +19,9 @@ export const modules: Module[] = [
 export interface Place { path: string; name: string; short: string; icon: IconName }
 export const places: Place[] = [
   { path: "/", name: t("Overview"), short: t("Overview"), icon: "overview" },
+  { path: "/calendar", name: t("Calendar"), short: t("Calendar"), icon: "calendar" },
   { path: "/ledger", name: t("Ledger"), short: t("Ledger"), icon: "money" },
-  { path: "/planned", name: t("Planned"), short: t("Planned"), icon: "calendar" },
+  { path: "/planned", name: t("Planned"), short: t("Planned"), icon: "clock" },
   { path: "/forecasts", name: t("Forecasts"), short: t("Forecasts"), icon: "trend" },
   { path: "/accounts", name: t("Accounts"), short: t("Accounts"), icon: "wallet" },
   { path: "/receipts", name: t("Receipts"), short: t("Receipts#short"), icon: "receipts" },

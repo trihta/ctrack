@@ -164,6 +164,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row.end { justify-content: flex-end; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.stack > .f { flex: none; }
 .list > * { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .list > *:last-child { border-bottom: 0; }
 .muted { color: var(--muted); font-size: 14px; }
@@ -474,3 +475,33 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 
 /* On phones the line for adding stays in sight above the bar at the bottom. */
 @media (max-width: 800px) { .addline { bottom: calc(57px + env(safe-area-inset-bottom)); } }
+
+/* Calendar */
+.calfilter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.calfilter select { width: auto; max-width: 100%; }
+.calkind { display: inline-flex; align-items: center; gap: 6px; }
+.calkind::before, .caldates .dot { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
+.calkind[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.calkind[aria-pressed="false"]::before { background: var(--edge); }
+.payments { --dot: var(--green); --tint: var(--green-soft); }
+.documents { --dot: #2f5fb3; --tint: #e9effa; }
+.warranties { --dot: #7a4fb0; --tint: #f1ebf9; }
+.food { --dot: #b06a00; --tint: #fff3dc; }
+.projects { --dot: #b1366f; --tint: #fbeaf2; }
+.calendar { table-layout: fixed; width: 100%; border: 1px solid var(--line); border-collapse: collapse; }
+.calendar th { text-align: left; padding: 6px 8px; }
+.calendar td { padding: 0; border: 1px solid var(--line); vertical-align: top; height: 104px; }
+.calendar td.out { background: var(--paper); }
+.calendar td.out .calday { color: var(--muted); }
+.calendar td.selected { outline: 2px solid var(--green); outline-offset: -2px; }
+.calday { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; width: 100%; height: 100%; min-height: 104px; padding: 6px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.calday .no { align-self: flex-start; min-width: 24px; height: 24px; line-height: 24px; text-align: center; font-size: 13px; border-radius: 12px; }
+.today .calday .no { background: var(--green); color: #fff; font-weight: 600; }
+.calitem { font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 4px; background: var(--tint); border-left: 3px solid var(--dot); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caldays section { margin-bottom: 18px; }
+.caldays h2 { font-size: 15px; margin: 0 0 4px; }
+.caldays h2::first-letter { text-transform: uppercase; }
+.caldates { list-style: none; margin: 0; padding: 0; }
+.caldates li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.caldates .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.checks { border: 0; margin: 0; padding: 0; }
