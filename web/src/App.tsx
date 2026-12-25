@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { api, ApiError, type Me, type Preferences } from "./api";
 import { setFormats } from "./format";
+import { follow } from "./languages";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
 import { Backups } from "./pages/Backups";
@@ -31,6 +32,7 @@ import { Shopping } from "./pages/Shopping";
 import { Welcome } from "./pages/Welcome";
 import { Shell } from "./Shell";
 import { Loading } from "./ui";
+import { t } from "./t";
 
 /** A link from an invitation is for whoever has it, signed in or not. */
 export function App() {
@@ -57,6 +59,8 @@ function SignedIn() {
 
   const prefs = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences"), enabled: !!me.data });
   setFormats(prefs.data?.locale, prefs.data?.defaultCurrency);
+  const chosen = prefs.data?.language;
+  useEffect(() => { if (chosen) follow(chosen); }, [chosen]);
 
   const out = is401(me.error);
   // A file shown over the page isn't inside it and would stay in view.
@@ -64,13 +68,13 @@ function SignedIn() {
 
   if (me.isLoading || prefs.isLoading) return <div className="page"><Loading /></div>;
   if (other) return null;
-  if (!me.data) return out ? <Login onHold={setHeld} /> : <div className="page"><p className="error">The server is not reachable. This page tries again by itself.</p></div>;
+  if (!me.data) return out ? <Login onHold={setHeld} /> : <div className="page"><p className="error">{t("The server is not reachable. This page tries again by itself.")}</p></div>;
 
   // Signed out in the middle of something: the page is only hidden, so that what was typed is still there after signing in again.
   return (
     <>
       {out && <Login resume onHold={setHeld} />}
-      {me.error && !out && <p className="card error offline" role="status">The server is not reachable. What you typed is still here; cTrack goes on as soon as it answers.</p>}
+      {me.error && !out && <p className="card error offline" role="status">{t("The server is not reachable. What you typed is still here; {app} goes on as soon as it answers.")}</p>}
       <div hidden={out}>{pathname === "/scan" ? !out && <Scan /> /* the camera takes the whole screen */ : <Pages me={me.data} />}</div>
     </>
   );
@@ -112,7 +116,7 @@ function Pages({ me }: { me: Me }) {
         {/* Addresses from before the new layout. */}
         <Route path="/pantry" element={<Navigate to="/consumables" replace />} />
         <Route path="/agents" element={<Navigate to="/settings/receipts" replace />} />
-        <Route path="*" element={<main className="page"><h1>Not found</h1></main>} />
+        <Route path="*" element={<main className="page"><h1>{t("Not found")}</h1></main>} />
       </Routes>
     </Shell>
   );

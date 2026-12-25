@@ -8,7 +8,7 @@ public sealed record UserRow(Guid Id, string Email, string Name, string Status, 
 public sealed record CountRow(string Key, long Count);
 public sealed record CurrencyRow(string Code, string Name);
 /// <summary>What users start with; each user can choose otherwise. Visibility: by_account, account or amount_only. Locale: "browser" or like sl-SI.</summary>
-public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibility, bool LedgerShowsAll, string Locale);
+public sealed record SystemSettings(string DefaultCurrency, string DefaultVisibility, bool LedgerShowsAll, string Locale, string Language = "en", bool LanguageForced = false);
 /// <summary>A computer that fetches the server's encrypted backup. Problem: null when all is well.</summary>
 public sealed record BackupAgentRow(Guid Id, string Name, string? Folder, string Every, string At, int KeepLast, int KeepMonths, bool Paused,
     DateTime? LastHeartbeatAt, DateTime? LastGoodAt, long? LastGoodBytes, string? Problem, string? Version);
@@ -93,10 +93,10 @@ public sealed partial class AdminData(NpgsqlDataSource data)
 
     public async Task<SystemSettings> SettingsAsync()
     {
-        await using var cmd = data.CreateCommand("select default_currency::text, default_visibility, ledger_shows_all, locale from app.system_settings");
+        await using var cmd = data.CreateCommand("select default_currency::text, default_visibility, ledger_shows_all, locale, language, language_forced from app.system_settings");
         await using var r = await cmd.ExecuteReaderAsync();
         await r.ReadAsync();
-        return new SystemSettings(r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetString(3));
+        return new SystemSettings(r.GetString(0), r.GetString(1), r.GetBoolean(2), r.GetString(3), r.GetString(4), r.GetBoolean(5));
     }
 
     /// <summary>Saves the system defaults. The database refuses unknown currencies, visibilities and formats.</summary>
@@ -105,13 +105,15 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         await using var conn = await data.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await using (var cmd = new NpgsqlCommand("""
-            update app.system_settings set default_currency = @c, default_visibility = @v, ledger_shows_all = @a, locale = @l, updated_at = now()
+            update app.system_settings set default_currency = @c, default_visibility = @v, ledger_shows_all = @a, locale = @l, language = @g, language_forced = @f, updated_at = now()
             """, conn, tx))
         {
             cmd.Parameters.AddWithValue("c", s.DefaultCurrency);
             cmd.Parameters.AddWithValue("v", s.DefaultVisibility);
             cmd.Parameters.AddWithValue("a", s.LedgerShowsAll);
             cmd.Parameters.AddWithValue("l", s.Locale);
+            cmd.Parameters.AddWithValue("g", s.Language);
+            cmd.Parameters.AddWithValue("f", s.LanguageForced);
             await cmd.ExecuteNonQueryAsync();
         }
         await Audit.WriteAsync(conn, tx, "admin", adminName, "system.settings", null, s);

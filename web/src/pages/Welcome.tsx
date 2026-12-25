@@ -5,6 +5,7 @@ import { auth, type Factor, type Step } from "../signIn";
 import { AskForm, FactorSetUp, PasswordField, passwordHint, RecoveryCodes } from "../signInParts";
 import { ErrorText, Loading } from "../ui";
 import { CodeStep } from "./Login";
+import { app, t, tx } from "../t";
 
 /**
  * Where a link from an invitation or from the server's command leads. The secret stands behind the # of the address, which browsers
@@ -28,51 +29,51 @@ export function Welcome() {
   else if (step) {
     inside = (
       <>
-        <h2>One more thing: a second factor</h2>
-        <p>This server asks everybody for a code from their phone besides the password. You set it up once.</p>
+        <h2>{t("One more thing: a second factor")}</h2>
+        <p>{t("This server asks everybody for a code from their phone besides the password. You set it up once.")}</p>
         <FactorSetUp factor={step.factor} onConfirm={async (code) => { setCodes({ list: (await auth.confirmSetUp(code)).codes, then: "done" }); setStep(null); }} />
       </>
     );
   } else if (codes) {
     inside = codes.then === "set-up"
       // Setting up the second factor makes new codes, so showing these would only confuse.
-      ? <AskForm button="Continue" onSubmit={async () => setStep({ factor: await auth.setUp() })}><h2>Your password is set</h2><p>Next you set up the codes from your phone that this server asks for.</p></AskForm>
+      ? <AskForm button={t("Continue")} onSubmit={async () => setStep({ factor: await auth.setUp() })}><h2>{t("Your password is set")}</h2><p>{t("Next you set up the codes from your phone that this server asks for.")}</p></AskForm>
       : <RecoveryCodes codes={codes.list} onDone={() => { if (codes.then === "code") setStep("code"); else void home(); }} />;
   } else if (!secret || link.error) {
-    inside = <>{secret ? <ErrorText error={link.error} /> : <p>Open the whole link you were sent. If you have opened it before, <a href="/">sign in</a> instead.</p>}<a className="btn" href="/">To the sign-in page</a></>;
+    inside = <>{secret ? <ErrorText error={link.error} /> : <p>{tx("Open the whole link you were sent. If you have opened it before, {0} instead.", <a href="/">{t("sign in")}</a>)}</p>}<a className="btn" href="/">{t("To the sign-in page")}</a></>;
   } else if (!link.data) inside = <Loading />;
   else if (link.data.signedInAs && !going) {
     inside = (
       <>
-        <h2>{link.data.signedInAs} is signed in here</h2>
-        <p>This link is for {link.data.email}. Is that not you? Then close this page. If you go on, {link.data.signedInAs} is signed out in this browser.</p>
-        <button type="button" className="primary" onClick={() => setGoing(true)}>Go on as {link.data.email}</button>
-        <a className="btn" href="/">Back to cTrack</a>
+        <h2>{tx("{0} is signed in here", link.data.signedInAs)}</h2>
+        <p>{tx("This link is for {0}. Is that not you? Then close this page. If you go on, {1} is signed out in this browser.", link.data.email, link.data.signedInAs)}</p>
+        <button type="button" className="primary" onClick={() => setGoing(true)}>{tx("Go on as {0}", link.data.email)}</button>
+        <a className="btn" href="/">{t("Back to {app}")}</a>
       </>
     );
   }
   else {
     const invited = link.data.kind === "invite";
     inside = (
-      <AskForm button={invited ? "Make my account" : "Set the new password"} label={invited ? "Invitation" : "New password"} onSubmit={async () => {
+      <AskForm button={invited ? t("Make my account") : t("Set the new password")} label={invited ? t("Invitation") : t("New password")} onSubmit={async () => {
         const r = await auth.acceptLink(secret, name ?? link.data.name, password, going);
         setCodes({ list: r.codes, then: r.next });
       }}>
-        <h2>{invited ? "Welcome to cTrack" : "Set a new password"}</h2>
-        <p>{invited ? "You were invited. Choose a password that only you know. Whoever invited you can never see it, nor what you enter here." : `For ${link.data.name || "your account"}. Everywhere you are signed in now you will be signed out.`}</p>
+        <h2>{invited ? t("Welcome to {app}") : t("Set a new password")}</h2>
+        <p>{invited ? t("You were invited. Choose a password that only you know. Whoever invited you can never see it, nor what you enter here.") : t("For {0}. Everywhere you are signed in now you will be signed out.", link.data.name || t("your account"))}</p>
         <div className="f">
-          <label htmlFor="welcome-email">You sign in with this address</label>
+          <label htmlFor="welcome-email">{t("You sign in with this address")}</label>
           <input id="welcome-email" name="username" type="email" autoComplete="username" readOnly value={link.data.email} />
         </div>
         {invited && (
           <div className="f">
-            <label htmlFor="welcome-name">Your name, as others see it</label>
+            <label htmlFor="welcome-name">{t("Your name, as others see it")}</label>
             <input id="welcome-name" name="name" autoComplete="name" required maxLength={200} value={name ?? link.data.name} onChange={(e) => setName(e.target.value)} />
           </div>
         )}
-        <PasswordField label="New password" fresh value={password} onChange={setPassword} hint={passwordHint} />
+        <PasswordField label={t("New password")} fresh value={password} onChange={setPassword} hint={passwordHint} />
       </AskForm>
     );
   }
-  return <main className="login"><div className="card"><h1 className="brand"><Logo size={36} />cTrack</h1>{inside}</div></main>;
+  return <main className="login"><div className="card"><h1 className="brand"><Logo size={36} />{app()}</h1>{inside}</div></main>;
 }

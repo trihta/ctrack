@@ -8,9 +8,10 @@ import { Icon } from "../icons";
 import { usePopup } from "../popup";
 import { useSortable } from "../sortable";
 import { ErrorText, Field, useAction } from "../ui";
+import { t, tx } from "../t";
 
 export type Section = ProjectDetail["sections"][number];
-const states = { idea: "Idea", decided: "Decided", bought: "Bought" };
+const states = { idea: t("Idea"), decided: t("Decided"), bought: t("Bought") };
 const stateChips = { idea: "chip", decided: "chip amber", bought: "chip green" };
 const keys = [["projects"]];
 const listKeys = [["projects"], ["shopping"]];
@@ -42,10 +43,10 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
           <b className="num">{money(total, p.currency)}</b>
           {canEdit && (
             <>
-              {up && <button type="button" className="icon" aria-label={`Move ${section.name} up`} onClick={up}><span className="turn-up"><Icon name="down" size={18} /></span></button>}
-              {down && <button type="button" className="icon" aria-label={`Move ${section.name} down`} onClick={down}><Icon name="down" size={18} /></button>}
-              <button type="button" className="small" onClick={() => { const name = window.prompt("Name of the section", section.name)?.trim(); if (name && name !== section.name) rename.mutate(name); }}>Rename</button>
-              {!only && <button type="button" className="icon" aria-label={`Delete ${section.name}`} onClick={() => (lines.length === 0 || window.confirm(`Delete ${section.name} and its ${lines.length} ${lines.length === 1 ? "line" : "lines"}?`)) && remove.mutate(undefined)}><Icon name="close" size={18} /></button>}
+              {up && <button type="button" className="icon" aria-label={t("Move {0} up", section.name)} onClick={up}><span className="turn-up"><Icon name="down" size={18} /></span></button>}
+              {down && <button type="button" className="icon" aria-label={t("Move {0} down", section.name)} onClick={down}><Icon name="down" size={18} /></button>}
+              <button type="button" className="small" onClick={() => { const name = window.prompt(t("Name of the section"), section.name)?.trim(); if (name && name !== section.name) rename.mutate(name); }}>{t("Rename")}</button>
+              {!only && <button type="button" className="icon" aria-label={t("Delete {0}", section.name)} onClick={() => (lines.length === 0 || window.confirm((lines.length === 1 ? t("Delete {0} and its line?", section.name) : t("Delete {0} and its {1} lines?", section.name, lines.length)))) && remove.mutate(undefined)}><Icon name="close" size={18} /></button>}
             </>
           )}
         </span>
@@ -56,17 +57,17 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
             const shown = unfolded.includes(l.id);
             return (
               <li key={l.id} data-sort={l.id} className={`${open === l.id ? "open" : ""}${sort.dragged === l.id ? " dragged" : ""}`}>
-                {canEdit && lines.length > 1 ? <button type="button" className="icon grip" aria-label={`Move ${l.text}`} title="Drag, or press the arrow keys" {...sort.handle(l.id)}><Icon name="grip" size={18} /></button> : <span className="grip" />}
+                {canEdit && lines.length > 1 ? <button type="button" className="icon grip" aria-label={t("Move {0}", l.text)} title={t("Drag, or press the arrow keys")} {...sort.handle(l.id)}><Icon name="grip" size={18} /></button> : <span className="grip" />}
                 {canEdit || l.offers.length > 0 ? (
-                  <button type="button" className="icon fold" aria-expanded={shown} aria-label={`Offers for ${l.text}`} title="Offers" onClick={() => setUnfolded(shown ? unfolded.filter((x) => x !== l.id) : [...unfolded, l.id])}>
+                  <button type="button" className="icon fold" aria-expanded={shown} aria-label={t("Offers for {0}", l.text)} title={t("Offers")} onClick={() => setUnfolded(shown ? unfolded.filter((x) => x !== l.id) : [...unfolded, l.id])}>
                     <Icon name={shown ? "down" : "right"} size={16} />
                   </button>
                 ) : <span className="fold" />}
                 <LineText line={l} project={p} />
                 <span className="num total">
-                  <b>{l.totalMinor === null ? <span className="warn">No price</span> : money(l.totalMinor, p.currency)}</b>
-                  {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>Paid {money(l.spentMinor, p.currency)}</span>}
-                  {l.aheadMinor !== 0 && <span className="small muted">{money(l.aheadMinor, p.currency)} dated ahead</span>}
+                  <b>{l.totalMinor === null ? <span className="warn">{t("No price")}</span> : money(l.totalMinor, p.currency)}</b>
+                  {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>{tx("Paid {0}", money(l.spentMinor, p.currency))}</span>}
+                  {l.aheadMinor !== 0 && <span className="small muted">{tx("{0} dated ahead", money(l.aheadMinor, p.currency))}</span>}
                 </span>
                 <LineButtons line={l} spending={spending} lastList={lastList} canEdit={canEdit} onEdit={() => onEdit(l.id)} onBuy={() => onBuy(l.id)} />
                 {shown && <Offers line={l} project={p} canEdit={canEdit} />}
@@ -76,18 +77,18 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
         </ul>
       )}
       {canEdit && (
-        <form className="fields" aria-label={`Add to ${section.name}`} onSubmit={(e) => {
+        <form className="fields" aria-label={t("Add to {0}", section.name)} onSubmit={(e) => {
           e.preventDefault();
           const unitPriceMinor = price.trim() ? parseMoney(price) : null;
-          if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, "Enter the price as an amount, e.g. 12,50"));
-          if (qty.trim() && quantity(qty) === null) return setWrong("Enter a quantity above zero");
+          if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, t("Enter the price as an amount, e.g. 12,50")));
+          if (qty.trim() && quantity(qty) === null) return setWrong(t("Enter a quantity above zero"));
           setWrong("");
           add.mutate({ sectionId: section.id, text, qty: quantity(qty) ?? 1, unitPriceMinor }, { onSuccess: () => { setText(""); setQty(""); setPrice(""); } });
         }}>
-          <Field label="What is needed" wide><input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required placeholder="Windows" /></Field>
-          <Field label="Quantity"><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="1" /></Field>
-          <Field label="Price each"><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Not known yet" /></Field>
-          <button disabled={add.isPending}>Add</button>
+          <Field label={t("What is needed")} wide><input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required placeholder={t("Windows")} /></Field>
+          <Field label={t("Quantity")}><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="1" /></Field>
+          <Field label={t("Price each")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("Not known yet")} /></Field>
+          <button disabled={add.isPending}>{t("Add")}</button>
         </form>
       )}
       {wrong && <p className="error">{wrong}</p>}
@@ -103,9 +104,9 @@ function LineText({ line: l, project: p }: { line: ProjectLine; project: Project
       <b>{l.text}</b>
       <span className="muted small">
         {[`${decimal(l.qty)}${l.unit ? ` ${l.unit}` : ""} × ${money(unitPrice(l), p.currency)}`,
-          chosen && `${chosen.name}, ${l.offers.length} ${l.offers.length === 1 ? "offer" : "offers"}`, l.contact].filter(Boolean).join(" · ")}
-        {l.planned.map((x) => ` · Planned ${date(x.nextDue)}: ${money(x.minor, p.currency)}`).join("")}
-        {l.link && <> · <a href={l.link} target="_blank" rel="noopener noreferrer">Link</a></>}
+          chosen && `${chosen.name}, ${l.offers.length === 1 ? t("1 offer") : t("{0} offers", l.offers.length)}`, l.contact].filter(Boolean).join(" · ")}
+        {l.planned.map((x) => t(" · Planned {0}: {1}", date(x.nextDue), money(x.minor, p.currency))).join("")}
+        {l.link && <> · <a href={l.link} target="_blank" rel="noopener noreferrer">{t("Link")}</a></>}
       </span>
     </span>
   );
@@ -123,17 +124,17 @@ function LineButtons({ line: l, spending, lastList, canEdit, onEdit, onBuy }: {
   return (
     <span className="acts">
       <StateChip line={l} disabled={!canEdit || state.isPending} onChange={(s) => state.mutate(s)} />
-      {bought && entered && <a className="small" href="#spending">In ledger: {date(entered.occurredOn)}</a>}
-      {!bought && onList && <Link className="small" to="/shopping">On list: {onList.list}</Link>}
+      {bought && entered && <a className="small" href="#spending">{tx("In ledger: {0}", date(entered.occurredOn))}</a>}
+      {!bought && onList && <Link className="small" to="/shopping">{tx("On list: {0}", onList.list)}</Link>}
       {canEdit && !bought && !onList && <ToList line={l} last={lastList} pending={list.isPending} onPick={(id) => list.mutate(id)} />}
-      {canEdit && !bought && <button type="button" className="small" aria-label={`Bought ${l.text}`} onClick={onBuy}>Bought</button>}
+      {canEdit && !bought && <button type="button" className="small" aria-label={t("Bought {0}", l.text)} onClick={onBuy}>{t("Bought")}</button>}
       {canEdit && bought && !entered && (
         <>
-          <button type="button" className="small" aria-label={`Undo bought ${l.text}`} disabled={state.isPending} onClick={() => state.mutate("decided")}>Undo</button>
-          <button type="button" className="small" aria-label={`Enter ${l.text} in the ledger`} onClick={onBuy}>To ledger</button>
+          <button type="button" className="small" aria-label={t("Undo bought {0}", l.text)} disabled={state.isPending} onClick={() => state.mutate("decided")}>{t("Undo")}</button>
+          <button type="button" className="small" aria-label={t("Enter {0} in the ledger", l.text)} onClick={onBuy}>{t("To ledger")}</button>
         </>
       )}
-      {canEdit && <button type="button" className="icon" aria-label={`Edit ${l.text}`} title="Edit" onClick={onEdit}><Icon name="edit" size={18} /></button>}
+      {canEdit && <button type="button" className="icon" aria-label={t("Edit {0}", l.text)} title={t("Edit")} onClick={onEdit}><Icon name="edit" size={18} /></button>}
       <ErrorText error={state.error ?? list.error} />
     </span>
   );
@@ -144,9 +145,9 @@ function StateChip({ line: l, disabled, onChange }: { line: ProjectLine; disable
   if (disabled) return <span className={stateChips[l.state]}>{states[l.state]}</span>;
   return (
     <span className="picker state" ref={box}>
-      <button type="button" className="plain" aria-expanded={open} aria-label={`${l.text}: ${states[l.state]}. Change`} onClick={() => setOpen(!open)}><span className={stateChips[l.state]}>{states[l.state]}<Icon name="down" size={12} /></span></button>
+      <button type="button" className="plain" aria-expanded={open} aria-label={t("{0}: {1}. Change", l.text, states[l.state])} onClick={() => setOpen(!open)}><span className={stateChips[l.state]}>{states[l.state]}<Icon name="down" size={12} /></span></button>
       {open && (
-        <span className="menu" role="group" aria-label={`State of ${l.text}`}>
+        <span className="menu" role="group" aria-label={t("State of {0}", l.text)}>
           {(Object.keys(states) as (keyof typeof states)[]).map((s) => <button type="button" key={s} aria-pressed={l.state === s} onClick={() => { setOpen(false); if (s !== l.state) onChange(s); }}>{states[s]}</button>)}
         </span>
       )}
@@ -162,11 +163,11 @@ function ToList({ line, last, pending, onPick }: { line: ProjectLine; last: Proj
   const ask = !last && mine.length > 0;
   return (
     <span className="picker" ref={box}>
-      <button type="button" className="small" aria-label={`Put ${line.text} on a purchase list`} title={last ? `To the list ${last.name}` : undefined} aria-expanded={ask ? open : undefined} disabled={pending || (!last && lists.isLoading)}
-        onClick={() => (ask ? setOpen(!open) : onPick(last?.id ?? null))}>To list</button>
+      <button type="button" className="small" aria-label={t("Put {0} on a purchase list", line.text)} title={last ? t("To the list {0}", last.name) : undefined} aria-expanded={ask ? open : undefined} disabled={pending || (!last && lists.isLoading)}
+        onClick={() => (ask ? setOpen(!open) : onPick(last?.id ?? null))}>{t("To list")}</button>
       {open && ask && (
-        <span className="menu" role="group" aria-label="Which list?">
-          <button type="button" onClick={() => { setOpen(false); onPick(null); }}>General</button>
+        <span className="menu" role="group" aria-label={t("Which list?")}>
+          <button type="button" onClick={() => { setOpen(false); onPick(null); }}>{t("General")}</button>
           {mine.map((x) => <button type="button" key={x.id} onClick={() => { setOpen(false); onPick(x.id); }}>{x.name}</button>)}
         </span>
       )}
@@ -181,34 +182,34 @@ function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: 
   const choose = useAction((id: string) => api.put(`/api/project-offers/${id}/chosen`, {}), keys);
   const total = (o: Offer) => Math.round(l.qty * o.unitPriceMinor);
   const cheapest = Math.min(...l.offers.map(total));
-  const more = (o: Offer) => (total(o) === cheapest ? "Cheapest" : `+${money(total(o) - cheapest, p.currency)}`);
+  const more = (o: Offer) => (total(o) === cheapest ? t("Cheapest") : `+${money(total(o) - cheapest, p.currency)}`);
   return (
-    <div className="unfolded" role="group" aria-label={`Offers for ${l.text}`}>
+    <div className="unfolded" role="group" aria-label={t("Offers for {0}", l.text)}>
       {l.offers.length > 0 && (
         <table>
-          <thead><tr><th aria-label="Chosen" /><th>Offer</th><th className="num hide-sm">Each</th><th className="num">Total</th>{l.offers.length > 1 && <th className="num hide-sm">Difference</th>}{canEdit && <th />}</tr></thead>
+          <thead><tr><th aria-label={t("Chosen")} /><th>{t("Offer")}</th><th className="num hide-sm">{t("Each")}</th><th className="num">{t("Total")}</th>{l.offers.length > 1 && <th className="num hide-sm">{t("Difference")}</th>}{canEdit && <th />}</tr></thead>
           <tbody>
             {l.offers.map((o) => (
               <tr key={o.id}>
-                <td><input type="radio" name={`offer-${l.id}`} checked={picked ? picked === o.id : o.chosen} disabled={!canEdit || choose.isPending} onChange={() => { setPicked(o.id); choose.mutate(o.id, { onSettled: () => setPicked(null) }); }} aria-label={`Choose ${o.name}`} /></td>
+                <td><input type="radio" name={`offer-${l.id}`} checked={picked ? picked === o.id : o.chosen} disabled={!canEdit || choose.isPending} onChange={() => { setPicked(o.id); choose.mutate(o.id, { onSettled: () => setPicked(null) }); }} aria-label={t("Choose {0}", o.name)} /></td>
                 <td>
-                  <b>{o.name}</b>{o.link && <> <a className="small" href={o.link} target="_blank" rel="noopener noreferrer">Link</a></>}
+                  <b>{o.name}</b>{o.link && <> <a className="small" href={o.link} target="_blank" rel="noopener noreferrer">{t("Link")}</a></>}
                   {o.note && <div className="muted small note">{o.note}</div>}
                   <Attached brief kind="offer" id={o.id} community={p.communityId} />
                 </td>
                 <td className="num hide-sm">{money(o.unitPriceMinor, p.currency)}</td>
                 <td className="num">{money(total(o), p.currency)}{l.offers.length > 1 && <div className="muted small show-sm">{more(o)}</div>}</td>
                 {l.offers.length > 1 && <td className="num hide-sm muted">{more(o)}</td>}
-                {canEdit && <td className="end"><button type="button" className="icon" aria-label={`Edit offer ${o.name}`} title="Edit" onClick={() => setEditing(editing === o.id ? null : o.id)}><Icon name="edit" size={16} /></button></td>}
+                {canEdit && <td className="end"><button type="button" className="icon" aria-label={t("Edit offer {0}", o.name)} title={t("Edit")} onClick={() => setEditing(editing === o.id ? null : o.id)}><Icon name="edit" size={16} /></button></td>}
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {l.offers.length === 0 && editing === null && <p className="muted small">No offers yet. Add two or more to compare them; the chosen one counts in the estimate.</p>}
+      {l.offers.length === 0 && editing === null && <p className="muted small">{t("No offers yet. Add two or more to compare them; the chosen one counts in the estimate.")}</p>}
       {canEdit && (editing
         ? <OfferForm key={editing} line={l} project={p} offer={l.offers.find((o) => o.id === editing) ?? null} onClose={() => setEditing(null)} />
-        : <button type="button" className="small start" aria-label={`Add offer for ${l.text}`} onClick={() => setEditing("new")}><Icon name="plus" size={16} />Add offer</button>)}
+        : <button type="button" className="small start" aria-label={t("Add offer for {0}", l.text)} onClick={() => setEditing("new")}><Icon name="plus" size={16} />{t("Add offer")}</button>)}
       <ErrorText error={choose.error} />
     </div>
   );
@@ -223,21 +224,21 @@ function OfferForm({ line, project: p, offer, onClose }: { line: ProjectLine; pr
   const save = useAction((b: object) => (offer ? api.put(`/api/project-offers/${offer.id}`, b) : api.post(`/api/project-lines/${line.id}/offers`, b)), keys);
   const remove = useAction(() => api.del(`/api/project-offers/${offer!.id}`), [...keys, ["documents"]]);
   return (
-    <form className="fields" aria-label={offer ? `Edit offer ${offer.name}` : `New offer for ${line.text}`} onSubmit={(e) => {
+    <form className="fields" aria-label={offer ? t("Edit offer {0}", offer.name) : t("New offer for {0}", line.text)} onSubmit={(e) => {
       e.preventDefault();
       const unitPriceMinor = parseMoney(price);
-      if (unitPriceMinor === null || unitPriceMinor < 0) return setWrong(amountProblem(price, "Enter the price of one, e.g. 12,50"));
+      if (unitPriceMinor === null || unitPriceMinor < 0) return setWrong(amountProblem(price, t("Enter the price of one, e.g. 12,50")));
       setWrong("");
       save.mutate({ name, unitPriceMinor, link: link.trim() || null, note: note || null }, { onSuccess: onClose });
     }}>
-      <Field label="Who or what"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required autoFocus /></Field>
-      <Field label={`Price each, ${p.currency}`}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required placeholder="0,00" /></Field>
-      <Field label="Link"><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" /></Field>
-      <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Delivery, warranty, what is included" /></Field>
+      <Field label={t("Who or what")}><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required autoFocus /></Field>
+      <Field label={t("Price each, {0}", p.currency)}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required placeholder="0,00" /></Field>
+      <Field label={t("Link")}><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("https://")} /></Field>
+      <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Delivery, warranty, what is included")} /></Field>
       <span className="row">
-        <button className="primary" disabled={save.isPending}>Save</button>
-        <button type="button" onClick={onClose}>Cancel</button>
-        {offer && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete the offer ${offer.name}? Its files stay under Documents.`) && remove.mutate(undefined, { onSuccess: onClose })}>Delete</button>}
+        <button className="primary" disabled={save.isPending}>{t("Save")}</button>
+        <button type="button" onClick={onClose}>{t("Cancel")}</button>
+        {offer && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete the offer {0}? Its files stay under Documents.", offer.name)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete")}</button>}
       </span>
       {wrong && <p className="error" role="alert">{wrong}</p>}
       <ErrorText error={save.error ?? remove.error} />

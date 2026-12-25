@@ -5,6 +5,7 @@ import { Boundary } from "./Boundary";
 import { fileUrl } from "./documents";
 import { Icon } from "./icons";
 import { Loading } from "./ui";
+import { t, tx } from "./t";
 
 const Markdown = lazy(() => import("./Markdown"));
 
@@ -16,13 +17,13 @@ export const canPreview = (t: string) => t === "application/pdf" || isPicture(t)
 
 async function load(versionId: string): Promise<ArrayBuffer> {
   const r = await fetch(fileUrl(versionId), { credentials: "same-origin" });
-  if (!r.ok) throw new Error("The file could not be loaded.");
+  if (!r.ok) throw new Error(t("The file could not be loaded."));
   return r.arrayBuffer();
 }
 
 /** The content of a file. In a panel only its beginning; a dialog shows it all. */
 export function Preview({ file, brief }: { file: Previewed; brief?: boolean }) {
-  if (isPicture(file.contentType)) return <img className="receipt-img" src={fileUrl(file.versionId, true)} alt={`Content of ${file.title}`} />;
+  if (isPicture(file.contentType)) return <img className="receipt-img" src={fileUrl(file.versionId, true)} alt={t("Content of {0}", file.title)} />;
   if (file.contentType === "application/pdf") return <Pdf file={file} brief={brief} />;
   return <TextFile file={file} brief={brief} />;
 }
@@ -34,7 +35,7 @@ function useFile<T>(file: Previewed, read: (data: ArrayBuffer) => Promise<T>, do
     let made: T | undefined;
     setState({});
     load(file.versionId).then(read).then((value) => { made = value; if (gone) done?.(value); else setState({ value }); })
-      .catch((e: unknown) => { if (!gone) setState({ error: e instanceof Error && /password/i.test(e.message) ? "This PDF is protected with a password. Download it to open it." : "The file can't be shown here. Download it to open it." }); });
+      .catch((e: unknown) => { if (!gone) setState({ error: e instanceof Error && /password/i.test(e.message) ? t("This PDF is protected with a password. Download it to open it.") : t("The file can't be shown here. Download it to open it.") }); });
     return () => { gone = true; if (made !== undefined) done?.(made); };
   }, [file.versionId]); // eslint-disable-line react-hooks/exhaustive-deps
   return state;
@@ -53,9 +54,9 @@ function Pdf({ file, brief }: { file: Previewed; brief?: boolean }) {
   if (error) return <p className="error">{error}</p>;
   if (!doc) return <Loading />;
   return (
-    <div className={brief ? "preview brief" : "preview"} role="document" aria-label={`${file.title}, ${doc.numPages} pages`}>
+    <div className={brief ? "preview brief" : "preview"} role="document" aria-label={t("{0}, {1} pages", file.title, doc.numPages)}>
       {Array.from({ length: brief ? 1 : doc.numPages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} />)}
-      {brief && doc.numPages > 1 && <p className="muted small">Page 1 of {doc.numPages}</p>}
+      {brief && doc.numPages > 1 && <p className="muted small">{tx("Page 1 of {0}", doc.numPages)}</p>}
     </div>
   );
 }
@@ -93,7 +94,7 @@ function PdfPage({ doc, n }: { doc: PDFDocumentProxy; n: number }) {
     })().catch((e: unknown) => { if (!gone && (e as Error).name !== "RenderingCancelledException") setFailed(true); });
     return () => { gone = true; task?.cancel(); target.width = 0; target.height = 0; };
   }, [near, doc, n]);
-  return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}>{failed ? <p className="error">Page {n} can't be shown.</p> : <canvas ref={canvas} aria-label={`Page ${n}`} />}</div>;
+  return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}>{failed ? <p className="error">{tx("Page {0} can't be shown.", n)}</p> : <canvas ref={canvas} aria-label={t("Page {0}", n)} />}</div>;
 }
 
 /** The whole file over the page. Closes with Escape, the button, or a click beside it. */
@@ -106,8 +107,8 @@ export function PreviewDialog({ file, onClose }: { file: Previewed; onClose: () 
       <div className="head">
         <h3>{file.title}</h3>
         <span className="row">
-          <a className="btn small" href={fileUrl(file.versionId)}>Download</a>
-          <button type="button" className="icon" aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" size={18} /></button>
+          <a className="btn small" href={fileUrl(file.versionId)}>{t("Download")}</a>
+          <button type="button" className="icon" aria-label={t("Close")} onClick={() => dialog.current?.close()}><Icon name="close" size={18} /></button>
         </span>
       </div>
       <Preview file={file} />
@@ -115,8 +116,8 @@ export function PreviewDialog({ file, onClose }: { file: Previewed; onClose: () 
 }
 
 /** A button that opens the file here, or a download for what can't be shown. */
-export function OpenFile({ file, className = "btn small", label = "Open" }: { file: Previewed; className?: string; label?: string }) {
+export function OpenFile({ file, className = "btn small", label = t("Open") }: { file: Previewed; className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
-  if (!canPreview(file.contentType)) return <a className={className} href={fileUrl(file.versionId)}>Download</a>;
+  if (!canPreview(file.contentType)) return <a className={className} href={fileUrl(file.versionId)}>{t("Download")}</a>;
   return <><button type="button" className={className.replace("btn ", "")} onClick={() => setOpen(true)}>{label}</button>{open && <PreviewDialog file={file} onClose={() => setOpen(false)} />}</>;
 }

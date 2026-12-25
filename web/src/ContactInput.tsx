@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "./api";
+import { t, tx } from "./t";
 
 export interface ContactName { name: string; defaultCategoryId: string | null; listed: boolean }
 
@@ -45,13 +46,13 @@ export function ContactInput({ id, value, onChange, onPick, placeholder, disable
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={key}
         onChange={(e) => { onChange(e.target.value); setTyped(true); setOpen(true); setAt(-1); }} />
       {shown && (
-        <ul id={list} role="listbox" className="options" aria-label="Contacts">
+        <ul id={list} role="listbox" className="options" aria-label={t("Contacts")}>
           {found.map((c, i) => (
             // mousedown keeps the focus in the field, so the list doesn't close before the click
             <li key={c.name} id={`${list}-${i}`} role="option" aria-selected={i === at} className={i === at ? "on" : undefined}
               ref={i === at ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>{c.name}</li>
           ))}
-          {found.length === 0 && <li className="muted" role="presentation">No match. “{value.trim()}” is saved as a new name.</li>}
+          {found.length === 0 && <li className="muted" role="presentation">{tx("No match. “{0}” is saved as a new name.", value.trim())}</li>}
         </ul>
       )}
     </div>

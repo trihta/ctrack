@@ -10,8 +10,9 @@ import { Pager, usePages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { t, tx } from "../t";
 
-const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: "piece" };
+const perBase: Record<string, string> = { g: "kg", kg: "kg", ml: "l", l: "l", pcs: t("piece") };
 const keys = [["shopping"], ["projects"]];
 
 /** Purchase lists: "General", which fills by itself with what runs low, and as many named ones as wanted. */
@@ -30,14 +31,14 @@ export function Shopping() {
   if (items.isLoading || lists.isLoading) return <main className="page"><Loading /></main>;
   return (
     <main className="page">
-      <PageHead title="Purchase lists">{io.button}<NewButton onClick={() => setForm("new")}>New list</NewButton></PageHead>
+      <PageHead title={t("Purchase lists")}>{io.button}<NewButton onClick={() => setForm("new")}>{t("New list")}</NewButton></PageHead>
       <Split {...io.split({ id: form === "edit" ? `${open?.id}` : "new", onClose: close, panel:
         form === "new" ? <ListForm list={null} onClose={close} onSaved={show} /> : form === "edit" && open && <ListForm key={open.id} list={open} onClose={close} onSaved={close} />
       })}>
         <ErrorText error={items.error ?? lists.error} />
         <div className="lists">
-          <nav className="listnav" aria-label="Purchase lists">
-            {[{ id: null, name: "General" }, ...(lists.data ?? [])].map((l) => (
+          <nav className="listnav" aria-label={t("Purchase lists")}>
+            {[{ id: null, name: t("General") }, ...(lists.data ?? [])].map((l) => (
               <button key={l.id ?? "general"} type="button" aria-current={(open?.id ?? null) === l.id ? "true" : undefined} onClick={() => show(l.id)}>
                 <span>{l.name}</span><span className="chip">{left(l.id)}</span>
               </button>
@@ -47,7 +48,7 @@ export function Shopping() {
             <Lines key={open?.id ?? "general"} list={open} lists={lists.data ?? []} items={(items.data ?? []).filter((i) => i.listId === (open?.id ?? null))} onEdit={() => setForm("edit")} onDeleted={() => show(null)} />
           </div>
         </div>
-      <p className="muted small">Consumables below their minimum are added to General automatically. Ticked lines disappear after a week. After shopping, <Link to="/receipts">scan the receipt</Link>: it ticks off known items and adds them to your consumables.</p>
+      <p className="muted small">{tx("Consumables below their minimum are added to General automatically. Ticked lines disappear after a week. After shopping, {0}: it ticks off known items and adds them to your consumables.", <Link to="/receipts">{t("scan the receipt")}</Link>)}</p>
       </Split>
     </main>
   );
@@ -58,9 +59,9 @@ function ListForm({ list, onClose, onSaved }: { list: ShoppingList | null; onClo
   const [community, setCommunity] = useState(startHome(list, useDefaults().defaultCommunityId));
   const save = useAction((b: object) => (list ? saveIn("shopping-list", `/api/shopping-lists/${list.id}`, list.id, b, community, list) : createIn("shopping-list", "/api/shopping-lists", b, community)), keys);
   return (
-    <PanelForm title={list ? "Edit list" : "New list"} onClose={onClose} pending={save.isPending} error={save.error} onSubmit={() => save.mutate({ name }, { onSuccess: (id) => onSaved(id) })}>
+    <PanelForm title={list ? t("Edit list") : t("New list")} onClose={onClose} pending={save.isPending} error={save.error} onSubmit={() => save.mutate({ name }, { onSuccess: (id) => onSaved(id) })}>
       <div className="fields">
-        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Weekend, Hardware store…" /></Field>
+        <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder={t("Weekend, Hardware store…")} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={list} />
       </div>
     </PanelForm>
@@ -96,64 +97,64 @@ function Lines({ list, lists, items, onEdit, onDeleted }: { list: ShoppingList |
   return (
     <>
       <div className="head">
-        <div><h2>{list?.name ?? "General"}</h2>{list && <p className="muted small">Belongs to: {home(list)}</p>}</div>
+        <div><h2>{list?.name ?? t("General")}</h2>{list && <p className="muted small">{tx("Belongs to: {0}", home(list))}</p>}</div>
         <span className="row">
-          {ticked.length > 0 && <button className="small" disabled={remove.isPending} onClick={() => remove.mutate(ticked.map((i) => i.id))}>Delete ticked</button>}
-          {list?.canEdit && <button type="button" className="small" onClick={onEdit}>Edit list</button>}
+          {ticked.length > 0 && <button className="small" disabled={remove.isPending} onClick={() => remove.mutate(ticked.map((i) => i.id))}>{t("Delete ticked")}</button>}
+          {list?.canEdit && <button type="button" className="small" onClick={onEdit}>{t("Edit list")}</button>}
           {list?.canDelete && <button className="small danger" disabled={drop.isPending} onClick={() => {
-            if (window.confirm(items.length ? `Delete ${list.name} and its ${items.length} ${items.length === 1 ? "line" : "lines"}?` : `Delete ${list.name}?`)) drop.mutate(list.id, { onSuccess: onDeleted });
-          }}>Delete list</button>}
+            if (window.confirm(items.length ? (items.length === 1 ? t("Delete {0} and its line?", list.name) : t("Delete {0} and its {1} lines?", list.name, items.length)) : t("Delete {0}?", list.name))) drop.mutate(list.id, { onSuccess: onDeleted });
+          }}>{t("Delete list")}</button>}
         </span>
       </div>
       {wrong && <p className="error">{wrong}</p>}
       <ErrorText error={add.error ?? save.error ?? remove.error ?? order.error ?? drop.error} />
       <div className="listbox">
-        {items.length === 0 && <Empty>Nothing on this list yet.</Empty>}
+        {items.length === 0 && <Empty>{t("Nothing on this list yet.")}</Empty>}
         <ul className="lines">
           {shown.map((i) => (
             <li key={i.id} data-sort={i.id} className={`${isDone(i) ? "done" : ""}${sort.dragged === i.id ? " dragged" : ""}`}>
               {i.canEdit && items.length > 1
-                ? <button type="button" className="icon grip" aria-label={`Move ${i.text}`} title="Drag, or press the arrow keys" {...sort.handle(i.id)}><Icon name="grip" size={18} /></button>
+                ? <button type="button" className="icon grip" aria-label={t("Move {0}", i.text)} title={t("Drag, or press the arrow keys")} {...sort.handle(i.id)}><Icon name="grip" size={18} /></button>
                 : <span className="grip" />}
-              <input type="checkbox" checked={isDone(i)} disabled={!i.canEdit} aria-label={`Bought ${i.text}`} onChange={(e) => tick(i, e.target.checked)} />
+              <input type="checkbox" checked={isDone(i)} disabled={!i.canEdit} aria-label={t("Bought {0}", i.text)} onChange={(e) => tick(i, e.target.checked)} />
               <span className="what">
                 <b>{i.text}</b>{" "}
-                {i.source === "low_stock" && <span className="chip red">Low stock</span>}{i.source === "recurring" && <span className="chip green">Due</span>}
+                {i.source === "low_stock" && <span className="chip red">{t("Low stock")}</span>}{i.source === "recurring" && <span className="chip green">{t("Due")}</span>}
                 <span className="muted small">
                   {i.cheapestStore && i.cheapestPricePerBaseMinor !== null
-                    ? `Cheapest recently: ${i.cheapestStore} ${money(i.cheapestPricePerBaseMinor)}/${perBase[i.unit ?? "pcs"] ?? "unit"}`
-                    : !i.mine && i.addedBy ? `Added by ${i.addedBy.split(" ")[0]}` : ""}
+                    ? t("Cheapest recently: {0} {1}/{2}", i.cheapestStore, money(i.cheapestPricePerBaseMinor), perBase[i.unit ?? "pcs"] ?? t("unit"))
+                    : !i.mine && i.addedBy ? t("Added by {0}", i.addedBy.split(" ")[0]) : ""}
                 </span>
               </span>
               {lists.some((l) => l.canEdit) && i.canEdit && !isDone(i) && (
-                <select className="hide-sm" aria-label={`List of ${i.text}`} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
-                  <option value="">General</option>{lists.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                <select className="hide-sm" aria-label={t("List of {0}", i.text)} value={i.listId ?? ""} onChange={(e) => save.mutate({ item: i, listId: e.target.value || null })}>
+                  <option value="">{t("General")}</option>{lists.filter((l) => l.canEdit).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               )}
-              <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={`Quantity of ${i.text}`} disabled={!i.canEdit || isDone(i)}
+              <input key={String(i.qty)} className="qty" inputMode="decimal" defaultValue={decimal(i.qty)} placeholder="1" aria-label={t("Quantity of {0}", i.text)} disabled={!i.canEdit || isDone(i)}
                 onBlur={(e) => {
                   const q = parseQuantity(e.target.value);
-                  if (e.target.value.trim() && q === null) { e.target.value = decimal(i.qty); return setWrong(`${i.text}: enter a quantity above zero, e.g. 1,5`); }
+                  if (e.target.value.trim() && q === null) { e.target.value = decimal(i.qty); return setWrong(t("{0}: enter a quantity above zero, e.g. 1,5", i.text)); }
                   setWrong("");
                   if (q !== i.qty) save.mutate({ item: i, qty: q });
                 }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-              {i.canEdit && <button type="button" className="icon" aria-label={`Delete ${i.text}`} onClick={() => remove.mutate([i.id])}><Icon name="close" size={18} /></button>}
+              {i.canEdit && <button type="button" className="icon" aria-label={t("Delete {0}", i.text)} onClick={() => remove.mutate([i.id])}><Icon name="close" size={18} /></button>}
             </li>
           ))}
         </ul>
         {(!list || list.canEdit) && (
-          <form className="addline" aria-label="Add a line" onSubmit={(e) => {
+          <form className="addline" aria-label={t("Add a line")} onSubmit={(e) => {
             e.preventDefault();
-            if (qty.trim() && parseQuantity(qty) === null) return setWrong("Enter a quantity above zero, e.g. 1,5");
+            if (qty.trim() && parseQuantity(qty) === null) return setWrong(t("Enter a quantity above zero, e.g. 1,5"));
             setWrong("");
             const productId = products.data?.find((p) => p.name.toLowerCase() === text.trim().toLowerCase())?.id ?? null;
             add.mutate({ text, qty: parseQuantity(qty), productId }, { onSuccess: () => { setText(""); setQty(""); what.current?.focus(); } });
           }}>
-            <input ref={what} value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" enterKeyHint="done" aria-label="What to buy" placeholder="Add something…" />
+            <input ref={what} value={text} onChange={(e) => setText(e.target.value)} required list="known-items" autoComplete="off" enterKeyHint="done" aria-label={t("What to buy")} placeholder={t("Add something…")} />
             <datalist id="known-items">{products.data?.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-            <input className="qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" placeholder="1" />
-            <button className="primary" aria-label="Add" disabled={add.isPending}><Icon name="plus" size={20} /></button>
+            <input className="qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} aria-label={t("Quantity")} placeholder="1" />
+            <button className="primary" aria-label={t("Add")} disabled={add.isPending}><Icon name="plus" size={20} /></button>
             {/* Whose it is matters only once there is something to add. A named list has decided it already. */}
             {!list && text.trim() !== "" && <ShareSelect value={community} onChange={setCommunity} />}
           </form>

@@ -1,12 +1,13 @@
 import type { Project } from "./api";
 import { money } from "./format";
+import { t, tx } from "./t";
 
 /** How the budget stands with what is expected in the end, reserve included. Null without a budget. */
 function standing(p: Project) {
   if (p.budgetMinor === null) return null;
   const over = p.withReserveMinor - p.budgetMinor;
-  if (over > 0) return { tone: "red", words: `Over budget by ${money(over, p.currency)}` };
-  return p.withReserveMinor > p.budgetMinor * 0.9 ? { tone: "amber", words: "Close to the budget" } : { tone: "green", words: "Within budget" };
+  if (over > 0) return { tone: "red", words: t("Over budget by {0}", money(over, p.currency)) };
+  return p.withReserveMinor > p.budgetMinor * 0.9 ? { tone: "amber", words: t("Close to the budget") } : { tone: "green", words: t("Within budget") };
 }
 
 /** Committed (solid) and expected (lighter) as parts of the budget. When more is expected, the mark shows where the budget ends. */
@@ -24,7 +25,7 @@ export function BudgetBar({ project: p }: { project: Project }) {
         <span className="committed" style={{ width: wide(p.committedMinor) }} />
         {whole > budget && budget > 0 && <span className="mark" style={{ left: wide(budget) }} />}
       </span>
-      <span className="small"><b>{now.words}</b>{budget > 0 && <span className="muted"> {percent(p.committedMinor)} of the budget committed, {percent(p.withReserveMinor)} expected</span>}</span>
+      <span className="small"><b>{now.words}</b>{budget > 0 && <span className="muted">{" "}{tx("{0} of the budget committed, {1} expected", percent(p.committedMinor), percent(p.withReserveMinor))}</span>}</span>
     </span>
   );
 }

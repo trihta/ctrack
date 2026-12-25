@@ -13,6 +13,7 @@ import { ErrorText, Field, Loading, useAction } from "../ui";
 import { BuyForm, LineForm, seenHint, useAssign } from "./ProjectForms";
 import { SectionCard, type Section } from "./ProjectLines";
 import { ProjectForm, statusChips, statusNames } from "./Projects";
+import { t, tx } from "../t";
 
 /** What is in the side panel: the project itself, a line, or a purchase (of a line, or of none). */
 type Open = { form: "project" | "spending" } | { form: "line" | "buy"; line: string };
@@ -30,7 +31,7 @@ export function ProjectPage() {
   const importExport = useImportExport();
 
   if (detail.isLoading) return <main className="page"><Loading /></main>;
-  if (!detail.data) return <main className="page"><h1>Project not found</h1><p><Link to="/projects">All projects</Link></p></main>;
+  if (!detail.data) return <main className="page"><h1>{t("Project not found")}</h1><p><Link to="/projects">{t("All projects")}</Link></p></main>;
   const { project: p, sections, lines, spending, lastList } = detail.data;
   const canEdit = p.canEdit && p.status !== "done";
   const chosen = open && "line" in open ? lines.find((l) => l.id === open.line) : undefined;
@@ -45,17 +46,17 @@ export function ProjectPage() {
 
   return (
     <main className="page">
-      <p className="small"><Link to="/projects">Projects</Link></p>
+      <p className="small"><Link to="/projects">{t("Projects")}</Link></p>
       <PageHead title={<>{p.name} <span className={statusChips[p.status]}>{statusNames[p.status]}</span></>}>
-        {p.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${p.name} with its estimate? This can't be undone.`) && remove.mutate(undefined, { onSuccess: () => go("/projects") })}>Delete</button>}
+        {p.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} with its estimate? This can't be undone.", p.name)) && remove.mutate(undefined, { onSuccess: () => go("/projects") })}>{t("Delete")}</button>}
         {io.button}
-        {canEdit && <button type="button" onClick={() => setOpen({ form: "project" })}>Edit</button>}
-        {p.canEdit && p.status === "planning" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>Start</button>}
-        {p.canEdit && p.status === "active" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("done")}>Finish</button>}
-        {p.canEdit && p.status === "done" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>Open again</button>}
+        {canEdit && <button type="button" onClick={() => setOpen({ form: "project" })}>{t("Edit")}</button>}
+        {p.canEdit && p.status === "planning" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>{t("Start")}</button>}
+        {p.canEdit && p.status === "active" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("done")}>{t("Finish")}</button>}
+        {p.canEdit && p.status === "done" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>{t("Open again")}</button>}
       </PageHead>
       <Split {...io.split({ id: open ? `${open.form} ${chosen?.id ?? ""}` : "", onClose: close, panel: panel() })}>
-        {(p.startsOn || p.endsOn || p.note) && <p className="muted">{[p.startsOn && `From ${date(p.startsOn)}`, p.endsOn && `by ${date(p.endsOn)}`].filter(Boolean).join(", ")}{(p.startsOn || p.endsOn) && p.note ? ". " : ""}{p.note}</p>}
+        {(p.startsOn || p.endsOn || p.note) && <p className="muted">{[p.startsOn && t("From {0}", date(p.startsOn)), p.endsOn && t("by {0}", date(p.endsOn))].filter(Boolean).join(", ")}{(p.startsOn || p.endsOn) && p.note ? ". " : ""}{p.note}</p>}
         <ErrorText error={status.error ?? remove.error ?? order.error} />
         <Figures project={p} onBudget={canEdit ? () => setOpen({ form: "project" }) : undefined} />
         <div className="sections">
@@ -80,20 +81,20 @@ function Figures({ project: p, onBudget }: { project: Project; onBudget?: () => 
   return (
     <div className="stack">
       <div className="stats figures">
-        <div><span>Budget</span>{p.budgetMinor === null && onBudget ? <button type="button" className="linklike" onClick={onBudget}>Set a budget</button> : <b>{money(p.budgetMinor, p.currency)}</b>}</div>
-        <div><span>Estimate</span><b>{m(p.chosenMinor)}</b></div>
-        <div><span>Committed</span><b>{m(p.committedMinor)}</b><span>{m(p.spentMinor)} paid so far{p.aheadMinor !== 0 && `, ${m(p.aheadMinor)} dated ahead`}</span></div>
-        <div><span>Expected in the end</span><b>{m(p.withReserveMinor)}</b>{p.withReserveMinor !== p.forecastMinor && <span>with {decimal(p.reservePercent)} % reserve</span>}</div>
-        {left !== null && <div><span>{left < 0 ? "Over budget" : "Left"}</span><b className={left < 0 ? "neg" : undefined}>{m(Math.abs(left))}</b></div>}
+        <div><span>{t("Budget")}</span>{p.budgetMinor === null && onBudget ? <button type="button" className="linklike" onClick={onBudget}>{t("Set a budget")}</button> : <b>{money(p.budgetMinor, p.currency)}</b>}</div>
+        <div><span>{t("Estimate")}</span><b>{m(p.chosenMinor)}</b></div>
+        <div><span>{t("Committed")}</span><b>{m(p.committedMinor)}</b><span>{tx("{0} paid so far{1}", m(p.spentMinor), p.aheadMinor !== 0 && t(", {0} dated ahead", m(p.aheadMinor)))}</span></div>
+        <div><span>{t("Expected in the end")}</span><b>{m(p.withReserveMinor)}</b>{p.withReserveMinor !== p.forecastMinor && <span>{tx("with {0} % reserve", decimal(p.reservePercent))}</span>}</div>
+        {left !== null && <div><span>{left < 0 ? t("Over budget") : t("Left")}</span><b className={left < 0 ? "neg" : undefined}>{m(Math.abs(left))}</b></div>}
       </div>
       <BudgetBar project={p} />
-      {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? "One line has" : `${p.unpriced} lines have`} no price yet, so the real cost will be higher.</p>}
+      {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? t("One line has no price yet, so the real cost will be higher.") : t("{0} lines have no price yet, so the real cost will be higher.", p.unpriced)}</p>}
       <details>
-        <summary className="muted">More figures</summary>
+        <summary className="muted">{t("More figures")}</summary>
         <p className="totals">
-          <span>Cheapest offers <b>{m(p.lowMinor)}</b></span><span>Most expensive offers <b>{m(p.highMinor)}</b></span><span>Expected without reserve <b>{m(p.forecastMinor)}</b></span>
+          <span>{tx("Cheapest offers {0}", <b>{m(p.lowMinor)}</b>)}</span><span>{tx("Most expensive offers {0}", <b>{m(p.highMinor)}</b>)}</span><span>{tx("Expected without reserve {0}", <b>{m(p.forecastMinor)}</b>)}</span>
         </p>
-        <p className="muted small">Committed is what is decided or bought: what was really paid once a line is bought, and its price until then. Expected adds what is still open, and a reserve on that part for surprises.</p>
+        <p className="muted small">{t("Committed is what is decided or bought: what was really paid once a line is bought, and its price until then. Expected adds what is still open, and a reserve on that part for surprises.")}</p>
       </details>
     </div>
   );
@@ -108,12 +109,12 @@ const swap = (sections: Section[], a: number, b: number) => {
 function NewSection({ project }: { project: string }) {
   const [name, setName] = useState<string | null>(null);
   const add = useAction((b: object) => api.post(`/api/projects/${project}/sections`, b), [["projects"]]);
-  if (name === null) return <button type="button" className="start" onClick={() => setName("")}><Icon name="plus" size={18} />Add section</button>;
+  if (name === null) return <button type="button" className="start" onClick={() => setName("")}><Icon name="plus" size={18} />{t("Add section")}</button>;
   return (
-    <form className="fields" aria-label="New section" onSubmit={(e) => { e.preventDefault(); add.mutate({ name }, { onSuccess: () => setName(null) }); }}>
-      <Field label="New section" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Electrics" /></Field>
-      <button className="primary" disabled={add.isPending}>Add</button>
-      <button type="button" onClick={() => setName(null)}>Cancel</button>
+    <form className="fields" aria-label={t("New section")} onSubmit={(e) => { e.preventDefault(); add.mutate({ name }, { onSuccess: () => setName(null) }); }}>
+      <Field label={t("New section")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder={t("Electrics")} /></Field>
+      <button className="primary" disabled={add.isPending}>{t("Add")}</button>
+      <button type="button" onClick={() => setName(null)}>{t("Cancel")}</button>
       <ErrorText error={add.error} />
     </form>
   );
@@ -125,31 +126,31 @@ function Spending({ project: p, lines, spending, canEdit, onAdd }: { project: Pr
   const put = useAssign(p);
   const name = (id: string | null) => lines.find((l) => l.id === id)?.text;
   return (
-    <section className="section" aria-label="Spending" id="spending">
-      <header><h2>Spending</h2><span className="row"><b className="num">{money(p.spentMinor, p.currency)}</b>{canEdit && <button type="button" className="small" onClick={onAdd}><Icon name="plus" size={16} />Other spending</button>}</span></header>
+    <section className="section" aria-label={t("Spending")} id="spending">
+      <header><h2>{t("Spending")}</h2><span className="row"><b className="num">{money(p.spentMinor, p.currency)}</b>{canEdit && <button type="button" className="small" onClick={onAdd}><Icon name="plus" size={16} />{t("Other spending")}</button>}</span></header>
       {spending.length ? (
         <div className="scroll">
           <table>
-            <thead><tr><th>Date</th><th>Contact</th><th>For</th><th className="hide-sm">Account</th><th className="num">Amount</th><th /></tr></thead>
+            <thead><tr><th>{t("Date")}</th><th>{t("Contact")}</th><th>{t("For")}</th><th className="hide-sm">{t("Account")}</th><th className="num">{t("Amount")}</th><th /></tr></thead>
             <tbody>
               {shown.map((s) => (
                 <tr key={s.entryId}>
-                  <td className="nowrap">{date(s.occurredOn)}{s.occurredOn > today() && <div className="warn small">Dated ahead</div>}</td>
-                  <td>{s.detailsHidden ? <i className="muted">Private entry by {s.recordedBy}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
+                  <td className="nowrap">{date(s.occurredOn)}{s.occurredOn > today() && <div className="warn small">{t("Dated ahead")}</div>}</td>
+                  <td>{s.detailsHidden ? <i className="muted">{tx("Private entry by {0}", s.recordedBy)}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
                   <td>{canEdit && s.mine ? (
-                    <select aria-label={`What ${s.contact ?? "the entry"} of ${date(s.occurredOn)} was for`} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
-                      <option value="">Not in the estimate</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
+                    <select aria-label={t("What {0} of {1} was for", s.contact ?? t("the entry"), date(s.occurredOn))} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
+                      <option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
                     </select>
-                  ) : name(s.lineId) ?? <span className="muted">Not in the estimate</span>}</td>
+                  ) : name(s.lineId) ?? <span className="muted">{t("Not in the estimate")}</span>}</td>
                   <td className="hide-sm">{s.account ?? "—"}</td>
                   <td className="num">{money(s.minor, p.currency)}</td>
-                  <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={`Take ${s.contact ?? "the entry"} of ${date(s.occurredOn)} out of the project`} title="Take it out of the project. It stays in the ledger." onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
+                  <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={t("Take {0} of {1} out of the project", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Take it out of the project. It stays in the ledger.")} onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : <p className="muted">Nothing yet. Press Bought on a line, or choose the project when you add an entry or a receipt.</p>}
+      ) : <p className="muted">{t("Nothing yet. Press Bought on a line, or choose the project when you add an entry or a receipt.")}</p>}
       <Pager pages={pages} of="spending" />
       {p.communityId && canEdit && spending.length > 0 && <p className="muted small">{seenHint}</p>}
       <ErrorText error={put.error} />

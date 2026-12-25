@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The app speaks Slovenian. The admin sets the language for everyone (System defaults), also as the only one; otherwise each person chooses under Settings > Default settings. Until then it stays English.
 - Profile > Reset my data: deletes everything you own, so that you can start again. It shows first what goes and what stays.
 - Purchase lists: adding something is one line at the end of the list that stays in sight, so the list itself has the room.
 - On a phone you choose the four buttons beside the green + yourself, for example Purchase lists: menu at the top right > Change the bottom bar, or Settings > UI customization. Everybody has their own.

@@ -1,5 +1,6 @@
 import type { ForecastDetail, ForecastKind } from "./api";
 import { monthName, monthYear, shiftMonth } from "./format";
+import { t } from "./t";
 
 export const sum = (n: number[]) => n.reduce((t, x) => t + x, 0);
 
@@ -10,7 +11,7 @@ export function partNames(start: string, months: number, parts: number): string[
   const name = long ? monthYear : monthName;
   return Array.from({ length: parts }, (_, i) => {
     const [a, b] = [shiftMonth(start, i * size), shiftMonth(start, i * size + size - 1)];
-    return size === 1 ? name(a) : `${monthName(a)} to ${name(b)}`;
+    return size === 1 ? name(a) : t("{0} to {1}", monthName(a), name(b));
   });
 }
 

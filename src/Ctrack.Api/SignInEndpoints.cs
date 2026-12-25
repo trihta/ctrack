@@ -45,6 +45,15 @@ public static class SignInEndpoints
             dev = LedgerExtras.DevSignInEnabled(config, env),
         }));
 
+        // How the app looks before anybody has signed in. Without a database the app shows English.
+        app.MapGet("/auth/look", async (NpgsqlDataSource data) =>
+        {
+            await using var cmd = data.CreateCommand("select language, language_forced from app.system_settings");
+            await using var r = await cmd.ExecuteReaderAsync();
+            await r.ReadAsync();
+            return Results.Ok(new { language = r.GetString(0), forced = r.GetBoolean(1) });
+        });
+
         app.MapGet("/auth/login/{method}", async (string method, string? returnUrl, HttpContext ctx, SignInMethods methods) =>
         {
             if (methods.Find(method) is not { Kind: OpenIdKind }) return Results.NotFound();

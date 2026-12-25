@@ -1,5 +1,6 @@
 import type { Planned } from "./api";
 import { addDays, addMonths, money, today } from "./format";
+import { t } from "./t";
 
 export interface Due { plan: Planned; on: string; minor: number | null }
 
@@ -47,8 +48,13 @@ export function sumOwn(due: Due[]): { minor: number; converted: string[]; leftOu
   };
 }
 
-const words: Record<string, string> = { day: "Every day", week: "Every week", month: "Monthly", year: "Yearly" };
+const words: Record<string, string> = { day: t("Every day"), week: t("Every week"), month: t("Monthly"), year: t("Yearly") };
+/** Every so many days, weeks, months or years. */
+const every = (n: number, unit: string) =>
+  unit === "day" ? t("Every {0} days", n) : unit === "week" ? t("Every {0} weeks", n) : unit === "month" ? t("Every {0} months", n) : t("Every {0} years", n);
+export const repeat = (n: number, unit: string) => (n === 1 ? words[unit] : every(n, unit));
+
 export function repeats(p: Planned): string {
-  if (!p.intervalUnit) return "Once";
-  return p.intervalCount === 1 ? words[p.intervalUnit] : `Every ${p.intervalCount} ${p.intervalUnit}s`;
+  if (!p.intervalUnit) return t("Once");
+  return repeat(p.intervalCount ?? 1, p.intervalUnit);
 }

@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { whyPlain } from "./plainText";
+import { t } from "./t";
 
 /**
  * A page's text as it is meant to look. HTML in it is shown as text, never run. Pictures from other servers are not loaded: they would
@@ -14,7 +15,7 @@ export default function Markdown({ text }: { text: string }) {
     <div className="markdown">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
         a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
-        img: ({ src, alt }) => <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noopener noreferrer">{alt || "Picture"}</a>,
+        img: ({ src, alt }) => <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noopener noreferrer">{alt || t("Picture")}</a>,
       }}>{text}</ReactMarkdown>
     </div>
   );

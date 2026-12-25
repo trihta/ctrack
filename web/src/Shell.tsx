@@ -9,6 +9,7 @@ import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
 import { useDefaults } from "./ui";
 import { ServerBuild } from "./versions";
+import { app, t } from "./t";
 
 function initials(me?: Me): string {
   const words = (me?.name || me?.email || "?").split(/[\s.@_-]+/).filter(Boolean);
@@ -30,12 +31,12 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   return (
     <div className="shell">
       <div className="side">
-        <Link to="/" className="brand"><Logo />cTrack</Link>
-        <nav aria-label="Main" className="hide-phone">
+        <Link to="/" className="brand"><Logo />{app()}</Link>
+        <nav aria-label={t("Main")} className="hide-phone">
           {modules.map((m) => <Link key={m.name} to={m.sections[0][0]} aria-current={m === current ? "page" : undefined}><Icon name={m.icon} />{m.name}</Link>)}
         </nav>
         {/* Phones: four places of one's choice, and adding something one tap away in the middle. */}
-        <nav aria-label="Main" className="only-sm">
+        <nav aria-label={t("Main")} className="only-sm">
           {bar.map((path, i) => {
             const place = placeOf(path)!;
             return (
@@ -49,9 +50,9 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
       </div>
       <div className="body">
         <header className="topbar">
-          <Link to="/" className="brand only-sm" aria-label="cTrack, overview"><Logo size={28} /></Link>
+          <Link to="/" className="brand only-sm" aria-label={t("{app}, overview")}><Logo size={28} /></Link>
           {current ? (
-            <nav aria-label="Sections">
+            <nav aria-label={t("Sections")}>
               {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/" || path === "/documents"}>{label}</NavLink>)}
             </nav>
           ) : <span className="spacer" />}
@@ -69,11 +70,11 @@ function AddButton() {
   const { box, open, setOpen } = usePopup();
   return (
     <div className="addbox only-sm" ref={box}>
-      <button type="button" className="add" aria-label="Quick add" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "close" : "plus"} size={26} /></button>
+      <button type="button" className="add" aria-label={t("Quick add")} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "close" : "plus"} size={26} /></button>
       {open && (
         <div className="menu up">
-          <Link to="/scan"><Icon name="camera" size={18} />Scan receipt or bill</Link>
-          <Link to="/ledger?new=1" onClick={() => setOpen(false)}><Icon name="money" size={18} />New entry</Link>
+          <Link to="/scan"><Icon name="camera" size={18} />{t("Scan receipt or bill")}</Link>
+          <Link to="/ledger?new=1" onClick={() => setOpen(false)}><Icon name="money" size={18} />{t("New entry")}</Link>
         </div>
       )}
     </div>
@@ -97,14 +98,14 @@ function AccountMenu({ me, bar }: { me?: Me; bar: string[] }) {
 
   return (
     <div className="account" ref={box}>
-      <button type="button" className="avatar" aria-label="Your account" aria-expanded={open} onClick={() => setOpen(!open)}>{initials(me)}</button>
+      <button type="button" className="avatar" aria-label={t("Your account")} aria-expanded={open} onClick={() => setOpen(!open)}>{initials(me)}</button>
       {open && (
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
-          <Link to="/profile"><Icon name="user" size={18} />Profile</Link>
+          <Link to="/profile"><Icon name="user" size={18} />{t("Profile")}</Link>
           {others.map((m) => <Link key={m.name} to={m.sections[0][0]} className="only-sm"><Icon name={m.icon} size={18} />{m.name}</Link>)}
-          <Link to="/settings/ui" className="only-sm"><Icon name="edit" size={18} />Change the bottom bar</Link>
-          <button type="button" onClick={signOut}><Icon name="out" size={18} />Sign out</button>
+          <Link to="/settings/ui" className="only-sm"><Icon name="edit" size={18} />{t("Change the bottom bar")}</Link>
+          <button type="button" onClick={signOut}><Icon name="out" size={18} />{t("Sign out")}</button>
         </div>
       )}
     </div>

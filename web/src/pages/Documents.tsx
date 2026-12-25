@@ -10,12 +10,13 @@ import { Pager, usePages } from "../paging";
 import { PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { canPreview, isPage, OpenFile, Preview } from "../Preview";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
+import { t, tx } from "../t";
 
 type View = "all" | "expiring" | "receipts" | "bin";
-const heads: Record<View, string> = { all: "Documents", expiring: "Expiring documents", receipts: "Receipts", bin: "Bin" };
+const heads: Record<View, string> = { all: t("Documents"), expiring: t("Expiring documents"), receipts: t("Receipts"), bin: t("Bin") };
 const none: Doc[] = [];
-const suggestedTypes = ["Contract", "Invoice", "Warranty", "Insurance", "Instructions", "Certificate", "Minutes"];
-const kinds: Record<RecordLink, string> = { account: "Accounts", entry: "Entries", planned: "Planned costs", item: "Assets", project: "Projects", "project-line": "Project lines", offer: "Offers" };
+const suggestedTypes = [t("Contract"), t("Invoice"), t("Warranty"), t("Insurance"), t("Instructions"), t("Certificate"), t("Minutes")];
+const kinds: Record<RecordLink, string> = { account: t("Accounts"), entry: t("Entries"), planned: t("Planned costs"), item: t("Assets"), project: t("Projects"), "project-line": t("Project lines"), offer: t("Offers") };
 /** What a line or an offer is about is its project. */
 const subject = (kind: RecordLink) => (kind === "project-line" || kind === "offer" ? "project" : kind);
 const keys = [["documents"]];
@@ -68,23 +69,23 @@ export function Documents({ view }: { view: View }) {
     <main className="page">
       <PageHead title={heads[view]}>
         {canAdd && <>
-          <Link className="btn" to={`/documents/page/new${goesTo ? `?community=${goesTo.id}` : ""}`}><Icon name="page" size={18} />New page</Link>
-          <AddFiles label={upload.sending || "Add files"} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />
+          <Link className="btn" to={`/documents/page/new${goesTo ? `?community=${goesTo.id}` : ""}`}><Icon name="page" size={18} />{t("New page")}</Link>
+          <AddFiles label={upload.sending || t("Add files")} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />
         </>}
       </PageHead>
       <Split id={selected?.id ?? ""} onClose={close} panel={selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={close} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={close} />)}>
       {view === "all" && status.data?.closed && <p className="empty">{closedText[status.data.closed]}</p>}
-      {view === "receipts" && <p className="muted">Photos of receipts you chose to keep. They stay out of the other list, but a search there tells when one matches.</p>}
-      {view === "bin" && <p className="muted">Deleted documents stay here for 30 days. After that they are gone for good.</p>}
+      {view === "receipts" && <p className="muted">{t("Photos of receipts you chose to keep. They stay out of the other list, but a search there tells when one matches.")}</p>}
+      {view === "bin" && <p className="muted">{t("Deleted documents stay here for 30 days. After that they are gone for good.")}</p>}
       <UploadErrors errors={upload.errors} />
       <ErrorText error={documents.error} />
       <div className="fields" role="search">
-        <Field label="Search" wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Title, other party, tag, or words in the file" /></Field>
-        {types.length > 0 && <Field label="Type"><select value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option>{types.map((t) => <option key={t}>{t}</option>)}</select></Field>}
+        <Field label={t("Search")} wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Title, other party, tag, or words in the file")} /></Field>
+        {types.length > 0 && <Field label={t("Type")}><select value={type} onChange={(e) => setType(e.target.value)}><option value="">{t("All")}</option>{types.map((t) => <option key={t}>{t}</option>)}</select></Field>}
         {!!communities.data?.length && (
-          <Field label="Belongs to"><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">Everyone</option><option value="me">Only me</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label={t("Belongs to")}><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         )}
-        <Field label="About"><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">Anything</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">Nothing yet</option></select></Field>
+        <Field label={t("About")}><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Nothing yet")}</option></select></Field>
       </div>
         <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
@@ -93,7 +94,7 @@ export function Documents({ view }: { view: View }) {
           {documents.isLoading ? <Loading /> : shown.length ? (<>
             <div className="scroll">
               <table>
-                <thead><tr><th>Title</th><th className="hide-sm">Type</th><th className="hide-sm">Belongs to</th><th className="hide-sm">About</th><th>Valid until</th><th className="hide-sm">{view === "bin" ? "Deleted" : "Changed"}</th></tr></thead>
+                <thead><tr><th>{t("Title")}</th><th className="hide-sm">{t("Type")}</th><th className="hide-sm">{t("Belongs to")}</th><th className="hide-sm">{t("About")}</th><th>{t("Valid until")}</th><th className="hide-sm">{view === "bin" ? t("Deleted") : t("Changed")}</th></tr></thead>
                 <tbody>
                   {page.map((d) => {
                     const now = standing(d);
@@ -103,7 +104,7 @@ export function Documents({ view }: { view: View }) {
                         <td className="hide-sm muted">{d.type ?? "—"}</td>
                         <td className="hide-sm muted">{home(d)}</td>
                         <td className="hide-sm muted">{d.links.map((l) => l.name).join(", ") || "—"}</td>
-                        <td>{date(d.validUntil)}{now && <span className={now.chip}>{now.text}</span>}{!now && d.noticeDays && d.actBy ? <div className="muted small">notice by {date(d.actBy)}</div> : null}</td>
+                        <td>{date(d.validUntil)}{now && <span className={now.chip}>{now.text}</span>}{!now && d.noticeDays && d.actBy ? <div className="muted small">{tx("notice by {0}", date(d.actBy))}</div> : null}</td>
                         <td className="hide-sm muted nowrap">{date(view === "bin" ? d.deletedAt : d.changedAt)}</td>
                       </tr>
                     );
@@ -112,15 +113,15 @@ export function Documents({ view }: { view: View }) {
               </table>
             </div>
             <Pager pages={pages} of="documents" />
-          </>) : <Empty>{filtered ? "No document matches these filters."
-            : view === "bin" ? "The bin is empty."
-            : view === "receipts" ? "No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo."
-            : view === "expiring" ? "No document has an end date. Give a contract, an insurance or a warranty one, and it appears here."
-            : canAdd ? "No documents yet. Drop files here, or choose Add files." : "No documents yet."}</Empty>}
-          {!complete && <p className="muted small">Not every file was looked into: there is too much text for one search. The newest came first. Titles, tags and the other party were all searched.</p>}
-          {alsoReceipts > 0 && <p><Link to="/documents/receipts">{alsoReceipts === 1 ? "One receipt also matches" : `${alsoReceipts} receipts also match`}</Link></p>}
-          {canAdd && <p className="muted small">New files are {goesTo ? <>shared with <b>{goesTo.name}</b></> : <><b>only for you</b></>}. You can change that for each document{(communities.data?.length ?? 0) > 0 && ", or choose under Belongs to before you add them"}.</p>}
-          {view === "all" && status.data && <p className="muted small">You use {size(status.data.usedBytes)} of {size(status.data.quotaBytes)}. A file can have up to {size(status.data.maxFileBytes)}.</p>}
+          </>) : <Empty>{filtered ? t("No document matches these filters.")
+            : view === "bin" ? t("The bin is empty.")
+            : view === "receipts" ? t("No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo.")
+            : view === "expiring" ? t("No document has an end date. Give a contract, an insurance or a warranty one, and it appears here.")
+            : canAdd ? t("No documents yet. Drop files here, or choose Add files.") : t("No documents yet.")}</Empty>}
+          {!complete && <p className="muted small">{t("Not every file was looked into: there is too much text for one search. The newest came first. Titles, tags and the other party were all searched.")}</p>}
+          {alsoReceipts > 0 && <p><Link to="/documents/receipts">{alsoReceipts === 1 ? t("One receipt also matches") : t("{0} receipts also match", alsoReceipts)}</Link></p>}
+          {canAdd && <p className="muted small">{tx("New files are {0}. You can change that for each document{1}.", goesTo ? <>{tx("shared with {0}", <b>{goesTo.name}</b>)}</> : <><b>{t("only for you")}</b></>, (communities.data?.length ?? 0) > 0 && t(", or choose under Belongs to before you add them"))}</p>}
+          {view === "all" && status.data && <p className="muted small">{tx("You use {0} of {1}. A file can have up to {2}.", size(status.data.usedBytes), size(status.data.quotaBytes), size(status.data.maxFileBytes))}</p>}
         </div>
       </Split>
     </main>
@@ -167,10 +168,10 @@ function Binned({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const remove = useAction(() => api.del(`/api/documents/${doc.id}?forGood=true`), keys);
   return (
     <PanelCard title={doc.title} label={doc.title} onClose={onClose}>
-      <p className="muted">Deleted {date(doc.deletedAt)}. Gone for good on {date(addDays(doc.deletedAt!.slice(0, 10), 30))}.</p>
+      <p className="muted">{tx("Deleted {0}. Gone for good on {1}.", date(doc.deletedAt), date(addDays(doc.deletedAt!.slice(0, 10), 30)))}</p>
       <div className="row">
-        <button className="primary" disabled={restore.isPending} onClick={() => restore.mutate(undefined, { onSuccess: onClose })}>Put back</button>
-        <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(`Delete ${doc.title} with all its versions? This can't be undone.`) && remove.mutate(undefined, { onSuccess: onClose })}>Delete for good</button>
+        <button className="primary" disabled={restore.isPending} onClick={() => restore.mutate(undefined, { onSuccess: onClose })}>{t("Put back")}</button>
+        <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} with all its versions? This can't be undone.", doc.title)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete for good")}</button>
       </div>
       <ErrorText error={restore.error ?? remove.error} />
     </PanelCard>
@@ -202,57 +203,57 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
   const versions = usePages(detail.data?.versions ?? []);
   const after = (
     <>
-      <h3>About</h3>
+      <h3>{t("About")}</h3>
       {doc.links.map((l) => (
         <div key={l.id} className="row"><span>{l.name} <span className="muted small">{kinds[l.kind]}{l.on ? `, ${date(l.on)}` : ""}</span></span>
-          {doc.canEdit && <button type="button" className="icon" aria-label={`Detach from ${l.name}`} disabled={unlink.isPending} onClick={() => unlink.mutate(l.id)}><Icon name="close" size={16} /></button>}</div>
+          {doc.canEdit && <button type="button" className="icon" aria-label={t("Detach from {0}", l.name)} disabled={unlink.isPending} onClick={() => unlink.mutate(l.id)}><Icon name="close" size={16} /></button>}</div>
       ))}
       {doc.canEdit && <LinkTo doc={doc} />}
       <ErrorText error={unlink.error} />
 
       {(detail.data?.versions.length ?? 0) > 1 && (
         <>
-          <h3>Versions</h3>
+          <h3>{t("Versions")}</h3>
           <div className="list">
             {versions.shown.map((v) => (
-              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><OpenFile file={{ versionId: v.id, contentType: v.contentType, title: `${doc.title}, version ${v.no}` }} /></div>
+              <div key={v.id}><span>{v.no}. {v.fileName}<br /><span className="muted small">{dateTime(v.createdAt)}{v.addedBy ? `, ${v.addedBy}` : ""}, {size(v.bytes)}</span></span><OpenFile file={{ versionId: v.id, contentType: v.contentType, title: t("{0}, version {1}", doc.title, v.no) }} /></div>
             ))}
           </div>
           <Pager pages={versions.pages} of="versions" />
         </>
       )}
-      <p className="muted small">Added {date(doc.createdAt)} as {doc.fileName}, {size(doc.bytes)}</p>
+      <p className="muted small">{tx("Added {0} as {1}, {2}", date(doc.createdAt), doc.fileName, size(doc.bytes))}</p>
     </>
   );
 
   return (
-    <PanelForm title={doc.title} submit={readOnly ? null : "Save"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? bin.error} deleting={bin.isPending} deleteLabel="Move to bin"
+    <PanelForm title={doc.title} submit={readOnly ? null : t("Save")} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? bin.error} deleting={bin.isPending} deleteLabel={t("Move to bin")}
       onDelete={doc.canDelete ? () => bin.mutate(undefined, { onSuccess: onClose }) : undefined} after={after} onSubmit={() => {
       const noticeDays = notice.trim() ? Number(notice) : null;
-      if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong("The notice is a number of days, like 30");
-      if (from && until && until < from) return setWrong("The end is before the start");
+      if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong(t("The notice is a number of days, like 30"));
+      if (from && until && until < from) return setWrong(t("The end is before the start"));
       setWrong("");
       save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: tags.split(","), validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
     }}>
       {canPreview(doc.contentType) && <Preview file={file} brief />}
       <div className="row">
         {canPreview(doc.contentType) && <OpenFile file={file} />}
-        {isPage(doc.contentType) && doc.canEdit && <Link className="btn small" to={`/documents/page/${doc.id}`}>Edit text</Link>}
-        <a className="btn small" href={fileUrl(doc.versionId)}>Download</a>
-        {doc.canEdit && !isPage(doc.contentType) && status.data?.closed === null && <AddFiles label={version.isPending ? "Storing…" : "New version"} multiple={false} className="small" disabled={version.isPending} onFiles={([f]) => f && version.mutate(f)} />}
+        {isPage(doc.contentType) && doc.canEdit && <Link className="btn small" to={`/documents/page/${doc.id}`}>{t("Edit text")}</Link>}
+        <a className="btn small" href={fileUrl(doc.versionId)}>{t("Download")}</a>
+        {doc.canEdit && !isPage(doc.contentType) && status.data?.closed === null && <AddFiles label={version.isPending ? t("Storing…") : t("New version")} multiple={false} className="small" disabled={version.isPending} onFiles={([f]) => f && version.mutate(f)} />}
       </div>
       <ErrorText error={version.error} />
       <fieldset className="plain" disabled={readOnly}>
         <div className="fields">
-          <Field label="Title" wide><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></Field>
-          <Field label="Type"><input list="document-types" value={type} onChange={(e) => setType(e.target.value)} maxLength={60} placeholder="Contract, invoice…" /></Field>
-          <Field label="Other party"><input value={party} onChange={(e) => setParty(e.target.value)} maxLength={200} placeholder="Insurance company" /></Field>
-          <Field label="Valid from"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-          <Field label="Valid until"><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
-          {until && <Field label="Notice, days before the end"><input inputMode="numeric" value={notice} onChange={(e) => setNotice(e.target.value)} placeholder="None" /></Field>}
-          <Field label="Tags, separated by commas" wide><input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
+          <Field label={t("Title")} wide><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></Field>
+          <Field label={t("Type")}><input list="document-types" value={type} onChange={(e) => setType(e.target.value)} maxLength={60} placeholder={t("Contract, invoice…")} /></Field>
+          <Field label={t("Other party")}><input value={party} onChange={(e) => setParty(e.target.value)} maxLength={200} placeholder={t("Insurance company")} /></Field>
+          <Field label={t("Valid from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label={t("Valid until")}><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
+          {until && <Field label={t("Notice, days before the end")}><input inputMode="numeric" value={notice} onChange={(e) => setNotice(e.target.value)} placeholder={t("None")} /></Field>}
+          <Field label={t("Tags, separated by commas")} wide><input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
           <ShareSelect value={community} onChange={setCommunity} record={doc} />
-          <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={5000} /></Field>
+          <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={5000} /></Field>
         </div>
       </fieldset>
       <datalist id="document-types">{[...new Set([...types, ...suggestedTypes])].map((t) => <option key={t} value={t} />)}</datalist>
@@ -270,9 +271,9 @@ function LinkTo({ doc }: { doc: Doc }) {
   const groups: [RecordLink, { id: string; name: string }[] | undefined][] = [["account", accounts.data], ["item", items.data], ["planned", planned.data], ["project", projects.data]];
   return (
     <>
-      <Field label="Attach to">
+      <Field label={t("Attach to")}>
         <select value="" disabled={link.isPending} onChange={(e) => e.target.value && link.mutate(e.target.value.split(":"))}>
-          <option value="">Choose…</option>
+          <option value="">{t("Choose…")}</option>
           {groups.map(([kind, rows]) => {
             const free = (rows ?? []).filter((r) => !doc.links.some((l) => l.recordId === r.id));
             return free.length > 0 && <optgroup key={kind} label={kinds[kind]}>{free.map((r) => <option key={r.id} value={`${kind}:${r.id}`}>{r.name}</option>)}</optgroup>;

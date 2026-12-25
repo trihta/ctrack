@@ -13,11 +13,16 @@ public class SettingsModel(AdminData data) : PageModel
         ("en-GB", "English (UK)"), ("en-US", "English (US)"),
     ];
 
+    /// <summary>The languages of the app, as in web/src/languages.ts.</summary>
+    public static readonly (string Id, string Name)[] Languages = [("en", "English"), ("sl", "Slovenščina"), ("browser", "Browser setting")];
+
     public List<CurrencyRow> Currencies { get; private set; } = [];
     [BindProperty] public string Currency { get; set; } = "";
     [BindProperty] public string Visibility { get; set; } = "";
     [BindProperty] public bool LedgerShowsAll { get; set; }
     [BindProperty] public string Locale { get; set; } = "";
+    [BindProperty] public string Language { get; set; } = "en";
+    [BindProperty] public bool LanguageForced { get; set; }
     public string? Error { get; private set; }
     public bool Saved { get; private set; }
 
@@ -25,20 +30,20 @@ public class SettingsModel(AdminData data) : PageModel
     {
         Saved = saved;
         Currencies = await data.CurrenciesAsync();
-        (Currency, Visibility, LedgerShowsAll, Locale) = await data.SettingsAsync();
+        (Currency, Visibility, LedgerShowsAll, Locale, Language, LanguageForced) = await data.SettingsAsync();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
         Currencies = await data.CurrenciesAsync();
-        if (Currencies.All(c => c.Code != Currency) || Formats.All(f => f.Id != Locale) || Visibility is not ("by_account" or "account" or "amount_only"))
+        if (Currencies.All(c => c.Code != Currency) || Formats.All(f => f.Id != Locale) || Languages.All(l => l.Id != Language) || Visibility is not ("by_account" or "account" or "amount_only"))
         {
             Error = "Choose a value from each list.";
             return Page();
         }
         try
         {
-            await data.SaveSettingsAsync(new SystemSettings(Currency, Visibility, LedgerShowsAll, Locale), User.Identity?.Name ?? "unknown");
+            await data.SaveSettingsAsync(new SystemSettings(Currency, Visibility, LedgerShowsAll, Locale, Language, LanguageForced), User.Identity?.Name ?? "unknown");
         }
         catch (PostgresException)
         {

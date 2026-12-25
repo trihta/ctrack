@@ -4,6 +4,7 @@ import type { HomeChoice } from "./home";
 import { PanelForm } from "./panel";
 import { suggestions, type Language, type Suggestion, type SuggestionList } from "./suggestionLists";
 import { Field, ShareSelect, useDefaults } from "./ui";
+import { language as spoken, t, tx } from "./t";
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
@@ -13,7 +14,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
 }) {
   const qc = useQueryClient();
   const defaults = useDefaults();
-  const [language, setLanguage] = useState<Language>((defaults.locale ?? navigator.language).startsWith("sl") ? "sl" : "en");
+  const [language, setLanguage] = useState<Language>(spoken() === "sl" ? "sl" : "en");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [own, setOwn] = useState("");
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
@@ -55,15 +56,15 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
   };
 
   return (
-    <PanelForm title="Add several" onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? `Adding ${done} of ${todo.length}…` : todo.length ? `Add ${todo.length}` : "Choose what to add"} error={error} onSubmit={() => void submit()}>
-      <div className="seg" role="group" aria-label="Language of the suggestions">
+    <PanelForm title={t("Add several")} onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? t("Adding {0} of {1}…", done, todo.length) : todo.length ? t("Add {0}", todo.length) : t("Choose what to add")} error={error} onSubmit={() => void submit()}>
+      <div className="seg" role="group" aria-label={t("Language of the suggestions")}>
         {([["en", "English"], ["sl", "Slovenščina"]] as const).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={language === id} onClick={() => { setLanguage(id); setChosen(new Set()); }}>{label}</button>
         ))}
       </div>
       {offered.length > 0 ? (
         <div className="suggest">
-          <label className="check"><input type="checkbox" checked={picked.length === offered.length} onChange={(e) => toggle(offered.map((s) => s.name), e.target.checked)} /><b>All {offered.length} suggestions</b></label>
+          <label className="check"><input type="checkbox" checked={picked.length === offered.length} onChange={(e) => toggle(offered.map((s) => s.name), e.target.checked)} /><b>{tx("All {0} suggestions", offered.length)}</b></label>
           {groups.map((group) => {
             const names = offered.filter((s) => s.group === group).map((s) => s.name);
             return (
@@ -74,8 +75,8 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
             );
           })}
         </div>
-      ) : <p className="muted">All suggestions are already in your list.</p>}
-      <Field label="Or paste your own, one per line"><textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} /></Field>
+      ) : <p className="muted">{t("All suggestions are already in your list.")}</p>}
+      <Field label={t("Or paste your own, one per line")}><textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} /></Field>
       <ShareSelect value={community} onChange={setCommunity} />
     </PanelForm>
   );

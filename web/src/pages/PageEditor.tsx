@@ -7,6 +7,7 @@ import { closedText, fileUrl, useDocStatus } from "../documents";
 import { dateTime } from "../format";
 import { isPage } from "../Preview";
 import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
+import { t, tx } from "../t";
 
 const Markdown = lazy(() => import("../Markdown"));
 
@@ -24,12 +25,12 @@ export function PageEditor() {
     queryFn: async () => {
       const version = doc!.versionId;
       const r = await fetch(fileUrl(version), { credentials: "same-origin" });
-      if (!r.ok) throw new Error("The page could not be loaded.");
+      if (!r.ok) throw new Error(t("The page could not be loaded."));
       return { version, text: await r.text() };
     },
   });
   if (id && !content.data && (detail.isFetching || content.isFetching)) return <main className="page"><Loading /></main>;
-  if (id && (!doc || !isPage(doc.contentType) || content.data === undefined)) return <main className="page"><h1>Page not found</h1><ErrorText error={content.error} /><p><Link to="/documents">All documents</Link></p></main>;
+  if (id && (!doc || !isPage(doc.contentType) || content.data === undefined)) return <main className="page"><h1>{t("Page not found")}</h1><ErrorText error={content.error} /><p><Link to="/documents">{t("All documents")}</Link></p></main>;
   return <Editor key={id ?? "new"} doc={doc} start={content.data?.text ?? ""} from={content.data?.version ?? null} />;
 }
 
@@ -83,36 +84,36 @@ function Editor({ doc, start, from }: { doc?: Doc; start: string; from: string |
 
   return (
     <main className="page">
-      <p className="small"><Link to={doc ? `/documents?open=${doc.id}` : "/documents"}>{doc ? "Details of this document" : "Documents"}</Link></p>
-      <form className="stack" aria-label="Page" onSubmit={(e) => { e.preventDefault(); submit(false); }}>
+      <p className="small"><Link to={doc ? `/documents?open=${doc.id}` : "/documents"}>{doc ? t("Details of this document") : t("Documents")}</Link></p>
+      <form className="stack" aria-label={t("Page")} onSubmit={(e) => { e.preventDefault(); submit(false); }}>
         <div className="head">
-          <h1>{doc ? doc.title : "New page"}</h1>
+          <h1>{doc ? doc.title : t("New page")}</h1>
           {!readOnly && <span className="row">
-            <span className="seg" role="group" aria-label="View">
-              <button type="button" aria-pressed={!reading} onClick={() => setReading(false)}>Write</button>
-              <button type="button" aria-pressed={reading} onClick={() => setReading(true)}>Read</button>
+            <span className="seg" role="group" aria-label={t("View")}>
+              <button type="button" aria-pressed={!reading} onClick={() => setReading(false)}>{t("Write")}</button>
+              <button type="button" aria-pressed={reading} onClick={() => setReading(true)}>{t("Read")}</button>
             </span>
-            <button className="primary" disabled={save.isPending || !dirty || status.data?.closed !== null}>{save.isPending ? "Saving…" : "Save"}</button>
+            <button className="primary" disabled={save.isPending || !dirty || status.data?.closed !== null}>{save.isPending ? t("Saving…") : t("Save")}</button>
           </span>}
         </div>
         {status.data?.closed && !readOnly && <p className="empty">{closedText[status.data.closed]}</p>}
-        {before && dirty && <p className="warn">This is the text you had not saved. <button type="button" className="linklike" onClick={() => { setText(start); setBase(from); if (!doc) setTitle(""); }}>Throw it away</button></p>}
-        {!doc && <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required autoFocus /></Field>}
-        {!doc && <p className="muted small">{community ? <>Shared with <b>{community.name}</b>.</> : "Only for you."} You can change that and attach it to something once it is saved.</p>}
-        {reading ? <div className="card"><Boundary><Suspense fallback={<Loading />}>{text.trim() ? <Markdown text={text} /> : <p className="muted">The page is empty.</p>}</Suspense></Boundary></div> : (
+        {before && dirty && <p className="warn">{tx("This is the text you had not saved. {0}", <button type="button" className="linklike" onClick={() => { setText(start); setBase(from); if (!doc) setTitle(""); }}>{t("Throw it away")}</button>)}</p>}
+        {!doc && <Field label={t("Title")}><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required autoFocus /></Field>}
+        {!doc && <p className="muted small">{tx("{0} You can change that and attach it to something once it is saved.", community ? <>{tx("Shared with {0}.", <b>{community.name}</b>)}</> : t("Only for you."))}</p>}
+        {reading ? <div className="card"><Boundary><Suspense fallback={<Loading />}>{text.trim() ? <Markdown text={text} /> : <p className="muted">{t("The page is empty.")}</p>}</Suspense></Boundary></div> : (
           <>
-            <textarea className="page-text" aria-label="Text" value={text} onChange={(e) => setText(e.target.value)} spellCheck placeholder={"# Heading\n\nWrite here."}
+            <textarea className="page-text" aria-label={t("Text")} value={text} onChange={(e) => setText(e.target.value)} spellCheck placeholder={t("# Heading\n\nWrite here.")}
               onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) e.currentTarget.form?.requestSubmit(); } }} />
-            <p className="muted small"># heading, **bold**, *italic*, - list, - [ ] task, [link](https://…). Every save is a version you can go back to under Details.</p>
+            <p className="muted small">{t("# heading, **bold**, *italic*, - list, - [ ] task, [link](https://…). Every save is a version you can go back to under Details.")}</p>
           </>
         )}
         {conflict ? (
           <div className="error" role="alert">
-            <p>Someone has saved a newer version since you opened this page. Open it in another tab to compare, or save yours on top; theirs stays among the versions.</p>
-            <button type="button" onClick={() => submit(true)}>Save mine on top</button>
+            <p>{t("Someone has saved a newer version since you opened this page. Open it in another tab to compare, or save yours on top; theirs stays among the versions.")}</p>
+            <button type="button" onClick={() => submit(true)}>{t("Save mine on top")}</button>
           </div>
         ) : <ErrorText error={save.error} />}
-        {doc && !dirty && <p className="muted small">Saved {dateTime(doc.changedAt)}</p>}
+        {doc && !dirty && <p className="muted small">{tx("Saved {0}", dateTime(doc.changedAt))}</p>}
       </form>
     </main>
   );
