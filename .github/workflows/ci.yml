@@ -116,6 +116,10 @@ jobs:
       - name: shell scripts
         run: |
           for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/bank-plugin.test.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+      - name: database updates that were released stay as they are
+        run: |
+          git fetch -q --depth=1 origin 'refs/tags/server-*:refs/tags/server-*'
+          bash deploy/migrations.test.sh
       - name: nightly backup
         run: bash deploy/backup.test.sh
       - name: settings a release adds
