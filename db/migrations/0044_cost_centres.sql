@@ -50,7 +50,7 @@ begin
   v_entry := case when tg_table_name = 'entries' then (to_jsonb(new) ->> 'id')::uuid else (to_jsonb(new) ->> 'entry_id')::uuid end;
   select count(*), count(*) filter (where amount_minor is null), coalesce(sum(amount_minor), 0) into n, whole, parts from app.cost_centre_entries where entry_id = v_entry;
   if n = 0 then return null; end if;
-  select * into e from app.entries where id = v_entry for update; -- two at once would each see only their own part
+  select * into e from app.entries where id = v_entry for no key update; -- two at once would each see only their own part
   if not found then return null; end if;
   select count(*), count(*) filter (where amount_minor is null), coalesce(sum(amount_minor), 0) into n, whole, parts from app.cost_centre_entries where entry_id = v_entry;
   if e.kind = 'transfer' or exists (select 1 from app.cost_centre_entries x join app.cost_centres c on c.id = x.centre_id where x.entry_id = v_entry and c.currency <> e.currency) then
