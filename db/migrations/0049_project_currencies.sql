@@ -41,10 +41,11 @@ create view app.project_line_totals with (security_invoker = true) as
          case when x.state = 'idea' or x.state = 'bought' and x.spent_minor + x.ahead_minor > 0 then x.spent_minor + x.ahead_minor else greatest(coalesce(x.chosen_minor, 0), x.spent_minor + x.ahead_minor) end as committed_minor,
          x.priced and x.chosen_minor is null as no_rate
   from (
+    -- Not least(): it would take the limit for a price that has no rate.
     select l.id, l.project_id, l.section_id, l.state, o.offers > 0 or l.unit_price_minor is not null as priced,
-           round(least(l.qty * case when o.offers > 0 then o.chosen else w.minor end, 100000000000000))::bigint as chosen_minor,
-           round(least(l.qty * case when o.offers > 0 then o.low else w.minor end, 100000000000000))::bigint as low_minor,
-           round(least(l.qty * case when o.offers > 0 then o.high else w.minor end, 100000000000000))::bigint as high_minor,
+           round(case when l.qty * case when o.offers > 0 then o.chosen else w.minor end > 100000000000000 then 100000000000000 else l.qty * case when o.offers > 0 then o.chosen else w.minor end end)::bigint as chosen_minor,
+           round(case when l.qty * case when o.offers > 0 then o.low else w.minor end > 100000000000000 then 100000000000000 else l.qty * case when o.offers > 0 then o.low else w.minor end end)::bigint as low_minor,
+           round(case when l.qty * case when o.offers > 0 then o.high else w.minor end > 100000000000000 then 100000000000000 else l.qty * case when o.offers > 0 then o.high else w.minor end end)::bigint as high_minor,
            coalesce(s.minor, 0)::bigint as spent_minor, coalesce(s.ahead, 0)::bigint as ahead_minor
     from app.project_lines l
     join app.projects p on p.id = l.project_id
