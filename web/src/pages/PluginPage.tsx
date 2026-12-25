@@ -94,7 +94,7 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
     case "copy": return <Copy text={b.text!} />;
     case "facts": return <div className="stats">{b.facts!.map((f) => <div key={f.label}><span>{f.label}</span><b><Shown v={f.value} /></b></div>)}</div>;
     case "actions": return actions;
-    case "steps": return <ol className="stack steps">{b.steps!.map((s, i) => <li key={i} className="stack">{s.map((x, j) => <Drawing key={j} block={x} button={button} />)}</li>)}</ol>;
+    case "steps": return <ol className="stack steps">{b.steps!.map((s, i) => <li key={i}><div className="stack">{s.map((x, j) => <Drawing key={j} block={x} button={button} />)}</div></li>)}</ol>;
     case "cards": return b.cards!.length ? (
       <div className="cards wide-cards">{b.cards!.map((c, i) => (
         <div key={i} className="card" role="group" aria-label={c.title}>
@@ -104,15 +104,18 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
         </div>
       ))}</div>
     ) : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
-    case "table": return b.rows!.length ? (
+    case "table": {
+      const numbers = b.columns!.map((_, i) => b.rows!.some((r) => isNumber(r.cells[i])));
+      return b.rows!.length ? (
       <div className="plugtable" role="region" aria-label={b.title} tabIndex={0}><table>
-        <thead><tr>{b.columns!.map((c, i) => <th key={i} scope="col" className={b.rows!.some((r) => isNumber(r.cells[i])) ? "num" : undefined}>{c}</th>)}{b.rows!.some((r) => r.actions?.length) && <th />}</tr></thead>
+        <thead><tr>{b.columns!.map((c, i) => <th key={i} scope="col" className={numbers[i] ? "num" : undefined}>{c}</th>)}{b.rows!.some((r) => r.actions?.length) && <th />}</tr></thead>
         <tbody>{b.rows!.map((r, i) => (
-          <tr key={i}>{r.cells.map((c, j) => <td key={j} data-label={b.columns![j]} className={isNumber(c) ? "num" : undefined}><Shown v={c} /></td>)}
+          <tr key={i}>{r.cells.map((c, j) => <td key={j} data-label={b.columns![j]} className={numbers[j] ? "num" : undefined}><Shown v={c} /></td>)}
             {b.rows!.some((x) => x.actions?.length) && <td className="acts"><div className="row">{r.actions?.map(button)}</div></td>}</tr>
         ))}</tbody>
       </table></div>
-    ) : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
+      ) : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
+    }
     case "bars": {
       const size = (v: Value) => Math.abs(v.minor ?? v.number ?? 0);
       const most = Math.max(...b.bars!.map((x) => size(x.value)), 1e-9);
@@ -157,7 +160,7 @@ function PluginForm({ form, start, pending, error, onSubmit, onClose }: { form: 
       <div className="fields">
         {form.fields.map((f) => f.kind === "check"
           ? <label key={f.name} className="check"><input type="checkbox" checked={values[f.name] === "true"} onChange={(e) => set(f.name, e.target.checked ? "true" : "")} /> {f.label}</label>
-          : <div key={f.name} className="wide-line stack"><Field label={f.label} wide>{input(f)}</Field>{f.help && <span className="muted small">{f.help}</span>}</div>)}
+          : <div key={f.name} className="wide-line stack"><Field label={f.label}>{input(f)}</Field>{f.help && <span className="muted small">{f.help}</span>}</div>)}
       </div>
     </PanelForm>
   );

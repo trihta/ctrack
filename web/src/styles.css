@@ -164,7 +164,7 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row.end { justify-content: flex-end; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
-.stack > .f { flex: none; }
+.stack > .f, .stack > .f.wide { flex: none; }
 .list > * { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .list > *:last-child { border-bottom: 0; }
 .muted { color: var(--muted); font-size: 14px; }
@@ -509,10 +509,13 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 
 /* pages of plugins (PluginPage.tsx) */
 code.wrap { overflow-wrap: anywhere; min-width: 0; }
+.page-head select { width: auto; max-width: 220px; }
 .plugtable { overflow-x: auto; }
+.plugtable .acts button, .plugtable .acts .btn { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .plugtable table { width: 100%; }
 .plugtable .acts .row { justify-content: flex-end; flex-wrap: nowrap; }
 .plugbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plugbars li b { min-width: 84px; text-align: right; }
 .plugbars li { display: grid; grid-template-columns: minmax(72px, 140px) 1fr auto; gap: 12px; align-items: center; }
 .plugbars li > i { height: 14px; background: var(--paper); border-radius: 4px; overflow: hidden; }
 .plugbars li > i > i { display: block; height: 100%; min-width: 2px; background: var(--green); border-radius: 4px; }
