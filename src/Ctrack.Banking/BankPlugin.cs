@@ -44,10 +44,10 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
             {
                 "make" => await MakeAsync(at, ask),
                 "application" => await ApplicationAsync(at, ask),
-                "country" => Countries.ContainsKey(ask.Text("country")) ? new(Put: [Record.Of(Setup, CountryKey, new CountryChoice(ask.Text("country")))]) : new(Problem: L(ask, "Choose a country", "Izberite državo")),
+                "country" => Countries.ContainsKey(ask.Text("country")) ? new(Put: [Record.Of(Setup, CountryKey, new CountryChoice(ask.Text("country")))]) : new(Problem: L(ask, "Select a country", "Izberite državo")),
                 "start" => await StartAsync(at, ask),
                 Ask.Back => await BackAsync(at, ask),
-                _ => new(Problem: L(ask, "The bank plugin can't do this.", "Vtičnik za banko tega ne zna.")),
+                _ => new(Problem: L(ask, "This action is not supported by the bank plugin.", "Vtičnik za banko tega dejanja ne podpira.")),
             };
         }
         catch (BankException e) { return new(Problem: Said(ask, e.Reason)); }
@@ -56,12 +56,12 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
 
     private static string Said(Ask ask, string reason) => reason switch
     {
-        BankException.Application => L(ask, "Enable Banking doesn't know this application ID with this certificate. Check that you copied the ID and uploaded the certificate from here.", "Enable Banking ne pozna tega ID-ja aplikacije s tem potrdilom. Preverite, ali ste prav kopirali ID in naložili potrdilo od tukaj."),
-        BankException.Expired => L(ask, "The bank wants you to approve the access again.", "Banka želi, da dostop znova odobrite."),
-        BankException.Busy => L(ask, "The bank allows only a few requests a day. Try again later.", "Banka dovoli le nekaj poizvedb na dan. Poskusite pozneje."),
-        BankException.Unreachable => L(ask, "Enable Banking can't be reached now. Try again in a moment.", "Enable Banking trenutno ni dosegljiv. Poskusite čez trenutek."),
-        "gone" => L(ask, "The key for your bank can't be opened. Remove your data of this plugin and set it up again.", "Ključa za vašo banko ni mogoče odpreti. Odstranite svoje podatke tega vtičnika in ga nastavite znova."),
-        _ => L(ask, "The bank didn't accept this. Try again later.", "Banka tega ni sprejela. Poskusite pozneje."),
+        BankException.Application => L(ask, "Enable Banking does not recognise this application ID with this certificate. Check that the ID is correct and that the certificate from this page was uploaded.", "Enable Banking ne prepozna tega ID-ja aplikacije s tem potrdilom. Preverite, ali je ID pravilen in ali je naloženo potrdilo s te strani."),
+        BankException.Expired => L(ask, "The bank requires you to approve access again.", "Banka zahteva ponovno odobritev dostopa."),
+        BankException.Busy => L(ask, "The bank permits only a few requests per day. Try again later.", "Banka dovoljuje le nekaj poizvedb na dan. Poskusite pozneje."),
+        BankException.Unreachable => L(ask, "Enable Banking is currently unavailable. Try again shortly.", "Enable Banking trenutno ni dosegljiv. Poskusite znova čez nekaj trenutkov."),
+        "gone" => L(ask, "The key for your bank is no longer accessible. Remove your data of this plugin and set it up again.", "Ključ za vašo banko ni več dostopen. Odstranite svoje podatke tega vtičnika in ga nastavite znova."),
+        _ => L(ask, "The bank rejected the request. Try again later.", "Banka je zavrnila zahtevo. Poskusite pozneje."),
     };
 
     // ---------- the page ----------
@@ -75,9 +75,9 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
         {
             return new(title,
             [
-                new("text", Text: L(ask, "First you get a key of your own. It is made where it stays, stored encrypted, and never shown to anybody. After that, setting it up takes about 15 minutes, best at a computer.",
-                    "Najprej dobite svoj ključ. Nastane tam, kjer ostane, shranjen je šifrirano in se nikomur ne pokaže. Nastavitev nato traja približno 15 minut, najlažje je na računalniku.")),
-                new("actions", Actions: [new(L(ask, "Make my key", "Ustvari moj ključ"), Do: "make", Tone: "main")]),
+                new("text", Text: L(ask, "First, create your own key. It is stored encrypted at the selected location and is never displayed. The setup then takes about 15 minutes and is easiest on a computer.",
+                    "Najprej ustvarite svoj ključ. Na izbranem mestu je shranjen šifrirano in se nikoli ne prikaže. Nastavitev nato traja približno 15 minut in je najlažja na računalniku.")),
+                new("actions", Actions: [new(L(ask, "Create key", "Ustvari ključ"), Do: "make", Tone: "main")]),
             ]);
         }
         catch (NoBoxException) { return new(title, [new("text", Text: Said(ask, "gone"), Tone: "bad")]); }
@@ -87,15 +87,15 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
 
     private static PageView SetUp(Ask ask, string title, Contents c) => new(title,
     [
-        new("steps", Title: L(ask, "Set it up", "Nastavitev"), Steps:
+        new("steps", Title: L(ask, "Setup", "Nastavitev"), Steps:
         [
-            [new("text", Text: L(ask, "Download your certificate. It is not secret: the key that belongs to it stays where it was made.", "Prenesite svoje potrdilo. Ni skrivno: ključ, ki spada k njemu, ostane tam, kjer je nastal.")),
+            [new("text", Text: L(ask, "Download your certificate. It does not contain your private key.", "Prenesite svoje potrdilo. Ne vsebuje vašega zasebnega ključa.")),
              new("file", Name: "ctrack-bank-certificate.pem", Text: c.Certificate)],
-            [new("text", Text: L(ask, "Make an account at Enable Banking and add an application under API applications: environment Production, and upload the certificate instead of having a key made there.",
-                "Ustvarite račun pri Enable Banking in pod API applications dodajte aplikacijo: okolje Production, potrdilo pa naložite, namesto da bi ključ ustvarili tam.")),
+            [new("text", Text: L(ask, "Create an account at Enable Banking and add an application under API applications. Select the environment Production and upload the certificate; do not generate a new key there.",
+                "Ustvarite račun pri Enable Banking in pod API applications dodajte aplikacijo. Izberite okolje Production in naložite potrdilo; novega ključa tam ne ustvarjajte.")),
              new("actions", Actions: [new(L(ask, "Open Enable Banking", "Odpri Enable Banking"), Link: "https://enablebanking.com/sign-in/")])],
-            [new("text", Text: L(ask, "As the redirect address enter:", "Kot naslov za preusmeritev (redirect) vnesite:")), new("copy", Text: ask.Address ?? "")],
-            [new("text", Text: L(ask, "Then press Activate by linking accounts there, and link the bank accounts you want to see here.", "Nato tam pritisnite Activate by linking accounts in povežite bančne račune, ki jih želite videti tukaj."))],
+            [new("text", Text: L(ask, "Enter this redirect address:", "Vnesite ta naslov za preusmeritev (redirect):")), new("copy", Text: ask.Address ?? "")],
+            [new("text", Text: L(ask, "Then select Activate by linking accounts and link the bank accounts that you want to connect to cTrack.", "Nato izberite Activate by linking accounts in povežite bančne račune, ki jih želite povezati s cTrack."))],
             [new("text", Text: L(ask, "Copy the application ID and enter it here.", "Kopirajte ID aplikacije in ga vnesite tukaj.")), new("actions", Actions: [new(L(ask, "Enter the application ID", "Vnesi ID aplikacije"), Form: "application", Tone: "main")])],
         ]),
     ], Forms: [new("application", L(ask, "Application ID", "ID aplikacije"), L(ask, "Check and save", "Preveri in shrani"), "application",
@@ -109,19 +109,19 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
         try
         {
             var banks = await BanksAsync(c, country);
-            forms.Add(new("bank", L(ask, "Choose your bank", "Izberite svojo banko"), L(ask, "Go to the bank", "Pojdi v banko"), "start",
+            forms.Add(new("bank", L(ask, "Select your bank", "Izberite svojo banko"), L(ask, "Continue to the bank", "Nadaljuj v banko"), "start",
                 [new("bank", $"{L(ask, "Your bank", "Vaša banka")} ({Name(ask, country)})", "choice", Required: true, Choices: [.. banks.Select(b => new Choice(b.Name, b.Name))])],
-                L(ask, "You approve it at your bank, as for a payment, but only for reading. Choose the same accounts there that you linked in Enable Banking. Most banks ask again after half a year; the calendar shows when.",
+                L(ask, "You approve it at your bank, as for a payment, but only for reading. Select the same accounts there that you linked in Enable Banking. Most banks ask again after half a year; the calendar shows when.",
                     "Odobrite v svoji banki, kot pri plačilu, vendar samo za branje. Tam izberite iste račune, ki ste jih povezali v Enable Banking. Večina bank znova vpraša po pol leta; kdaj, pokaže koledar.")));
         }
         catch (BankException e) { blocks.Add(new("text", Text: Said(ask, e.Reason), Tone: "warn")); }
         forms.Add(new("country", L(ask, "Country of your bank", "Država vaše banke"), L(ask, "Save", "Shrani"), "country",
             [new("country", L(ask, "Country", "Država"), "choice", country, true, Choices: [.. Countries.Select(x => new Choice(x.Key, Name(ask, x.Key))).OrderBy(x => x.Label, StringComparer.Ordinal)])]));
         blocks.Add(new("text", Text: c.Accounts.Count == 0
-            ? L(ask, "Everything is ready. Choose your bank and approve the access there.", "Vse je pripravljeno. Izberite svojo banko in tam odobrite dostop.")
-            : L(ask, "Your accounts are read twice a day. Choose your bank again to add another account, or when it wants to be asked again.", "Računi se berejo dvakrat na dan. Banko izberite znova, če želite dodati račun ali ko banka znova vpraša."), Tone: c.Accounts.Count == 0 ? null : "muted"));
+            ? L(ask, "Everything is ready. Select your bank and approve the access there.", "Vse je pripravljeno. Izberite svojo banko in tam odobrite dostop.")
+            : L(ask, "Your accounts are updated twice a day. Select your bank again to add another account or to renew the approval.", "Računi se posodobijo dvakrat na dan. Banko izberite znova, če želite dodati račun ali obnoviti odobritev."), Tone: c.Accounts.Count == 0 ? null : "muted"));
         blocks.Add(new("actions", Actions: [new($"{L(ask, "Country", "Država")}: {Name(ask, country)}", Form: "country")]));
-        return new(title, blocks, forms.Exists(f => f.Id == "bank") ? new Act(L(ask, "Choose a bank", "Izberi banko"), Form: "bank", Tone: "main") : null, forms);
+        return new(title, blocks, forms.Exists(f => f.Id == "bank") ? new Act(L(ask, "Select a bank", "Izberi banko"), Form: "bank", Tone: "main") : null, forms);
     }
 
     private async Task<List<Bank>> BanksAsync(Contents c, string country)
@@ -149,32 +149,32 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
     {
         try { await MakeAsync(at); }
         catch (BoxThereException) { /* pressed twice makes one */ }
-        return new(Say: L(ask, "Your key is made.", "Vaš ključ je ustvarjen."));
+        return new(Say: L(ask, "Your key has been created.", "Vaš ključ je ustvarjen."));
     }
 
     private bool Here(Ask ask) => ask.Address is { Length: > 0 and <= 500 } address && (returnsHere is null || returnsHere(address));
 
     private Task<Answer> ApplicationAsync(Storage at, Ask ask) => vault.UseAsync(at.Box, at.Part, async c =>
     {
-        if (!Guid.TryParse(ask.Text("id"), out var id)) return (new Answer(Problem: L(ask, "This is not an application ID. It looks like 12345678-1234-1234-1234-123456789abc.", "To ni ID aplikacije. Videti je kot 12345678-1234-1234-1234-123456789abc.")), false);
+        if (!Guid.TryParse(ask.Text("id"), out var id)) return (new Answer(Problem: L(ask, "This is not a valid application ID. Example: 12345678-1234-1234-1234-123456789abc", "ID aplikacije ni veljaven. Primer: 12345678-1234-1234-1234-123456789abc")), false);
         if (!Here(ask)) return (NotHere(ask), false);
         var before = c.ApplicationId;
         c.ApplicationId = id.ToString();
         var (active, returns) = await bank.ApplicationAsync(c, ask.Address!);
-        if (!returns) return (new Answer(Problem: L(ask, "The redirect address in Enable Banking is not the one shown here. Copy it again.", "Naslov za preusmeritev v Enable Banking ni tisti, ki je prikazan tukaj. Kopirajte ga znova.")), false);
+        if (!returns) return (new Answer(Problem: L(ask, "The redirect address in Enable Banking does not match the address displayed here. Copy it again.", "Naslov za preusmeritev v Enable Banking se ne ujema z naslovom, prikazanim tukaj. Kopirajte ga znova.")), false);
         if (!active) return (new Answer(Problem: L(ask, "The application is not active yet. In Enable Banking, activate it by linking your accounts.", "Aplikacija še ni aktivna. V Enable Banking jo aktivirajte tako, da povežete svoje račune.")), false);
         if (before is not null && before != c.ApplicationId) c.Accounts.Clear(); // they belong to the other one
-        return (new Answer(Say: L(ask, "It fits. Now choose your bank.", "Ustreza. Zdaj izberite svojo banko.")), true);
+        return (new Answer(Say: L(ask, "The application is connected. Select your bank.", "Aplikacija je povezana. Izberite svojo banko.")), true);
     });
 
-    private static Answer NotHere(Ask ask) => new(Problem: L(ask, "This page has another address than the server this computer is paired with.", "Ta stran ima drug naslov kot strežnik, s katerim je povezan ta računalnik."));
+    private static Answer NotHere(Ask ask) => new(Problem: L(ask, "The address of this page does not match the server that this computer is paired with.", "Naslov te strani se ne ujema s strežnikom, s katerim je povezan ta računalnik."));
 
     private Task<Answer> StartAsync(Storage at, Ask ask) => vault.UseAsync(at.Box, at.Part, async c =>
     {
         if (!Here(ask)) return (NotHere(ask), false);
         var country = ask.Records.Find(r => r.Kind == Setup && r.Key == CountryKey)?.Value.Deserialize<CountryChoice>(Wire.Json)?.Code ?? "SI";
         // Only a bank from their list, with the time it allows.
-        if (!Countries.ContainsKey(country) || (await BanksAsync(c, country)).Find(x => x.Name == ask.Text("bank")) is not { } chosen) return (new Answer(Problem: L(ask, "Choose a bank", "Izberite banko")), false);
+        if (!Countries.ContainsKey(country) || (await BanksAsync(c, country)).Find(x => x.Name == ask.Text("bank")) is not { } chosen) return (new Answer(Problem: L(ask, "Select a bank", "Izberite banko")), false);
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var url = await bank.StartAsync(c, chosen, ask.Address!, state, ask.Language == "sl" ? "sl" : "en");
         c.Pending = new Pending { State = state, Bank = chosen.Name, Country = chosen.Country, Until = clock.GetUtcNow().AddMinutes(30) };
@@ -191,19 +191,19 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
             if (right) c.Pending = null; // once, also when the rest fails
             return Task.FromResult((right ? p : null, right));
         });
-        if (pending is null) return new(Problem: L(ask, "This approval is too old or was not started here. Start again.", "Ta odobritev je prestara ali se ni začela tukaj. Začnite znova."));
-        if (ask.Text("code") is not { Length: > 0 and <= 2000 } code) return new(Problem: L(ask, "The bank didn't give access. Start again if you want to allow it.", "Banka ni dala dostopa. Če ga želite dovoliti, začnite znova."));
+        if (pending is null) return new(Problem: L(ask, "This approval has expired or was not started here. Start again.", "Ta odobritev je potekla ali se ni začela tukaj. Začnite znova."));
+        if (ask.Text("code") is not { Length: > 0 and <= 2000 } code) return new(Problem: L(ask, "The bank did not grant access. Start again to approve it.", "Banka ni odobrila dostopa. Za odobritev začnite znova."));
         return await vault.UseAsync(at.Box, at.Part, async c =>
         {
             var got = await bank.FinishAsync(c, code, pending);
-            if (got.Count == 0) return (new Answer(Problem: L(ask, "The bank gave no account. In Enable Banking, link the account to the application first, then approve it here.", "Banka ni dala nobenega računa. V Enable Banking račun najprej povežite z aplikacijo, nato ga odobrite tukaj.")), false);
+            if (got.Count == 0) return (new Answer(Problem: L(ask, "The bank did not return any accounts. Link the account to the application in Enable Banking first, then approve access here.", "Banka ni posredovala nobenega računa. V Enable Banking račun najprej povežite z aplikacijo, nato dostop odobrite tukaj.")), false);
             var before = c.Accounts.Select(x => x.Session).ToHashSet();
             var renewed = got.Exists(g => c.Accounts.Exists(x => x.Ref == g.Ref));
             c.Accounts.RemoveAll(x => got.Exists(g => g.Ref == x.Ref));
             c.Accounts.AddRange(got);
             foreach (var session in before.Except(c.Accounts.Select(x => x.Session))) await bank.EndAsync(c, session);
-            return (new Answer(Say: renewed ? L(ask, "Approved. Your accounts go on where they stopped.", "Odobreno. Vaši računi nadaljujejo tam, kjer so se ustavili.")
-                : L(ask, "Approved. Now choose which account here each one belongs to.", "Odobreno. Zdaj izberite, kateremu računu tukaj pripada vsak od njih."), Sources: [.. got.Select(Shown)]), true);
+            return (new Answer(Say: renewed ? L(ask, "Access approved. The import of your payments continues.", "Dostop je odobren. Uvoz vaših plačil se nadaljuje.")
+                : L(ask, "Access approved. Select the matching cTrack account for each bank account.", "Dostop je odobren. Za vsak bančni račun izberite ustrezni račun v cTrack."), Sources: [.. got.Select(Shown)]), true);
         });
     }
 

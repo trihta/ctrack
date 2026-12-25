@@ -3,20 +3,20 @@
 @using Ctrack.Versions
 @{ ViewData["Title"] = "Versions"; }
 <h1>Versions</h1>
-<p class="muted" style="margin:0 0 24px">Everything that is published gets the next number: the server and the programs for people's computers. A higher number is newer.</p>
+<p class="muted" style="margin:0 0 24px">Build numbers are assigned consecutively to the server and to the programs for users' computers. A higher number is newer.</p>
 
 <p><b>Server:</b> @Build.Name(Build.Text)@(Build.Date is { } day ? $", {day}" : "")</p>
-@if (!Model.Known) { <p class="warn" role="alert">The database can't be read at the moment.</p> }
+@if (!Model.Known) { <p class="warn" role="alert">The database is currently unavailable.</p> }
 else
 {
     <p><b>Database:</b> @Model.DatabaseHas</p>
-    @if (Model.DatabaseIsNewer) { <p class="warn" role="alert">The database is newer than this server, which knows it up to @VersionsModel.ServerKnows. That is so after going back to an earlier release, and it works. Backups made since then need the newer server.</p> }
+    @if (Model.DatabaseIsNewer) { <p class="warn" role="alert">The database is newer than this server, which supports it up to @VersionsModel.ServerKnows. This occurs after returning to an earlier release and does not affect operation. Backups created since then require the newer server.</p> }
 }
 
-<h2>Programs on people's computers</h2>
-<p class="muted">How many computers were heard from in the last 30 days, never whose. A program that is too old does nothing until it is replaced: receipts wait, and no backups are made.</p>
+<h2>Programs on users' computers</h2>
+<p class="muted">Number of computers that connected in the last 30 days, without their owners. A program that is too old is inactive until it is updated: receipts remain queued and no backups are made.</p>
 <div class="scroll"><table>
-    <thead><tr><th scope="col">Program</th><th scope="col">In use</th><th scope="col">Oldest that works</th><th scope="col">Recommended</th><th scope="col">Newest there is</th></tr></thead>
+    <thead><tr><th scope="col">Program</th><th scope="col">In use</th><th scope="col">Oldest supported</th><th scope="col">Recommended</th><th scope="col">Latest</th></tr></thead>
     <tbody>
     @foreach (var row in Model.Rows)
     {
@@ -34,9 +34,9 @@ else
             </td>
             <td>@Build.Name(row.Rule.OldestThatWorks)</td>
             <td>@Build.Name(row.Rule.Recommended) or newer<small>@row.Rule.Why</small></td>
-            <td>@(row.Newest switch { null => "not known", 0 => "none with a number yet", var n => $"build {n}" })</td>
+            <td>@(row.Newest switch { null => "not known", 0 => "no numbered build yet", var n => $"build {n}" })</td>
         </tr>
     }
     </tbody>
 </table></div>
-<p class="muted">"Newest there is" is what was published when this server was released; it doesn't look on the internet. Downloads: <a href="@Compatibility.Current.Releases" target="_blank" rel="noreferrer">releases</a></p>
+<p class="muted">"Latest" is the build that was available when this server was released. It is not checked online. Downloads: <a href="@Compatibility.Current.Releases" target="_blank" rel="noreferrer">releases</a></p>

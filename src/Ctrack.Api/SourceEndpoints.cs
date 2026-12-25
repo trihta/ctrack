@@ -49,7 +49,7 @@ public static class SourceEndpoints
 
         api.MapPut("/{id:guid}/account", async (Guid id, SourceBindBody b, HttpContext ctx, Db db) =>
         {
-            if (b.From > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) || b.From.Year < 2000) return Results.BadRequest("Choose a day until today");
+            if (b.From > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) || b.From.Year < 2000) return Results.BadRequest("Select a date no later than today");
             try
             {
                 return await Run(ctx, db, async (c, t) =>
@@ -57,9 +57,9 @@ public static class SourceEndpoints
                     var source = await Cmd(c, t, "select account_id, source_currency from app.integration_connections where id = @id and user_id = app.current_user_id() and plugin is not null for update").P("id", id, NpgsqlDbType.Uuid).RowAsync();
                     var here = await Cmd(c, t, "select currency::text as currency, type, app.member_role(id) as role from app.accounts where id = @id and not archived").P("id", b.AccountId, NpgsqlDbType.Uuid).RowAsync();
                     if (source is null || here is null) return Results.NotFound();
-                    if (source["account_id"] is not null) return Results.Conflict("Unbind it first");
+                    if (source["account_id"] is not null) return Results.Conflict("Disconnect it first");
                     if (here["role"] is not ("owner" or "manager" or "contributor")) return Results.StatusCode(StatusCodes.Status403Forbidden);
-                    if (here["type"] is "loan") return Results.BadRequest("A loan has its own plan and can't be bound to a bank account");
+                    if (here["type"] is "loan") return Results.BadRequest("A loan has its own repayment plan and cannot be connected to a bank account");
                     if (source["source_currency"] is string currency && currency != (string)here["currency"]!) return Results.BadRequest("The two accounts have different currencies");
                     await Cmd(c, t, "update app.integration_connections set account_id = @a, import_from = @from, next_sync_at = now(), match_balance = @match where id = @id")
                         .P("id", id, NpgsqlDbType.Uuid).P("a", b.AccountId, NpgsqlDbType.Uuid).P("from", b.From, NpgsqlDbType.Date).P("match", b.MatchBalance && here["role"] is "owner", NpgsqlDbType.Boolean).ExecuteNonQueryAsync();
@@ -67,7 +67,7 @@ public static class SourceEndpoints
                     return Results.NoContent();
                 });
             }
-            catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { return Results.Conflict("This account gets its payments from another source already"); }
+            catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { return Results.Conflict("This account already receives payments from another source"); }
         });
 
         // The entries stay. A new row, so that nothing of the old binding is left; what is in an account already is known there by its reference.
@@ -91,8 +91,8 @@ public static class SourceEndpoints
         {
             var row = await Cmd(c, t, "select last_sync_at as last, last_error as problem, status from app.integration_connections where id = @id and user_id = app.current_user_id() and plugin is not null and account_id is not null for update").P("id", id, NpgsqlDbType.Uuid).RowAsync();
             if (row is null) return Results.NotFound();
-            if (row["status"] is "expired" or "revoked") return Results.Conflict("The bank wants you to approve the access again.");
-            if (row["problem"] is "busy" || row["last"] is DateTime last && DateTime.UtcNow - last < Pause) return Results.Conflict("The bank allows only a few requests a day. Try again later.");
+            if (row["status"] is "expired" or "revoked") return Results.Conflict("The bank requires you to approve access again.");
+            if (row["problem"] is "busy" || row["last"] is DateTime last && DateTime.UtcNow - last < Pause) return Results.Conflict("The bank permits only a few requests per day. Try again later.");
             await Cmd(c, t, "update app.integration_connections set next_sync_at = now(), status = 'active' where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return Results.NoContent();
         }));
@@ -129,7 +129,7 @@ public static class SourceEndpoints
             if (b.Action != "leave")
             {
                 var foreign = (string)s["reason"]! == "currency";
-                if (b.Action is not ("same" or "transfer" or "new") || (b.Action != "new") != (b.EntryId is not null) || foreign && b.Action != "new") return Results.BadRequest("Choose what to do with this payment");
+                if (b.Action is not ("same" or "transfer" or "new") || (b.Action != "new") != (b.EntryId is not null) || foreign && b.Action != "new") return Results.BadRequest("Select what to do with this payment");
                 if (foreign && b.AmountMinor is not > 0) return Results.BadRequest("Enter the amount in the currency of the account");
                 var minor = foreign ? b.AmountMinor!.Value : line.GetProperty("AmountMinor").GetInt64();
                 var row = new ImportRow(1, (Guid)s["account_id"]!, (string)s["external_id"]!, DateOnly.Parse(Text("OccurredOn")!, System.Globalization.CultureInfo.InvariantCulture), Text("Kind") == "expense" ? -minor : minor,

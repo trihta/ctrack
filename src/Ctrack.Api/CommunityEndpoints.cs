@@ -91,7 +91,7 @@ public static class CommunityEndpoints
             var owned = await OwnedAsync(c, t, id);
             var role = await Cmd(c, t, "select app.community_role(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
             if (role is not "owner") return Results.NotFound();
-            if (withEverything != true && owned.Values.Any(n => n is long and > 0L)) return Results.Conflict("The community still owns things. Confirm that they are deleted too.");
+            if (withEverything != true && owned.Values.Any(n => n is long and > 0L)) return Results.Conflict("The community still owns records. Confirm that they are also to be deleted.");
             await Cmd(c, t, "select app.delete_community(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.delete", id.ToString());
             return Results.NoContent();
@@ -101,7 +101,7 @@ public static class CommunityEndpoints
         api.MapPut("/communities/{id:guid}/owner", (Guid id, NewOwnerBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var done = await Cmd(c, t, "select app.pass_on_community(@id, @user)").P("id", id, NpgsqlDbType.Uuid).P("user", b.UserId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
-            if (done is not true) return Results.BadRequest("Choose another member of the community");
+            if (done is not true) return Results.BadRequest("Select another member of the community");
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "community.owner", id.ToString(), new { b.UserId });
             return Results.NoContent();
         }));
@@ -173,7 +173,7 @@ public static class CommunityEndpoints
             return Results.NoContent();
         }));
 
-        const string over = "This link is not valid any more. It works once, for 7 days, and for an hour after it was first opened. Ask for a new one.";
+        const string over = "This link is no longer valid. A link can be used once within 7 days, and expires one hour after it is first opened. Request a new link.";
         api.MapPost("/community-links/look", async (LinkBody b, HttpContext ctx, Db db, SignInTries tries) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";

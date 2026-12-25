@@ -81,7 +81,7 @@ public static class ProjectEndpoints
             if (Wrong(b) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
             return Run(ctx, db, async (c, t) =>
             {
-                if (!await KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+                if (!await KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
                 var id = await Values(Cmd(c, t, """
                     insert into app.projects (owner_id, community_id, name, note, currency, budget_minor, reserve_percent, starts_on, ends_on, status)
                     values (app.current_user_id(), @community, @name, @note, @currency, @budget, @reserve, @starts, @ends, @status) returning id
@@ -99,7 +99,7 @@ public static class ProjectEndpoints
             return Run(ctx, db, async (c, t) =>
             {
                 if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
-                if (!await KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+                if (!await KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
                 var n = await Values(Cmd(c, t, """
                     update app.projects set name = @name, note = @note, currency = @currency, budget_minor = @budget, reserve_percent = @reserve,
                       starts_on = @starts, ends_on = @ends, status = @status, community_id = case when owner_id is null then community_id else @community end
@@ -179,7 +179,7 @@ public static class ProjectEndpoints
         // A payment for a line, among the planned costs, with the project's currency and home. A line can have several (a deposit, the rest).
         api.MapPost("/project-lines/{id:guid}/plan", (Guid id, PlanLineBody b, HttpContext ctx, Db db) =>
         {
-            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (b.DueOn.Year < 1970) return Task.FromResult(Results.BadRequest("Due date is required"));
             return Run(ctx, db, async (c, t) =>
             {
@@ -200,7 +200,7 @@ public static class ProjectEndpoints
         api.MapPost("/project-lines/{id:guid}/purchase", (Guid id, BuyLineBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             if (await Cmd(c, t, "select 1 from app.shopping_items where project_line_id = @id and done_at is null").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null)
-                return Results.Conflict("It is already on a purchase list.");
+                return Results.Conflict("This item is already on a purchase list.");
             var item = await Cmd(c, t, """
                 insert into app.shopping_items (owner_id, community_id, text, qty, list_id, project_line_id)
                 select case when p.owner_id is null then null else app.current_user_id() end, p.community_id,
@@ -217,8 +217,8 @@ public static class ProjectEndpoints
         api.MapPost("/projects/{id:guid}/purchases", (Guid id, ProjectPurchaseBody b, HttpContext ctx, Db db) =>
         {
             if (b.EntryId == Guid.Empty) return Task.FromResult(Results.BadRequest("The entry has no id"));
-            if (b.Bought && b.LineId is null) return Task.FromResult(Results.BadRequest("Say what was bought"));
-            if (b.AccountId is not null && b.AmountMinor is not > 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.Bought && b.LineId is null) return Task.FromResult(Results.BadRequest("Enter what was purchased"));
+            if (b.AccountId is not null && b.AmountMinor is not > 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (b.AccountId is not null && b.PaidOn is not { Year: >= 1970 }) return Task.FromResult(Results.BadRequest("Date is required"));
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             return Run(ctx, db, async (c, t) =>
@@ -230,9 +230,9 @@ public static class ProjectEndpoints
                 return done switch
                 {
                     "saved" or "again" => Results.Ok(new { id = b.EntryId }),
-                    "bought" => Results.Conflict("Someone has already entered this purchase. Reload the page to see it."),
-                    "taken" => Results.Conflict("This entry already counts in a project."),
-                    _ => Results.Conflict("This purchase was already saved, but with other values. Reload the page and change the saved one."),
+                    "bought" => Results.Conflict("This purchase has already been recorded by another person. Reload the page to view it."),
+                    "taken" => Results.Conflict("This entry is already assigned to a project."),
+                    _ => Results.Conflict("This purchase has already been saved with different values. Reload the page and edit the saved purchase."),
                 };
             });
         });
@@ -333,22 +333,22 @@ public static class ProjectEndpoints
 
     private static string? Wrong(ProjectBody b) =>
         string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100 ? "Enter a name of up to 100 characters"
-        : b.BudgetMinor is < 0 ? "The budget can't be below zero"
-        : b.ReservePercent is < 0 or > 100 ? "The reserve is between 0 and 100 %"
-        : b.StartsOn > b.EndsOn ? "The end is before the start"
+        : b.BudgetMinor is < 0 ? "The budget cannot be negative"
+        : b.ReservePercent is < 0 or > 100 ? "The reserve must be between 0 and 100 %"
+        : b.StartsOn > b.EndsOn ? "The end date is before the start date"
         : b.Status is not (null or "planning" or "active" or "done") ? "Unknown status" : null;
 
     private static string? Wrong(ProjectLineBody b) =>
-        string.IsNullOrWhiteSpace(b.Text) || b.Text.Trim().Length > 300 ? "Enter what is needed, up to 300 characters"
-        : b.Qty is <= 0 ? "Quantity must be above zero"
+        string.IsNullOrWhiteSpace(b.Text) || b.Text.Trim().Length > 300 ? "Enter a description of up to 300 characters"
+        : b.Qty is <= 0 ? "Quantity must be greater than zero"
         : b.Unit?.Trim().Length > 20 ? "The unit is too long"
-        : b.UnitPriceMinor is < 0 ? "The price can't be below zero"
+        : b.UnitPriceMinor is < 0 ? "The price cannot be negative"
         : !LinkOk(b.Link) ? "A link starts with https://"
         : b.State is not (null or "idea" or "decided" or "bought") ? "Unknown state" : null;
 
     private static string? Wrong(OfferBody b) =>
-        string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 200 ? "Enter who or what, up to 200 characters"
-        : b.UnitPriceMinor < 0 ? "The price can't be below zero"
+        string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 200 ? "Enter a supplier or product of up to 200 characters"
+        : b.UnitPriceMinor < 0 ? "The price cannot be negative"
         : !LinkOk(b.Link) ? "A link starts with https://" : null;
 
     private static NpgsqlCommand Values(NpgsqlCommand cmd, OfferBody b) => cmd

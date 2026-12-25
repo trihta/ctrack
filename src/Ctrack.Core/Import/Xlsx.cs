@@ -21,7 +21,7 @@ public static class Xlsx
         }
         catch (Exception e) when (e is InvalidDataException or XmlException or FormatException or OverflowException or NotSupportedException)
         {
-            throw new ImportException("This Excel file can't be read. Open it, save it as .xlsx and try again.");
+            throw new ImportException("This Excel file cannot be read. Open it in Excel, save it as .xlsx and try again.");
         }
     }
 
@@ -35,7 +35,7 @@ public static class Xlsx
         public List<Cell[]> Read()
         {
             var sheets = Sheets();
-            if (sheets.Count == 0) throw new ImportException("There is no table in this file.");
+            if (sheets.Count == 0) throw new ImportException("This file does not contain a table.");
             Styles();
             Texts();
             foreach (var path in sheets)
@@ -199,7 +199,7 @@ public static class Xlsx
             public override int Read(byte[] buffer, int offset, int count)
             {
                 var n = inner.Read(buffer, offset, count);
-                if ((all._left -= n) < 0) throw new ImportException("This Excel file is too large when it is unpacked.");
+                if ((all._left -= n) < 0) throw new ImportException("This Excel file is too large after decompression.");
                 return n;
             }
             public override bool CanRead => true;

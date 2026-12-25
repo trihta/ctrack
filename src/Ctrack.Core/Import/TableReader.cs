@@ -35,11 +35,11 @@ public static partial class TableReader
 {
     public static List<Cell[]> Cells(byte[] file)
     {
-        if (file.Length > ImportLimits.Bytes) throw new ImportException("The file is too large. Up to 10 MB is possible.");
+        if (file.Length > ImportLimits.Bytes) throw new ImportException("The file is too large. The maximum size is 10 MB.");
         if (file is [(byte)'P', (byte)'K', ..]) return Xlsx.Read(file);
-        if (file is [0xD0, 0xCF, 0x11, 0xE0, ..]) throw new ImportException("This is the old Excel format (.xls), or the file has a password. Save it as .xlsx without one and try again.");
-        if (file is [(byte)'%', (byte)'P', (byte)'D', (byte)'F', ..]) throw new ImportException("A PDF can't be imported. Download the file from your bank as CAMT.053, MT940, OFX or CSV.");
-        if (file.AsSpan(0, Math.Min(file.Length, 2000)).Count((byte)0) > 0 && file is not ([0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])) throw new ImportException("This kind of file can't be imported. Possible are Excel (.xlsx) and CSV, and for the ledger also bank files.");
+        if (file is [0xD0, 0xCF, 0x11, 0xE0, ..]) throw new ImportException("This file uses the old Excel format (.xls) or is password-protected. Save it as .xlsx without a password and try again.");
+        if (file is [(byte)'%', (byte)'P', (byte)'D', (byte)'F', ..]) throw new ImportException("PDF files cannot be imported. Download the file from your bank in the format CAMT.053, MT940, OFX or CSV.");
+        if (file.AsSpan(0, Math.Min(file.Length, 2000)).Count((byte)0) > 0 && file is not ([0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])) throw new ImportException("This file type is not supported. Supported types: Excel (.xlsx) and CSV; for the ledger also bank files.");
         return Csv.Read(FileText.Decode(file));
     }
 
@@ -57,7 +57,7 @@ public static partial class TableReader
         if (best == 0) at = Math.Max(0, cells.Take(40).ToList().FindIndex(r => r.Count(c => !c.Empty) == cells.Take(40).Max(x => x.Count(c => !c.Empty))));
         var head = cells[at];
         var data = cells.Skip(at + 1).ToList();
-        if (data.Count == 0) throw new ImportException("There is nothing below the headings of this file.");
+        if (data.Count == 0) throw new ImportException("This file contains no rows below the headings.");
         if (data.Count > ImportLimits.Rows) throw ImportLimits.TooManyRows();
         var width = Math.Max(head.Length, data.Take(200).Max(r => r.Length));
         var layout = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', head.Select(c => FileText.Key(c.Text))))));
@@ -149,7 +149,7 @@ public static partial class TableReader
                 problem ??= $"{f.Title} is too long";
                 return null;
         }
-        problem ??= $"{f.Title}: \"{Short(cell.Text)}\" can't be read";
+        problem ??= $"{f.Title}: \"{Short(cell.Text)}\" cannot be read";
         return null;
     }
 

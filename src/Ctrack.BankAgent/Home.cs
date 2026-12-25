@@ -51,7 +51,7 @@ public sealed class Home(string folder)
         }
         catch (Exception e) when (e is JsonException or CryptographicException)
         {
-            throw new InvalidOperationException($"{File_} can't be opened by this account. Sign in as the person who paired it, or run `ctrack-bank forget` and pair again.");
+            throw new InvalidOperationException($"{File_} cannot be opened by this account. Sign in as the person who paired it, or run `ctrack-bank forget` and pair again.");
         }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }

@@ -23,14 +23,14 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
     /// <summary>What each service is for, in the order they are shown.</summary>
     public static readonly IReadOnlyList<(string Service, string Name, string What)> Known =
     [
-        ("api", "App", "Everything people see and save goes through it."),
+        ("api", "App", "Processes all requests of the web app."),
         ("worker", "Background work", "Exchange rates, receipts and imports."),
-        ("postgres", "Database", "Holds all data."),
-        ("backup", "Backup", "Makes the encrypted copies of the server."),
+        ("postgres", "Database", "Stores all data."),
+        ("backup", "Backup", "Creates the encrypted backups of the server."),
         ("admin", "Admin console", "This console."),
-        ("caddy", "Web server", "The way in from outside, with the certificate."),
-        ("docker-gate", "Docker gate", "Lets this console see and restart the others."),
-        ("migrator", "Database update", "Runs once when a new version starts, then stops."),
+        ("caddy", "Web server", "Public access and the certificate."),
+        ("docker-gate", "Docker gate", "Allows this console to monitor and restart the other services."),
+        ("migrator", "Database update", "Runs once when a new version is started."),
     ];
 
     public static string Name(string service) => Known.FirstOrDefault(k => k.Service == service).Name ?? (Plugins.Plugin.All.FirstOrDefault(p => p.Service == service) is { } plugin ? $"Plugin: {plugin.Name.En}" : service);
@@ -62,7 +62,7 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
     private async Task<T?> SendAsync<T>(HttpMethod method, string path, CancellationToken ct) where T : class
     {
         if (!Uri.TryCreate(config["Docker:Gate"], UriKind.Absolute, out var gate))
-            throw new DockerGateException("This part isn't set up on this server: the Docker gate is missing. It comes with the newest stack file (docs/operations.md). Everything else in the console works.");
+            throw new DockerGateException("This function is not available because the Docker gate is missing. It is included in the latest stack file (docs/operations.md). All other functions of the console are available.");
         try
         {
             using var client = clients.CreateClient(ClientName);
@@ -73,15 +73,15 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
                 return response.StatusCode == HttpStatusCode.OK ? await response.Content.ReadFromJsonAsync<T>(ct) : null;
             throw new DockerGateException(response.StatusCode switch
             {
-                HttpStatusCode.NotFound => "There is no such service on this server. It comes with a release (docs/deployment.md).",
-                HttpStatusCode.Forbidden => "This service can't be restarted from here.",
-                HttpStatusCode.GatewayTimeout => "That took too long. For logs, choose one service or a shorter time.",
-                _ => "The Docker gate is running, but it can't reach Docker (docs/operations.md).",
+                HttpStatusCode.NotFound => "This service does not exist on this server. It is installed with a release (docs/deployment.md).",
+                HttpStatusCode.Forbidden => "This service cannot be restarted from here.",
+                HttpStatusCode.GatewayTimeout => "The request timed out. For logs, select a single service or a shorter period.",
+                _ => "The Docker gate is running, but it cannot reach Docker (docs/operations.md).",
             });
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            throw new DockerGateException("The Docker gate doesn't answer, so services and logs can't be shown. Everything else in the console works (docs/operations.md).");
+            throw new DockerGateException("The Docker gate does not respond, so services and logs are not available. All other functions of the console are available (docs/operations.md).");
         }
     }
 }

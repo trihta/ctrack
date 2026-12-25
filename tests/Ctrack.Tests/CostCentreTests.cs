@@ -76,7 +76,7 @@ public sealed class CostCentreTests
         async Task<HttpResponseMessage> ChangeAsync(HttpClient c, Guid entry, long minor) => await c.PutAsJsonAsync($"/api/entries/{entry}", new { occurredOn = $"{Today:yyyy-MM-dd}", amountMinor = minor });
         var refused = await ChangeAsync(h.A, shop, 9_000);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("more than the amount", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("exceed the amount", await refused.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, (await ChangeAsync(h.B, power, 6_100)).StatusCode);
         Assert.Equal(12_600, await TotalAsync(h.A, h.Centre));
 

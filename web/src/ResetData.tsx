@@ -12,11 +12,11 @@ export function ResetSection({ open }: { open: (what: "reset" | "delete") => voi
   return (
     <>
       <Section title={t("Reset my data")}>
-        <p className="muted">{t("Deletes everything you own in {app}, so that you can start again. Your account, sign-in and settings stay.")}</p>
+        <p className="muted">{t("Deletes all data you own in {app}. Your account, sign-in methods and settings are kept.")}</p>
         <div className="row"><button type="button" className="danger" onClick={() => open("reset")}>{t("Reset my data")}</button></div>
       </Section>
       <Section title={t("Delete my account")}>
-        <p className="muted">{t("Deletes everything you own and your sign-in. Afterwards nobody can sign in with it any more.")}</p>
+        <p className="muted">{t("Deletes all data you own and your sign-in methods. Signing in to this account will no longer be possible.")}</p>
         <div className="row"><button type="button" className="danger" onClick={() => open("delete")}>{t("Delete my account")}</button></div>
       </Section>
     </>
@@ -50,19 +50,19 @@ export function ResetForm({ close }: { close: () => void }) {
       <ErrorText error={counts.error} />
       {!c ? !counts.error && <Loading /> : (
         <form className="stack" aria-label={t("Reset")} onSubmit={(e) => { e.preventDefault(); reset.mutate(undefined); }}>
-          <p>{tx("{0} It deletes:", <b>{t("This can't be undone.")}</b>)}</p>
+          <p>{tx("{0} The following data is deleted:", <b>{t("This action cannot be undone.")}</b>)}</p>
           <ul>
-            {named.filter(([k]) => c[k] > 0).map(([k, say]) => <li key={k}>{say(c[k])}{k === "entries" && c.others > 0 && t(", {0} of them made by other people", c.others)}</li>)}
+            {named.filter(([k]) => c[k] > 0).map(([k, say]) => <li key={k}>{say(c[k])}{k === "entries" && c.others > 0 && t(", including {0} recorded by other people", c.others)}</li>)}
             <li>{t("your forecasts, stock, contacts, categories, locations and receipt photos")}</li>
           </ul>
-          {c.shared > 0 && <p className="warn">{tx("You share {0} of your things with others. They lose them, too.", c.shared)}</p>}
-          <p>{t("What stays:")}</p>
+          {c.shared > 0 && <p className="warn">{tx("Records shared with others: {0}. The other users also lose access to them.", c.shared)}</p>}
+          <p>{t("Kept:")}</p>
           <ul>
             <li>{t("your account, sign-in, settings and agents")}</li>
-            <li>{t("your communities and what belongs to them. To clear those too, delete the community on its page.")}</li>
-            <li>{t("what other people own, and what you entered on their accounts")}</li>
+            <li>{t("your communities and the data they own. To delete these as well, delete the community on its page.")}</li>
+            <li>{t("data owned by other people, and your entries on their accounts")}</li>
           </ul>
-          <p className="muted">{tx("Copies you or the server made before keep the old data. {0} if you may want it again.", <a href="/api/export" download>{t("Export your data first")}</a>)}</p>
+          <p className="muted">{tx("Existing backups still contain the deleted data. {0} if you may need it later.", <a href="/api/export" download>{t("Export your data first")}</a>)}</p>
           <Field label={t("Type RESET to confirm")}><input value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} /></Field>
           <ErrorText error={reset.error} />
           <div className="row"><button className="danger" disabled={word !== "RESET" || reset.isPending}>{reset.isPending ? t("Deleting…") : t("Delete my data")}</button><button type="button" onClick={close}>{t("Cancel")}</button></div>
@@ -84,21 +84,21 @@ export function DeleteForm({ close }: { close: () => void }) {
       <ErrorText error={counts.error ?? mine.error} />
       {!c || !mine.data ? !counts.error && !mine.error && <Loading /> : mine.data.length > 0 ? (
         <div className="stack">
-          <p>{t("Other people are in communities you own. Pass each on to another member, or delete it, then come back here:")}</p>
+          <p>{t("You own communities that have other members. Transfer or delete each of them, then return to this page:")}</p>
           <ul>{mine.data.map((m) => <li key={m.id}><Link to={`/communities/${m.id}`}>{m.name}</Link></li>)}</ul>
         </div>
       ) : (
         <form className="stack" aria-label={t("Delete my account")} onSubmit={(e) => { e.preventDefault(); remove.mutate(undefined); }}>
-          <p>{tx("{0} It deletes:", <b>{t("This can't be undone.")}</b>)}</p>
+          <p>{tx("{0} The following data is deleted:", <b>{t("This action cannot be undone.")}</b>)}</p>
           <ul>
             {named.filter(([k]) => c[k] > 0).map(([k, say]) => <li key={k}>{say(c[k])}</li>)}
             <li>{t("your forecasts, stock, contacts, categories, locations and receipt photos")}</li>
-            <li>{t("your sign-in, settings, agents, and communities only you are in")}</li>
+            <li>{t("your sign-in methods, settings and agents, and communities without other members")}</li>
           </ul>
-          {c.shared > 0 && <p className="warn">{t("You share {0} of your things with others. They lose them, too.", c.shared)}</p>}
-          <p>{t("What you entered on other people's accounts and in their communities stays there, without your name.")}</p>
-          <p className="muted">{tx("Copies you or the server made before keep the old data. {0} if you may want it again.", <a href="/api/export" download>{t("Export your data first")}</a>)}</p>
-          <p className="muted">{t("You can join again later like anybody else, and start from nothing.")}</p>
+          {c.shared > 0 && <p className="warn">{t("Records shared with others: {0}. The other users also lose access to them.", c.shared)}</p>}
+          <p>{t("Entries you made on other people's accounts and in their communities are kept without your name.")}</p>
+          <p className="muted">{tx("Existing backups still contain the deleted data. {0} if you may need it later.", <a href="/api/export" download>{t("Export your data first")}</a>)}</p>
+          <p className="muted">{t("You can register again later and start with an empty account.")}</p>
           <Field label={t("Type DELETE to confirm")}><input value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} /></Field>
           <ErrorText error={remove.error} />
           <div className="row"><button className="danger" disabled={word !== "DELETE" || remove.isPending}>{remove.isPending ? t("Deleting…") : t("Delete my account")}</button><button type="button" onClick={close}>{t("Cancel")}</button></div>

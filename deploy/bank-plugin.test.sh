@@ -16,7 +16,7 @@ ask() { from --header 'Content-Type: application/json' --post-data "{\"page\":\"
 
 start; well || fail "doesn't answer"
 [[ "$(ask "$part")" == *'"do":"make"'* ]] || fail "not the first step"
-[[ "$(ask "$part" ',"do":"make","values":{}')" == *"is made"* ]] || fail "no key"
+[[ "$(ask "$part" ',"do":"make","values":{}')" == *"key has been created"* ]] || fail "no key"
 answer=$(ask "$part") || fail "the right part doesn't open it"
 [[ "$answer" == *"BEGIN CERTIFICATE"* && "$answer" != *PRIVATE* ]] || fail "not the certificate alone"
 [[ "$(ask "$other")" == *"BEGIN CERTIFICATE"* ]] && fail "another part opens it"

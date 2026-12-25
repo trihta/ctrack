@@ -44,7 +44,7 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **System defaults.** Admin console › System defaults. They apply to every user who has not chosen otherwise under Settings › Defaults, at once. The values are visible to all users, so never put anything confidential there.
 
-**Ways to sign in.** Admin console › Sign-in. A card for each: Google, Microsoft, any other OpenID Connect provider, and a password. *Switch on* shows the fields, a short guide and the callback address to register at the provider. A secret can be entered, never read. *Test* checks what can be checked without a person. What stands in `.env` shows as "from the server's settings" until it is saved here. The last way that works stays on, and you are asked when people would be shut out.
+**Ways to sign in.** Admin console › Sign-in. A card for each: Google, Microsoft, any other OpenID Connect provider, and a password. *Turn on* shows the fields, a short guide and the callback address to register at the provider. A secret can be entered, never read. *Test* checks what can be checked without a person. What stands in `.env` shows as "from the server's settings" until it is saved here. The last way that works stays on, and you are asked when people would be shut out.
 
 **Let a new person in.** Two ways, both under Sign-in:
 - *Who may join*: their address on the list, when they come with Google or a Microsoft directory named in `.env` (`ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS`).

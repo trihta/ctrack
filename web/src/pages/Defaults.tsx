@@ -87,7 +87,7 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
         <Row id="d-currency" title={t("Default currency")} text={t("Applied to new accounts and to totals in the overview. Existing accounts are not affected.")}>
           <CurrencySelect id="d-currency" value={currency} onChange={change(setCurrency)} follow={follow(system.defaultCurrency)} />
         </Row>
-        <Row id="d-language" title={t("Language")} text={system.languageForced ? t("The administrator has set the same language for everyone.") : t("Language of the app.")}>
+        <Row id="d-language" title={t("Language")} text={system.languageForced ? t("The administrator has set one language for all users.") : t("Application language.")}>
           <select id="d-language" value={system.languageForced ? "" : lang} disabled={system.languageForced} onChange={(e) => change(setLang)(e.target.value)}>
             <option value="">{follow(languageName(system.language ?? "en"))}</option>
             <option value="browser">{t("Browser setting")}</option>

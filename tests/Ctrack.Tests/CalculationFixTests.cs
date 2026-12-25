@@ -274,7 +274,7 @@ public class CalculationFixTests
         var (a, l) = (api.As(ana), api.As(luka));
         var account = await AccountAsync(a, opening: 1_000);
         var refused = await a.PostAsJsonAsync("/api/entries", new { accountId = account, kind = "income", occurredOn = Day(0), amountMinor = 9_000_000_000_000_000_000 });
-        Assert.Equal((HttpStatusCode.BadRequest, "\"An amount is too large\""), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        Assert.Equal((HttpStatusCode.BadRequest, "\"The amount is too large\""), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/items", new { name = "x", purchaseMinor = 100_000_000_000_001 })).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync($"/api/accounts/{account}/members", new { email = "luka@example.com", role = "manager" })).StatusCode);

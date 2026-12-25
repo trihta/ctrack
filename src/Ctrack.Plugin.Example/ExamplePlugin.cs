@@ -19,10 +19,10 @@ public sealed class ExamplePlugin : IPlugin
         null => new Answer(Page(ask)),
         // What comes back is what the browser sent: never taken as it is.
         "save" or "delete" when ask.Text("key") is var key && (key.Length > 0 || ask.Do == "delete") && !ask.Records.Exists(r => r.Kind == Kind && r.Key == key) =>
-            new Answer(Problem: L(ask, "This one isn't there any more.", "Tega ni več.")),
+            new Answer(Problem: L(ask, "This item no longer exists.", "Ta postavka ne obstaja več.")),
         "save" => Save(ask),
         "delete" => new Answer(Say: L(ask, "Deleted.", "Izbrisano."), Delete: [new(Kind, ask.Text("key")), new(Record.DateKind, ask.Text("key"))]),
-        _ => new Answer(Problem: L(ask, "This isn't something the example can do.", "Tega primer ne zna.")),
+        _ => new Answer(Problem: L(ask, "This action is not supported.", "To dejanje ni podprto.")),
     });
 
     private static string L(Ask ask, string en, string sl) => ask.Language == "sl" ? sl : en;
@@ -30,11 +30,11 @@ public sealed class ExamplePlugin : IPlugin
     private static Answer Save(Ask ask)
     {
         var name = ask.Text("name");
-        if (name.Length is 0 or > 100) return new(Problem: L(ask, "Give it a name of up to 100 characters", "Vnesite ime z največ 100 znaki"));
-        if (!DateOnly.TryParseExact(ask.Text("on"), "yyyy-MM-dd", out var on)) return new(Problem: L(ask, "Choose a day", "Izberite dan"));
+        if (name.Length is 0 or > 100) return new(Problem: L(ask, "Enter a name of up to 100 characters", "Vnesite ime z največ 100 znaki"));
+        if (!DateOnly.TryParseExact(ask.Text("on"), "yyyy-MM-dd", out var on)) return new(Problem: L(ask, "Select a date", "Izberite datum"));
         var key = ask.Text("key") is { Length: > 0 } old ? old : Guid.NewGuid().ToString("N");
         long? minor = long.TryParse(ask.Text("cost"), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : null;
-        return new(Say: L(ask, "Saved. It is in your calendar too.", "Shranjeno. Je tudi v vašem koledarju."), Put: [Record.Of(Kind, key, new Thing(name, on, minor)), Record.DateOf(key, on, name)]);
+        return new(Say: L(ask, "Saved and added to your calendar.", "Shranjeno in dodano v vaš koledar."), Put: [Record.Of(Kind, key, new Thing(name, on, minor)), Record.DateOf(key, on, name)]);
     }
 
     private static PageView Page(Ask ask)
@@ -44,26 +44,26 @@ public sealed class ExamplePlugin : IPlugin
         var months = things.Where(x => x.Thing.Minor is not null).GroupBy(x => x.Thing.On.ToString("yyyy-MM", CultureInfo.InvariantCulture)).Select(g => new Bar(g.Key, Value.Money(g.Sum(x => x.Thing.Minor!.Value), "EUR"))).TakeLast(12).ToList();
         var blocks = new List<Block>
         {
-            new("text", Text: L(ask, "A plugin made this page out of cTrack's own parts. Try it, then remove it.", "To stran je vtičnik sestavil iz delov cTracka. Preizkusite ga in ga nato odstranite."), Tone: "muted"),
+            new("text", Text: L(ask, "This page demonstrates the plugin functions of cTrack.", "Ta stran prikazuje možnosti vtičnikov v cTrack."), Tone: "muted"),
             new("facts", Facts:
             [
-                new(L(ask, "Things", "Stvari"), Value.Of(things.Count)),
+                new(L(ask, "Items", "Postavke"), Value.Of(things.Count)),
                 new(L(ask, "Next", "Naslednja"), next is null ? new Value("—", Tone: "muted") : Value.Day(next.On)),
-                new(L(ask, "Together", "Skupaj"), Value.Money(things.Sum(x => x.Thing.Minor ?? 0), "EUR")),
+                new(L(ask, "Total", "Skupaj"), Value.Money(things.Sum(x => x.Thing.Minor ?? 0), "EUR")),
             ]),
-            new("table", Title: L(ask, "List", "Seznam"), Columns: [L(ask, "Name", "Ime"), L(ask, "Day", "Dan"), L(ask, "Cost", "Strošek")],
+            new("table", Title: L(ask, "List", "Seznam"), Columns: [L(ask, "Name", "Ime"), L(ask, "Date", "Datum"), L(ask, "Cost", "Strošek")],
                 Rows: [.. things.Select(x => new Row([x.Thing.Name, Value.Day(x.Thing.On), x.Thing.Minor is { } c ? Value.Money(c, "EUR") : new Value("—", Tone: "muted")], !ask.MayEdit ? null :
                 [
                     new(L(ask, "Edit", "Uredi"), Form: "thing", Values: new() { ["key"] = x.Key, ["name"] = x.Thing.Name, ["on"] = x.Thing.On.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["cost"] = x.Thing.Minor?.ToString(CultureInfo.InvariantCulture) ?? "" }),
                     new(L(ask, "Delete", "Izbriši"), Do: "delete", Confirm: L(ask, $"Delete {x.Thing.Name}?", $"Izbrišem {x.Thing.Name}?"), Tone: "danger", Values: new() { ["key"] = x.Key }),
-                ]))], Empty: L(ask, "Nothing yet. Add the first one with the button above.", "Tu še ni ničesar. Prvo dodajte z gumbom zgoraj.")),
+                ]))], Empty: L(ask, "No items yet. Add the first item with the button above.", "Postavk še ni. Prvo dodajte z gumbom zgoraj.")),
         };
         if (months.Count > 0) blocks.Add(new("bars", Title: L(ask, "Cost by month", "Strošek po mesecih"), Bars: months));
-        var form = new Form("thing", L(ask, "Thing", "Stvar"), L(ask, "Save", "Shrani"), "save",
+        var form = new Form("thing", L(ask, "Item", "Postavka"), L(ask, "Save", "Shrani"), "save",
         [
-            new("name", L(ask, "Name", "Ime"), Required: true), new("on", L(ask, "Day", "Dan"), "date", ask.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Required: true),
-            new("cost", L(ask, "Cost", "Strošek"), "money", Help: L(ask, "Can stay empty.", "Lahko ostane prazno.")),
+            new("name", L(ask, "Name", "Ime"), Required: true), new("on", L(ask, "Date", "Datum"), "date", ask.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Required: true),
+            new("cost", L(ask, "Cost", "Strošek"), "money", Help: L(ask, "Optional", "Neobvezno")),
         ]);
-        return new(L(ask, "Example", "Primer"), blocks, ask.MayEdit ? new Act(L(ask, "New thing", "Nova stvar"), Form: "thing", Tone: "main") : null, ask.MayEdit ? [form] : null);
+        return new(L(ask, "Example", "Primer"), blocks, ask.MayEdit ? new Act(L(ask, "New item", "Nova postavka"), Form: "thing", Tone: "main") : null, ask.MayEdit ? [form] : null);
     }
 }

@@ -38,7 +38,7 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
     {
         // The Windows service may look into its own folder only: for it the chosen one around it seems not to exist.
         if (!Path.IsPathFullyQualified(chosen) || !Directory.Exists(Folder) && !Directory.Exists(chosen))
-            throw new BackupFailedException("folder", $"The folder {chosen} isn't there (a drive that isn't connected?).");
+            throw new BackupFailedException("folder", $"The folder {chosen} is not there (a drive that is not connected?).");
         try
         {
             Directory.CreateDirectory(Folder);
@@ -46,7 +46,7 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
             if (new DirectoryInfo(Folder).LinkTarget is not null) throw new BackupFailedException("folder", $"{Folder} is a link, not a folder.");
             foreach (var part in Directory.EnumerateFiles(Folder, $"*-{mark}.part")) File.Delete(part); // left by an interruption
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new BackupFailedException("folder", $"{Folder} can't be written to."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new BackupFailedException("folder", $"{Folder} cannot be written to."); }
     }
 
     public IReadOnlyList<(string Name, DateTime At)> Copies() => [.. Directory.EnumerateFiles(Folder).Select(Path.GetFileName).Select(n => Name().Match(n!))
@@ -62,7 +62,7 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
     public async Task<(string Name, long Bytes)> SaveAsync(Stream source, long? length, string sha256, bool system, DateTime now, CancellationToken ct, TimeSpan? patience = null)
     {
         const long reserve = 100_000_000; // never fill a disk to the last byte
-        if (length is not { } expected) throw new BackupFailedException("network", "The server didn't say how large the copy is.");
+        if (length is not { } expected) throw new BackupFailedException("network", "The server did not say how large the copy is.");
         if (_free(Folder) < expected + reserve) throw new BackupFailedException("space", "Not enough free space for the copy.");
         var name = $"ctrack-{(system ? "server" : "data")}-{mark}-{now.ToString(Stamp, CultureInfo.InvariantCulture)}.{(system ? "tar" : "zip")}";
         var part = Path.Combine(Folder, $"{name}-{mark}.part");
@@ -104,7 +104,7 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
         {
             var full = false;
             try { full = _free(Folder) < 1_000_000; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            throw full ? new BackupFailedException("space", "The disk is full.") : new BackupFailedException("folder", $"{Folder} can't be written to.");
+            throw full ? new BackupFailedException("space", "The disk is full.") : new BackupFailedException("folder", $"{Folder} cannot be written to.");
         }
         finally
         {

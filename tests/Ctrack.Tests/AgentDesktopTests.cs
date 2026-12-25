@@ -603,7 +603,7 @@ public sealed class AgentDesktopTests : IDisposable
         });
         Assert.Equal(2, server.Results.Count);
         Assert.Empty(server.Errors);
-        Assert.Contains($"the server doesn't take the result ({(int)answer})", log.ToString());
+        Assert.Contains($"the server does not take the result ({(int)answer})", log.ToString());
         AssertNoContent(log.ToString());
     }
 
@@ -615,7 +615,7 @@ public sealed class AgentDesktopTests : IDisposable
         await Assert.ThrowsAsync<AgentUnauthorizedException>(() => Runner(server, new HookHost(), TimeSpan.FromSeconds(30), log: log).RunAsync(CancellationToken.None));
         Assert.Single(server.Results);
         Assert.Empty(server.Errors);
-        Assert.Contains("the server doesn't take the result (401)", log.ToString());
+        Assert.Contains("the server does not take the result (401)", log.ToString());
         AssertNoContent(log.ToString());
         AssertStopped();
     }

@@ -142,7 +142,7 @@ public sealed class MainViewModel : Observable
     {
         Status = status;
         (Indicator, IndicatorText) = Judge(status);
-        StateText = !_live ? _host.IsRunning ? "Starting the agent" : "The agent isn't running. New receipts wait in cTrack."
+        StateText = !_live ? _host.IsRunning ? "Starting the agent" : "The agent is not running. New receipts wait in cTrack."
             : status!.State switch
             {
                 AgentRunner.NoModel => "Receipts wait in cTrack until the local model runs again",
@@ -150,7 +150,7 @@ public sealed class MainViewModel : Observable
                 "starting" => "Loading the local model, this takes about a minute",
                 "reading" => "Reading a receipt",
                 "paused" => "Paused in cTrack",
-                _ when status.Connection != "connected" => "The server can't be reached. The agent keeps trying.",
+                _ when status.Connection != "connected" => "The server cannot be reached. The agent keeps trying.",
                 _ => "Waiting for receipts",
             };
         RunMode = _live ? status!.RunMode switch
@@ -184,7 +184,7 @@ public sealed class MainViewModel : Observable
             return status!.Connection switch
             {
                 "connected" when status.State == AgentRunner.NoModel => (Indicator.Amber, status.NextRetryAt is { } again
-                    ? $"The model isn't running, next try at {again.ToLocalTime():HH:mm}" : "The model isn't running"),
+                    ? $"The model is not running, next try at {again.ToLocalTime():HH:mm}" : "The model is not running"),
                 _ when status.State == AgentRunner.WrongBuild => (Indicator.Amber, "Update needed"),
                 "connected" when status.State == "starting" => (Indicator.Amber, "Starting"),
                 "connected" => (Indicator.Green, "Connected"),
@@ -216,7 +216,7 @@ public sealed class MainViewModel : Observable
         Busy = true;
         Message = null;
         try { await action(); }
-        catch (Exception ex) { Message = ex is IOException or UnauthorizedAccessException ? ex.Message : $"That didn't work ({ex.GetType().Name})."; }
+        catch (Exception ex) { Message = ex is IOException or UnauthorizedAccessException ? ex.Message : $"That did not work ({ex.GetType().Name})."; }
         finally { Busy = false; }
         await RefreshAsync();
     }

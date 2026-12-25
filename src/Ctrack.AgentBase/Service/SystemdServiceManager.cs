@@ -78,7 +78,7 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
     // the home folder, which the service can't write to.
     private string Unit(string agentExe, string agentDir) => user is "" or "root" or "0"
         // As root the program that decodes untrusted photos could do anything.
-        ? throw new InvalidOperationException("The service doesn't run as root. Install it with sudo from the account that should own it: sudo ./" + _spec.Name + " service install")
+        ? throw new InvalidOperationException("The service does not run as root. Install it with sudo from the account that should own it: sudo ./" + _spec.Name + " service install")
         : string.Join('\n', (string[])[
         "[Unit]",
         $"Description={_spec.Title}",
@@ -113,6 +113,6 @@ public sealed class SystemdServiceManager(string user, Func<ServiceCommand, Serv
 
     /// <summary>A line break would add lines of its own to the unit.</summary>
     private static string Plain(string value) => value.Any(char.IsControl)
-        ? throw new InvalidOperationException("The service can't be installed: a path or user name holds a control character.")
+        ? throw new InvalidOperationException("The service cannot be installed: a path or user name holds a control character.")
         : value;
 }

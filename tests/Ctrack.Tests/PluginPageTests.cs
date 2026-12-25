@@ -175,7 +175,7 @@ public sealed class PluginRules
         Assert.Equal((1, 0), (await RowsAsync(a), await RowsAsync(b)));
         var refused = await a.PostAsJsonAsync($"{Page}/save", new { values = new { name = "" } });
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("Give it a name", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("Enter a name", await refused.Content.ReadAsStringAsync());
         async Task<string> DatesAsync(HttpClient c) => string.Join(",", (await c.GetJsonAsync("/api/calendar?from=2027-01-01&to=2027-01-31")).EnumerateArray().Select(d => $"{d.GetProperty("kind").GetString()} {d.GetProperty("title").GetString()}"));
         Assert.Equal(("plugin Course", ""), (await DatesAsync(a), await DatesAsync(b)));
 
@@ -210,7 +210,7 @@ public sealed class PluginRules
         Assert.Equal(0L, await Q.Scalar<long>(super, null, "select count(*) from app.plugin_records where kind = 'date' and key = 'n'"));
         Assert.Equal("", await DatesAsync(a));
         other.Status = HttpStatusCode.InternalServerError;
-        Assert.Contains("doesn't answer now", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
+        Assert.Contains("currently unavailable", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
         Use(program.CreateClient());
         Assert.Equal(2, await RowsAsync(a));
 

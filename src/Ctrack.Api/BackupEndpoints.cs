@@ -90,8 +90,8 @@ public static class BackupEndpoints
         api.MapPut("/{id:guid}", (Guid id, BackupSettingsBody b, HttpContext ctx, Db db) =>
         {
             var folder = string.IsNullOrWhiteSpace(b.Folder) ? null : b.Folder.Trim();
-            if (string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100) return Task.FromResult(Results.BadRequest("Give the backup a name"));
-            if (folder is not null && !BackupFolder.IsValid(folder)) return Task.FromResult(Results.BadRequest(@"Enter the full folder, like C:\Backups or /home/ana/backups"));
+            if (string.IsNullOrWhiteSpace(b.Name) || b.Name.Trim().Length > 100) return Task.FromResult(Results.BadRequest("Enter a name for the backup"));
+            if (folder is not null && !BackupFolder.IsValid(folder)) return Task.FromResult(Results.BadRequest(@"Enter the complete folder path, e.g. C:\Backups or /home/ana/backups"));
             if (!TimeOnly.TryParseExact(b.At, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) return Task.FromResult(Results.BadRequest("Enter the time as HH:mm"));
             return Run(ctx, db, async (c, t) =>
             {
@@ -216,7 +216,7 @@ public static class BackupEndpoints
         {
             if (await AuthenticateAsync(ctx, data) is not { } who) return Results.Unauthorized();
             if (b.Error is null ? b.Bytes is not >= 0 : !Errors.Contains(b.Error)) return Results.BadRequest("Report bytes, or one of the known errors");
-            if (b.Copies is < 0) return Results.BadRequest("Copies can't be negative");
+            if (b.Copies is < 0) return Results.BadRequest("Copies cannot be negative");
             await using var cmd = data.CreateCommand("select app.backup_agent_report(@a, @b, @c, @e)");
             cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Uuid) { Value = who.Agent });
             cmd.Parameters.Add(new NpgsqlParameter("b", NpgsqlDbType.Bigint) { Value = (object?)b.Bytes ?? DBNull.Value });

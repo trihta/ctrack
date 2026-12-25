@@ -56,7 +56,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
   };
 
   return (
-    <PanelForm title={t("Add several")} onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? t("Adding {0} of {1}…", done, todo.length) : todo.length ? t("Add {0}", todo.length) : t("Choose what to add")} error={error} onSubmit={() => void submit()}>
+    <PanelForm title={t("Add several")} onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? t("Adding {0} of {1}…", done, todo.length) : todo.length ? t("Add {0}", todo.length) : t("Select what to add")} error={error} onSubmit={() => void submit()}>
       <div className="seg" role="group" aria-label={t("Language of the suggestions")}>
         {([["en", "English"], ["sl", "Slovenščina"]] as const).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={language === id} onClick={() => { setLanguage(id); setChosen(new Set()); }}>{label}</button>
@@ -76,7 +76,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
           })}
         </div>
       ) : <p className="muted">{t("All suggestions are already in your list.")}</p>}
-      <Field label={t("Or paste your own, one per line")}><textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} /></Field>
+      <Field label={t("Or enter your own, one per line")}><textarea value={own} onChange={(e) => setOwn(e.target.value)} rows={3} /></Field>
       <ShareSelect value={community} onChange={setCommunity} />
     </PanelForm>
   );

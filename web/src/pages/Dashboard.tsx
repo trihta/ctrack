@@ -16,7 +16,7 @@ function BackupNotice() {
   const bad = backups.data?.filter((b) => !b.revokedAt && !b.paused && (b.late || b.runs[0]?.error || b.missingFiles > 0)) ?? [];
   return bad.length === 0 ? null : (
     <p className="card neg" role="status">
-      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? t("the newest backup is too old") : bad.some((b) => b.runs[0]?.error) ? t("the last backup failed") : t("the newest backup lacks some documents")}. <Link to="/settings/backups">{t("Look at it")}</Link>
+      {bad.map((b) => b.name).join(", ")}: {bad.some((b) => b.late) ? t("the latest backup is outdated") : bad.some((b) => b.runs[0]?.error) ? t("the last backup failed") : t("the latest backup is missing some documents")}. <Link to="/settings/backups">{t("Show")}</Link>
     </p>
   );
 }
@@ -48,7 +48,7 @@ export function Dashboard() {
       <DocumentNotice />
       <div className="stats">
         <Stat label={t("Total assets, net of debts")} value={worth.data ? money(worth.data.netWorthMinor, worth.data.currency) : "…"} />
-        <Stat label={t("Of that in property and goods")} value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
+        <Stat label={t("Of which property and possessions")} value={worth.data ? money(worth.data.assetsMinor, worth.data.currency) : "…"} />
         <Stat label={t("Available liquid assets")} value={worth.data ? money(worth.data.liquidMinor, worth.data.currency) : "…"} />
         <Stat label={t("Income (this month)")} value={money(month?.incomeMinor ?? 0)} good />
         <Stat label={t("Actual expenses (this month)")} value={money(month?.expenseMinor ?? 0)} />
@@ -57,15 +57,15 @@ export function Dashboard() {
         <Stat label={t("Savings rate")} value={rate === null ? "—" : `${rate} %`} />
       </div>
       {worth.data && worth.data.others.length > 0 && (
-        <p className="muted small">{tx("Not included, because there is no exchange rate for them: {0}.", worth.data.others.map((o) => (o.netWorthMinor ? money(o.netWorthMinor, o.currency) : t("{0} and as much owed", money(o.assetsMinor || o.liquidMinor, o.currency)))).join(", "))}</p>
+        <p className="muted small">{tx("Not included because no exchange rate is available: {0}.", worth.data.others.map((o) => (o.netWorthMinor ? money(o.netWorthMinor, o.currency) : t("{0} and an equal debt", money(o.assetsMinor || o.liquidMinor, o.currency)))).join(", "))}</p>
       )}
-      {names("converted") && <p className="muted small">{tx("Planned payments in {0} are converted at the newest rate.", names("converted"))}</p>}
+      {names("converted") && <p className="muted small">{tx("Planned payments in {0} are converted at the latest rate.", names("converted"))}</p>}
       {(unpriced > 0 || names("leftOut")) && (
-        <p className="muted small">{tx("Not in the planned payments: {0}.", [unpriced > 0 && t("{0} without an amount", unpriced), names("leftOut") && t("what is in {0}, which has no exchange rate", names("leftOut"))].filter(Boolean).join(", "))}</p>
+        <p className="muted small">{tx("Not in the planned payments: {0}.", [unpriced > 0 && t("{0} without an amount", unpriced), names("leftOut") && t("amounts in {0}, for which no exchange rate is available", names("leftOut"))].filter(Boolean).join(", "))}</p>
       )}
       {worth.data && worth.data.converted.length > 0 && (
         <p className="muted small">
-          {tx("Converted with the European Central Bank's rates: {0}.", worth.data.converted.map((o) => t("{0} (rate of {1}{2})", money(o.netWorthMinor, o.currency), date(o.rateOn), o.old ? t(", no newer one is published") : "")).join(", "))}
+          {tx("Converted with the European Central Bank's rates: {0}.", worth.data.converted.map((o) => t("{0} (rate of {1}{2})", money(o.netWorthMinor, o.currency), date(o.rateOn), o.old ? t(", no newer rate available") : "")).join(", "))}
         </p>
       )}
       <ComingUp />
@@ -86,8 +86,8 @@ export function Dashboard() {
                   ))}
                 </div>
                 <div className="legend"><span><i style={{ background: "var(--green)" }} />{t("Income")}</span><span><i style={{ background: "var(--ink)" }} />{t("Spending")}</span></div>
-                {flow.data?.some((m) => m.leftOut.length > 0) && <p className="muted small">{tx("Without {0}: there is no exchange rate for it.", [...new Set(flow.data.flatMap((m) => m.leftOut))].join(", "))}</p>}
-                {flow.data?.some((m) => m.oldRates.length > 0) && <p className="muted small">{tx("{0} is converted at an old rate, because no newer one is published.", [...new Set(flow.data.flatMap((m) => m.oldRates))].join(", "))}</p>}
+                {flow.data?.some((m) => m.leftOut.length > 0) && <p className="muted small">{tx("Excluding {0}: no exchange rate is available.", [...new Set(flow.data.flatMap((m) => m.leftOut))].join(", "))}</p>}
+                {flow.data?.some((m) => m.oldRates.length > 0) && <p className="muted small">{tx("{0} is converted at an older rate because no newer rate has been published.", [...new Set(flow.data.flatMap((m) => m.oldRates))].join(", "))}</p>}
               </>
             )}
           </Section>
@@ -119,12 +119,12 @@ export function Dashboard() {
                   </div>
                 ))}
               </div>
-            ) : <Empty>{t("Nothing recorded yet.")}</Empty>}
+            ) : <Empty>{t("No entries yet.")}</Empty>}
           </Section>
           <Section title={t("Inventory")}>
             <div className="list">
               <Link to="/consumables" style={{ color: "inherit", textDecoration: "none" }}>
-                <span><b>{t("Use soon")}</b><br /><span className="muted">{t("expires within 3 days")}</span></span>
+                <span><b>{t("Expiring soon")}</b><br /><span className="muted">{t("expires within 3 days")}</span></span>
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
               <Link to="/shopping" style={{ color: "inherit", textDecoration: "none" }}>
@@ -181,8 +181,8 @@ function DocumentNotice() {
   if (due.length === 0) return null;
   return (
     <p className="card" role="status"><span>
-      {due.length === 1 ? <>{t(standing(due[0]) ? "{0} needs notice now: it is valid until {1}." : due[0].noticeDays ? "{0} needs notice soon: it is valid until {1}." : "{0} ends soon: it is valid until {1}.", due[0].title, date(due[0].validUntil))}{" "}</> : t("{0} documents end or need notice within 30 days. ", due.length)}
-      <Link to="/documents/expiring">{due.length === 1 ? t("Look at it") : t("Look at them")}</Link>
+      {due.length === 1 ? <>{t(standing(due[0]) ? "Notice for {0} is due now. Valid until {1}." : due[0].noticeDays ? "Notice for {0} is due soon. Valid until {1}." : "{0} expires soon. Valid until {1}.", due[0].title, date(due[0].validUntil))}{" "}</> : t("{0} documents end or need notice within 30 days. ", due.length)}
+      <Link to="/documents/expiring">{due.length === 1 ? t("Show") : t("Show")}</Link>
     </span></p>
   );
 }

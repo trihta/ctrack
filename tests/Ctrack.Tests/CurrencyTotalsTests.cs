@@ -71,7 +71,7 @@ public class CurrencyTotalsTests
         var scan = await ScanAsync("USD");
         var refused = await c.PostAsJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = eur });
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("how much left the account", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("the amount debited", await refused.Content.ReadAsStringAsync());
         var entry = (await c.PostJsonAsync($"/api/receipts/scans/{scan}/apply", new { accountId = eur, paidMinor = 205 })).GetProperty("entryId").GetGuid();
         Assert.Equal("205 EUR", await Q.Scalar<string>(super, null, $"select amount_minor || ' ' || currency from app.entries where id = '{entry}'"));
         Assert.Equal("800 USD", await Q.Scalar<string>(super, null, $"select total_minor || ' ' || currency from app.receipts where entry_id = '{entry}'"));
@@ -113,7 +113,7 @@ public class CurrencyTotalsTests
 
         var pay = await c.PostAsJsonAsync($"/api/planned/{plan}/pay", new { dueOn = Day(0), accountId = eur, paidOn = Day(0), amountMinor = 10_100 });
         Assert.Equal(HttpStatusCode.BadRequest, pay.StatusCode);
-        Assert.Contains("how much arrived in USD", await pay.Content.ReadAsStringAsync());
+        Assert.Contains("the amount received in USD", await pay.Content.ReadAsStringAsync());
         await c.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = Day(0), accountId = eur, paidOn = Day(0), amountMinor = 10_100, toAmountMinor = 40_000 });
         var balances = (await c.GetJsonAsync("/api/accounts")).EnumerateArray().ToDictionary(x => x.Id(), x => x.GetProperty("balanceMinor").GetInt64());
         Assert.Equal((-10_100, -60_000, 0), (balances[eur], balances[loan], balances[usd]));

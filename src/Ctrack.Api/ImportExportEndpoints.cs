@@ -45,7 +45,7 @@ public static partial class ImportExportEndpoints
     {
         try { return await work(); }
         catch (ImportException e) { return Results.BadRequest(e.Message); }
-        catch (RegexMatchTimeoutException) { return Results.BadRequest("This file takes too long to read. Split it into smaller ones."); }
+        catch (RegexMatchTimeoutException) { return Results.BadRequest("Processing this file takes too long. Split it into smaller files."); }
     }
 
     public static void MapImportExportEndpoints(this WebApplication app)
@@ -55,9 +55,9 @@ public static partial class ImportExportEndpoints
         // Reading, so also for what one may only look at. A POST, because the ids don't fit into an address.
         api.MapPost("/export/{list}", (string list, ExportListBody b, HttpContext ctx, Db db) =>
         {
-            if (b.Format is not ("xlsx" or "csv" or "ofx") || b.Format == "ofx" && list != "ledger") return Task.FromResult(Results.BadRequest("Choose Excel or CSV"));
-            if (b.Ids?.Length > ImportLimits.Rows) return Task.FromResult(Results.BadRequest("Up to 20 000 rows can be exported at once. Choose a shorter period."));
-            if (b.Year is < 1970 or > 2200) return Task.FromResult(Results.BadRequest("Choose a year"));
+            if (b.Format is not ("xlsx" or "csv" or "ofx") || b.Format == "ofx" && list != "ledger") return Task.FromResult(Results.BadRequest("Select Excel or CSV"));
+            if (b.Ids?.Length > ImportLimits.Rows) return Task.FromResult(Results.BadRequest("A maximum of 20 000 rows can be exported at once. Select a shorter period."));
+            if (b.Year is < 1970 or > 2200) return Task.FromResult(Results.BadRequest("Select a year"));
             return Run(ctx, db, async (c, t) =>
             {
                 var today = await TodayAsync(c, t);
@@ -83,7 +83,7 @@ public static partial class ImportExportEndpoints
             ImportOptions? o;
             try { o = JsonSerializer.Deserialize<ImportOptions>(Uri.UnescapeDataString(ctx.Request.Headers[OptionsHeader].ToString() is { Length: > 0 } h ? h : "{}"), Web); }
             catch (Exception e) when (e is JsonException or UriFormatException) { o = null; }
-            if (o is null) return Results.BadRequest("The choices can't be read");
+            if (o is null) return Results.BadRequest("The choices cannot be read");
             using var body = new MemoryStream();
             await ctx.Request.Body.CopyToAsync(body, ctx.RequestAborted);
             var file = body.ToArray();
@@ -93,7 +93,7 @@ public static partial class ImportExportEndpoints
 
         api.MapPost("/import/{list}/save", (string list, SaveImportBody b, HttpContext ctx, Db db) => Reading(async () =>
         {
-            if (b.Rows is not { Length: > 0 }) return Results.BadRequest("Choose at least one row");
+            if (b.Rows is not { Length: > 0 }) return Results.BadRequest("Select at least one row");
             if (b.Rows.Length > ImportLimits.Rows) return Results.BadRequest("Too many rows");
             if (b.Format is not ("Excel" or "CSV" or "CAMT.052" or "CAMT.053" or "CAMT.054" or "MT940" or "OFX")) return Results.BadRequest("Unknown kind of file");
             if (b.Visibility is not (null or "account" or "amount_only")) return Results.BadRequest("Unknown visibility");
@@ -108,7 +108,7 @@ public static partial class ImportExportEndpoints
                         LedgerSaveRow? r;
                         try { r = j.Deserialize<LedgerSaveRow>(Web); } catch (JsonException) { r = null; }
                         if (r is null || r.Minor == 0 || r.On.Year is < 1970 or > 2200 || r.Ref?.Length is 0 or > 200 || r.Tags?.Length > 100 || r.Action is not ("new" or "link" or "join") || r.Action != "new" && r.Entry is null)
-                            return Results.BadRequest($"Row {r?.N}: something is missing");
+                            return Results.BadRequest($"Row {r?.N}: required values are missing");
                         rows.Add(new(r.N, r.Account, r.Ref, r.On, r.Minor, r.Action, r.Entry, r.Other, r.OtherMinor, r.Payee, r.Note, r.Category, r.Refund, r.Tags));
                     }
                     id = await LedgerImport.SaveAsync(c, t, rows, b.Format, b.Visibility, b.Account);
@@ -225,10 +225,10 @@ public static partial class ImportExportEndpoints
     private static async Task<IResult> ListAsync(NpgsqlConnection c, NpgsqlTransaction t, string list, byte[] file, ImportOptions o)
     {
         if (await DefinitionAsync(c, t, list, o.Into) is not { } d) return Results.NotFound();
-        if (BankFile.Read(file) is not null) throw new ImportException("This is a bank statement. Import it in the ledger.");
+        if (BankFile.Read(file) is not null) throw new ImportException("This is a bank statement. Import it from the Ledger page.");
         var layouts = await LayoutsAsync(c, t, list);
         var table = TableReader.Read(TableReader.Cells(file), d.Fields, layouts.GetValueOrDefault, o.Table);
-        if (table.Choice.Columns!.Values.All(x => x < 0)) table = table with { Rows = [.. table.Rows.Select(r => r with { Problem = "Choose the columns first" })] };
+        if (table.Choice.Columns!.Values.All(x => x < 0)) table = table with { Rows = [.. table.Rows.Select(r => r with { Problem = "Select the columns first" })] };
         var rows = table.Rows.Select(r => (Row: r, Values: Stored(d, r.Values))).ToList();
         var good = rows.Where(r => r.Row.Problem is null).Select(r => Shaped(d, r.Row.Line, r.Values)).ToList();
         var known = good.Count == 0 ? [] : (await Cmd(c, t, "select r_n, r_known, r_hint, r_problem from app.import_known(@list, @rows, @into)").P("list", list, NpgsqlDbType.Text)
@@ -271,7 +271,7 @@ public static partial class ImportExportEndpoints
     private static string? Checked(ListDefinition d, JsonElement j, out Dictionary<string, object?> row)
     {
         row = [];
-        if (j.ValueKind != JsonValueKind.Object || !j.TryGetProperty("n", out var n0) || !n0.TryGetInt32(out var n) || !j.TryGetProperty("values", out var sent) || sent.ValueKind != JsonValueKind.Object) return "A row can't be read";
+        if (j.ValueKind != JsonValueKind.Object || !j.TryGetProperty("n", out var n0) || !n0.TryGetInt32(out var n) || !j.TryGetProperty("values", out var sent) || sent.ValueKind != JsonValueKind.Object) return "A row cannot be read";
         var values = new Dictionary<string, object?>();
         foreach (var f in d.Fields)
         {
@@ -285,7 +285,7 @@ public static partial class ImportExportEndpoints
                 FieldType.Number => v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var number) && Math.Abs(number) <= 1_000_000_000_000m ? number : null,
                 _ => v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null,
             };
-            if (value is null || f.Required && value is "") return $"Row {n}: {f.Title} can't be read";
+            if (value is null || f.Required && value is "") return $"Row {n}: {f.Title} cannot be read";
             if (value is not "") values[f.Key] = value;
         }
         row = Shaped(d, n, values);
@@ -298,7 +298,7 @@ public static partial class ImportExportEndpoints
     private static async Task<IResult> LedgerAsync(NpgsqlConnection c, NpgsqlTransaction t, byte[] file, ImportOptions o)
     {
         var accounts = await Cmd(c, t, "select id, name, currency::text as currency from app.accounts where app.member_role(id) in ('owner', 'manager', 'contributor') and not archived order by name, id").RowsAsync();
-        if (accounts.Count == 0) throw new ImportException("Add an account first. The entries need one to go to.");
+        if (accounts.Count == 0) throw new ImportException("Add an account before adding entries.");
         string NameOf(Guid id) => (string)accounts.First(a => (Guid)a["id"]! == id)["name"]!;
         string CurrencyOf(Guid id) => (string)accounts.First(a => (Guid)a["id"]! == id)["currency"]!;
         Guid? Known(Guid? id) => accounts.Any(a => (Guid)a["id"]! == id) ? id : null;
@@ -320,9 +320,9 @@ public static partial class ImportExportEndpoints
             account ??= (Guid)accounts[0]["id"]!;
             var currency = CurrencyOf(account.Value);
             // The other currency is said once, not for every row.
-            var wrong = statement.Currency is not null && statement.Currency != currency ? $"The statement is in {statement.Currency}, {NameOf(account.Value)} is in {currency}. Choose another account." : null;
+            var wrong = statement.Currency is not null && statement.Currency != currency ? $"The statement is in {statement.Currency}, but {NameOf(account.Value)} is in {currency}. Select another account." : null;
             lines = [.. statement.Rows.Select((r, i) => new Line(i + 1, account.Value, r.Ref, r.On, r.Minor, r.Name, r.Iban, Joined(r.Text, r.Reference), null, null, null, false, [],
-                r.Problem ?? (r.Pending ? "Not booked yet. It will be in a later statement." : wrong ?? (r.Currency is not null && r.Currency != currency ? $"In {r.Currency}, not in {currency}" : null)), null))];
+                r.Problem ?? (r.Pending ? "Not booked yet. It will be included in a later statement." : wrong ?? (r.Currency is not null && r.Currency != currency ? $"In {r.Currency}, not in {currency}" : null)), null))];
         }
         else
         {
@@ -376,7 +376,7 @@ public static partial class ImportExportEndpoints
             T? Get<T>(string key) => r.Values.GetValueOrDefault(key) is T v ? v : default;
             string? problem = r.Problem, hint = null;
             var account = byId[fallback];
-            if (Get<string>("account") is { } name && !byName.TryGetValue(name.Trim().ToLowerInvariant(), out account!)) (account, problem) = (byId[fallback], problem ?? $"There is no account \"{name}\" you can add to");
+            if (Get<string>("account") is { } name && !byName.TryGetValue(name.Trim().ToLowerInvariant(), out account!)) (account, problem) = (byId[fallback], problem ?? $"No account \"{name}\" with write access was found");
             var kind = Get<string>("kind");
             // Two columns, or one with a sign or a word that says the direction.
             var (gone, came) = (Math.Abs(Get<decimal>("out")), Math.Abs(Get<decimal>("in")));
@@ -398,9 +398,9 @@ public static partial class ImportExportEndpoints
                         if (there is null or 0) problem ??= "A transfer to another currency needs both amounts";
                     }
                 }
-                else hint = $"There is no account \"{to}\" you can add to, so it becomes {(minor < 0 ? "an expense" : "an income")}";
+                else hint = $"No account \"{to}\" with write access was found; recorded as {(minor < 0 ? "an expense" : "income")}";
             }
-            else if (kind == "transfer") hint = $"The other account isn't named, so it becomes {(minor < 0 ? "an expense" : "an income")}";
+            else if (kind == "transfer") hint = $"The other account is not specified; recorded as {(minor < 0 ? "an expense" : "income")}";
             var (on, payee, note, reference) = (Get<DateOnly>("on"), Get<string>("payee"), Get<string>("note"), Get<string>("reference"));
             if (payee?.Length > 300) (payee, note) = (payee[..300], $"{payee} {note}".Trim());
             var id = (Guid)account["id"]!;

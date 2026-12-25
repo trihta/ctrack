@@ -25,7 +25,7 @@ public static class ImportLimits
     public const long Unpacked = 100L << 20;
     public const int CellText = 32_767;
 
-    internal static ImportException TooManyRows() => new($"The file has more than {Rows:N0} rows. Split it into smaller ones.".Replace(",", " "));
+    internal static ImportException TooManyRows() => new($"The file has more than {Rows:N0} rows. Split it into smaller files.".Replace(",", " "));
 }
 
 /// <summary>Text of a file whose encoding nobody tells: Unicode when it is, otherwise what Windows uses in Central Europe.</summary>

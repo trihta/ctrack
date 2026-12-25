@@ -94,7 +94,7 @@ public static class DocumentEndpoints
             // One at a time per person: opening the texts is work for the server.
             var turn = Searches.GetOrAdd(ctx.User.UserId(), _ => new SemaphoreSlim(1));
             if (!await turn.WaitAsync(TimeSpan.FromSeconds(10), ctx.RequestAborted))
-                return Results.Problem("Your last search is still running. Try again in a moment.", statusCode: StatusCodes.Status429TooManyRequests);
+                return Results.Problem("Your previous search is still running. Try again shortly.", statusCode: StatusCodes.Status429TooManyRequests);
             try
             {
                 return await SearchAsync(ctx, db, vault, words, (long)(config.GetValue("Files:SearchMegabytes", 50.0) * (1 << 20)),
@@ -134,15 +134,15 @@ public static class DocumentEndpoints
                 return scan is null ? Results.NotFound()
                     : scan["document_id"] is Guid there ? Results.Ok(new { id = there })
                     : scan["image"] is null ? Results.Conflict("The photo was already deleted.")
-                    : !vault.Ready || scan["open"] is not true ? Results.Conflict("Files can't be stored yet. See Documents.")
-                    : !vault.Store.HasRoom(((byte[])scan["image"]!).Length) ? Results.Problem("The server's disk is almost full, so no files can be stored now.", statusCode: StatusCodes.Status507InsufficientStorage)
+                    : !vault.Ready || scan["open"] is not true ? Results.Conflict("File storage is not available yet. See Documents.")
+                    : !vault.Store.HasRoom(((byte[])scan["image"]!).Length) ? Results.Problem("Files cannot be stored because the server is running out of disk space.", statusCode: StatusCodes.Status507InsufficientStorage)
                     : Results.Empty;
             });
             if (refused is not Microsoft.AspNetCore.Http.HttpResults.EmptyHttpResult) return refused;
             var image = (byte[])scan!["image"]!;
             var on = (DateOnly)scan["on"]!;
             var name = CleanName($"{scan["store"]} {on:yyyy-MM-dd}{((string)scan["content_type"]! switch { "application/pdf" => ".pdf", "image/png" => ".png", "image/webp" => ".webp", _ => ".jpg" })}");
-            if (FileKind.Of(image.AsSpan(0, Math.Min(image.Length, 4096)), name) is not { } type) return Results.Conflict("This photo can't be kept as a document.");
+            if (FileKind.Of(image.AsSpan(0, Math.Min(image.Length, 4096)), name) is not { } type) return Results.Conflict("This photo cannot be kept as a document.");
             return await StoreAsync(ctx, db, vault, new MemoryStream(image), name, type, (long)scan["limit"]!, (long)scan["left"]!, null, async (c, t) =>
             {
                 // Two clicks at the same moment: the second waits here and finds the document.
@@ -313,7 +313,7 @@ public static class DocumentEndpoints
         var (community, kind, record) = (GuidQuery(ctx, "community"), ctx.Request.Query["kind"].ToString(), GuidQuery(ctx, "record"));
         var baseVersion = Guid.TryParse(ctx.Request.Headers["X-Base-Version"].ToString(), out var given) ? given : (Guid?)null;
         if (record is not null && !LinkColumns.ContainsKey(kind)) return Results.BadRequest("Unknown kind of record");
-        if (!vault.Ready) return Results.Conflict("Files can't be stored yet: the server has no key for them.");
+        if (!vault.Ready) return Results.Conflict("File storage is not available: the server has no encryption key for files.");
 
         // Refused before a byte is taken, where that is possible.
         long limit = 0, left = 0;
@@ -322,7 +322,7 @@ public static class DocumentEndpoints
         {
             var s = (await Cmd(c, t, "select max_file_mb * 1048576::bigint as file, max_person_mb * 1048576::bigint - app.file_bytes(@id) as left, app.files_open() as open from app.file_settings").P("id", document, NpgsqlDbType.Uuid).RowAsync())!;
             (limit, left) = ((long)s["file"]!, (long)s["left"]!);
-            if (s["open"] is not true) return Results.Conflict("Files can be stored once a backup of the server includes them, or when an admin allows it without.");
+            if (s["open"] is not true) return Results.Conflict("File storage becomes available once a server backup includes files, or when an administrator allows it.");
             if (document is not null && await Cmd(c, t, "select app.can_edit_document(@id)").P("id", document, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not true) return Results.NotFound();
             if (!await CanShareWithAsync(c, t, community)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var full = Fits(ctx.Request.ContentLength ?? 0, limit, left);
@@ -333,13 +333,13 @@ public static class DocumentEndpoints
         if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = limit + 1;
 
         if (!vault.Store.HasRoom(ctx.Request.ContentLength ?? limit))
-            return Results.Problem("The server's disk is almost full, so no files can be stored now. Tell whoever runs the server.", statusCode: StatusCodes.Status507InsufficientStorage);
+            return Results.Problem("Files cannot be stored because the server is running out of disk space. Contact the server administrator.", statusCode: StatusCodes.Status507InsufficientStorage);
 
         var start = new byte[4096];
         var got = await ctx.Request.Body.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, ct);
         if (got == 0) return Results.BadRequest("The file is empty");
         if (FileKind.Of(start.AsSpan(0, got), name) is not { } type)
-            return Results.BadRequest("This kind of file can't be stored. Possible are PDF, pictures, Office files, text and ZIP.");
+            return Results.BadRequest("This file type is not supported. Supported types: PDF, images, Office files, text and ZIP.");
 
         return await StoreAsync(ctx, db, vault, new Joined(start.AsMemory(0, got), ctx.Request.Body), name, type, limit, left, document, async (c, t) =>
         {
@@ -383,7 +383,7 @@ public static class DocumentEndpoints
                 else if (await Cmd(c, t, "select 1 from app.documents where id = @id and app.can_edit_document(id) for update").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null)
                     return Results.NotFound();
                 if (baseVersion is not null && await Cmd(c, t, "select id from app.document_versions where document_id = @id order by no desc limit 1").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is Guid newest && newest != baseVersion)
-                    return Results.Conflict("Someone has saved a newer version meanwhile.");
+                    return Results.Conflict("A newer version has been saved since you opened this page.");
                 var version = await Cmd(c, t, """
                     insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by, text_sealed, text_at)
                     values (@id, coalesce((select max(no) from app.document_versions where document_id = @id), 0) + 1, @name, @type, @bytes, @sha, @key, @wrapped, app.current_user_id(), @text, case when @look then null else now() end) returning id
@@ -421,7 +421,7 @@ public static class DocumentEndpoints
 
     private static IResult? Fits(long bytes, long limit, long left) =>
         bytes > limit ? Results.Problem($"The file is larger than {limit >> 20} MB.", statusCode: StatusCodes.Status413PayloadTooLarge)
-        : bytes > left ? Results.Problem("There is no more space for files here. Delete older documents, also from the bin, or ask the admin for more.", statusCode: StatusCodes.Status413PayloadTooLarge)
+        : bytes > left ? Results.Problem("Your file storage is full. Delete older documents, including those in the bin, or ask the administrator for more space.", statusCode: StatusCodes.Status413PayloadTooLarge)
         : null;
 
     private static Task LinkAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid document, string kind, Guid record) =>
@@ -479,8 +479,8 @@ public static class DocumentEndpoints
         : b.Party?.Trim().Length > 200 ? "The other party's name is too long"
         : b.Note?.Trim().Length > 5000 ? "The note is too long"
         : tags.Length > 20 || tags.Any(x => x.Length > 40) ? "Up to 20 tags with 40 characters each"
-        : b.ValidUntil < b.ValidFrom ? "The end is before the start"
-        : b.NoticeDays is < 0 or > 3650 ? "The notice is between 0 and 3650 days" : null;
+        : b.ValidUntil < b.ValidFrom ? "The end date is before the start date"
+        : b.NoticeDays is < 0 or > 3650 ? "The notice period must be between 0 and 3650 days" : null;
 
     /// <summary>The bytes already read, then the rest.</summary>
     private sealed class Joined(ReadOnlyMemory<byte> start, Stream rest) : Stream

@@ -9,7 +9,7 @@ export class Boundary extends Component<{ children: ReactNode }, { failed: boole
     if (!this.state.failed) return this.props.children;
     return (
       <div className="stack" role="alert">
-        <p className="error">{t("This could not be shown. A new version of {app} may be out. Save what you typed, then reload.")}</p>
+        <p className="error">{t("This content could not be displayed. A new version of {app} may be available. Save your input, then reload the page.")}</p>
         <div className="row"><button type="button" onClick={() => window.location.reload()}>{t("Reload")}</button></div>
       </div>
     );

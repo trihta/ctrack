@@ -59,7 +59,7 @@ export function Inventory() {
             </div>
             <Pager pages={pages} of="assets" />
           </div>
-        ) : <Empty>{t("No assets yet. Add your apartment, car or appliances, then attach costs to them.")}</Empty>}
+        ) : <Empty>{t("No assets yet. Add assets such as an apartment, a car or appliances, then attach costs to them.")}</Empty>}
         <ErrorText error={items.error} />
       </Split>
     </main>
@@ -84,40 +84,40 @@ function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "sh
       {item.canEdit && item.status === "active" && <div className="row"><button type="button" className="small" onClick={() => onOpen("edit")}>{t("Edit")}</button><button type="button" className="small" onClick={() => onOpen("recurring")}>{t("New recurring cost")}</button></div>}
       <div className="metrics two">
         <div><span className="muted small">{t("Value")}</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div>
-          {costs.gainedMinor > 0 && <span className="pos small">{tx("{0} gained since bought", show(costs.gainedMinor))}</span>}</div>
+          {costs.gainedMinor > 0 && <span className="pos small">{tx("{0} gained since purchase", show(costs.gainedMinor))}</span>}</div>
         <div><span className="muted small">{t("Cost per month")}</span><div className="num">{show(costs.monthlyMinor)}</div>
-          {costs.lostMonthlyMinor > 0 && <span className="muted small">{tx("{0} of it value lost", show(costs.lostMonthlyMinor))}</span>}</div>
+          {costs.lostMonthlyMinor > 0 && <span className="muted small">{tx("of which loss in value: {0}", show(costs.lostMonthlyMinor))}</span>}</div>
         <div><span className="muted small">{t("Total cost of owning")}</span><div className="num">{show(costs.totalCostMinor)}</div></div>
         <div><span className="muted small">{t("Bought")}</span><div className="num">{date(item.purchasedOn)}</div></div>
       </div>
       {loans.length > 0 && (
         <div className="metrics">
           <div><span className="muted small">{t("Owed")}</span>{loans.map((l) => <div key={l.accountId} className="num">{money(l.owedMinor, l.currency)}<span className="muted small"> {l.name}</span></div>)}</div>
-          {yoursMinor !== null && <div><span className="muted small">{t("Yours")}</span><div className={`num${yoursMinor < 0 ? " neg" : ""}`}>{show(yoursMinor)}</div><span className="muted small">{t("value less what is owed")}</span></div>}
+          {yoursMinor !== null && <div><span className="muted small">{t("Yours")}</span><div className={`num${yoursMinor < 0 ? " neg" : ""}`}>{show(yoursMinor)}</div><span className="muted small">{t("value less outstanding debt")}</span></div>}
           {loans.some((l) => l.interestPaidMinor > 0) && <div><span className="muted small">{t("Interest paid")}</span>{loans.filter((l) => l.interestPaidMinor > 0).map((l) => <div key={l.accountId} className="num">{money(l.interestPaidMinor, l.currency)}</div>)}<span className="muted small">{t("not in the costs")}</span></div>}
         </div>
       )}
-      {costs.leftOut.length > 0 && <p className="warn">{tx("Without what was paid in {0}: there is no exchange rate for it.", costs.leftOut.join(", "))}</p>}
-      {costs.oldRates.length > 0 && <p className="muted small">{tx("{0} is converted at an old rate, because no newer one is published.", costs.oldRates.join(", "))}</p>}
+      {costs.leftOut.length > 0 && <p className="warn">{tx("Excluding payments in {0}: no exchange rate is available.", costs.leftOut.join(", "))}</p>}
+      {costs.oldRates.length > 0 && <p className="muted small">{tx("{0} is converted at an older rate because no newer rate has been published.", costs.oldRates.join(", "))}</p>}
       <p className="muted">{tx("Belongs to: {0}", home(item))}</p>
       <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">{tx("Inside: {0}", children.map((c) => c.name).join(", "))}</p>}
       <Attached kind="item" id={id} community={item.communityId} />
-      <h3>{t("Attached costs")}</h3>
+      <h3>{t("Assigned costs")}</h3>
       {costRows.query.isLoading ? <Loading /> : costRows.rows.length ? (<>
         <div className="list">
           {costRows.rows.map((c) => (
-            <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? t(" · the purchase, counted with the price") : c.isSale ? t(" · the sale, counted once") : c.occurredOn > today() ? t(" · dated ahead, not counted yet") : ""}</span></span>
+            <div key={c.entryId + c.itemId}><span>{c.payee ?? "—"} <span className="muted">{date(c.occurredOn)} · {c.category ?? ""}{c.item !== item.name ? ` · ${c.item}` : ""}{c.isPurchase ? t(" · purchase, included in the price") : c.isSale ? t(" · the sale, counted once") : c.occurredOn > today() ? t(" · dated ahead, not yet included") : ""}</span></span>
               <span className="row">
-                {c.canBePurchase && <button type="button" className="small" disabled={purchase.isPending} onClick={() => purchase.mutate({ item: c.itemId, entryId: c.isPurchase ? null : c.entryId })}>{c.isPurchase ? t("Not the purchase") : t("This is the purchase")}</button>}
+                {c.canBePurchase && <button type="button" className="small" disabled={purchase.isPending} onClick={() => purchase.mutate({ item: c.itemId, entryId: c.isPurchase ? null : c.entryId })}>{c.isPurchase ? t("Not the purchase") : t("This is the purchase payment")}</button>}
                 <span className={`num${c.isPurchase || c.isSale ? " muted" : ""}`}>{money(c.amountMinor, c.currency)}</span>
               </span></div>
           ))}
         </div>
         <Pager pages={costRows.pages} of="costs" /></>
-      ) : <p className="muted">{t("No costs attached yet. Give a contact this item as its default (e.g. your electricity company) and its bills attach themselves.")}</p>}
+      ) : <p className="muted">{t("No costs attached yet. Set this item as the default of a contact, e.g. your electricity supplier, to attach its bills automatically.")}</p>}
       <h3>{t("Recurring")}</h3>
-      {recurring.length === 0 && <p className="muted">{t("Nothing repeats for this asset yet.")}</p>}
+      {recurring.length === 0 && <p className="muted">{t("No recurring costs for this asset yet.")}</p>}
       {recurring.map((r) => (
         <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
           <span>{r.name} <span className="muted">{t("{0} · next {1}", repeat(r.intervalCount, r.intervalUnit), date(r.nextDue))}</span></span>
@@ -151,7 +151,7 @@ function RecurringForm({ item, onClose }: { item: ItemDetail["item"]; onClose: (
         <Field label={t("Next due")}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
         <Field label={t("Expected ({0})", item.currency)}><input inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="0,00" /></Field>
       </div>
-      <p className="muted small">{t("It appears under Planned, where it can be paid.")}</p>
+      <p className="muted small">{t("It is displayed under Planned, where you can mark it as paid.")}</p>
     </PanelForm>
   );
 }

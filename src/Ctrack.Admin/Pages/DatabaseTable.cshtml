@@ -7,7 +7,7 @@
     <thead><tr>@foreach (var (heading, _) in Model.Table.Columns) { <th scope="col">@heading</th> }</tr></thead>
     <tbody>
     @foreach (var row in Model.Rows.Rows) { <tr>@foreach (var value in row) { <td>@value</td> }</tr> }
-    @if (Model.Rows.Rows.Count == 0) { <tr><td colspan="@Model.Table.Columns.Count" class="muted">Nothing here.</td></tr> }
+    @if (Model.Rows.Rows.Count == 0) { <tr><td colspan="@Model.Table.Columns.Count" class="muted">No entries.</td></tr> }
     </tbody>
 </table></div>
 <p style="display:flex;gap:8px;align-items:center">

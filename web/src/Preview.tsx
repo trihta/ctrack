@@ -35,7 +35,7 @@ function useFile<T>(file: Previewed, read: (data: ArrayBuffer) => Promise<T>, do
     let made: T | undefined;
     setState({});
     load(file.versionId).then(read).then((value) => { made = value; if (gone) done?.(value); else setState({ value }); })
-      .catch((e: unknown) => { if (!gone) setState({ error: e instanceof Error && /password/i.test(e.message) ? t("This PDF is protected with a password. Download it to open it.") : t("The file can't be shown here. Download it to open it.") }); });
+      .catch((e: unknown) => { if (!gone) setState({ error: e instanceof Error && /password/i.test(e.message) ? t("This PDF is password-protected. Download it to open it.") : t("A preview is not available for this file. Download it to open it.") }); });
     return () => { gone = true; if (made !== undefined) done?.(made); };
   }, [file.versionId]); // eslint-disable-line react-hooks/exhaustive-deps
   return state;
@@ -94,7 +94,7 @@ function PdfPage({ doc, n }: { doc: PDFDocumentProxy; n: number }) {
     })().catch((e: unknown) => { if (!gone && (e as Error).name !== "RenderingCancelledException") setFailed(true); });
     return () => { gone = true; task?.cancel(); target.width = 0; target.height = 0; };
   }, [near, doc, n]);
-  return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}>{failed ? <p className="error">{tx("Page {0} can't be shown.", n)}</p> : <canvas ref={canvas} aria-label={t("Page {0}", n)} />}</div>;
+  return <div ref={box} className="pdf-page" style={{ aspectRatio: `1 / ${ratio}` }}>{failed ? <p className="error">{tx("Page {0} cannot be shown.", n)}</p> : <canvas ref={canvas} aria-label={t("Page {0}", n)} />}</div>;
 }
 
 /** The whole file over the page. Closes with Escape, the button, or a click beside it. */

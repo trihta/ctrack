@@ -75,8 +75,8 @@ export function Documents({ view }: { view: View }) {
       </PageHead>
       <Split id={selected?.id ?? ""} onClose={close} panel={selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={close} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={close} />)}>
       {view === "all" && status.data?.closed && <p className="empty">{closedText[status.data.closed]}</p>}
-      {view === "receipts" && <p className="muted">{t("Photos of receipts you chose to keep. They stay out of the other list, but a search there tells when one matches.")}</p>}
-      {view === "bin" && <p className="muted">{t("Deleted documents stay here for 30 days. After that they are gone for good.")}</p>}
+      {view === "receipts" && <p className="muted">{t("Receipt photos you have selected to keep. They are not included in the main list, but a search there indicates matching receipts.")}</p>}
+      {view === "bin" && <p className="muted">{t("Deleted documents are kept here for 30 days and are then permanently deleted.")}</p>}
       <UploadErrors errors={upload.errors} />
       <ErrorText error={documents.error} />
       <div className="fields" role="search">
@@ -85,7 +85,7 @@ export function Documents({ view }: { view: View }) {
         {!!communities.data?.length && (
           <Field label={t("Belongs to")}><select value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         )}
-        <Field label={t("About")}><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Nothing yet")}</option></select></Field>
+        <Field label={t("About")}><select value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Not assigned")}</option></select></Field>
       </div>
         <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
@@ -115,13 +115,13 @@ export function Documents({ view }: { view: View }) {
             <Pager pages={pages} of="documents" />
           </>) : <Empty>{filtered ? t("No document matches these filters.")
             : view === "bin" ? t("The bin is empty.")
-            : view === "receipts" ? t("No receipts kept yet. When you add a scanned receipt to the ledger, choose to keep its photo.")
-            : view === "expiring" ? t("No document has an end date. Give a contract, an insurance or a warranty one, and it appears here.")
-            : canAdd ? t("No documents yet. Drop files here, or choose Add files.") : t("No documents yet.")}</Empty>}
-          {!complete && <p className="muted small">{t("Not every file was looked into: there is too much text for one search. The newest came first. Titles, tags and the other party were all searched.")}</p>}
+            : view === "receipts" ? t("No receipts kept yet. When you add a scanned receipt to the ledger, you can choose to keep its photo.")
+            : view === "expiring" ? t("No documents with an end date. Set an end date for a contract, an insurance policy or a warranty to display it here.")
+            : canAdd ? t("No documents yet. Drag files here or select Add files.") : t("No documents yet.")}</Empty>}
+          {!complete && <p className="muted small">{t("The contents of some files were not searched because the volume of text is too large. The newest files were searched first. Titles, tags and the other party were searched completely.")}</p>}
           {alsoReceipts > 0 && <p><Link to="/documents/receipts">{alsoReceipts === 1 ? t("One receipt also matches") : t("{0} receipts also match", alsoReceipts)}</Link></p>}
-          {canAdd && <p className="muted small">{tx("New files are {0}. You can change that for each document{1}.", goesTo ? <>{tx("shared with {0}", <b>{goesTo.name}</b>)}</> : <><b>{t("only for you")}</b></>, (communities.data?.length ?? 0) > 0 && t(", or choose under Belongs to before you add them"))}</p>}
-          {view === "all" && status.data && <p className="muted small">{tx("You use {0} of {1}. A file can have up to {2}.", size(status.data.usedBytes), size(status.data.quotaBytes), size(status.data.maxFileBytes))}</p>}
+          {canAdd && <p className="muted small">{tx("New files are {0}. You can change this for each document{1}.", goesTo ? <>{tx("shared with {0}", <b>{goesTo.name}</b>)}</> : <><b>{t("only for you")}</b></>, (communities.data?.length ?? 0) > 0 && t(", or select an owner under Belongs to before adding them"))}</p>}
+          {view === "all" && status.data && <p className="muted small">{tx("Storage used: {0} of {1}. Maximum file size: {2}.", size(status.data.usedBytes), size(status.data.quotaBytes), size(status.data.maxFileBytes))}</p>}
         </div>
       </Split>
     </main>
@@ -168,10 +168,10 @@ function Binned({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const remove = useAction(() => api.del(`/api/documents/${doc.id}?forGood=true`), keys);
   return (
     <PanelCard title={doc.title} label={doc.title} onClose={onClose}>
-      <p className="muted">{tx("Deleted {0}. Gone for good on {1}.", date(doc.deletedAt), date(addDays(doc.deletedAt!.slice(0, 10), 30)))}</p>
+      <p className="muted">{tx("Deleted {0}. Permanent deletion on {1}.", date(doc.deletedAt), date(addDays(doc.deletedAt!.slice(0, 10), 30)))}</p>
       <div className="row">
-        <button className="primary" disabled={restore.isPending} onClick={() => restore.mutate(undefined, { onSuccess: onClose })}>{t("Put back")}</button>
-        <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} with all its versions? This can't be undone.", doc.title)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete for good")}</button>
+        <button className="primary" disabled={restore.isPending} onClick={() => restore.mutate(undefined, { onSuccess: onClose })}>{t("Restore")}</button>
+        <button className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Permanently delete {0} and all its versions? This action cannot be undone.", doc.title)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete permanently")}</button>
       </div>
       <ErrorText error={restore.error ?? remove.error} />
     </PanelCard>
@@ -230,7 +230,7 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
     <PanelForm title={doc.title} submit={readOnly ? null : t("Save")} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error ?? bin.error} deleting={bin.isPending} deleteLabel={t("Move to bin")}
       onDelete={doc.canDelete ? () => bin.mutate(undefined, { onSuccess: onClose }) : undefined} after={after} onSubmit={() => {
       const noticeDays = notice.trim() ? Number(notice) : null;
-      if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong(t("The notice is a number of days, like 30"));
+      if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong(t("Enter the notice period in days, e.g. 30"));
       if (from && until && until < from) return setWrong(t("The end is before the start"));
       setWrong("");
       save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: tags.split(","), validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
@@ -273,7 +273,7 @@ function LinkTo({ doc }: { doc: Doc }) {
     <>
       <Field label={t("Attach to")}>
         <select value="" disabled={link.isPending} onChange={(e) => e.target.value && link.mutate(e.target.value.split(":"))}>
-          <option value="">{t("Choose…")}</option>
+          <option value="">{t("Select…")}</option>
           {groups.map(([kind, rows]) => {
             const free = (rows ?? []).filter((r) => !doc.links.some((l) => l.recordId === r.id));
             return free.length > 0 && <optgroup key={kind} label={kinds[kind]}>{free.map((r) => <option key={r.id} value={`${kind}:${r.id}`}>{r.name}</option>)}</optgroup>;

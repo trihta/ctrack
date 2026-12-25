@@ -221,7 +221,7 @@ public static partial class InventoryEndpoints
         api.MapPost("/items", (ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             if (Problem(b) is { } problem) return Results.BadRequest(problem);
-            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
             var cmd = ItemParams(Cmd(c, t, """
                 insert into app.items (owner_id, shared_account_id, community_id, parent_id, name, category, location_id, purchased_on,
                     purchase_minor, currency, purchase_entry_id, valuation, current_value_minor, value_as_of,
@@ -239,11 +239,11 @@ public static partial class InventoryEndpoints
         api.MapPut("/items/{id:guid}", (Guid id, ItemBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             if (Problem(b) is { } problem) return Results.BadRequest(problem);
-            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Choose a currency from the list");
+            if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
             var n = await ItemParams(Cmd(c, t, """
                 update app.items set shared_account_id = case when owner_id = app.current_user_id() then @shared else shared_account_id end, community_id = @community, parent_id = @parent, name = @name, category = @category,
                     location_id = @location, purchased_on = @purchasedOn, purchase_minor = @purchase, currency = coalesce(@currency, currency),
-                    -- One that the person can't see stays, and they can't name one either.
+                    -- One that the person cannot see stays, and they cannot name one either.
                     purchase_entry_id = case when purchase_entry_id is not null and not app.can_see_details(purchase_entry_id) then purchase_entry_id
                                              when app.can_see_details(@entry) then @entry end, valuation = @valuation,
                     value_as_of = case when @value is null then null when @asOf is not null then @asOf when @value is distinct from current_value_minor then current_date else value_as_of end,
@@ -311,7 +311,7 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/recurring", (RecurringBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (string.IsNullOrEmpty(b.IntervalUnit)) return Results.BadRequest("Choose how often it repeats; one-off costs go to /api/planned");
+            if (string.IsNullOrEmpty(b.IntervalUnit)) return Results.BadRequest("Select how often it repeats; one-off costs go to /api/planned");
             var id = await Cmd(c, t, """
                 insert into app.recurring_costs (owner_id, shared_account_id, community_id, item_id, product_id, name, kind,
                     interval_unit, interval_count, next_due, expected_minor, category_id, payee_text, currency)
@@ -334,7 +334,7 @@ public static partial class InventoryEndpoints
         {
             // The row lock makes two at the same moment take turns; the second sees the new date.
             if (await Cmd(c, t, "select next_due from app.recurring_costs where id = @id for update").P("id", id, NpgsqlDbType.Uuid).RowAsync() is not { } plan) return Results.NotFound();
-            if (b.DueOn is { } due && (DateOnly)plan["next_due"]! != due) return Results.Conflict("This was already marked as done. Reload the page.");
+            if (b.DueOn is { } due && (DateOnly)plan["next_due"]! != due) return Results.Conflict("This item has already been marked as done. Reload the page.");
             if (b.EntryId is { } entryId)
             {
                 await Cmd(c, t, """
@@ -468,7 +468,7 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/stock", (StockBody b, HttpContext ctx, Db db) =>
         {
-            if (b.Qty <= 0) return Task.FromResult(Results.BadRequest("Quantity must be above zero"));
+            if (b.Qty <= 0) return Task.FromResult(Results.BadRequest("Quantity must be greater than zero"));
             return Run(ctx, db, async (c, t) =>
             {
                 var id = await Cmd(c, t, "select app.add_stock(@p, @q, @total, @on, @best, @loc, @store)")
@@ -508,7 +508,7 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/receipt-lines/{lineId:long}/match", (long lineId, MatchBody b, HttpContext ctx, Db db) =>
         {
-            if (b.PackQty is < 0.001m or > 1_000_000m) return Task.FromResult(Results.BadRequest("Enter how much one piece is, above zero"));
+            if (b.PackQty is < 0.001m or > 1_000_000m) return Task.FromResult(Results.BadRequest("Enter the size of one unit, greater than zero"));
             return Run(ctx, db, async (c, t) =>
             {
                 await Cmd(c, t, "select app.match_receipt_line(@l, @p, @learn, @pack)")
@@ -677,12 +677,12 @@ public static partial class InventoryEndpoints
 
     private static string? Problem(ItemBody b) =>
         string.IsNullOrWhiteSpace(b.Name) ? "Name is required"
-        : b.PurchaseMinor < 0 || b.CurrentValueMinor < 0 || b.ResidualMinor < 0 ? "An amount can't be below zero"
-        : b.CurrentValueMinor is not null && b.ValueAsOf > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) ? "The day of the value is still to come"
+        : b.PurchaseMinor < 0 || b.CurrentValueMinor < 0 || b.ResidualMinor < 0 ? "The amount cannot be negative"
+        : b.CurrentValueMinor is not null && b.ValueAsOf > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) ? "The valuation date is in the future"
         : b.Valuation is not (null or "manual" or "linear" or "yearly" or "none") ? "Unknown way to value it"
-        : b.Valuation == "linear" && (b.PurchaseMinor is null || b.PurchasedOn is null || b.UsefulLifeMonths is null or < 1) ? "To lose value evenly it needs a price, the day it was bought and how long it is used"
-        : b.Valuation == "yearly" && b.YearlyChange is null or < -100 or > 100 ? "Enter by how many % a year the value changes, from -100 to 100"
-        : b.Valuation == "yearly" && b.CurrentValueMinor is null && (b.PurchaseMinor is null || b.PurchasedOn is null) ? "To change by % a year it needs a price and the day it was bought, or what it is worth today" : null;
+        : b.Valuation == "linear" && (b.PurchaseMinor is null || b.PurchasedOn is null || b.UsefulLifeMonths is null or < 1) ? "Straight-line depreciation requires a purchase price, a purchase date and a useful life"
+        : b.Valuation == "yearly" && b.YearlyChange is null or < -100 or > 100 ? "Enter the annual change in %, from -100 to 100"
+        : b.Valuation == "yearly" && b.CurrentValueMinor is null && (b.PurchaseMinor is null || b.PurchasedOn is null) ? "An annual change requires a purchase price and date, or the current value" : null;
 
     private static NpgsqlCommand ProductParams(NpgsqlCommand cmd, ProductBody b) => cmd
         .P("shared", b.SharedAccountId, NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid)

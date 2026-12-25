@@ -26,7 +26,7 @@ export function CommunityPage() {
     <main className="page">
       <p className="small"><Link to="/communities">{t("Communities")}</Link></p>
       <PageHead title={<>{community.name} <span className="chip green">{tx("you: {0}", word(community.myRole))}</span></>}>
-        {(community.myRole === "owner" || community.myRole === "admin") && <NewButton onClick={() => setOpen("invite")}>{t("Invite someone")}</NewButton>}
+        {(community.myRole === "owner" || community.myRole === "admin") && <NewButton onClick={() => setOpen("invite")}>{t("Invite a member")}</NewButton>}
       </PageHead>
       <Split id={`${community.id}:${open}`} onClose={close} panel={
         open === "invite" ? <Invite community={community} onClose={close} />
@@ -63,7 +63,7 @@ function Finances({ community }: { community: Community }) {
             </div>
           ))}
         </div>
-      ) : <Empty>{tx("No accounts yet. Create one under Accounts and choose {0} as whose it is.", community.name)}</Empty>}
+      ) : <Empty>{tx("No accounts yet. Create one under Accounts and select {0} as the owner.", community.name)}</Empty>}
       {due.length > 0 && (
         <>
           <h3>{t("Coming up")}</h3>
@@ -97,7 +97,7 @@ function Things({ community }: { community: Community }) {
     [t("Locations"), "/settings/lists?list=locations", locations.data],
   ];
   return (
-    <Section title={t("Things and lists")}>
+    <Section title={t("Assets and lists")}>
       <table>
         <thead><tr><th>{t("What")}</th><th className="num">{tx("{0}'s own", community.name)}</th><th className="num">{t("Shared by members")}</th></tr></thead>
         <tbody>
@@ -108,7 +108,7 @@ function Things({ community }: { community: Community }) {
           })}
         </tbody>
       </table>
-      <p className="muted small">{tx("What {0} owns stays when someone leaves. What a member shares leaves with them.", community.name)}</p>
+      <p className="muted small">{tx("Records owned by {0} are kept when a member leaves. Records shared by a member are removed with the member.", community.name)}</p>
     </Section>
   );
 }
@@ -140,25 +140,25 @@ function People({ community, meId }: { community: Community; meId?: string }) {
                   <select value={m.role} aria-label={t("Role of {0}", m.email)} style={{ width: "auto" }} onChange={(e) => setMemberRole.mutate({ userId: m.userId, role: e.target.value })}>
                     <option value="admin">{t("admin")}</option><option value="member">{t("member")}</option><option value="viewer">{t("viewer")}</option>
                   </select>
-                  <button className="small danger" onClick={() => window.confirm(t("Remove {0} from {1}? What they shared leaves with them.", m.name || m.email, community.name)) && remove.mutate(m.userId)}>{t("Remove")}</button>
+                  <button className="small danger" onClick={() => window.confirm(t("Remove {0} from {1}? Records shared by this member will no longer be available to the community.", m.name || m.email, community.name)) && remove.mutate(m.userId)}>{t("Remove")}</button>
                 </>
               ) : <span className="muted">{word(m.role)}</span>}
             </span>
           </div>
         ))}
       </div>
-      {pending.length > 0 && <p className="muted">{tx("Waiting: {0}. They see the invitation after signing in with that email.", pending.map((i) => `${i.email} (${word(i.role)})`).join(", "))}</p>}
+      {pending.length > 0 && <p className="muted">{tx("Pending: {0}. The invitation is displayed after they sign in with that email address.", pending.map((i) => `${i.email} (${word(i.role)})`).join(", "))}</p>}
       {!!links.data?.length && (
         <div className="list">
           {links.data.map((l) => (
             <div key={l.id}>
-              <span><b>{tx("Open link ({0})", l.role)}</b><br /><span className="muted">{tx("Made by {0}, {1}", l.madeBy, l.openedAt ? t("opened, valid for an hour from then") : t("valid until {0}", date(l.expiresAt.slice(0, 10))))}</span></span>
+              <span><b>{tx("Open link ({0})", l.role)}</b><br /><span className="muted">{tx("Created by {0}, {1}", l.madeBy, l.openedAt ? t("opened, valid for one hour from opening") : t("valid until {0}", date(l.expiresAt.slice(0, 10))))}</span></span>
               <button type="button" className="small" disabled={withdraw.isPending} onClick={() => withdraw.mutate(l.id)}>{t("Withdraw")}</button>
             </div>
           ))}
         </div>
       )}
-      <p className="muted small">{tx("The owner and admins run {0} and see every detail on accounts it owns, from the day it owns them. Members add and edit. Viewers only look.", community.name)}</p>
+      <p className="muted small">{tx("The owner and administrators manage {0} and can view all details of accounts it owns, from the date of ownership. Members can add and edit records. Viewers have read-only access.", community.name)}</p>
       <ErrorText error={remove.error ?? setMemberRole.error ?? withdraw.error} />
     </Section>
   );
@@ -174,7 +174,7 @@ function Invite({ community, onClose }: { community: Community; onClose: () => v
   const make = useAction((b: object) => api.post<{ token: string }>(`/api/communities/${community.id}/links`, b), [["community-links", community.id]]);
   if (link) return (
     <PanelCard title={t("The link")} label={t("The link")} onClose={onClose}>
-      <p>{tx("It is shown only now. Send it in a way only this person can read: whoever opens it can join {0} as {1}.", community.name, role)}</p>
+      <p>{tx("This link is displayed only once. Send it through a secure channel: anyone who opens it can join {0} as {1}.", community.name, role)}</p>
       <Field label={t("Link")}><input readOnly value={link} onFocus={(e) => e.target.select()} /></Field>
       <div className="row">
         <button type="button" className="primary" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => { /* not allowed here: it can be marked by hand */ })}>{copied ? t("Copied") : t("Copy")}</button>
@@ -183,19 +183,19 @@ function Invite({ community, onClose }: { community: Community; onClose: () => v
     </PanelCard>
   );
   return (
-    <PanelForm title={t("Invite someone")} submit={how === "address" ? t("Invite") : t("Make a link")} onClose={onClose} pending={invite.isPending || make.isPending} error={invite.error ?? make.error}
+    <PanelForm title={t("Invite a member")} submit={how === "address" ? t("Invite") : t("Create link")} onClose={onClose} pending={invite.isPending || make.isPending} error={invite.error ?? make.error}
       onSubmit={() => how === "address" ? invite.mutate({ email, role }, { onSuccess: onClose }) : make.mutate({ role }, { onSuccess: (r) => setLink(`${window.location.origin}/join#${r.token}`) })}>
       <div className="fields">
         <Field label={t("How")} wide>
-          <select value={how} onChange={(e) => setHow(e.target.value as "address" | "link")}><option value="address">{t("By e-mail address")}</option><option value="link">{t("With a link that I send myself")}</option></select>
+          <select value={how} onChange={(e) => setHow(e.target.value as "address" | "link")}><option value="address">{t("By email address")}</option><option value="link">{t("With a link that you send yourself")}</option></select>
         </Field>
         {how === "address" && <Field label={t("Email")} wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>}
         <Field label={t("As")} wide>
           <select value={role} onChange={(e) => setRole(e.target.value)}><option value="member">{t("member")}</option><option value="admin">{t("admin")}</option><option value="viewer">{t("viewer")}</option></select>
         </Field>
       </div>
-      {how === "address" ? <p className="muted small">{t("They see the invitation after signing in with Google or Microsoft and that address. Somebody who signs in another way needs a link.")}</p>
-        : <p className="muted small">{t("It works once, for 7 days, and for an hour after it was first opened. They need an account on this server: the link doesn't make one. If they have none, whoever runs the server invites them first.")}</p>}
+      {how === "address" ? <p className="muted small">{t("The invitation is displayed after signing in with Google or Microsoft using that address. For other sign-in methods, use a link.")}</p>
+        : <p className="muted small">{t("The link can be used once within 7 days, and expires one hour after it is first opened. The recipient needs an account on this server. If they do not have one, the server administrator must invite them first.")}</p>}
     </PanelForm>
   );
 }
@@ -212,17 +212,17 @@ function Leaving({ community, meId, onOpen }: { community: Community; meId?: str
 
   if (community.myRole !== "owner") return (
     <Section title={t("Leave {0}", community.name)}>
-      <p className="muted">{tx("What you shared leaves with you. What {0} owns stays, and so do the entries you made on its accounts.", community.name)}</p>
+      <p className="muted">{tx("Records you shared are removed from the community. Records owned by {0} and your entries on its accounts are kept.", community.name)}</p>
       <div className="row"><button className="danger" disabled={!meId || leave.isPending} onClick={() => window.confirm(t("Leave {0}?", community.name)) && leave.mutate(undefined, { onSuccess: () => navigate("/communities") })}>{t("Leave")}</button></div>
       <ErrorText error={leave.error} />
     </Section>
   );
   const others = community.members.some((m) => m.userId !== meId);
   return (
-    <Section title={t("Pass on or delete")}>
-      <p className="muted">{others ? t("To leave, first pass it on to another member, or delete it.") : t("To leave, first invite someone who can take over, or delete it.")}</p>
+    <Section title={t("Transfer or delete")}>
+      <p className="muted">{others ? t("Before you can leave, transfer ownership to another member or delete the community.") : t("Before you can leave, invite a member who can take over ownership, or delete the community.")}</p>
       <div className="row">
-        {others && <button type="button" onClick={() => onOpen("pass")}>{t("Pass on")}</button>}
+        {others && <button type="button" onClick={() => onOpen("pass")}>{t("Transfer ownership")}</button>}
         <button type="button" className="danger" onClick={() => onOpen("delete")}>{tx("Delete {0}", community.name)}</button>
       </div>
     </Section>
@@ -234,19 +234,19 @@ function PassOn({ community, meId, onClose }: { community: Community; meId?: str
   const others = community.members.filter((m) => m.userId !== meId);
   const passOn = useAction((userId: string) => api.put(`/api/communities/${community.id}/owner`, { userId }), [["communities"]]);
   return (
-    <PanelForm title={t("Pass on {0}", community.name)} submit={t("Pass on")} onClose={onClose} pending={passOn.isPending} error={passOn.error} onSubmit={() => {
+    <PanelForm title={t("Transfer {0}", community.name)} submit={t("Transfer ownership")} onClose={onClose} pending={passOn.isPending} error={passOn.error} onSubmit={() => {
       const m = others.find((o) => o.userId === heir);
-      if (m && window.confirm(t("Make {0} the owner of {1}? You become an admin.", m.name || m.email, community.name))) passOn.mutate(heir, { onSuccess: onClose });
+      if (m && window.confirm(t("Make {0} the owner of {1}? You will become an administrator.", m.name || m.email, community.name))) passOn.mutate(heir, { onSuccess: onClose });
     }}>
       <div className="fields">
         <Field label={t("New owner")} wide>
           <select value={heir} onChange={(e) => setHeir(e.target.value)} required>
-            <option value="">{t("Choose…")}</option>
+            <option value="">{t("Select…")}</option>
             {others.map((m) => <option key={m.userId} value={m.userId}>{m.name || m.email}</option>)}
           </select>
         </Field>
       </div>
-      <p className="muted small">{t("You stay as an admin, and can leave afterwards.")}</p>
+      <p className="muted small">{t("You remain an administrator and can leave the community afterwards.")}</p>
     </PanelForm>
   );
 }
@@ -260,11 +260,11 @@ function DeleteCommunity({ community, onClose }: { community: Community; onClose
   return (
     <form className="card" aria-label={t("Delete {0}", community.name)} onSubmit={(e) => { e.preventDefault(); remove.mutate(undefined, { onSuccess: () => navigate("/communities") }); }}>
       <PanelHead title={t("Delete {0}", community.name)} onClose={onClose} />
-      <p>{tx("{0}What members shared stays with them, and so do their own planned costs, list lines and forecasts, also those about something that is deleted. This can't be undone.", owned.isSuccess ? (goes.length ? <>{tx("This also deletes what it owns: {0}.", <b>{goes.join(", ")}</b>)}{" "}</> : t("It owns nothing itself. ")) : "")}</p>
+      <p>{tx("{0}Records shared by members are kept, including their own planned costs, list lines and forecasts that refer to deleted data. This action cannot be undone.", owned.isSuccess ? (goes.length ? <>{tx("The following records owned by the community are also deleted: {0}.", <b>{goes.join(", ")}</b>)}{" "}</> : t("The community does not own any records. ")) : "")}</p>
       <div className="fields"><Field label={t("Type {0} to confirm", community.name)} wide><input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></Field></div>
       <ErrorText error={owned.error ?? remove.error} />
       <div className="row">
-        <button className="danger" disabled={typed.trim() !== community.name.trim() || !owned.isSuccess || remove.isPending}>{t("Delete for good")}</button>
+        <button className="danger" disabled={typed.trim() !== community.name.trim() || !owned.isSuccess || remove.isPending}>{t("Delete permanently")}</button>
         <button type="button" onClick={onClose}>{t("Cancel")}</button>
       </div>
     </form>

@@ -40,27 +40,27 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
         <h1 className="brand"><Logo size={36} />{app()}</h1>
         {view.at === "start" && (
           <>
-            {resume ? <p role="status">{t("You were signed out. Sign in again: what you typed is still here.")}</p> : <p className="muted">{t("Your money, your household, your server.")}</p>}
-            {window.location.pathname === "/join" && <p className="empty" role="status">{t("You have an invitation to a community. Sign in first, then you see it. The invitation doesn't make an account: if you have none here, ask whoever sent it.")}</p>}
+            {resume ? <p role="status">{t("Your session has ended. Sign in again. Your input has been kept.")}</p> : <p className="muted">{t("Personal and household finances on your own server.")}</p>}
+            {window.location.pathname === "/join" && <p className="empty" role="status">{t("You have been invited to a community. Sign in to view the invitation. The invitation does not create an account: if you do not have one on this server, contact the person who invited you.")}</p>}
             {note && <p className="empty" role="status">{note}</p>}
             {error && !note && <p className="error" role="alert">{error}</p>}
             <ErrorText error={ways.error} />
             {ways.data && <Ways ways={ways.data} resume={resume} email={email} setEmail={setEmail} next={next} forgotten={() => { setNote(null); setView({ at: "forgotten" }); }} />}
           </>
         )}
-        {view.at === "code" && <CodeStep next={done} back={back(t("Sign in as somebody else"))} />}
+        {view.at === "code" && <CodeStep next={done} back={back(t("Sign in with another account"))} />}
         {view.at === "set-up" && (
           <>
-            <h2>{t("One more thing: a second factor")}</h2>
-            <p>{t("This server asks everybody for a code from their phone besides the password. You set it up once.")}</p>
-            <FactorSetUp factor={view.factor} below={back(t("Not now"))} onConfirm={async (code) => {
+            <h2>{t("Set up a second factor")}</h2>
+            <p>{t("This server requires a code from your phone in addition to your password. You set it up only once.")}</p>
+            <FactorSetUp factor={view.factor} below={back(t("Later"))} onConfirm={async (code) => {
               onHold(true);
               try { setView({ at: "codes", codes: (await auth.confirmSetUp(code)).codes }); } catch (e) { onHold(false); throw e; }
             }} />
           </>
         )}
         {view.at === "codes" && <RecoveryCodes codes={view.codes} onDone={() => void done()} />}
-        {view.at === "forgotten" && <Forgotten email={email} setEmail={setEmail} back={back(t("Back"))} done={() => { setNote(t("Your new password is set. Sign in with it.")); setView({ at: "start" }); }} />}
+        {view.at === "forgotten" && <Forgotten email={email} setEmail={setEmail} back={back(t("Back"))} done={() => { setNote(t("Your new password has been set. Use it to sign in.")); setView({ at: "start" }); }} />}
       </div>
     </main>
   );
@@ -78,7 +78,7 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
       {ways.methods.map((m, i) => (
         <a key={m.id} className={`btn${i === 0 && ways.password === null ? " primary" : ""}`} href={`/auth/login/${m.id}?returnUrl=${returnUrl}`} {...tab}><span>{tx("Sign in with {0}{1}", m.name, m.host && <span className="muted under">{m.host}</span>)}</span></a>
       ))}
-      {resume && ways.methods.length > 0 && <p className="muted small">{t("This opens a new tab. Come back here afterwards.")}</p>}
+      {resume && ways.methods.length > 0 && <p className="muted small">{t("A new tab opens. Return to this page afterwards.")}</p>}
       {ways.password !== null && (
         <>
           {ways.methods.length > 0 && <p className="or"><span>{t("or")}</span></p>}
@@ -86,14 +86,14 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
             let step;
             try { step = await auth.signIn(email, password); } catch (e) {
               // Somebody else has signed in in another tab meanwhile.
-              if (!(e instanceof ApiError && e.status === 409 && window.confirm(t("{0} Go on?", e.message)))) throw e;
+              if (!(e instanceof ApiError && e.status === 409 && window.confirm(t("{0} Continue?", e.message)))) throw e;
               step = await auth.signIn(email, password, true);
             }
             await next(step.next);
           }}
-            below={<button type="button" className="plain" onClick={forgotten}>{t("Forgotten your password?")}</button>}>
+            below={<button type="button" className="plain" onClick={forgotten}>{t("Forgot your password?")}</button>}>
             <div className="f">
-              <label htmlFor="sign-in-email">{t("E-mail address")}</label>
+              <label htmlFor="sign-in-email">{t("Email address")}</label>
               <input id="sign-in-email" name="username" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <PasswordField label={t("Password")} value={password} onChange={setPassword} />
@@ -111,7 +111,7 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
           <button type="submit">{t("Continue")}</button>
         </form>
       )}
-      {ways.methods.length === 0 && ways.password === null && !ways.dev && <p className="error">{t("No way to sign in is set up on this server, or its settings can't be read now.")}</p>}
+      {ways.methods.length === 0 && ways.password === null && !ways.dev && <p className="error">{t("No sign-in method is configured on this server, or its settings are currently unavailable.")}</p>}
     </>
   );
 }
@@ -121,9 +121,9 @@ export function CodeStep({ next, back }: { next: () => Promise<unknown>; back?: 
   const [lost, setLost] = useState(false);
   return (
     <AskForm key={String(lost)} button={t("Continue")} label={t("Second factor")} onSubmit={async () => { await auth.code(code); await next(); }}
-      below={<><button type="button" className="plain" onClick={() => { setLost(!lost); setCode(""); }}>{lost ? t("Use the app instead") : t("I don't have my phone")}</button>{back}</>}>
+      below={<><button type="button" className="plain" onClick={() => { setLost(!lost); setCode(""); }}>{lost ? t("Use the authenticator app") : t("Phone not available")}</button>{back}</>}>
       <h2>{lost ? t("Use a recovery code") : t("Your code")}</h2>
-      <p>{lost ? t("Type one of the ten codes you kept when you set this up. It works once. No codes any more? Sign in another way, or ask whoever runs this server for a link.") : t("Open your authenticator app and type the code it shows for {app}.")}</p>
+      <p>{lost ? t("Enter one of the ten codes you received during setup. Each code can be used once. If you have no codes left, use another sign-in method or ask the server administrator for a link.") : t("Open your authenticator app and enter the code displayed for {app}.")}</p>
       <CodeField label={lost ? t("Recovery code") : t("6-digit code")} recovery={lost} value={code} onChange={setCode} autoFocus />
     </AskForm>
   );
@@ -133,16 +133,16 @@ function Forgotten({ email, setEmail, back, done }: { email: string; setEmail: (
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   return (
-    <AskForm button={t("Set the new password")} label={t("Forgotten password")} onSubmit={async () => { await auth.recover(email, code, password); done(); }} below={back}>
-      <h2>{t("Forgotten your password?")}</h2>
-      <p>{t("{app} sends no e-mails. There are three ways:")}</p>
+    <AskForm button={t("Set the new password")} label={t("Reset password")} onSubmit={async () => { await auth.recover(email, code, password); done(); }} below={back}>
+      <h2>{t("Forgot your password?")}</h2>
+      <p>{t("{app} does not send emails. The following options are available:")}</p>
       <ul className="plain-list">
-        <li>{tx("{0} One of the ten you kept when your account was made. Use it here.", <b>{t("With a recovery code.")}</b>)}</li>
-        <li>{tx("{0} If you have connected one, like Google, sign in with it and set a new password in your profile.", <b>{t("Another way to sign in.")}</b>)}</li>
-        <li>{tx("{0} Whoever runs this server can make one on the server itself.", <b>{t("A link.")}</b>)}</li>
+        <li>{tx("{0} Use one of the ten codes you received when your account was created. Enter it here.", <b>{t("With a recovery code.")}</b>)}</li>
+        <li>{tx("{0} If you have connected another method, e.g. Google, sign in with it and set a new password in your profile.", <b>{t("Another sign-in method.")}</b>)}</li>
+        <li>{tx("{0} The server administrator can create a link on the server.", <b>{t("A link.")}</b>)}</li>
       </ul>
       <div className="f">
-        <label htmlFor="recover-email">{t("E-mail address")}</label>
+        <label htmlFor="recover-email">{t("Email address")}</label>
         <input id="recover-email" name="username" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
       <CodeField label={t("Recovery code")} recovery value={code} onChange={setCode} />

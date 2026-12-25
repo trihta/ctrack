@@ -164,7 +164,7 @@ public class ApiHttpTests
         Assert.Empty((await a.GetJsonAsync("/api/planned")).EnumerateArray());
         var again = await a.PostAsJsonAsync("/api/planned", bill);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-        Assert.Contains("already paid", await again.Content.ReadAsStringAsync());
+        Assert.Contains("already been paid", await again.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/planned/{Guid.NewGuid()}/pay", pay)).StatusCode);
         var entry = (await a.GetJsonAsync($"/api/accounts/{card}/entries?month=2027-01")).EnumerateArray().Single(e => e.GetProperty("kind").GetString() == "expense");
         Assert.Equal("Elektro", entry.GetProperty("details").GetProperty("payee").GetString());

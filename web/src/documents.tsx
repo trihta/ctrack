@@ -22,8 +22,8 @@ export const size = (bytes: number) =>
   bytes < 1048576 ? t("{0} kB", Math.max(1, Math.round(bytes / 1024))) : t("{0} MB", (bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 export const closedText = {
-  key: t("Files can't be stored yet: the server has no key for them. Whoever runs the server sets it (docs/documents.md)."),
-  backup: t("Files can't be stored yet: no backup of the server includes them. Once one does, or an admin allows it without, you can add files here."),
+  key: t("File storage is not available: the server has no encryption key for files. The server administrator can set it (docs/documents.md)."),
+  backup: t("File storage is not available yet because server backups do not include files. It becomes available once a backup includes them or an administrator allows it."),
 };
 
 /** Where a document stands today: ended, something has to be done by now, or neither. */

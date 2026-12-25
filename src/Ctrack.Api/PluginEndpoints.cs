@@ -92,14 +92,14 @@ public static class PluginEndpoints
         api.MapPut("/{id}", (string id, PluginOnBody b, HttpContext ctx, Db db) => Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (c, t) =>
         {
             if (Plugin.Find(id) is not { } p || await Cmd(c, t, "select 1 from app.plugins where id = @id and state = 'on'").P("id", id, NpgsqlDbType.Text).ExecuteScalarAsync() is null) return Results.NotFound();
-            if (b.Allow is null || !b.Allow.ToHashSet().SetEquals(p.May)) return Results.Conflict("The plugin has changed. Look at what it may do and switch it on again.");
+            if (b.Allow is null || !b.Allow.ToHashSet().SetEquals(p.May)) return Results.Conflict("The plugin has changed. Review its permissions and turn it on again.");
             var kept = await Cmd(c, t, """
                 select case when exists (select 1 from app.plugin_computers where user_id = app.current_user_id() and plugin = @id and paired_at is not null) then 'computer'
                             when exists (select 1 from app.plugin_boxes where user_id = app.current_user_id() and plugin = @id) then 'server' end
                 """).P("id", id, NpgsqlDbType.Text).ExecuteScalarAsync() as string;
             var runs = b.Runs ?? kept ?? (p.RunsOn.Length == 1 ? p.RunsOn[0] : null);
-            if (runs is null || !p.RunsOn.Contains(runs)) return Results.BadRequest("Choose where it runs");
-            if (kept is not null && runs != kept) return Results.Conflict("Remove your data of this plugin first, then choose another place");
+            if (runs is null || !p.RunsOn.Contains(runs)) return Results.BadRequest("Select a location");
+            if (kept is not null && runs != kept) return Results.Conflict("Remove your data of this plugin before selecting another location");
             await Cmd(c, t, "insert into app.plugin_people (plugin, allowed, runs) values (@id, @a, @r) on conflict (user_id, plugin) do update set allowed = excluded.allowed, runs = excluded.runs, since = now()")
                 .P("id", id, NpgsqlDbType.Text).P("a", p.May, NpgsqlDbType.Array | NpgsqlDbType.Text).P("r", runs, NpgsqlDbType.Text).ExecuteNonQueryAsync();
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "plugin.on", id);
@@ -114,7 +114,7 @@ public static class PluginEndpoints
             return Results.NoContent();
         })));
 
-        // All of one's own with this plugin. What it entered into accounts stays.
+        // All of one's own with this plugin. Entries recorded in accounts are kept.
         api.MapDelete("/{id}/data", (string id, string? language, HttpContext ctx, Db db, PluginClient plugins) => Endpoints.Guard(async () =>
         {
             if (Plugin.Find(id) is null) return Results.NotFound();
@@ -137,7 +137,7 @@ public static class PluginEndpoints
         {
             if (await PluginSeat.ReadAsync(c, t, id) is not { Computer: true }) return Results.NotFound();
             await Cmd(c, t, "delete from app.plugin_computers where user_id = app.current_user_id() and plugin = @id and paired_at is null").P("id", id, NpgsqlDbType.Text).ExecuteNonQueryAsync();
-            if (await Cmd(c, t, "select 1 from app.plugin_computers where user_id = app.current_user_id() and plugin = @id").P("id", id, NpgsqlDbType.Text).ExecuteScalarAsync() is not null) return Results.Conflict("A computer is connected already");
+            if (await Cmd(c, t, "select 1 from app.plugin_computers where user_id = app.current_user_id() and plugin = @id").P("id", id, NpgsqlDbType.Text).ExecuteScalarAsync() is not null) return Results.Conflict("A computer is already connected");
             var code = PairingCode.New();
             var expires = await Cmd(c, t, "insert into app.plugin_computers (plugin, code_hash, code_expires_at) values (@id, @h, now() + interval '15 minutes') returning code_expires_at")
                 .P("id", id, NpgsqlDbType.Text).P("h", PairingCode.Hash(PairingCode.Normalize(code)), NpgsqlDbType.Bytea).ExecuteScalarAsync();

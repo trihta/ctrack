@@ -74,13 +74,13 @@ public static class LoanEndpoints
         api.MapPost("", (NewLoanBody b, HttpContext ctx, Db db) =>
         {
             if (string.IsNullOrWhiteSpace(b.Name)) return Task.FromResult(Results.BadRequest("Name is required"));
-            if (b.OwedMinor is <= 0 or > Largest) return Task.FromResult(Results.BadRequest("Enter how much you owe, above zero"));
-            if (b.ArrivedMinor is <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.OwedMinor is <= 0 or > Largest) return Task.FromResult(Results.BadRequest("Enter the outstanding amount, greater than zero"));
+            if (b.ArrivedMinor is <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (Problem(b.Terms, true) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
                 var currency = b.Currency?.Trim().ToUpperInvariant() ?? (string)(await Cmd(c, t, "select app.my_currency()").ExecuteScalarAsync())!;
-                if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, currency)) return Results.BadRequest("Choose a currency from the list");
+                if (!await ProjectEndpoints.KnownCurrencyAsync(c, t, currency)) return Results.BadRequest("Select a currency from the list");
                 var id = (Guid)(await Cmd(c, t, """
                     insert into app.accounts (owner_id, name, type, currency, opening_minor, community_id) values (app.current_user_id(), @name, 'loan', @currency, @opening, @community) returning id
                     """).P("name", b.Name.Trim(), NpgsqlDbType.Text).P("currency", currency, NpgsqlDbType.Text).P("opening", b.ArrivedInId is null ? -b.OwedMinor : 0L, NpgsqlDbType.Bigint)
@@ -105,7 +105,7 @@ public static class LoanEndpoints
         // What a form would give, before it is saved.
         api.MapPost("/preview", (LoanPreviewBody b, HttpContext ctx, Db db) =>
         {
-            if (b.OwedMinor is <= 0 or > Largest) return Task.FromResult(Results.BadRequest("Enter how much you owe, above zero"));
+            if (b.OwedMinor is <= 0 or > Largest) return Task.FromResult(Results.BadRequest("Enter the outstanding amount, greater than zero"));
             if (Problem(b.Terms, true) is { } problem) return Task.FromResult(Results.BadRequest(problem));
             return Run(ctx, db, async (c, t) =>
             {
@@ -113,7 +113,7 @@ public static class LoanEndpoints
                 var months = b.Terms.Months ?? await Cmd(c, t, "select app.loan_months(@owed, @kind, @rate, app.smallest_amount(@currency), @instalment)")
                     .P("owed", b.OwedMinor, NpgsqlDbType.Bigint).P("kind", kind, NpgsqlDbType.Text).P("rate", b.Terms.Rate, NpgsqlDbType.Numeric).P("currency", b.Currency, NpgsqlDbType.Text)
                     .P("instalment", b.Terms.InstalmentMinor, NpgsqlDbType.Bigint).ExecuteScalarAsync() as int?;
-                if (months is null) return Results.Ok(new { months, note = "This instalment is too low: it must cover the interest and end the loan within 100 years." });
+                if (months is null) return Results.Ok(new { months, note = "The instalment is too low. It must cover the interest and repay the loan within 100 years." });
                 return Results.Ok(await Cmd(c, t, """
                     select @months as months, (array_agg(r_instalment order by r_due))[1] as "instalmentMinor", max(r_due) as "lastDue", sum(r_interest)::bigint as "interestMinor", null::text as note
                     from app.loan_schedule(@owed, @kind, (select array_agg(app.day_in_month((date_trunc('month', @first::timestamp) + make_interval(months => k))::date, extract(day from @first)::int) order by k) from generate_series(0, @months - 1) k),
@@ -154,7 +154,7 @@ public static class LoanEndpoints
                 var done = await Cmd(c, t, "select app.loan_pay(@id, @due, @account, @on, @amount, @interest, @left, @vis)").P("id", id, NpgsqlDbType.Uuid).P("due", b.DueOn, NpgsqlDbType.Date)
                     .P("account", b.AccountId, NpgsqlDbType.Uuid).P("on", b.PaidOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("interest", b.InterestMinor, NpgsqlDbType.Bigint)
                     .P("left", b.LeftMinor, NpgsqlDbType.Bigint).P("vis", b.Visibility, NpgsqlDbType.Text).ExecuteScalarAsync();
-                if (done is not true) return Results.Conflict("Someone has already paid this instalment, or the plan has changed. Reload the page.");
+                if (done is not true) return Results.Conflict("This instalment has already been paid, or the plan has changed. Reload the page.");
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "loan.pay", id.ToString());
                 return Results.NoContent();
             });
@@ -182,7 +182,7 @@ public static class LoanEndpoints
         });
 
         api.MapPut("/{id:guid}/rates", (Guid id, LoanRateBody b, HttpContext ctx, Db db) =>
-            b.Rate is < 0 or > 100 || b.From.Year < 1970 ? Task.FromResult(Results.BadRequest("The rate is between 0 and 100 % a year")) : Run(ctx, db, async (c, t) => await SetRateAsync(c, t, id, b.From, b.Rate)));
+            b.Rate is < 0 or > 100 || b.From.Year < 1970 ? Task.FromResult(Results.BadRequest("The rate must be between 0 and 100 % per year")) : Run(ctx, db, async (c, t) => await SetRateAsync(c, t, id, b.From, b.Rate)));
         api.MapDelete("/{id:guid}/rates/{from}", (Guid id, DateOnly from, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) => await SetRateAsync(c, t, id, from, null)));
     }
 
@@ -198,16 +198,16 @@ public static class LoanEndpoints
             .P("category", b.CategoryId, NpgsqlDbType.Uuid).P("item", b.ItemId, NpgsqlDbType.Uuid).P("pay", b.PayAccountId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
     private static string? Problem(LoanTermsBody b, bool isNew) =>
-        b.NextDue.Year is < 1970 or > 2200 ? "Enter when the next instalment is due"
-        : b.Rate is < 0 or > 100 ? "The rate is between 0 and 100 % a year"
+        b.NextDue.Year is < 1970 or > 2200 ? "Enter the due date of the next instalment"
+        : b.Rate is < 0 or > 100 ? "The rate must be between 0 and 100 % per year"
         : b.Kind is not (null or "annuity" or "principal") ? "Unknown kind of instalment"
-        : b.Months is not null && b.InstalmentMinor is not null || isNew && b.Months is null && b.InstalmentMinor is null ? "Enter how long the loan runs, or the instalment"
+        : b.Months is not null && b.InstalmentMinor is not null || isNew && b.Months is null && b.InstalmentMinor is null ? "Enter the remaining term or the instalment"
         : b.Months is < 1 or > 1200 ? "A loan runs for 1 month to 100 years"
-        : b.InstalmentMinor is <= 0 or > Largest ? "Enter the instalment, above zero" : null;
+        : b.InstalmentMinor is <= 0 or > Largest ? "Enter an instalment greater than zero" : null;
 
     private static string? Paid(long amount, long? left, DateOnly on, string? visibility) =>
-        amount <= 0 || left <= 0 ? "Amount must be above zero"
-        : amount > Largest || left > Largest ? "An amount is too large"
+        amount <= 0 || left <= 0 ? "Amount must be greater than zero"
+        : amount > Largest || left > Largest ? "The amount is too large"
         : on.Year < 1970 ? "Date is required"
         : visibility is not null && !Visibility.All.Contains(visibility) ? "Unknown visibility" : null;
 }

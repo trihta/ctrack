@@ -46,29 +46,29 @@ export const auth = {
 
 /** The server sends one word, never a text: a link could put any text here otherwise. */
 const refusals: Record<string, string> = {
-  closed: t("You can't join by yourself: your address is not on this server's list. Ask whoever runs it."),
-  unconfirmed: t("You can't join by yourself: Google hasn't confirmed your address."),
-  untrusted: t("You can't join by yourself this way. Ask whoever runs this server for an invitation. You can connect this way to sign in afterwards."),
-  directory: t("People of your organisation can't sign in here."),
-  disabled: t("This account is disabled. Ask whoever runs this server."),
-  late: t("That took too long, or it was opened in another tab. Try again."),
+  closed: t("Registration is not available for your email address. Contact the server administrator."),
+  unconfirmed: t("Registration is not available because Google has not verified your email address."),
+  untrusted: t("Registration is not available with this sign-in method. Ask the server administrator for an invitation. You can connect this method to your account afterwards."),
+  directory: t("Accounts from your organisation are not permitted on this server."),
+  disabled: t("This account is disabled. Contact the server administrator."),
+  late: t("The sign-in request expired or was opened in another tab. Try again."),
   cancelled: t("Signing in was cancelled."),
-  client: t("This way to sign in was changed on the server, and the change isn't approved yet. Sign in another way, or tell whoever runs the server."),
-  unreachable: t("The provider can't be reached now. Try again in a moment, or sign in another way."),
+  client: t("This sign-in method was changed on the server and the change is awaiting approval. Use another method or contact the server administrator."),
+  unreachable: t("The provider is currently unavailable. Try again shortly or use another sign-in method."),
 };
-export const refusal = (word: string | null) => word === null ? null : refusals[word] ?? t("That didn't work. Try again. If it goes on, ask whoever runs this server.");
+export const refusal = (word: string | null) => word === null ? null : refusals[word] ?? t("Sign-in failed. Try again. If the problem persists, contact the server administrator.");
 
 /** What came of a visit to a provider from the profile. */
 export const outcome = (word: string | null): { good: boolean; text: string } | null => {
   if (word === null) return null;
-  if (word === "connected") return { good: true, text: t("Connected. You can sign in this way from now on.") };
-  if (word === "confirmed") return { good: true, text: t("Thank you. You can make changes for 5 minutes.") };
+  if (word === "connected") return { good: true, text: t("Connected. You can now use this sign-in method.") };
+  if (word === "confirmed") return { good: true, text: t("Identity confirmed. You can make changes for 5 minutes.") };
   const bad: Record<string, string> = {
-    taken: t("This one belongs to another {app} account already. Accounts can't be joined."),
-    other: t("You have connected another account of this provider. Disconnect it first."),
-    other_person: t("That was not the account you have connected here."),
-    session: t("That took too long. Confirm again that it is you."),
-    old: t("The provider didn't ask who you are. Sign out there, then try again."),
+    taken: t("This sign-in method is already connected to another {app} account. Accounts cannot be merged."),
+    other: t("Another account of this provider is already connected. Disconnect it first."),
+    other_person: t("This is not the account connected here."),
+    session: t("The confirmation has expired. Confirm your identity again."),
+    old: t("The provider did not ask for your identity. Sign out there, then try again."),
   };
   return { good: false, text: bad[word] ?? refusal(word)! };
 };

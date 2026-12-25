@@ -54,14 +54,14 @@ public sealed class PluginClient(HttpClient http, string? address, PluginRelay r
                 ? JsonSerializer.Deserialize<Answer>(await relay.AskAsync(seat.Person, p.Id, JsonSerializer.Serialize(ask with { Storage = null }, Wire.Json), Patience(ask), ct), Wire.Json)
                 : await PostAsync(p, ask with { Storage = p.Storage is null ? null : seat.Storage }, ct);
         }
-        catch (JsonException) { log.LogWarning("{Plugin} gave an answer that can't be read", p.Service); throw Wrong(); }
+        catch (JsonException) { log.LogWarning("{Plugin} gave an answer that cannot be read", p.Service); throw Wrong(); }
         var wrong = answer is null ? "nothing" : Check.Problem(p, ask, answer);
         if (wrong is null) return answer!;
-        log.LogWarning("{Plugin} gave an answer that isn't allowed: {What}", p.Service, wrong);
+        log.LogWarning("{Plugin} gave an answer that is not allowed: {What}", p.Service, wrong);
         throw Wrong();
     }
 
-    private static PluginAnswerException Wrong() => new("wrong", "The plugin gave an answer that can't be shown.");
+    private static PluginAnswerException Wrong() => new("wrong", "The response of the plugin could not be displayed.");
 
     private async Task<Answer?> PostAsync(Plugin p, Ask ask, CancellationToken ct)
     {
@@ -76,8 +76,8 @@ public sealed class PluginClient(HttpClient http, string? address, PluginRelay r
         }
         catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("{Plugin} doesn't answer: {Kind} {Status}", p.Service, e.GetType().Name, (int?)(e as HttpRequestException)?.StatusCode);
-            throw new PluginAnswerException("missing", "The plugin doesn't answer now. Try again in a moment.");
+            log.LogWarning("{Plugin} does not answer: {Kind} {Status}", p.Service, e.GetType().Name, (int?)(e as HttpRequestException)?.StatusCode);
+            throw new PluginAnswerException("missing", "The plugin is currently unavailable. Try again shortly.");
         }
     }
 }
@@ -92,7 +92,7 @@ public sealed class PluginRelay(Db db)
     public static readonly TimeSpan Silence = TimeSpan.FromSeconds(90);
     public TimeSpan Look { get; init; } = TimeSpan.FromMilliseconds(400);
 
-    private static PluginAnswerException Away() => new("away", "Your computer doesn't answer. Is it on, and is the program running there?");
+    private static PluginAnswerException Away() => new("away", "Your computer is not responding. Check that it is switched on and that the program is running.");
 
     public async Task<string> AskAsync(Guid person, string plugin, string ask, TimeSpan patience, CancellationToken ct)
     {

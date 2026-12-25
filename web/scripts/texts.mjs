@@ -42,6 +42,9 @@ const server = JSON.parse(readFileSync("src/lang/server.json", "utf8"));
 const holes = (text) => [...new Set(text.match(/\{(app|\d+)\}/g) ?? [])].sort().join();
 let bad = 0;
 const say = (what) => { bad++; console.error(what); };
+// The app speaks professionally: docs/frontend.md, Wording.
+const chatty = /\b\w+(n't|'re|'ve|'ll)\b|\b(it's|that's|there's|whoever|somebody|nobody|anybody|by itself|by themselves|for good|any more|in a moment|all the same)\b/i;
+for (const text of [...used.keys(), ...server]) if (chatty.test(text)) say(`Not professional wording (docs/frontend.md): ${JSON.stringify(text)}`);
 for (const name of readdirSync("src/lang").filter((f) => /^[a-z]{2}\.json$/.test(f))) {
   const entries = JSON.parse(readFileSync(`src/lang/${name}`, "utf8"));
   for (const text of [...used.keys(), ...server]) if (!Object.hasOwn(entries, text)) say(`${name} lacks ${JSON.stringify(text)}`);

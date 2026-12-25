@@ -46,7 +46,7 @@ public class BackupsModel(AdminData data, IConfiguration config) : PageModel
     {
         folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 100) Error = "Enter a name.";
-        else if (folder is not null && !BackupFolder.IsValid(folder)) Error = @"Enter the full folder, like D:\Backups or /srv/backups.";
+        else if (folder is not null && !BackupFolder.IsValid(folder)) Error = @"Enter the complete folder path, e.g. D:\Backups or /srv/backups.";
         else if (!TimeOnly.TryParseExact(at, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) Error = "Enter the time as HH:mm.";
         else
         {

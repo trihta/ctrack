@@ -9,10 +9,10 @@ export class ApiError extends Error {
 
 /** For answers that say nothing themselves. The browser has no words for a status either: HTTP/2 doesn't send any. */
 const plain: Record<number, string> = {
-  401: t("You are signed out. Sign in again."), 403: t("You are not allowed to do that."), 404: t("Not found. It may have been deleted meanwhile."),
-  413: t("This is too large."), 429: t("Too many requests. Wait a minute and try again."),
+  401: t("You are signed out. Sign in again."), 403: t("You do not have permission for this action."), 404: t("Not found. The record may have been deleted."),
+  413: t("The file is too large."), 429: t("Too many requests. Try again in one minute."),
 };
-const noText = (status: number) => plain[status] ?? (status >= 500 ? t("The server can't answer now. Try again in a moment.") : t("That didn't work ({0}).", status));
+const noText = (status: number) => plain[status] ?? (status >= 500 ? t("The server is temporarily unavailable. Try again shortly.") : t("The action failed ({0}).", status));
 
 async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>, onHeaders?: (h: Headers) => void, blob?: boolean): Promise<T> {
   const headers: Record<string, string> = { ...extra };

@@ -17,7 +17,7 @@ public class LoginWith2faModel(SignInManager<IdentityUser> signIn) : PageModel
         var code = Code.Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal);
         var result = await signIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
         if (result.Succeeded) return RedirectToPage("/Index");
-        Error = result.IsLockedOut ? "Too many attempts. Try again in 15 minutes." : "That code did not work.";
+        Error = result.IsLockedOut ? "Too many attempts. Try again in 15 minutes." : "The code is incorrect.";
         return Page();
     }
 }

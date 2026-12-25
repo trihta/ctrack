@@ -39,7 +39,7 @@ catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAcc
     if (command is "run" or "pair" or "status" or "allow-share")
     {
         // Never quotes the file: the token is in it.
-        var text = $"{BackupConfig.FileName} can't be read. Delete it and pair this computer again.";
+        var text = $"{BackupConfig.FileName} cannot be read. Delete it and pair this computer again.";
         Console.Error.WriteLine(text);
         if (asService) using (var log = new AgentLog(Console.Out, Path.Combine(directory, "logs"))) log.WriteLine(text);
         return 2;
@@ -157,16 +157,16 @@ async Task<int> ServiceAsync(string action, string? folder)
             using var client = BackupClient.For(config.ServerUrl, config.Token);
             folder = (await client.HeartbeatAsync(new { state = "installing" }, cts.Token)).Folder;
         }
-        if (folder is null) { Console.Error.WriteLine("Choose the folder in cTrack first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
+        if (folder is null) { Console.Error.WriteLine("Select the folder in cTrack first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
         // Before anything looks at it: the name may be the server's, and opening a share signs this computer in there.
         if (config.FolderProblem(argList.ElementAtOrDefault(2) is null ? folder : Path.GetFullPath(folder)) is { } wrong) { Console.Error.WriteLine(wrong); return 1; }
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (OperatingSystem.IsWindows() && folder.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine("The service can't reach folders on other computers. Choose a folder of this one, or use `ctrack-backup run`.");
+            Console.Error.WriteLine("The service cannot reach folders on other computers. Select a folder of this one, or use `ctrack-backup run`.");
             return 1;
         }
-        if (!Directory.Exists(folder)) { Console.Error.WriteLine($"The folder {folder} isn't there. Create it first."); return 1; }
+        if (!Directory.Exists(folder)) { Console.Error.WriteLine($"The folder {folder} is not there. Create it first."); return 1; }
         // Rights would be given to what a link points to.
         if (new DirectoryInfo(CopyStore.FolderIn(folder)).LinkTarget is not null) { Console.Error.WriteLine($"{CopyStore.FolderIn(folder)} is a link. Remove it first."); return 1; }
         manager = Manager(folder);

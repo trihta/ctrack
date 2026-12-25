@@ -26,7 +26,7 @@ public static partial class BankFile
     /// <summary>Null: it is none of these, so perhaps a table.</summary>
     public static BankStatements? Read(byte[] file)
     {
-        if (file.Length > ImportLimits.Bytes) throw new ImportException("The file is too large. Up to 10 MB is possible.");
+        if (file.Length > ImportLimits.Bytes) throw new ImportException("The file is too large. The maximum size is 10 MB.");
         if (file is [(byte)'P', (byte)'K', ..] or [0xD0, 0xCF, ..] or [(byte)'%', (byte)'P', ..]) return null;
         var start = FileText.Decode(file.AsSpan(0, Math.Min(file.Length, 4000)));
         if (start.Contains("OFXHEADER", StringComparison.OrdinalIgnoreCase) || start.Contains("<OFX>", StringComparison.OrdinalIgnoreCase)) return Done("OFX", Ofx(FileText.Decode(file)));
@@ -44,7 +44,7 @@ public static partial class BankFile
             var last = g.Where(s => s.ClosingMinor is not null).OrderBy(s => s.ClosingOn).LastOrDefault();
             return new Statement(g.Key, g.Select(s => s.Currency).FirstOrDefault(c => c is not null), last?.ClosingOn, last?.ClosingMinor, Named([.. g.SelectMany(s => s.Rows)]));
         }).ToList();
-        if (joined.Count == 0) throw new ImportException("There is no statement in this file.");
+        if (joined.Count == 0) throw new ImportException("This file does not contain a statement.");
         return new(format, joined);
     }
 
@@ -117,7 +117,7 @@ public static partial class BankFile
             using var reader = XmlReader.Create(new MemoryStream(file, writable: false), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true });
             root = XElement.Load(reader);
         }
-        catch (XmlException) { throw new ImportException("This file is damaged: it isn't valid XML."); }
+        catch (XmlException) { throw new ImportException("This file is damaged: it is not valid XML."); }
         var statements = new List<Statement>();
         var kind = "CAMT";
         foreach (var body in root.Elements())
@@ -127,7 +127,7 @@ public static partial class BankFile
             kind = name;
             foreach (var s in All(body, list)) statements.Add(CamtStatement(s));
         }
-        if (statements.Count == 0) throw new ImportException("This XML file isn't a bank statement (CAMT.053).");
+        if (statements.Count == 0) throw new ImportException("This XML file is not a bank statement (CAMT.053).");
         return Done(kind, statements);
     }
 
@@ -162,7 +162,7 @@ public static partial class BankFile
             var own = Str(n, "AcctSvcrRef") ?? "";
             if (minor is null or 0 || on is null)
             {
-                rows.Add(new(own, on ?? default, minor ?? 0, ccy, null, null, extra, null, pending, minor is null ? "The amount can't be read" : minor == 0 ? "The amount is zero" : "The day is missing"));
+                rows.Add(new(own, on ?? default, minor ?? 0, ccy, null, null, extra, null, pending, minor is null ? "The amount cannot be read" : minor == 0 ? "The amount is zero" : "The date is missing"));
                 continue;
             }
             var parts = All(n, "NtryDtls").SelectMany(d => All(d, "TxDtls")).ToList();
@@ -256,13 +256,13 @@ public static partial class BankFile
     private static BankRow Mt940Row(string value, string currency)
     {
         BankRow Wrong(string why) => new("", default, 0, currency, null, null, value.Length > 60 ? value[..60] : value, null, false, why);
-        if (Mt940Line().Match(value) is not { Success: true } m) return Wrong("This line can't be read");
-        if (Day(m.Groups[1].Value, "yyMMdd") is not { } on) return Wrong("The day can't be read");
+        if (Mt940Line().Match(value) is not { Success: true } m) return Wrong("This line cannot be read");
+        if (Day(m.Groups[1].Value, "yyMMdd") is not { } on) return Wrong("The date cannot be read");
         // The booking day has no year; it lies near the value day, perhaps across New Year.
         if (m.Groups[2].Success)
             foreach (var year in new[] { on.Year, on.Year - 1, on.Year + 1 })
                 if (DateOnly.TryParseExact($"{year}{m.Groups[2].Value}", "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var booked) && Math.Abs(booked.DayNumber - on.DayNumber) < 180) { on = booked; break; }
-        if (Minor(m.Groups[5].Value, comma: true) is not ({ } amount and > 0)) return Wrong("The amount can't be read");
+        if (Minor(m.Groups[5].Value, comma: true) is not ({ } amount and > 0)) return Wrong("The amount cannot be read");
         // RC takes back money that came in, RD gives back money that went out. EC and ED are only expected.
         var mark = m.Groups[3].Value;
         var minus = mark is "D" or "RC" or "ED";
@@ -388,7 +388,7 @@ public static partial class BankFile
                 var (minor, on) = (Minor(t.Get("TRNAMT")), Day(t.Get("DTPOSTED") ?? t.Get("DTTRAN"), "yyyyMMdd"));
                 var (name, memo) = (t.Get("NAME") ?? t.Get("PAYEE"), t.Get("MEMO"));
                 rows.Add(new(t.Get("FITID") ?? "", on ?? default, minor ?? 0, currency, name, Iban(t.All("BANKACCTTO", "CCACCTTO").FirstOrDefault()?.Get("ACCTID")), memo, FindReference(memo),
-                    t.Name == "STMTTRNP", minor is null ? "The amount can't be read" : minor == 0 ? "The amount is zero" : on is null ? "The day is missing" : null));
+                    t.Name == "STMTTRNP", minor is null ? "The amount cannot be read" : minor == 0 ? "The amount is zero" : on is null ? "The date is missing" : null));
             }
             var balance = s.All("LEDGERBAL").FirstOrDefault();
             var number = s.All("BANKACCTFROM", "CCACCTFROM").FirstOrDefault()?.Get("ACCTID") ?? "";

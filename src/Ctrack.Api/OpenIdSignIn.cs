@@ -43,7 +43,7 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
 
     public void Configure(string? name, OpenIdConnectOptions o)
     {
-        if (methods.Find(name) is not { Kind: OpenIdKind kind } method) throw new InvalidOperationException("There is no such sign-in method (any more)");
+        if (methods.Find(name) is not { Kind: OpenIdKind kind } method) throw new InvalidOperationException("This sign-in method does not exist or is no longer available");
         o.Authority = kind.Authority(method.Settings);
         o.MetadataAddress = Discovery(o.Authority);
         o.ClientId = method.Settings["clientId"];
@@ -178,7 +178,7 @@ public sealed class OpenIdSignIn(SignInMethods methods, ProviderClient client, I
         // Its settings could not be fetched: not there, not https, or in a network this server doesn't go to.
         catch (Exception e) when (e is InvalidOperationException or IOException or HttpRequestException && !ctx.Response.HasStarted)
         {
-            ctx.RequestServices.GetRequiredService<ILogger<OpenIdSignIn>>().LogWarning("The provider of {Method} can't be reached ({Kind})", scheme, e.GetType().Name);
+            ctx.RequestServices.GetRequiredService<ILogger<OpenIdSignIn>>().LogWarning("The provider of {Method} cannot be reached ({Kind})", scheme, e.GetType().Name);
             return null;
         }
         // The provider's settings say where to go. The page follows this address, so nothing but https: never javascript: or a program on the device.

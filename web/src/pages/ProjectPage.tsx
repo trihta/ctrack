@@ -48,12 +48,12 @@ export function ProjectPage() {
     <main className="page">
       <p className="small"><Link to="/projects">{t("Projects")}</Link></p>
       <PageHead title={<>{p.name} <span className={statusChips[p.status]}>{statusNames[p.status]}</span></>}>
-        {p.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} with its estimate? This can't be undone.", p.name)) && remove.mutate(undefined, { onSuccess: () => go("/projects") })}>{t("Delete")}</button>}
+        {p.canDelete && <button type="button" className="danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} and its estimate? This action cannot be undone.", p.name)) && remove.mutate(undefined, { onSuccess: () => go("/projects") })}>{t("Delete")}</button>}
         {io.button}
         {canEdit && <button type="button" onClick={() => setOpen({ form: "project" })}>{t("Edit")}</button>}
         {p.canEdit && p.status === "planning" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>{t("Start")}</button>}
         {p.canEdit && p.status === "active" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("done")}>{t("Finish")}</button>}
-        {p.canEdit && p.status === "done" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>{t("Open again")}</button>}
+        {p.canEdit && p.status === "done" && <button type="button" disabled={status.isPending} onClick={() => status.mutate("active")}>{t("Reopen")}</button>}
       </PageHead>
       <Split {...io.split({ id: open ? `${open.form} ${chosen?.id ?? ""}` : "", onClose: close, panel: panel() })}>
         {(p.startsOn || p.endsOn || p.note) && <p className="muted">{[p.startsOn && t("From {0}", date(p.startsOn)), p.endsOn && t("by {0}", date(p.endsOn))].filter(Boolean).join(", ")}{(p.startsOn || p.endsOn) && p.note ? ". " : ""}{p.note}</p>}
@@ -84,17 +84,17 @@ function Figures({ project: p, onBudget }: { project: Project; onBudget?: () => 
         <div><span>{t("Budget")}</span>{p.budgetMinor === null && onBudget ? <button type="button" className="linklike" onClick={onBudget}>{t("Set a budget")}</button> : <b>{money(p.budgetMinor, p.currency)}</b>}</div>
         <div><span>{t("Estimate")}</span><b>{m(p.chosenMinor)}</b></div>
         <div><span>{t("Committed")}</span><b>{m(p.committedMinor)}</b><span>{tx("{0} paid so far{1}", m(p.spentMinor), p.aheadMinor !== 0 && t(", {0} dated ahead", m(p.aheadMinor)))}</span></div>
-        <div><span>{t("Expected in the end")}</span><b>{m(p.withReserveMinor)}</b>{p.withReserveMinor !== p.forecastMinor && <span>{tx("with {0} % reserve", decimal(p.reservePercent))}</span>}</div>
-        {left !== null && <div><span>{left < 0 ? t("Over budget") : t("Left")}</span><b className={left < 0 ? "neg" : undefined}>{m(Math.abs(left))}</b></div>}
+        <div><span>{t("Expected total")}</span><b>{m(p.withReserveMinor)}</b>{p.withReserveMinor !== p.forecastMinor && <span>{tx("with {0} % reserve", decimal(p.reservePercent))}</span>}</div>
+        {left !== null && <div><span>{left < 0 ? t("Over budget") : t("Remaining")}</span><b className={left < 0 ? "neg" : undefined}>{m(Math.abs(left))}</b></div>}
       </div>
       <BudgetBar project={p} />
-      {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? t("One line has no price yet, so the real cost will be higher.") : t("{0} lines have no price yet, so the real cost will be higher.", p.unpriced)}</p>}
+      {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? t("One line has no price yet. The actual cost will be higher.") : t("{0} lines have no price yet. The actual cost will be higher.", p.unpriced)}</p>}
       <details>
-        <summary className="muted">{t("More figures")}</summary>
+        <summary className="muted">{t("More details")}</summary>
         <p className="totals">
-          <span>{tx("Cheapest offers {0}", <b>{m(p.lowMinor)}</b>)}</span><span>{tx("Most expensive offers {0}", <b>{m(p.highMinor)}</b>)}</span><span>{tx("Expected without reserve {0}", <b>{m(p.forecastMinor)}</b>)}</span>
+          <span>{tx("Lowest offers {0}", <b>{m(p.lowMinor)}</b>)}</span><span>{tx("Highest offers {0}", <b>{m(p.highMinor)}</b>)}</span><span>{tx("Expected without reserve {0}", <b>{m(p.forecastMinor)}</b>)}</span>
         </p>
-        <p className="muted small">{t("Committed is what is decided or bought: what was really paid once a line is bought, and its price until then. Expected adds what is still open, and a reserve on that part for surprises.")}</p>
+        <p className="muted small">{t("Committed amounts are those decided on or purchased: the amount paid for purchased lines, and the price for all others. Expected amounts also include open lines and a reserve for unforeseen costs.")}</p>
       </details>
     </div>
   );
@@ -138,19 +138,19 @@ function Spending({ project: p, lines, spending, canEdit, onAdd }: { project: Pr
                   <td className="nowrap">{date(s.occurredOn)}{s.occurredOn > today() && <div className="warn small">{t("Dated ahead")}</div>}</td>
                   <td>{s.detailsHidden ? <i className="muted">{tx("Private entry by {0}", s.recordedBy)}</i> : <b>{s.contact ?? s.category ?? "—"}</b>}</td>
                   <td>{canEdit && s.mine ? (
-                    <select aria-label={t("What {0} of {1} was for", s.contact ?? t("the entry"), date(s.occurredOn))} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
+                    <select aria-label={t("Purpose of {0} of {1}", s.contact ?? t("the entry"), date(s.occurredOn))} value={s.lineId ?? ""} onChange={(e) => put.mutate({ id: s.entryId, lineId: e.target.value || null })}>
                       <option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
                     </select>
                   ) : name(s.lineId) ?? <span className="muted">{t("Not in the estimate")}</span>}</td>
                   <td className="hide-sm">{s.account ?? "—"}</td>
                   <td className="num">{money(s.minor, p.currency)}</td>
-                  <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={t("Take {0} of {1} out of the project", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Take it out of the project. It stays in the ledger.")} onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
+                  <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={t("Remove {0} of {1} from the project", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Remove from the project. The entry is kept in the ledger.")} onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : <p className="muted">{t("Nothing yet. Press Bought on a line, or choose the project when you add an entry or a receipt.")}</p>}
+      ) : <p className="muted">{t("No spending yet. Select Bought on a line, or select the project when adding an entry or a receipt.")}</p>}
       <Pager pages={pages} of="spending" />
       {p.communityId && canEdit && spending.length > 0 && <p className="muted small">{seenHint}</p>}
       <ErrorText error={put.error} />

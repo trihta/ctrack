@@ -260,7 +260,7 @@ public class VersionTests
         var old = Program("0.3.0", token);
         var refused = await old.PostAsJsonAsync("/agent/heartbeat", new { state = "idle" });
         Assert.Equal(HttpStatusCode.UpgradeRequired, refused.StatusCode);
-        Assert.Equal($"This program is too old for the server. Get build 103 or newer: {Rules.Releases}", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+        Assert.Equal($"This program is too old for the server. Install build 103 or later: {Rules.Releases}", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
         Assert.Equal(HttpStatusCode.UpgradeRequired, (await old.GetAsync("/agent/jobs/next")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await old.PostAsJsonAsync($"/agent/jobs/{taken}/result", new { store = "Lipa", lines = Array.Empty<object>() })).StatusCode);
         Assert.Equal("read", (await a.GetJsonAsync($"/api/receipts/scans/{taken}")).GetProperty("status").GetString());
@@ -271,7 +271,7 @@ public class VersionTests
         Assert.True(row.GetProperty("online").GetBoolean());
         var fit = row.GetProperty("fit");
         Assert.Equal(("needed", "version 0.3.0", Rules.Releases), (fit.GetProperty("state").GetString(), fit.GetProperty("build").GetString(), fit.GetProperty("link").GetString()));
-        Assert.Contains("Get build 103 or newer", fit.GetProperty("hint").GetString());
+        Assert.Contains("Install build 103 or later", fit.GetProperty("hint").GetString());
         // A stranger learns nothing, not even that it is too old.
         Assert.Equal(HttpStatusCode.Unauthorized, (await Program("0.3.0", "ctra_wrong").GetAsync("/agent/jobs/next")).StatusCode);
 

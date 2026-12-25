@@ -178,7 +178,7 @@ public sealed class BankPluginTests
             await File.WriteAllBytesAsync(host.FileOf(a), broken);
             Assert.Equal("gone", await TroubleAsync(a));
         }
-        Assert.Contains("can't be opened", (await host.PageAsync(a)).Blocks.Single().Text);
+        Assert.Contains("no longer accessible", (await host.PageAsync(a)).Blocks.Single().Text);
         await File.WriteAllBytesAsync(host.FileOf(a), mine);
         host.Bank.Certificate = await new Vault(host.Folder, host.Key).UseAsync(a.Box, a.Part, c => Task.FromResult((c.Certificate, false)));
         Assert.DoesNotContain((await host.PageAsync(a)).Blocks, x => x.Tone == "bad");
@@ -227,7 +227,7 @@ public sealed class BankPluginTests
         var a = await host.LinkedAsync();
         var hers = bank.Certificate;
         var b = await host.LinkedAsync();
-        const string Old = "too old or was not started here", Refused = "didn't accept this";
+        const string Old = "has expired or was not started here", Refused = "rejected the request";
         Assert.Contains(Old, await host.ProblemAsync(a, "back", ("code", "good"), ("state", bank.State)));   // b's, and used
         bank.Certificate = hers;
         await host.PressAsync(a, "start", ("bank", "Test Bank"));
@@ -236,21 +236,21 @@ public sealed class BankPluginTests
         Assert.Contains(Refused, await host.ProblemAsync(a, "back", ("code", "bad"), ("state", bank.State)));
         Assert.Contains(Old, await host.ProblemAsync(a, "back", ("code", "good"), ("state", bank.State)));   // it counted
         await host.PressAsync(a, "start", ("bank", "Test Bank"));
-        Assert.Contains("didn't give access", await host.ProblemAsync(a, "back", ("error", "access_denied"), ("state", bank.State)));
+        Assert.Contains("did not grant access", await host.ProblemAsync(a, "back", ("error", "access_denied"), ("state", bank.State)));
         // The browser is sent to the service's own address only.
         foreach (var url in new[] { "http://tilisy.enablebanking.com/x", "https://enablebanking.com.evil.example/x", "https://evilenablebanking.com/x", "https://a@evil.example/", "javascript:alert(1)", "" })
         {
             bank.Url = url;
             Assert.Contains(Refused, await host.ProblemAsync(a, "start", ("bank", "Test Bank")));
         }
-        Assert.Equal("Choose a bank", await host.ProblemAsync(a, "start", ("bank", "No Such Bank")));
+        Assert.Equal("Select a bank", await host.ProblemAsync(a, "start", ("bank", "No Such Bank")));
         // An application that isn't right is not kept.
         bank.Returns = ["https://elsewhere.example.com/"];
         Assert.Contains("redirect address", await host.ProblemAsync(a, "application", ("id", FakeEnableBanking.ApplicationId)));
         (bank.Returns, bank.Active) = ([BankHost.Returns], false);
         Assert.Contains("not active yet", await host.ProblemAsync(a, "application", ("id", FakeEnableBanking.ApplicationId)));
-        Assert.Contains("doesn't know this application ID", await host.ProblemAsync(a, "application", ("id", Guid.NewGuid().ToString())));
-        Assert.Contains("not an application ID", await host.ProblemAsync(a, "application", ("id", "no")));
+        Assert.Contains("does not recognise this application ID", await host.ProblemAsync(a, "application", ("id", Guid.NewGuid().ToString())));
+        Assert.Contains("not a valid application ID", await host.ProblemAsync(a, "application", ("id", "no")));
         // The right one still signs: otherwise this would be "gone". (The made-up service knows only the accounts of the last approval, b's.)
         Assert.Equal("refused", (await host.ReadAsync(a)).Trouble);
     }
@@ -636,6 +636,6 @@ public sealed class BankPluginTests
 
         // And the page is there to start again on.
         await SwitchOnAsync(a, "server");
-        Assert.Contains("a key of your own", await a.GetStringAsync(Page));
+        Assert.Contains("create your own key", await a.GetStringAsync(Page));
     }
 }

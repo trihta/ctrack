@@ -304,7 +304,7 @@ public class ImportExportTests
         }
         await RefusedAsync("empty", SendAsync(c, "contacts", []));
         await RefusedAsync("PDF", SendAsync(c, "ledger", U("%PDF-1.7 x")));
-        await RefusedAsync("in the ledger", SendAsync(c, "contacts", U(Camt("08", First))));
+        await RefusedAsync("from the Ledger page", SendAsync(c, "contacts", U(Camt("08", First))));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await SendAsync(c, "contacts", new byte[(10 << 20) + 1])).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(c, "secrets", U("Name\nx\n"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(c, "project-lines", U("What\nx\n"), new { into = Guid.NewGuid() })).StatusCode);
@@ -313,7 +313,7 @@ public class ImportExportTests
         await RefusedAsync("Row 7", c.PostAsJsonAsync("/api/import/ledger/save", new { format = "CSV", rows = new[] { Row(6, -5), Row(7, -1_000_000_000_000_000) } }));
         Assert.Equal(0, await BalanceAsync(c, main));
         await RefusedAsync("Row 3: Name is missing", c.PostAsJsonAsync("/api/import/contacts/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { category = "x" } } } }));
-        await RefusedAsync("Row 3: Kind can't be read", c.PostAsJsonAsync("/api/import/categories/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { name = "x", kind = "loan" } } } }));
+        await RefusedAsync("Row 3: Kind cannot be read", c.PostAsJsonAsync("/api/import/categories/save", new { format = "CSV", rows = new[] { new { n = 3, values = new { name = "x", kind = "loan" } } } }));
         await RefusedAsync("Unknown visibility", c.PostAsJsonAsync("/api/import/ledger/save", new { format = "CSV", visibility = "all", rows = new[] { Row(1, -5) } }));
     }
 }

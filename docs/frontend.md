@@ -42,6 +42,14 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 - The code is in English and marks every text: `t("Save")`, `t("{0} of {1}", a, b)`, and `tx(...)` where a value is an element, such as a link (`src/t.ts`). The English text is the key. `{app}` is the name of the app.
 - Every other language is one file, `src/lang/<code>.json`. A text that depends on a number has a form for each case the language knows (`one`, `two`, `few`, `other`; `on` says which value counts). Write whole sentences, never pieces put together: other languages order and bend words differently. `"Bin#throw away"`: what follows `#` tells two meanings of one English word apart.
+- **Wording: professional, and clear to someone who knows no accounting.** It applies to every language, to the web app, the admin console, plugins (`plugin.json` and what they answer) and the programs for computers:
+  - Short, neutral, complete statements. Say what is the case and what to do next: "The provider is currently unavailable. Try again shortly."
+  - The usual term, the same one everywhere: record, delete, disconnect, server administrator, community, cost centre. "Turn on" and "Turn off" for functions, "Select" for a choice, "Enter" for typing.
+  - No short forms (cannot, not can't), no remarks, no jokes, no "by itself", "somebody", "whoever", "for good". Automatically, a person, permanently.
+  - Labels are nouns or a verb with its object ("Purpose", "Create code"), never questions. A question is only for a confirmation, and it names the consequence: "Delete {0}? This action cannot be undone."
+  - An empty list: "No projects yet. Add your first project, e.g. a renovation."
+  - Slovenian: formal "vi", "skrbnik strežnika", "samodejno", "Vnesite", "Izberite", "Dejanja ni mogoče razveljaviti." Receipt is "blagajniški račun" wherever "račun" could be an account.
+  - `scripts/texts.mjs` refuses the most common slips in the English texts.
 - Messages from the server stay English and are looked up in the same file (`told`); `src/lang/server.json` lists those that are translated. Stored words such as `owner` or `checking` go through `word` (`src/words.ts`).
 - `node scripts/texts.mjs` runs with every build and fails when a text is missing, unused or has other values than the English one.
 - The language is chosen before the app is loaded (`src/languages.ts`), because some texts are read once: another language takes a fresh page. What counts: the server's, when the admin allows only that one; else the person's own (Settings > Defaults); else the server's default. Before signing in: `GET /auth/look` and what this browser showed last.

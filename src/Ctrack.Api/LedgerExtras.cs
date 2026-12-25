@@ -78,7 +78,7 @@ public static class LedgerExtras
         // managers delete one. For everyone else no row matches, so they get 404 like for an unknown id.
         api.MapPut("/entries/{id:guid}", (Guid id, EntryEditBody b, HttpContext ctx, Db db) =>
         {
-            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (b.OccurredOn.Year < 1970) return Task.FromResult(Results.BadRequest("Date is required"));
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             return Run(ctx, db, async (c, t) =>
@@ -137,7 +137,7 @@ public static class LedgerExtras
         api.MapGet("/entries/recent", (int? limit, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
                 select e.id, e.kind, e.occurred_on as "occurredOn",
-                       -- A transfer from an account the person can't see shows what arrived in theirs.
+                       -- A transfer from an account the person cannot see shows what arrived in theirs.
                        case when a.id is null then coalesce(e.to_amount_minor, e.amount_minor) else e.amount_minor end as "amountMinor", case when a.id is null then t.currency else e.currency end as currency,
                        e.account_id as "accountId", coalesce(a.name, t.name) as "accountName", e.visibility, e.source,
                        e.created_by as "createdBy", u.display_name as "createdByName",
@@ -213,7 +213,7 @@ public static class LedgerExtras
             await Cmd(c, t, """
                 select app.convert(1, @from, @to, @on) as rate, least(app.rate_day(@from, @on), app.rate_day(@to, @on)) as on, app.rate_is_old(@from, @to, @on) as old
                 """).P("from", from.ToUpperInvariant(), NpgsqlDbType.Text).P("to", to.ToUpperInvariant(), NpgsqlDbType.Text).P("on", on, NpgsqlDbType.Date).RowAsync()
-                is { } r && r["rate"] is not null ? Results.Ok(r) : Results.NotFound("There is no exchange rate for this")));
+                is { } r && r["rate"] is not null ? Results.Ok(r) : Results.NotFound("No exchange rate is available for this date")));
 
         // Names to choose from when recording an entry: the contact list, then whoever appears in entries the user can read.
         api.MapGet("/contacts/names", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

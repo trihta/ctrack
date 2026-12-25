@@ -49,10 +49,10 @@ public class DatabaseModel(AdminData data) : PageModel
     {
         { BlockedBy.Length: > 0 } => $"waits for {string.Join(", ", a.BlockedBy)}",
         { State: null } => "not shown",
-        { State: "active", Wait: "Lock" } => "waits for another one",
+        { State: "active", Wait: "Lock" } => "waiting for another connection",
         { State: "active" } => "working",
         { State: "idle" } => "free",
-        { State: "idle in transaction" or "idle in transaction (aborted)" } => "in the middle of something, waits for its service",
+        { State: "idle in transaction" or "idle in transaction (aborted)" } => "transaction open, waiting for its service",
         _ => a.State,
     };
 

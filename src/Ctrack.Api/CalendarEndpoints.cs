@@ -25,8 +25,8 @@ public static class CalendarEndpoints
     /// <summary>The words in front of a name. The feed is made here, so these few texts are not among the app's own.</summary>
     private static readonly Dictionary<string, (string En, string Sl)> Words = new()
     {
-        ["planned"] = ("Due", "Zapade"), ["loan"] = ("Instalment", "Obrok"), ["document"] = ("Ends", "Poteče"), ["notice"] = ("Last day to give notice", "Zadnji dan za odpoved"),
-        ["warranty"] = ("Warranty ends", "Garancija poteče"), ["source"] = ("Allow access again", "Znova dovolite dostop"), ["food"] = ("Best before", "Uporabno do"), ["plugin"] = ("Date", "Datum"), ["project-start"] = ("Starts", "Začetek"), ["project-end"] = ("Finished by", "Zaključek do"),
+        ["planned"] = ("Due", "Zapade"), ["loan"] = ("Instalment", "Obrok"), ["document"] = ("Ends", "Poteče"), ["notice"] = ("Notice deadline", "Rok za odpoved"),
+        ["warranty"] = ("Warranty ends", "Garancija poteče"), ["source"] = ("Approve access again", "Znova odobrite dostop"), ["food"] = ("Best before", "Uporabno do"), ["plugin"] = ("Date", "Datum"), ["project-start"] = ("Starts", "Začetek"), ["project-end"] = ("Finished by", "Zaključek do"),
     };
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
@@ -40,7 +40,7 @@ public static class CalendarEndpoints
 
         api.MapGet("", (DateOnly from, DateOnly to, HttpContext ctx, Db db) =>
             to < from || to.DayNumber - from.DayNumber > 400
-                ? Task.FromResult(Results.BadRequest("Choose a shorter period"))
+                ? Task.FromResult(Results.BadRequest("Select a shorter period"))
                 : Run(ctx, db, async (c, t) => Results.Ok(await Cmd(c, t, """
                     select r_kind as kind, r_id as id, r_on as "on", r_title as title, r_minor as minor, r_currency as currency, r_community as "communityId", r_mine as mine
                     from app.calendar(@from, @to) order by r_on, r_kind, lower(r_title), r_id
@@ -51,7 +51,7 @@ public static class CalendarEndpoints
 
         // A new address each time: the one before stops at once. It is shown now and never again.
         api.MapPost("/feed", (CalendarFeedBody b, HttpContext ctx, Db db) => !Good(b)
-            ? Task.FromResult(Results.BadRequest("Choose what the calendar shows"))
+            ? Task.FromResult(Results.BadRequest("Select the dates to include"))
             : Run(ctx, db, async (c, t) =>
             {
                 var secret = RandomNumberGenerator.GetBytes(32);
@@ -63,7 +63,7 @@ public static class CalendarEndpoints
             }));
 
         api.MapPut("/feed", (CalendarFeedBody b, HttpContext ctx, Db db) => !Good(b)
-            ? Task.FromResult(Results.BadRequest("Choose what the calendar shows"))
+            ? Task.FromResult(Results.BadRequest("Select the dates to include"))
             : Run(ctx, db, async (c, t) => await Cmd(c, t, "update app.calendar_feeds set kinds = @kinds, amounts = @amounts where user_id = app.current_user_id()")
                 .P("kinds", b.Kinds, NpgsqlDbType.Array | NpgsqlDbType.Text).P("amounts", b.Amounts, NpgsqlDbType.Boolean).ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.NoContent()));
 

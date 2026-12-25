@@ -2,7 +2,7 @@
 @model LogsModel
 @{ ViewData["Title"] = "Logs"; }
 <h1>Logs</h1>
-<p class="muted" style="margin:0 0 24px">What the services have written down, newest first. Look here when something doesn't work. Anything that could be somebody's data shows as "(hidden)".</p>
+<p class="muted" style="margin:0 0 24px">Log entries of the services, newest first. Values that could contain user data are displayed as "(hidden)".</p>
 <form method="get" class="filter">
     <label>Service
         <select name="Service">
@@ -19,15 +19,15 @@
     <label>From (UTC) <input type="datetime-local" name="From" value="@LogsModel.Local(Model.From)"></label>
     <label>To (UTC) <input type="datetime-local" name="To" value="@LogsModel.Local(Model.To)"></label>
     <label>Contains <input name="Text" value="@Model.Text" maxlength="100"></label>
-    <label>At most
+    <label>Maximum
         <select name="Limit">@foreach (var n in LogsModel.Limits) { <option value="@n" selected="@(n == Model.Limit)">@n entries</option> }</select>
     </label>
     <label class="check"><input type="checkbox" name="Auto" value="true" checked="@Model.Auto"> Refresh every 10 seconds</label>
     <button type="submit" class="primary">Show</button>
 </form>
 @if (Model.Problem is not null) { <p class="warn" role="alert">@Model.Problem</p> }
-@if (Model.Stopped) { <p class="muted" role="status">Refreshing stopped after 10 minutes. Press Show to go on.</p> }
-@if (Model.Cut) { <p class="muted">There is more than is shown here. Choose one service, a shorter time or more entries.</p> }
+@if (Model.Stopped) { <p class="muted" role="status">Automatic refresh stopped after 10 minutes. Select Show to continue.</p> }
+@if (Model.Cut) { <p class="muted">Not all entries are displayed. Select a single service, a shorter period or a higher maximum.</p> }
 @if (Model.Entries.Count > 0)
 {
     <ol class="log">
@@ -40,4 +40,4 @@
         }
     </ol>
 }
-else if (Model.Problem is null) { <p>Nothing was written in this time.</p> }
+else if (Model.Problem is null) { <p>No entries in this period.</p> }

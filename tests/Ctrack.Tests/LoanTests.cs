@@ -52,8 +52,8 @@ public class LoanTests
         Assert.Equal((8_401_00L, 125_00L, 0L), (yen[0].Instalment, yen[0].Interest, yen[^1].Left));
         Assert.Equal(0, (await New(123_456, new { nextDue = "2027-01-31", rate = 4.125, months = 7 }, "KWD"))[^1].Left);
 
-        await RefusedAsync("doesn't cover the interest", c.PostAsJsonAsync("/api/loans", new { name = "x", owedMinor = 10_000_000, terms = new { nextDue = Day(3), rate = 3, instalmentMinor = 25_000 } }));
-        await RefusedAsync("how much you owe", c.PostAsJsonAsync("/api/loans", new { name = "x", owedMinor = 0, terms = new { nextDue = Day(3), rate = 3, months = 3 } }));
+        await RefusedAsync("does not cover the interest", c.PostAsJsonAsync("/api/loans", new { name = "x", owedMinor = 10_000_000, terms = new { nextDue = Day(3), rate = 3, instalmentMinor = 25_000 } }));
+        await RefusedAsync("the outstanding amount", c.PostAsJsonAsync("/api/loans", new { name = "x", owedMinor = 0, terms = new { nextDue = Day(3), rate = 3, months = 3 } }));
         await RefusedAsync("0 and 100 %", c.PostAsJsonAsync("/api/loans", new { name = "x", owedMinor = 5, terms = new { nextDue = Day(3), rate = 101, months = 3 } }));
         var checking = await AccountAsync(c, "Main");
         Assert.NotEqual(HttpStatusCode.OK, (await c.PutAsJsonAsync($"/api/loans/{checking}", new { nextDue = Day(3), rate = 3, months = 3 })).StatusCode);
@@ -96,10 +96,10 @@ public class LoanTests
         Assert.Equal((55_460, 25_000, 0), (bill.GetProperty("expectedMinor").GetInt64(), bill.GetProperty("interestMinor").GetInt64(), bill.GetProperty("daysLeft").GetInt32()));
         Assert.Equal((loan, main, 13), (bill.GetProperty("toAccountId").GetGuid(), bill.GetProperty("accountId").GetGuid(), bill.GetProperty("series").GetArrayLength()));
         Assert.Equal(HttpStatusCode.NotFound, (await c.PutAsJsonAsync($"/api/planned/{loan}", new { name = "x", nextDue = Day(0) })).StatusCode);
-        await RefusedAsync("planned already", c.PostAsJsonAsync("/api/planned", new { name = "x", nextDue = Day(0), toAccountId = loan }));
+        await RefusedAsync("already planned", c.PostAsJsonAsync("/api/planned", new { name = "x", nextDue = Day(0), toAccountId = loan }));
 
         object Pay(long amount = 55_460) => new { dueOn = Day(0), accountId = main, paidOn = Day(0), amountMinor = amount };
-        await RefusedAsync("more than what is owed", c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay(10_100_000)));
+        await RefusedAsync("exceeds the outstanding amount", c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay(10_100_000)));
         // Twice at the same moment: once.
         var answers = await Task.WhenAll(c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay()), c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay()));
         Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], answers.Select(a => a.StatusCode).Order());
@@ -122,7 +122,7 @@ public class LoanTests
         // The bank counted the days: 240.00 of interest. What left the account stays.
         Assert.Equal(HttpStatusCode.NoContent, (await c.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 24_000 })).StatusCode);
         Assert.Equal((10_000_000 - 55_460, -9_968_540), (await BalanceAsync(c, main), await BalanceAsync(c, loan)));
-        await RefusedAsync("below the whole instalment", c.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 55_460 }));
+        await RefusedAsync("below the total instalment", c.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 55_460 }));
 
         // Deleting one half deletes the other, and the instalment is due again.
         var halves = (await c.GetJsonAsync($"/api/accounts/{main}/entries")).EnumerateArray().Where(e => e.GetProperty("loanPart").GetBoolean()).ToList();
@@ -165,7 +165,7 @@ public class LoanTests
         await c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false));
         var lower = Plan(await LoanAsync(c, second));
         Assert.Equal((12, before[^1].Due, true), (lower.Count, lower[^1].Due, lower[0].Instalment < before[0].Instalment));
-        await RefusedAsync("more than what is owed", c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_001)));
+        await RefusedAsync("exceeds the outstanding amount", c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_001)));
         await c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_000));
         Assert.Empty(Plan(await LoanAsync(c, second)));
         Assert.DoesNotContain((await c.GetJsonAsync("/api/planned")).EnumerateArray(), p => p.Id() == second);
@@ -188,7 +188,7 @@ public class LoanTests
         var loan = (await c.PostJsonAsync("/api/loans", new { name = "Dollars", currency = "USD", owedMinor = 100_000, terms = new { nextDue = Day(0), rate = 12, months = 10 } })).Id();
         var next = Plan(await LoanAsync(c, loan))[0];
         Assert.Equal((10_558, 1_000), (next.Instalment, next.Interest));
-        await RefusedAsync("how much left the account", c.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = Day(0), accountId = main, paidOn = Day(0), amountMinor = 10_558 }));
+        await RefusedAsync("the amount debited", c.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = Day(0), accountId = main, paidOn = Day(0), amountMinor = 10_558 }));
         await c.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = Day(0), accountId = main, paidOn = Day(0), amountMinor = 10_558, leftMinor = 9_000 });
         Assert.Equal((-9_000, -90_442), (await BalanceAsync(c, main), await BalanceAsync(c, loan)));
         Assert.Equal(852, (await c.GetJsonAsync("/api/reports/cashflow?months=1"))[0].GetProperty("expenseMinor").GetInt64()); // 9000 x 1000 / 10558
@@ -243,7 +243,7 @@ public class LoanTests
         Assert.Equal(HttpStatusCode.OK, (await l.PutAsJsonAsync($"/api/loans/{loan}", new { nextDue = due, rate = 12, months = 20 })).StatusCode);
         Assert.Equal((own, ring), ((await LoanAsync(a, loan)).GetProperty("loan").GetProperty("payAccountId").GetGuid(), (await LoanAsync(a, loan)).GetProperty("loan").GetProperty("itemId").GetGuid()));
         Assert.Equal(HttpStatusCode.Forbidden, (await l.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = due, accountId = own, paidOn = Day(0), amountMinor = 100 })).StatusCode);
-        await RefusedAsync("Only who entered", l.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 5 }));
+        await RefusedAsync("Only the person who recorded", l.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 5 }));
         var lukas = await AccountAsync(l, "Luka's");
         Assert.Equal(HttpStatusCode.NoContent, (await l.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = due, accountId = lukas, paidOn = Day(0), amountMinor = 5_000 })).StatusCode);
 
@@ -331,8 +331,8 @@ public class LoanTests
         Assert.Equal((64_000, 1_333, 0), await New(new { name = "car", purchasedOn = Ago(24), purchaseMinor = 100_000, valuation = "yearly", yearlyChange = -20 }));
         Assert.Equal((100_000, 0, 0), await New(new { name = "not bought yet", purchasedOn = Today.AddMonths(3).ToString("yyyy-MM-dd"), purchaseMinor = 100_000, valuation = "yearly", yearlyChange = 50 }));
         Assert.Equal(((long?)null, 0, 0), await New(new { name = "no price" }));
-        await RefusedAsync("% a year", c.PostAsJsonAsync("/api/items", new { name = "x", purchasedOn = Ago(1), purchaseMinor = 1, valuation = "yearly" }));
-        await RefusedAsync("needs a price", c.PostAsJsonAsync("/api/items", new { name = "x", valuation = "linear", usefulLifeMonths = 3 }));
+        await RefusedAsync("annual change", c.PostAsJsonAsync("/api/items", new { name = "x", purchasedOn = Ago(1), purchaseMinor = 1, valuation = "yearly" }));
+        await RefusedAsync("requires a purchase price", c.PostAsJsonAsync("/api/items", new { name = "x", valuation = "linear", usefulLifeMonths = 3 }));
 
         // Net worth uses the same values; what isn't bought yet is not in it.
         Assert.Equal(100_000 + 120_000 + 52_000 + 20_000 + 71_200 + 106_090 + 64_000, (await c.GetJsonAsync("/api/networth")).GetProperty("assetsMinor").GetInt64());

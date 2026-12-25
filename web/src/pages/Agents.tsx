@@ -29,8 +29,8 @@ export function Agents() {
     <main className="page">
       <PageHead title={t("Agent - OCR")}><NewButton onClick={() => setOpen("new")}>{t("New agent")}</NewButton></PageHead>
       <Split id={open === "new" ? "new" : chosen?.id ?? ""} onClose={close} panel={open === "new" ? <PairForm onClose={close} /> : chosen && <SettingsForm agent={chosen} onClose={close} />}>
-        <p className="muted">{t("A receipt agent reads your receipt photos on your own computer, with a local model. Photos never go to a cloud service.")}</p>
-        <Section title={t("Who reads my receipts")}>
+        <p className="muted">{t("A receipt agent reads receipt photos on your own computer using a local model. Photos are not sent to a cloud service.")}</p>
+        <Section title={t("Receipt reader")}>
           {prefs.data && (
             <div className="fields">
               <Field label={t("Reader")} wide>
@@ -38,14 +38,14 @@ export function Agents() {
                   value={prefs.data.receiptReader === "agent" ? prefs.data.receiptAgentId ?? "" : "server"}
                   onChange={(e) => setPrefs.mutate(e.target.value === "server" ? { receiptReader: "server" } : { receiptReader: "agent", receiptAgentId: e.target.value })}
                 >
-                  {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>{prefs.data.receiptAgentId ? t("An agent that is paused") : t("Choose a reader")}</option>}
+                  {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>{prefs.data.receiptAgentId ? t("Paused agent") : t("Select a reader")}</option>}
                   <option value="server">{t("The server (if configured)")}</option>
                   {usable.map((a) => <option key={a.id} value={a.id}>{t("Agent: {0}{1}", a.name, a.mine ? "" : ` (${a.owner})`)}</option>)}
                 </select>
               </Field>
             </div>
           )}
-          {prefs.data?.receiptReader === "agent" && !prefs.data.receiptAgentId && <p className="warn">{t("The agent you had chosen is not connected any more. Choose who reads your receipts; until then nobody does.")}</p>}
+          {prefs.data?.receiptReader === "agent" && !prefs.data.receiptAgentId && <p className="warn">{t("The selected agent is no longer connected. Select a reader; receipts are not processed until then.")}</p>}
           <ErrorText error={setPrefs.error} />
         </Section>
 
@@ -64,12 +64,12 @@ function PairForm({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const pair = useAction((b: object) => api.post<{ code: string; expiresAt: string }>("/api/agents/pairing", b), []);
   return (
-    <PanelForm title={t("New agent")} submit={t("Get pairing code")} onClose={onClose} pending={pair.isPending} error={pair.error} onSubmit={() => pair.mutate({ name: name || null })}
+    <PanelForm title={t("New agent")} submit={t("Create pairing code")} onClose={onClose} pending={pair.isPending} error={pair.error} onSubmit={() => pair.mutate({ name: name || null })}
       after={pair.data && <PairingCode code={pair.data.code} expiresAt={pair.data.expiresAt} command={`ctrack-agent pair ${window.location.origin} ${pair.data.code}${name ? ` --name "${name}"` : ""}`} />}>
       <ol className="stack steps">
-        <li>{tx("Download the bundle for your computer from {0} and unpack it.", <a href={releases} target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
-        <li>{t("Get a pairing code here (valid 15 minutes).")}</li>
-        <li>{tx("Start {0}, enter this site's address and the code, and click Pair, then Start. Without a screen: run the command shown with the code, then {1}.", <code>{t("ctrack-agent-gui")}</code>, <code>{t("ctrack-agent run")}</code>)}</li>
+        <li>{tx("Download the package for your computer from {0} and extract it.", <a href={releases} target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
+        <li>{t("Create a pairing code here (valid for 15 minutes).")}</li>
+        <li>{tx("Start {0}, enter the address of this site and the code, select Pair, then Start. On a computer without a display, run the command shown with the code, then {1}.", <code>{t("ctrack-agent-gui")}</code>, <code>{t("ctrack-agent run")}</code>)}</li>
       </ol>
       <div className="fields"><Field label={t("Name for this computer")} wide><input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t("Home PC")} /></Field></div>
     </PanelForm>
@@ -101,7 +101,7 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
         <span className={state === "reading" || state === "idle" ? "chip green" : state === "revoked" || state === "offline" || state === "update needed" ? "chip red" : "chip amber"}>{stateNames[state] ?? state}</span>
       </div>
       <span className="muted">
-        {tx("{0} · last heard {1}", agent.mine ? t("Yours") : t("Shared by {0}", agent.owner), ago(agent.lastHeartbeatAt ?? agent.lastSeenAt))}
+        {tx("{0} · last contact {1}", agent.mine ? t("Yours") : t("Shared by {0}", agent.owner), ago(agent.lastHeartbeatAt ?? agent.lastSeenAt))}
         {agent.communityId ? t(" · shared with {0}", communities.data?.find((c) => c.id === agent.communityId)?.name ?? t("a community")) : ""}
       </span>
       <div className="metrics two">
@@ -120,10 +120,10 @@ function AgentCard({ agent, selected, onSettings }: { agent: Agent; selected: bo
       {agent.mine && (
         <div className="row bottom">
           {agent.revokedAt
-            ? <button type="button" className="small danger" disabled={remove.isPending} onClick={() => { if (window.confirm(t("Delete {0}? It disappears from this list with its statistics. Your receipts stay.", agent.name))) remove.mutate(undefined); }}>{t("Delete")}</button>
+            ? <button type="button" className="small danger" disabled={remove.isPending} onClick={() => { if (window.confirm(t("Delete {0}? The agent and its statistics are removed from this list. Your receipts are kept.", agent.name))) remove.mutate(undefined); }}>{t("Delete")}</button>
             : <>
               <button type="button" className="small" onClick={onSettings}>{t("Settings")}</button>
-              <button type="button" className="small danger" disabled={revoke.isPending} onClick={() => { if (window.confirm(t("Revoke {0}? It stops working at once.", agent.name))) revoke.mutate(undefined); }}>{t("Revoke")}</button>
+              <button type="button" className="small danger" disabled={revoke.isPending} onClick={() => { if (window.confirm(t("Revoke {0}? The agent stops working immediately.", agent.name))) revoke.mutate(undefined); }}>{t("Revoke")}</button>
             </>}
         </div>
       )}
@@ -153,7 +153,7 @@ function SettingsForm({ agent, onClose }: { agent: Agent; onClose: () => void })
       <div className="fields">
         <Field label={t("Share with")} wide>
           <select value={community} onChange={(e) => setCommunity(e.target.value)}>
-            <option value="">{t("Nobody (only me)")}</option>
+            <option value="">{t("Not shared")}</option>
             {communities.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
@@ -162,9 +162,9 @@ function SettingsForm({ agent, onClose }: { agent: Agent; onClose: () => void })
         <Field label={t("Image size (px)")}><input inputMode="numeric" value={side} onChange={(e) => setSide(e.target.value)} placeholder="1280" /></Field>
         <Field label={t("CPU threads")}><input inputMode="numeric" value={threads} onChange={(e) => setThreads(e.target.value)} placeholder={t("auto")} /></Field>
         <Field label={t("Context size")}><input inputMode="numeric" value={ctx} onChange={(e) => setCtx(e.target.value)} placeholder="8192" /></Field>
-        <label className="check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />{" "}{t("Paused (new receipts wait)")}</label>
+        <label className="check"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />{" "}{t("Paused (new receipts are queued)")}</label>
       </div>
-      <p className="muted small">{t("The agent picks these up within a minute. Empty = the agent's own default. Threads and context size restart the local model.")}</p>
+      <p className="muted small">{t("The agent applies changes within one minute. Empty fields use the agent's default values. Changing threads or context size restarts the local model.")}</p>
     </PanelForm>
   );
 }

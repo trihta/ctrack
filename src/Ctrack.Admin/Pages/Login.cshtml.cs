@@ -19,10 +19,10 @@ public class LoginModel(SignInManager<IdentityUser> signIn) : PageModel
         {
             // An admin without an authenticator must not get in.
             await signIn.SignOutAsync();
-            Error = "This admin has no authenticator. Recreate it on the server.";
+            Error = "This administrator has no authenticator. Create the account again on the server.";
             return Page();
         }
-        Error = "Wrong user name or password.";
+        Error = "The user name or password is incorrect.";
         return Page();
     }
 }

@@ -190,7 +190,7 @@ public static class ExportEndpoints
         }).RequireRateLimiting(RatePolicy);
     }
 
-    internal static IResult NoSpace() => Results.Problem("The server has too little free space to put the copy together.", statusCode: StatusCodes.Status507InsufficientStorage);
+    internal static IResult NoSpace() => Results.Problem("The server does not have enough free space to create the backup.", statusCode: StatusCodes.Status507InsufficientStorage);
 
     /// <summary>The ZIP as an open temporary file at its start; it disappears when it is closed.</summary>
     internal static async Task<(FileStream File, int Missing)> CreateAsync(Db db, FileVault vault, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)

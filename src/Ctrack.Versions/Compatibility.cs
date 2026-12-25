@@ -52,7 +52,7 @@ public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, 
     }
 
     /// <summary>What a program that is too old is told.</summary>
-    public string TooOld(string agent) => $"This program is too old for the server. Get {Build.Name(Agents[agent].OldestThatWorks)} or newer: {Releases}";
+    public string TooOld(string agent) => $"This program is too old for the server. Install {Build.Name(Agents[agent].OldestThatWorks)} or later: {Releases}";
 
     /// <summary>What the owner of a program is told about it, or null when there is nothing to do.</summary>
     public string? Hint(string agent, string? version, int? newest)
@@ -60,7 +60,7 @@ public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, 
         var rule = Agents[agent];
         return rule.Judge(version, newest) switch
         {
-            Fit.UpdateNeeded => $"It is too old for this server and does nothing until it is replaced. Get {Build.Name(rule.OldestThatWorks)} or newer.",
+            Fit.UpdateNeeded => $"This build is too old for the server and is inactive until it is updated. Install {Build.Name(rule.OldestThatWorks)} or later.",
             Fit.UpdateAvailable => $"The newer {Build.Name(newest >= Build.First ? $"{newest}" : rule.Recommended)} {rule.Why}.",
             _ => null,
         };
@@ -69,7 +69,7 @@ public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, 
     /// <summary>Why a program with this need can't work with that server, or null. A server that doesn't say its build is from before the numbers.</summary>
     public static string? ServerProblem(string? serverBuild, int needs) =>
         serverBuild == Build.Dev || (Build.Number(serverBuild) ?? 0) >= needs ? null
-            : $"The server is older than this program needs (it is {(serverBuild is null ? "from before build 101" : Build.Name(serverBuild))}, and has to be build {needs} or newer). Ask whoever runs the server to update it.";
+            : $"The server is older than this program needs (it is {(serverBuild is null ? "from before build 101" : Build.Name(serverBuild))}, and has to be build {needs} or newer). Ask the server administrator to update it.";
 }
 
 /// <summary>A program and a server that don't fit together. It goes on trying: one of the two will be updated.</summary>

@@ -96,7 +96,7 @@ public class ImportFileTests
         var own = Table("a;b;c\n1.12.2026;5,00;x\n", new(new() { ["on"] = 0, ["amount"] = 1, ["name"] = 2 }));
         Assert.Equal("x", own.Rows[0].Values["name"]);
         Assert.Equal(own.Layout, Table("A;B;C\n2.12.2026;6,00;y\n").Layout);
-        Assert.Equal("Kind: \"Loan\" can't be read", Table("Date;Amount;Kind\n1.12.2026;5;Loan\n").Rows[0].Problem);
+        Assert.Equal("Kind: \"Loan\" cannot be read", Table("Date;Amount;Kind\n1.12.2026;5;Loan\n").Rows[0].Problem);
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public class ImportFileTests
         Assert.Equal(-2050, file.Statements[0].ClosingMinor);
         Assert.Equal((-1200L, "ELEKTRO LJUBLJANA D.D.", Shop, "SI121234567890120", "ELEKTRIKA 11/2026"), (rows[0].Minor, rows[0].Name, rows[0].Iban, rows[0].Reference, rows[0].Text));
         Assert.Equal((150L, "ANA NOVAK", Savings, "Dolg"), (rows[1].Minor, rows[1].Name, rows[1].Iban, rows[1].Text));
-        Assert.Equal("This line can't be read", rows[2].Problem);
+        Assert.Equal("This line cannot be read", rows[2].Problem);
     }
 
     // ---------- OFX ----------

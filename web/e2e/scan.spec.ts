@@ -52,7 +52,7 @@ test("the camera outlines a receipt, takes it when it lies still, cuts it out an
     expect(w).toBeLessThan(620);
     expect(h).toBeGreaterThan(840);
     expect(h).toBeLessThan(1050);
-    await p.getByRole("button", { name: "Send, scan next" }).click();
+    await p.getByRole("button", { name: "Send and scan next" }).click();
     await expect(p.getByText("1 sent")).toBeVisible();
     await expect(photo).toBeVisible();
     await p.getByRole("button", { name: "Send", exact: true }).click();
@@ -95,14 +95,14 @@ test("files shared from another app are uploaded after asking, once; nothing els
   await signIn(page, "mojca");
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await share(page, [{ name: "račun.pdf", type: "application/pdf", size: 20 }, { name: "page.html", type: "text/html", size: 20 }, { name: "huge.pdf", type: "application/pdf", size: 11 * 1024 * 1024 }]);
-  const asked = page.getByRole("group", { name: "Shared with cTrack" });
+  const asked = page.getByRole("group", { name: "Received files" });
   await expect(asked).toContainText("račun.pdf");
   await expect(asked).not.toContainText("huge.pdf"); // too large, and the page is no receipt
   await expect(asked).not.toContainText("page.html");
   await expect(page).toHaveURL(/\/receipts$/);
   await expect(page.locator("tbody tr")).toHaveCount(0); // not without asking: another website could have sent it
   expect(await page.evaluate(() => caches.keys())).toEqual([]);
-  await asked.getByRole("button", { name: "Add it" }).click();
+  await asked.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(1);
@@ -123,6 +123,6 @@ test("a form from another website is refused", async ({ page, baseURL }) => {
     document.querySelector("form")!.submit();
   }, baseURL!);
   await page.waitForURL((u) => u.href.startsWith(baseURL!));
-  await expect(page.getByRole("group", { name: "Shared with cTrack" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Received files" })).toHaveCount(0);
   await expect(page.locator("tbody tr")).toHaveCount(0);
 });

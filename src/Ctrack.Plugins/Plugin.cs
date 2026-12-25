@@ -32,8 +32,8 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
     /// <summary>Everything there is to allow. Something new is added here for all plugins, with a text in the app and in the console.</summary>
     public static readonly IReadOnlyDictionary<string, string> Rights = new Dictionary<string, string>
     {
-        ["read:accounts"] = "See the names and currencies of your accounts",
-        ["add:entries"] = "Enter payments into accounts you choose",
+        ["read:accounts"] = "View the names and currencies of your accounts",
+        ["add:entries"] = "Record payments in the accounts you select",
         ["add:dates"] = "Show dates in your calendar",
     };
 
@@ -71,7 +71,7 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
     {
         Plugin p;
         try { p = JsonSerializer.Deserialize<Plugin>(json, Json) ?? throw new InvalidDataException("plugin.json is empty"); }
-        catch (JsonException e) { throw new InvalidDataException($"plugin.json can't be read: {e.Message}"); }
+        catch (JsonException e) { throw new InvalidDataException($"plugin.json cannot be read: {e.Message}"); }
         return p.Problem() is { } problem ? throw new InvalidDataException($"plugin.json: {problem}") : p;
     }
 

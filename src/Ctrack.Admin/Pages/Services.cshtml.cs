@@ -38,7 +38,7 @@ public class ServicesModel(AdminData data, DockerClient docker) : PageModel
         try { await data.AuditAsync("service.restart", found.Service, admin); }
         catch (NpgsqlException)
         {
-            Problem = "Nothing was restarted: the audit log can't be written, because the database doesn't answer. Restart it on the server (docs/operations.md).";
+            Problem = "The service was not restarted because the database does not respond and the audit log cannot be written. Restart the database on the server (docs/operations.md).";
             return Page();
         }
         try { await docker.RestartAsync(found.Service); }
@@ -62,7 +62,7 @@ public class ServicesModel(AdminData data, DockerClient docker) : PageModel
 
     public static (string Text, string Class) State(ServiceRow s) => s switch
     {
-        { State: "running", Health: "unhealthy" } => ("running, but not healthy", "warn"),
+        { State: "running", Health: "unhealthy" } => ("running, health check failed", "warn"),
         { State: "running", Health: "starting" } => ("starting", "muted"),
         { State: "running", Health: "healthy" } => ("running, healthy", "ok"),
         { State: "running" } => ("running", "ok"),

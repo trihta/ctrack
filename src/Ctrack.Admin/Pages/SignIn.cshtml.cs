@@ -81,8 +81,8 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         Open = Cards.FirstOrDefault(c => c.Key == open)?.Key;
         Said = said switch
         {
-            "saved" => "Saved. It takes effect within a few seconds.", "on" => "Switched on.", "off" => "Switched off. The settings are kept, and so is who was connected.", "removed" => "Removed.",
-            "join" => "Saved who may join.", "withdrawn" => "The invitation has been withdrawn.", _ => null,
+            "saved" => "Saved. It takes effect within a few seconds.", "on" => "Turned on.", "off" => "Turned off. The settings and existing connections are kept.", "removed" => "Removed.",
+            "join" => "The registration settings have been saved.", "withdrawn" => "The invitation has been withdrawn.", _ => null,
         };
     }
 
@@ -118,7 +118,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         }
 
         name = (name ?? "").Trim();
-        if (name.Length is 0 or > 60 || name.Any(char.IsControl)) return Wrong("The name on the button has 1 to 60 characters.");
+        if (name.Length is 0 or > 60 || name.Any(char.IsControl)) return Wrong("The name on the button must have 1 to 60 characters.");
         if (typed?.Length > 1000) return Wrong("The secret is too long.");
         byte[]? secret = null;
         var keep = false;
@@ -128,20 +128,20 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
             var inServer = Server(kind) is { Secret: true } s && s.Settings["clientId"] == settings["clientId"];
             if (typed is not null)
             {
-                if (!CanSeal) return Wrong("The server has no key to store secrets with yet. The next release makes one by itself (docs/auth.md).");
+                if (!CanSeal) return Wrong("Secrets cannot be stored because the server has no encryption key. The next release creates one automatically (docs/auth.md).");
                 secret = SealedBox.Seal(config["SignIn:PublicKey"]!, typed, open.SecretPurpose(settings));
             }
             else keep = sameUse && card.Row!.HasSecret;
             if (kind.Problem(settings, true) is { } wrong) return Wrong(wrong);
-            if (secret is null && !keep && !inServer) return Wrong(card.HasSecret ? "The secret belongs to the client ID it was entered for. Enter the one for this client." : "Enter the client secret.");
+            if (secret is null && !keep && !inServer) return Wrong(card.HasSecret ? "The stored secret belongs to a different client ID. Enter the secret for this client." : "Enter the client secret.");
         }
         else
         {
             if (kind.Problem(settings, true) is { } wrong) return Wrong(wrong);
-            if (!PasswordsReady) return Wrong("The server has no key for passwords yet. The next release makes one by itself (docs/auth.md).");
+            if (!PasswordsReady) return Wrong("The server has no encryption key for passwords. The next release creates one automatically (docs/auth.md).");
         }
         try { await data.SaveMethodAsync(card.Id, kind, name, Math.Clamp(position ?? card.Position, 0, 1000), on || card.On, settings, secret, keep, Me); }
-        catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { return Wrong("There is a method with this issuer already."); }
+        catch (PostgresException e) when (e.SqlState == PgErrors.UniqueViolation) { return Wrong("A method with this issuer already exists."); }
         return Done("saved");
     }
 
@@ -157,9 +157,9 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
             return Done("on");
         }
         var left = Cards.Where(c => c.Key != key && c.Works).ToList();
-        if (left.Count == 0) return await NoAsync("This is the last way to sign in, so it stays on. Set up another one first.");
+        if (left.Count == 0) return await NoAsync("This is the only sign-in method and cannot be turned off. Set up another method first.");
         var (people, locked) = await data.LockedOutAsync([.. left.Select(c => c.Kind.Provider(c.Settings)).OfType<string>()]);
-        if (people > 0 && locked == people) return await NoAsync("Nobody could sign in any more: everybody uses this way only. People can add another one in their profile first.");
+        if (people > 0 && locked == people) return await NoAsync("This is the only sign-in method of all users. Users must first add another method in their profile.");
         if (locked > 0 && !sure) { Ask = (key, locked); return Page(); }
         // From .env so far: from now on it stands here, switched off.
         try
@@ -168,7 +168,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
             else await data.SaveMethodAsync(null, card.Kind, card.Name, card.Position, false, card.Settings, null, false, Me);
         }
         // Somebody else has switched off another one at the same moment; the database lets only one of them.
-        catch (PostgresException e) when (e.ConstraintName == "sign_in_methods_last") { return await NoAsync("This is the last way to sign in, so it stays on. Set up another one first."); }
+        catch (PostgresException e) when (e.ConstraintName == "sign_in_methods_last") { return await NoAsync("This is the only sign-in method and cannot be turned off. Set up another method first."); }
         return Done("off");
     }
 
@@ -187,7 +187,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
     public async Task<IActionResult> OnPostJoinAsync(string mode, string? addresses)
     {
         var list = (addresses ?? "").Split([',', ';', ' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (list.Any(a => a.Length > 320 || a.IndexOf('@') is <= 0 || a.EndsWith('@')) || list.Length > 1000) return await NoAsync("Enter e-mail addresses, one per line.");
+        if (list.Any(a => a.Length > 320 || a.IndexOf('@') is <= 0 || a.EndsWith('@')) || list.Length > 1000) return await NoAsync("Enter email addresses, one per line.");
         await data.SaveJoinAsync(mode switch { "open" => new JoinSettings(true, list), "list" => new JoinSettings(false, list), _ => new JoinSettings(null, null) }, Me);
         return Done("join");
     }
@@ -195,13 +195,13 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
     public async Task<IActionResult> OnPostInviteAsync(string? email, string? name)
     {
         (email, name) = ((email ?? "").Trim().ToLowerInvariant(), (name ?? "").Trim());
-        if (email.Length is < 3 or > 320 || email.IndexOf('@') is <= 0 || email.EndsWith('@') || email.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch))) return await NoAsync("Enter an e-mail address.");
+        if (email.Length is < 3 or > 320 || email.IndexOf('@') is <= 0 || email.EndsWith('@') || email.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch))) return await NoAsync("Enter an email address.");
         if (name.Length > 200 || name.Any(char.IsControl)) return await NoAsync("The name is too long.");
-        if (Domain is null) return await NoAsync("The server's domain isn't known here (CTRACK_DOMAIN in .env).");
+        if (Domain is null) return await NoAsync("The server's domain is not known here (CTRACK_DOMAIN in .env).");
         await LoadAsync();
-        if (!Cards.Any(c => c.Kind is LocalKind && c.Works) || !PasswordsReady) return await NoAsync("Switch on signing in with a password first.");
+        if (!Cards.Any(c => c.Kind is LocalKind && c.Works) || !PasswordsReady) return await NoAsync("Turn on password sign-in first.");
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-        if (!await data.InviteAsync(PairingCode.Hash(token), email, name, Me)) return await NoAsync("This address has an account with a password already.");
+        if (!await data.InviteAsync(PairingCode.Hash(token), email, name, Me)) return await NoAsync("An account with a password already exists for this address.");
         await LoadAsync();
         // After the #: browsers keep that part to themselves, so it reaches no log.
         (InviteLink, InviteFor) = ($"https://{Domain}/welcome#{token}", email);

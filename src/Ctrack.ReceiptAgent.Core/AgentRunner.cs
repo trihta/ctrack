@@ -350,12 +350,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                 }
                 catch (AgentUnauthorizedException)
                 {
-                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server doesn't take the result (401)");
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server does not take the result (401)");
                     throw;
                 }
                 catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
                 {
-                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server doesn't take the result ({(int)ex.StatusCode})");
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server does not take the result ({(int)ex.StatusCode})");
                     return false;
                 }
                 catch (HttpRequestException ex) when (!Passing(ex)) { throw new ResultRefusedException(ex); } // wrong now and later

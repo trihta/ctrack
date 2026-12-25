@@ -70,7 +70,7 @@ public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = 
     public const string DatePrompt = """
         Find the purchase date on this shop receipt, often after "Datum". It is printed as day.month.year.
         Read every digit of the day, the month and the year carefully. Return JSON only, with:
-        - date: the purchase date as YYYY-MM-DD, or null if you can't read it
+        - date: the purchase date as YYYY-MM-DD, or null if you cannot read it
         """;
 
     private static readonly JsonObject DateSchema = JsonNode.Parse("""

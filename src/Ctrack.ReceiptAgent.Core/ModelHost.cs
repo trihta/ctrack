@@ -42,7 +42,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     public async Task EnsureRunningAsync(CancellationToken ct)
     {
         if (_wanted is not { } wanted || IsRunning) return;
-        log.WriteLine("The local model isn't running; starting it again.");
+        log.WriteLine("The local model is not running; starting it again.");
         await StartAsync(wanted, ct);
     }
 

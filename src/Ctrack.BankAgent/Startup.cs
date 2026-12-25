@@ -79,7 +79,7 @@ public static class Startup
             p.WaitForExit();
             return p.ExitCode == 0 ? null : $"systemctl --user {args[0]} failed: {text.Trim()}";
         }
-        catch (System.ComponentModel.Win32Exception) { return "systemd isn't there. Start `ctrack-bank run` in another way when you sign in."; }
+        catch (System.ComponentModel.Win32Exception) { return "systemd is not there. Start `ctrack-bank run` in another way when you sign in."; }
     }
 
     [SupportedOSPlatform("windows")]

@@ -48,7 +48,7 @@ export function parseMoney(text: string): number | null {
 export function amountProblem(text: string, otherwise = t("Enter an amount, e.g. 12,50")): string {
   const s = plainAmount(text);
   const two = unclear(s);
-  if (two) return t("{0} can be read in two ways. Write {1} or {2}.", s, Number(two[1] + two[2]), `${two[1]}.${two[2]},00`);
+  if (two) return t("{0} is ambiguous. Enter {1} or {2}.", s, Number(two[1] + two[2]), `${two[1]}.${two[2]},00`);
   return /^-?[\d.,' ]{15,}$/.test(s) ? t("The amount is too large") : otherwise;
 }
 
@@ -135,14 +135,14 @@ export function monthYear(ym: string): string {
 /** Why a date read from a receipt deserves a second look; null when it looks normal. */
 export function receiptDateWarning(read: string | null | undefined, chosen: string): string | null {
   const days = Math.round((new Date(today() + "T00:00:00").getTime() - new Date(chosen + "T00:00:00").getTime()) / 86_400_000);
-  if (days < 0) return t("This date is in the future. Check it against the photo.");
-  if (days > 31) return t("This date is {0} days ago, so the entry goes into {1}. Check it against the photo.", days, monthYear(chosen.slice(0, 7)));
-  if (!read) return t("No date could be read, so today is filled in. Check it against the photo.");
+  if (days < 0) return t("This date is in the future. Compare it with the photo.");
+  if (days > 31) return t("This date is {0} days in the past; the entry will be recorded in {1}. Compare it with the photo.", days, monthYear(chosen.slice(0, 7)));
+  if (!read) return t("No date could be read. Today's date has been entered. Compare it with the photo.");
   return null;
 }
 
 export const visibilityLabel: Record<string, string> = {
   account: t("Everyone on account"),
   amount_only: t("Amount only"),
-  custom: t("Chosen people"),
+  custom: t("Selected people"),
 };

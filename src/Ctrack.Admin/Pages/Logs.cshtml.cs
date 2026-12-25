@@ -45,7 +45,7 @@ public class LogsModel(DockerClient docker) : PageModel
         {
             if (From is not { } from || To is not { } to || from >= to || from.Year < 2000 || to.Year > 2100)
             {
-                Problem = "Enter from when to when, in UTC.";
+                Problem = "Enter a start and an end time in UTC.";
                 return;
             }
             since = new DateTimeOffset(DateTime.SpecifyKind(from, DateTimeKind.Utc));

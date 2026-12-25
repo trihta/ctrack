@@ -121,7 +121,7 @@ public partial class AdminHttpTests
             "select app.resolve_user('google', 'ana', 'ana@example.com', 'Ana', true)");
 
         var wrong = await PostFormAsync(client, "/Login", new() { ["UserName"] = "root", ["Password"] = "wrong password here" });
-        Assert.Contains("Wrong user name or password", await wrong.Content.ReadAsStringAsync());
+        Assert.Contains("The user name or password is incorrect", await wrong.Content.ReadAsStringAsync());
 
         var step1 = await PostFormAsync(client, "/Login", new() { ["UserName"] = "root", ["Password"] = "correct horse battery staple 42" });
         Assert.Equal(HttpStatusCode.Redirect, step1.StatusCode);
@@ -134,8 +134,8 @@ public partial class AdminHttpTests
         var overview = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, overview.StatusCode);
         var html = await overview.Content.ReadAsStringAsync();
-        Assert.Contains("cannot open anyone", html);
-        Assert.Contains("User database: reachable", html);
+        Assert.Contains("They have no access to", html);
+        Assert.Contains("User database: available", html);
         Assert.Contains("ana@example.com", html);
 
         // The directory has pages of 50: the oldest user is on the first one only.
@@ -150,7 +150,7 @@ public partial class AdminHttpTests
 
         // System defaults: a value outside the lists is refused, a valid one is saved and audited.
         var bad = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "QQQ", ["Visibility"] = "account", ["LedgerShowsAll"] = "false", ["Locale"] = "sl-SI" });
-        Assert.Contains("Choose a value from each list", await bad.Content.ReadAsStringAsync());
+        Assert.Contains("Select a value from each list", await bad.Content.ReadAsStringAsync());
         var saved = await PostFormAsync(client, "/Settings", new() { ["Currency"] = "CHF", ["Visibility"] = "account", ["LedgerShowsAll"] = "true", ["Locale"] = "sl-SI" });
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.Contains("value=\"CHF\" selected", await (await client.GetAsync("/Settings")).Content.ReadAsStringAsync());
@@ -170,7 +170,7 @@ public partial class AdminHttpTests
 
         // The server's backup: pair a program, set it up, disconnect it.
         var page = await client.GetAsync("/Backups");
-        Assert.Contains("No recovery key is set", await page.Content.ReadAsStringAsync());
+        Assert.Contains("no recovery key is set", await page.Content.ReadAsStringAsync());
         var paired = await (await PostFormAsync(client, "/Backups?handler=Pair", new() { ["Name"] = "NAS" })).Content.ReadAsStringAsync();
         var code = Regex.Match(paired, ">\\s*([A-Z2-9]{4}-[A-Z2-9]{4})\\s*<").Groups[1].Value; // between tags: a random token on the page can look like a code
         var agent = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null,
@@ -178,7 +178,7 @@ public partial class AdminHttpTests
         Dictionary<string, string> Settings(string folder) => new()
             { ["Name"] = "NAS", ["Folder"] = folder, ["Every"] = "week", ["At"] = "02:30", ["KeepLast"] = "5", ["KeepMonths"] = "6", ["Paused"] = "false" };
         var refused = await PostFormAsync(client, $"/Backups?handler=Save&id={agent}", Settings("../etc"));
-        Assert.Contains("Enter the full folder", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("Enter the complete folder path", await refused.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Backups?handler=Save&id={agent}", Settings("/srv/backups"))).StatusCode);
         Assert.Contains("value=\"/srv/backups\"", await (await client.GetAsync("/Backups")).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, $"/Backups?handler=Revoke&id={agent}", [])).StatusCode);
@@ -220,14 +220,14 @@ public partial class AdminHttpTests
         await using var _ = factory;
         await SignInAsync(factory, client);
         foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("the Docker gate is missing", await PageAsync(client, page));
-        Assert.Contains("User database: reachable", await PageAsync(client, "/"));
+        Assert.Contains("User database: available", await PageAsync(client, "/"));
         Assert.Contains("Applied migrations", await PageAsync(client, "/Database"));
 
         // Set up, but not answering.
         var (broken, other) = await StartAsync(() => new NoAnswer());
         await using var __ = broken;
         await SignInAsync(broken, other);
-        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("The Docker gate doesn't answer", await PageAsync(other, page));
+        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("The Docker gate does not respond", await PageAsync(other, page));
     }
 
     private sealed class NoAnswer : HttpMessageHandler
@@ -256,7 +256,7 @@ public partial class AdminHttpTests
         Assert.Contains("&lt;script&gt;alert(1)", logs);
         Assert.DoesNotContain("<script", logs);
         Assert.DoesNotContain("Lekarna", logs);
-        Assert.Contains("Enter from when to when", await PageAsync(client, "/Logs?Range=custom"));
+        Assert.Contains("Enter a start and an end time", await PageAsync(client, "/Logs?Range=custom"));
         // Refreshing by itself comes to an end, or it would keep the console signed in.
         Assert.DoesNotContain("http-equiv", logs);
         Assert.Contains("Left=59", await PageAsync(client, "/Logs?Auto=true"));
@@ -308,7 +308,7 @@ public partial class AdminHttpTests
         // Looking and asking change nothing; the question says what it may do.
         Assert.Contains("not installed", await PageAsync(client, "/Plugins"));
         var ask = await PageAsync(client, "/Plugins?ask=install&id=example");
-        foreach (var part in new[] { "Install Example?", "Show dates in your calendar", "It has no way to the internet" }) Assert.Contains(part, ask);
+        foreach (var part in new[] { "Install Example?", "Show dates in your calendar", "No internet access" }) Assert.Contains(part, ask);
         Assert.DoesNotContain("Uninstall Example?", await PageAsync(client, "/Plugins?ask=uninstall&id=example"));
         foreach (var id in new[] { "postgres", "api", "../api", "" }) Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, "/Plugins?handler=On", new() { ["id"] = id })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, "/Plugins?handler=Uninstall", new() { ["id"] = "example", ["data"] = "delete" })).StatusCode);
@@ -317,14 +317,14 @@ public partial class AdminHttpTests
 
         await DoAsync("On", "Example is installed");
         Assert.Equal(("on", "running"), (await StateAsync(), Container()));
-        await DoAsync("Off", "Example is switched off");
+        await DoAsync("Off", "Example is turned off");
         Assert.Equal(("off", "exited"), (await StateAsync(), Container()));
-        await DoAsync("On", "Example is switched on again");
+        await DoAsync("On", "Example is turned on");
 
         // Somebody uses it. Kept, their setting is there after installing it again; deleted, it isn't.
         var ana = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'ana', true)");
         await Q.Exec(factory.Db.ConnectionString("ctrack_app"), ana, "insert into app.plugin_people (plugin) values ('example')");
-        Assert.Contains("One person uses it", await PageAsync(client, "/Plugins?ask=uninstall&id=example"));
+        Assert.Contains("1 user.", await PageAsync(client, "/Plugins?ask=uninstall&id=example"));
         await DoAsync("Uninstall", "Example was uninstalled", "keep");
         Assert.Equal(("removed", "exited"), (await StateAsync(), Container()));
         Assert.Equal(1L, await Q.Scalar<long>(super, null, "select count(*) from app.plugin_people"));
@@ -336,7 +336,7 @@ public partial class AdminHttpTests
         // Its container isn't there: said, and nothing is offered to people.
         docker.Containers.RemoveAll(c => c.Service == "plugin-example");
         Assert.Contains("on this server yet", await PageAsync(client, "/Plugins"));
-        Assert.Contains("comes with a release", await (await PostFormAsync(client, "/Plugins?handler=On", new() { ["id"] = "example" })).Content.ReadAsStringAsync());
+        Assert.Contains("is installed with a release", await (await PostFormAsync(client, "/Plugins?handler=On", new() { ["id"] = "example" })).Content.ReadAsStringAsync());
         Assert.Null(await StateAsync());
     }
 
@@ -361,7 +361,7 @@ public partial class AdminHttpTests
             html = await PageAsync(client, "/Database");
             found = Regex.Match(html, "name=\"pid\" value=\"(\\d+)\"><input type=\"hidden\" name=\"started\" value=\"(\\d+)\"");
         }
-        Assert.True(found.Success, "The query can't be stopped");
+        Assert.True(found.Success, "The query cannot be stopped");
         Assert.Contains("select pg_sleep(?), ?", html);
         Assert.DoesNotContain("Lekarna", html);
         Assert.DoesNotContain("424242", html);
@@ -415,7 +415,7 @@ public partial class AdminHttpTests
         }
 
         // The last one stays on.
-        Assert.Contains("the last way to sign in", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        Assert.Contains("the only sign-in method and", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
         // Another provider: complete or not at all.
         Dictionary<string, string> oidc = new() { ["key"] = "oidc", ["name"] = "Home", ["f_issuer"] = "http://home.example", ["f_clientId"] = "c", ["f_clientSecret"] = "very-secret-value" };
         Assert.Contains("begins with https://", await Post("Save", new(oidc)));
@@ -431,18 +431,18 @@ public partial class AdminHttpTests
         Assert.StartsWith("to ", await Post("Save", new(change)));
         Assert.Equal("https://home.example", await Q.Scalar<string>(super, null, "select settings ->> 'issuer' from app.sign_in_methods"));
         Assert.True(await Q.Scalar<bool>(super, null, "select has_secret from app.sign_in_methods"));
-        Assert.Contains("belongs to the client ID", await Post("Save", new(change) { ["f_clientId"] = "other" }));
+        Assert.Contains("belongs to a different client ID", await Post("Save", new(change) { ["f_clientId"] = "other" }));
 
         // Somebody who has only Google: it is asked for first; when it is everybody, refused.
         await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'Ana', true)");
-        Assert.Contains("Nobody could sign in any more", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        Assert.Contains("the only sign-in method of all users", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
         await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('oidc:https://home.example', 'bor', 'bor@example.com', 'Bor', false)");
-        Assert.Contains("1 person can sign in only this way", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        Assert.Contains("1 user has no other sign-in method", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
         Assert.StartsWith("to ", await Post("Switch", new() { ["key"] = "google", ["on"] = "false", ["sure"] = "true" }));
         Assert.Equal("false from-env", await Q.Scalar<string>(super, null, "select enabled || ' ' || (settings ->> 'clientId') from app.sign_in_methods where kind = 'google'"));
 
         // Invitations: only with passwords switched on; the link is shown once.
-        Assert.Contains("Switch on signing in with a password first", await Post("Invite", new() { ["email"] = "nina@example.com" }));
+        Assert.Contains("Turn on password sign-in first", await Post("Invite", new() { ["email"] = "nina@example.com" }));
         Assert.StartsWith("to ", await Post("Save", new() { ["key"] = "local", ["name"] = "Password", ["on"] = "true", ["f_secondFactor"] = "required" }));
         Assert.Contains("https://budget.example.com/welcome#", await Post("Invite", new() { ["email"] = "nina@example.com", ["name"] = "Nina" }));
         page = await PageAsync(client, "/SignIn");

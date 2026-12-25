@@ -22,7 +22,7 @@ export function Customize() {
     <main className="page">
       <PageHead title={t("UI customization")} />
       <h2>{t("Bottom bar on phones")}</h2>
-      <p className="muted">{t("The four buttons beside the green + at the bottom of the screen. Everything else is in the menu at the top right.")}</p>
+      <p className="muted">{t("Select the four buttons displayed next to the green + button at the bottom of the screen. All other pages are available from the menu at the top right.")}</p>
       <div className="barview" aria-hidden="true">
         {bar.map((path, i) => {
           const place = placeOf(path)!;

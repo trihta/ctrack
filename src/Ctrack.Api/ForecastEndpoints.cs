@@ -97,9 +97,9 @@ public static class ForecastEndpoints
         api.MapPost("/forecasts", (NewForecastBody b, HttpContext ctx, Db db) =>
         {
             if (Wrong(b.Name, b.Note) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
-            if (MonthOf(b.Start) is not { } start) return Task.FromResult(Results.BadRequest("Choose the first month"));
+            if (MonthOf(b.Start) is not { } start) return Task.FromResult(Results.BadRequest("Select the first month"));
             var from = b.From ?? "empty";
-            if (from is not ("empty" or "actual" or "budgets" or "copy") || (from == "copy") != b.CopyOf.HasValue) return Task.FromResult(Results.BadRequest("Choose what the forecast starts with"));
+            if (from is not ("empty" or "actual" or "budgets" or "copy") || (from == "copy") != b.CopyOf.HasValue) return Task.FromResult(Results.BadRequest("Select what the forecast starts with"));
             if (from != "copy" && (b.Months is < 1 or > 60 || b.Parts is < 1 or > 60 || b.Months % b.Parts != 0))
                 return Task.FromResult(Results.BadRequest("A forecast has 1 to 60 months, and every part one or more whole months"));
             return Run(ctx, db, async (c, t) =>
@@ -111,7 +111,7 @@ public static class ForecastEndpoints
                     (months, parts, currency) = ((int)s["months"]!, (int)s["parts"]!, (string)s["currency"]!);
                 }
                 if (await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", currency, NpgsqlDbType.Text).ExecuteScalarAsync() is null)
-                    return Results.BadRequest("Choose a currency from the list");
+                    return Results.BadRequest("Select a currency from the list");
                 var id = (Guid)(await Cmd(c, t, """
                     insert into app.forecasts (owner_id, community_id, name, note, currency, starts_on, months, parts)
                     values (app.current_user_id(), @community, @name, @note, @currency, @start, @months, @parts) returning id
@@ -119,7 +119,7 @@ public static class ForecastEndpoints
                     .P("currency", currency, NpgsqlDbType.Text).P("start", start, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).P("parts", parts, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
                 // Those budgets never said their currency; they were shown in the default one.
                 if (from == "budgets" && currency != (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!)
-                    return Results.BadRequest("Monthly budgets are in your default currency. Choose it, or start with something else.");
+                    return Results.BadRequest("Monthly budgets are in your default currency. Select that currency or another starting point.");
                 await AddAccountsAsync(c, t, id, b.AccountIds ?? []);
                 var fill = from switch
                 {
@@ -264,6 +264,6 @@ public static class ForecastEndpoints
     private static string? Wrong(long[]? amounts, string? kind) =>
         kind is not (null or "income" or "expense" or "saving") ? "Unknown kind of row"
         : amounts is not { Length: > 0 and <= 60 } ? "Enter one amount for every part"
-        : amounts.Any(a => Math.Abs(a) > 100_000_000_000_000) ? "An amount is too large"
-        : kind is "income" or "expense" && amounts.Any(a => a < 0) ? "An amount can't be below zero" : null;
+        : amounts.Any(a => Math.Abs(a) > 100_000_000_000_000) ? "The amount is too large"
+        : kind is "income" or "expense" && amounts.Any(a => a < 0) ? "The amount cannot be negative" : null;
 }

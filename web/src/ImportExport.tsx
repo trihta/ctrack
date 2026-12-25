@@ -54,9 +54,9 @@ function ImportExport({ onClose, ...list }: List & { onClose: () => void }) {
         <>
           <section className="stack" aria-label={t("Import")}>
             <h4>{t("Import")}</h4>
-            <p className="muted small">{tx("{0} You see everything before it is saved.", list.ledger ? t("A statement from your bank (CAMT.053, MT940, OFX), Excel or CSV.") : t("Excel or CSV."))}</p>
+            <p className="muted small">{tx("{0} You can review all data before it is saved.", list.ledger ? t("A statement from your bank (CAMT.053, MT940, OFX), Excel or CSV.") : t("Excel or CSV."))}</p>
             <div className="row">
-              <AddFiles label={t("Choose a file")} multiple={false} primary onFiles={(f) => { setSaid(null); if (f[0]) setFile(f[0]); }} />
+              <AddFiles label={t("Select a file")} multiple={false} primary onFiles={(f) => { setSaid(null); if (f[0]) setFile(f[0]); }} />
               <Template {...list} />
             </div>
           </section>
@@ -74,8 +74,8 @@ function Export({ list, ids, into, ledger }: List) {
   return (
     <section className="stack" aria-label={t("Export")}>
       <h4>{t("Export")}</h4>
-      {ledger && <div className="fields"><Field label={t("Which entries")} wide><select value={year ? "year" : ""} onChange={(e) => setYear(!!e.target.value)}><option value="">{t("As shown on the page ({0})", ids.length)}</option><option value="year">{t("The whole year {0}", ledger.year)}</option></select></Field></div>}
-      {!ledger && <p className="muted small">{nothing ? t("There is nothing to export yet.") : ids.length === 1 ? t("1 row, as shown on the page.") : t("{0} rows, as shown on the page.", ids.length)}</p>}
+      {ledger && <div className="fields"><Field label={t("Entries to export")} wide><select value={year ? "year" : ""} onChange={(e) => setYear(!!e.target.value)}><option value="">{t("As shown on the page ({0})", ids.length)}</option><option value="year">{t("The whole year {0}", ledger.year)}</option></select></Field></div>}
+      {!ledger && <p className="muted small">{nothing ? t("No data to export.") : ids.length === 1 ? t("1 row, as shown on the page.") : t("{0} rows, as shown on the page.", ids.length)}</p>}
       <div className="row">
         <button type="button" disabled={get.isPending || nothing} onClick={() => get.mutate("xlsx")}>{t("Excel")}</button>
         <button type="button" disabled={get.isPending || nothing} onClick={() => get.mutate("csv")}>{t("CSV")}</button>
@@ -104,8 +104,8 @@ function Past({ list, onSaid }: { list: string; onSaid: (s: ReactNode) => void }
           <li key={i.id}>
             <span className="what"><b>{dateTime(i.createdAt)}</b><span className="muted small">{[i.format, i.account, made(i)].filter(Boolean).join(" · ")}</span></span>
             {i.undoneAt ? <span className="muted small">{i.kept ? t("Undone, {0} kept", i.kept) : t("Undone")}</span>
-              : <button type="button" className="small" disabled={undo.isPending} aria-label={t("Undo the import of {0}", dateTime(i.createdAt))} onClick={() => window.confirm(t("Remove what this import added? What you changed since stays.")) && undo.mutate(i.id, {
-                onSuccess: (r) => onSaid(<>{tx("{0} removed.{1}", r.removed, r.kept > 0 && <>{" "}{tx("{0} stay, because they were changed or used since: {1}{2}.", r.kept, r.names.join(", "), r.kept > r.names.length && "…")}</>)}</>),
+              : <button type="button" className="small" disabled={undo.isPending} aria-label={t("Undo the import of {0}", dateTime(i.createdAt))} onClick={() => window.confirm(t("Undo this import? Records that were changed afterwards are kept.")) && undo.mutate(i.id, {
+                onSuccess: (r) => onSaid(<>{tx("{0} removed.{1}", r.removed, r.kept > 0 && <>{" "}{tx("{0} were kept because they have since been changed or used: {1}{2}.", r.kept, r.names.join(", "), r.kept > r.names.length && "…")}</>)}</>),
               })}>{t("Undo")}</button>}
           </li>
         ))}
@@ -114,7 +114,7 @@ function Past({ list, onSaid }: { list: string; onSaid: (s: ReactNode) => void }
     </details>
   );
 }
-const made = (i: { made: number; linked: number }) => [i.made > 0 && t("{0} added", i.made), i.linked > 0 && t("{0} linked to entries that were there", i.linked)].filter(Boolean).join(", ") || t("Nothing added");
+const made = (i: { made: number; linked: number }) => [i.made > 0 && t("{0} added", i.made), i.linked > 0 && t("{0} linked to existing entries", i.linked)].filter(Boolean).join(", ") || t("Nothing added");
 
 // ---------- what both previews have ----------
 /** Reads the file again whenever something about it is chosen. The old answer stays on the screen meanwhile. */
@@ -131,11 +131,11 @@ function AboutTable({ p, onChoice }: { p: ImportPreview<unknown>; onChoice: (c: 
     <>
       {p.questions.map((q) => (
         <fieldset key={q.kind} className="plain ask">
-          <legend>{q.kind === "dates" ? <>{tx("What day is {0}?", <b>{q.example}</b>)}</> : <>{tx("How much is {0}?", <b>{q.example}</b>)}</>}</legend>
+          <legend>{q.kind === "dates" ? <>{tx("Which date is {0}?", <b>{q.example}</b>)}</> : <>{tx("What is the value of {0}?", <b>{q.example}</b>)}</>}</legend>
           {q.answers.map(([value, text]) => <label key={value} className="check"><input type="radio" name={q.kind} checked={choice[q.kind] === value} onChange={() => onChoice({ ...choice, [q.kind]: value })} />{text}</label>)}
         </fieldset>
       ))}
-      {missing.length > 0 && <p className="warn">{tx("Say which column is {0}.", missing.map((f) => f.title).join(" and "))}</p>}
+      {missing.length > 0 && <p className="warn">{tx("Select the column for {0}.", missing.map((f) => f.title).join(" and "))}</p>}
       <details open={missing.length > 0 || undefined}>
         <summary>{t("Columns")}</summary>
         <div className="fields">
@@ -156,14 +156,14 @@ function AboutTable({ p, onChoice }: { p: ImportPreview<unknown>; onChoice: (c: 
 /** How many of which kind; pressing one shows only those. */
 function Kinds({ kinds, on, onChange }: { kinds: [string, string, number][]; on: string; onChange: (k: string) => void }) {
   return (
-    <div className="row kinds" role="group" aria-label={t("Which rows")}>
+    <div className="row kinds" role="group" aria-label={t("Rows to import")}>
       {kinds.filter(([, , n]) => n > 0).map(([key, name, n]) => <button key={key} type="button" className="small" aria-pressed={on === key} onClick={() => onChange(on === key ? "" : key)}>{name} <b>{n}</b></button>)}
     </div>
   );
 }
 
 function Reading({ file, error, onBack }: { file: File; error: unknown; onBack: () => void }) {
-  return <PanelCard title={t("Import {0}", file.name)} label={t("Import")} onClose={onBack}>{error ? <><ErrorText error={error} /><div className="row"><button type="button" onClick={onBack}>{t("Choose another file")}</button></div></> : <Loading what={t("Reading")} />}</PanelCard>;
+  return <PanelCard title={t("Import {0}", file.name)} label={t("Import")} onClose={onBack}>{error ? <><ErrorText error={error} /><div className="row"><button type="button" onClick={onBack}>{t("Select another file")}</button></div></> : <Loading what={t("Reading")} />}</PanelCard>;
 }
 
 // ---------- a list ----------
@@ -201,8 +201,8 @@ function ImportList({ file, list, into, onBack, onSaved }: List & { file: File; 
       error={preview.error ?? save.error} onSubmit={() => save.mutate({ format: p.format, rows: taken.map((r) => ({ n: r.n, values: r.values })), community: into ? null : community || null, into, layout: p.layout, table: p.choice }, { onSuccess: (r) => onSaved(`${made(r)}.`) })}>
       <AboutTable p={p} onChoice={setTable} />
       {!into && mayShare.length > 0 && <Field label={t("Belongs to")}><select value={community} onChange={(e) => setCommunity(e.target.value)}><option value="">{t("Only me")}</option>{mayShare.map((c) => <option key={c.id} value={c.id}>{t("Me, shared with {0}", c.name)}</option>)}</select></Field>}
-      <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["there", t("Already here"), count("there")], ["problem", t("Can't be read"), count("problem")]]} />
-      {count("there") > 0 && <p className="muted small">{t("What is here already is left out. An import adds rows; it never changes any.")}</p>}
+      <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["there", t("Already exists"), count("there")], ["problem", t("Not readable"), count("problem")]]} />
+      {count("there") > 0 && <p className="muted small">{t("Existing records are skipped. An import only adds records and does not change existing ones.")}</p>}
       <ul className="lines rows">
         {shown.map((r) => {
           const title = r.values[first.key] !== undefined ? shownValue(first, r.values[first.key]) : t("Row {0}", r.n);
@@ -212,7 +212,7 @@ function ImportList({ file, list, into, onBack, onSaved }: List & { file: File; 
               <span className="what"><b>{title}</b>
                 <span className="muted small">{rest.filter((f) => r.values[f.key] !== undefined).map((f) => shownValue(f, r.values[f.key])).join(" · ")}</span>
                 {r.problem && <span className="small error">{tx("Row {0}: {1}", r.n, told(r.problem))}</span>}{!r.problem && r.hint && <span className="small warn">{told(r.hint)}</span>}</span>
-              {r.status === "there" && <span className="chip">{t("Already here")}</span>}
+              {r.status === "there" && <span className="chip">{t("Already exists")}</span>}
             </li>
           );
         })}
@@ -269,12 +269,12 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
         }),
       }, { onSuccess: (r) => onSaved(`${made(r)}.`) })}>
       <div className="fields">
-        <Field label={p.fields ? t("Into account, where the file names none") : t("Into account")} wide><select value={p.account} onChange={(e) => read({ account: e.target.value, sure: true })}>{writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-        {(p.statements?.length ?? 0) > 1 && <Field label={t("Which account of the file")} wide><select value={p.statement ?? ""} onChange={(e) => read({ statement: e.target.value })}>{p.statements!.map((s) => <option key={s.account} value={s.account}>{s.account || t("Without a number")} ({s.rows})</option>)}</select></Field>}
+        <Field label={p.fields ? t("Target account when the file does not specify one") : t("Target account")} wide><select value={p.account} onChange={(e) => read({ account: e.target.value, sure: true })}>{writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+        {(p.statements?.length ?? 0) > 1 && <Field label={t("Account in the file")} wide><select value={p.statement ?? ""} onChange={(e) => read({ statement: e.target.value })}>{p.statements!.map((s) => <option key={s.account} value={s.account}>{s.account || t("Without a number")} ({s.rows})</option>)}</select></Field>}
       </div>
       <AboutTable p={p} onChoice={(table) => read({ table })} />
-      <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["check", t("To check"), count("check")], ["same", t("Same as an entry"), count("same")], ["there", t("Imported before"), count("there")], ["deleted", t("Deleted here"), count("deleted")], ["problem", t("Left out"), count("problem")]]} />
-      {undecided > 0 && <p className="warn small">{undecided === 1 ? t("One row looks like an entry you have. It is left out until you decide.") : t("{0} rows look like entries you have. They are left out until you decide.", undecided)}</p>}
+      <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["check", t("To review"), count("check")], ["same", t("Matches an entry"), count("same")], ["there", t("Previously imported"), count("there")], ["deleted", t("Previously deleted"), count("deleted")], ["problem", t("Skipped"), count("problem")]]} />
+      {undecided > 0 && <p className="warn small">{undecided === 1 ? t("One row matches an existing entry. It is skipped until you decide.") : t("{0} rows match existing entries. They are skipped until you decide.", undecided)}</p>}
       <ul className="lines rows">
         {shown.map((r) => {
           const e = edits[r.n] ?? {};
@@ -290,17 +290,17 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
                 <b>{name || r.note || "—"}</b>
                 <span className="muted small">{[r.status !== "problem" || r.minor ? date(r.on) : null, name ? r.note : null, p.fields && r.account !== p.account ? writable.find((a) => a.id === r.account)?.name : null].filter(Boolean).join(" · ")}</span>
                 {free && <span className="small">{other ? t(r.minor < 0 ? "Transfer to {0}" : "Transfer from {0}", writable.find((a) => a.id === other)?.name) : categories.data?.find((c) => c.id === category)?.name ?? <span className="muted">{t("No category")}</span>}</span>}
-                {r.status === "same" && <span className="small">{tx("You have {0} of {1} with this amount.", r.entryName ?? t("an entry"), date(r.entryOn))}</span>}
-                {r.status === "other-side" && <span className="small">{tx("On {0} there is {1} of {2}: together a transfer.", r.entryAccount, r.entryName ?? t("an entry"), date(r.entryOn))}</span>}
-                {r.status === "deleted" && <span className="small warn">{t("You imported and deleted it before.")}</span>}
+                {r.status === "same" && <span className="small">{tx("Existing entry with this amount: {0} of {1}.", r.entryName ?? t("an entry"), date(r.entryOn))}</span>}
+                {r.status === "other-side" && <span className="small">{tx("{0} contains {1} of {2}. Together, they form a transfer.", r.entryAccount, r.entryName ?? t("an entry"), date(r.entryOn))}</span>}
+                {r.status === "deleted" && <span className="small warn">{t("Previously imported and deleted.")}</span>}
                 {r.problem && <span className="small error">{p.fields ? t("Row {0}: ", r.n) : ""}{told(r.problem)}</span>}{!r.problem && r.hint && <span className="small warn">{told(r.hint)}</span>}
               </span>
               <span className="num total"><b className={r.minor > 0 ? "pos" : undefined}>{r.status === "problem" && !r.minor ? "" : money(r.minor, currency(r.account))}</b></span>
-              {r.status === "there" && <span className="chip">{t("Imported before")}</span>}
+              {r.status === "there" && <span className="chip">{t("Previously imported")}</span>}
               {(r.status === "same" || r.status === "other-side") && (
-                <select className="answer" aria-label={t("What to do with {0}", label)} value={doing(r)} onChange={(x) => change(r.n, { doing: x.target.value as Doing })}>
-                  {r.status === "same" ? <option value="link">{t("It is the same")}</option> : <option value="join">{t("Make it one transfer")}</option>}
-                  <option value="new">{t("Add as a new entry")}</option><option value="out">{r.clear ? t("Leave out") : t("Decide later")}</option>
+                <select className="answer" aria-label={t("Action for {0}", label)} value={doing(r)} onChange={(x) => change(r.n, { doing: x.target.value as Doing })}>
+                  {r.status === "same" ? <option value="link">{t("Same entry")}</option> : <option value="join">{t("Combine into a transfer")}</option>}
+                  <option value="new">{t("Add as a new entry")}</option><option value="out">{r.clear ? t("Skip") : t("Decide later")}</option>
                 </select>
               )}
               {free && doing(r) === "new" && <button type="button" className="icon" aria-expanded={open === r.n} aria-label={t("Edit {0}", label)} title={t("Edit")} onClick={() => setOpen(open === r.n ? null : r.n)}><Icon name="edit" size={18} /></button>}
@@ -319,9 +319,9 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
         })}
       </ul>
       <Pager pages={pages} of={t("rows in the file")} />
-      {p.balance && after !== null && (after === 0 ? <p className="ok small"><Icon name="check" size={16} />{" "}{tx("After this, {app} has what the bank says on {0}: {1}.", date(p.balance.on), money(p.balance.statementMinor, account!.currency))}</p>
-        : <p className="warn small">{t(after > 0 ? "On {0} the bank says {1}. {app} will have {2}, {3} more. An entry can be missing or wrong, or the opening balance." : "On {0} the bank says {1}. {app} will have {2}, {3} less. An entry can be missing or wrong, or the opening balance.", date(p.balance.on), money(p.balance.statementMinor, account!.currency), money(p.balance.statementMinor + after, account!.currency), money(Math.abs(after), account!.currency))}</p>)}
-      {shared.length > 0 && <Field label={t("Others on {0} see", shared.map((a) => a.name).join(" and "))}><select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="">{t("As the account says")}</option><option value="account">{t("Everything")}</option><option value="amount_only">{t("Only the amount")}</option></select></Field>}
+      {p.balance && after !== null && (after === 0 ? <p className="ok small"><Icon name="check" size={16} />{" "}{tx("After the import, the balance in {app} matches the bank balance on {0}: {1}.", date(p.balance.on), money(p.balance.statementMinor, account!.currency))}</p>
+        : <p className="warn small">{t(after > 0 ? "Bank balance on {0}: {1}. Balance in {app} after the import: {2}, which is {3} higher. An entry or the opening balance may be missing or incorrect." : "Bank balance on {0}: {1}. Balance in {app} after the import: {2}, which is {3} lower. An entry or the opening balance may be missing or incorrect.", date(p.balance.on), money(p.balance.statementMinor, account!.currency), money(p.balance.statementMinor + after, account!.currency), money(Math.abs(after), account!.currency))}</p>)}
+      {shared.length > 0 && <Field label={t("Visible to others on {0}", shared.map((a) => a.name).join(" and "))}><select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="">{t("As set for the account")}</option><option value="account">{t("Everything")}</option><option value="amount_only">{t("Amount only")}</option></select></Field>}
     </PanelForm>
   );
 }

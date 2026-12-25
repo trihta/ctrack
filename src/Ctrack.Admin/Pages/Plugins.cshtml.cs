@@ -30,9 +30,9 @@ public class PluginsModel(AdminData data, DockerClient docker) : PageModel
         if (ask == "install" && !row.Installed && row.Container is not null || ask == "uninstall" && row.Installed) Ask = (ask, row);
         Said = done switch
         {
-            "install" => $"{row.Plugin.Name.En} is installed. People switch it on for themselves under Settings, Plugins.",
-            "off" => $"{row.Plugin.Name.En} is switched off. Nobody can use it until you switch it on again; nothing was deleted.",
-            "on" => $"{row.Plugin.Name.En} is switched on again.",
+            "install" => $"{row.Plugin.Name.En} is installed. Users can turn it on under Settings › Plugins.",
+            "off" => $"{row.Plugin.Name.En} is turned off and not available to users until it is turned on again. No data was deleted.",
+            "on" => $"{row.Plugin.Name.En} is turned on.",
             "uninstall" => $"{row.Plugin.Name.En} was uninstalled.",
             _ => null,
         };
@@ -92,9 +92,9 @@ public class PluginsModel(AdminData data, DockerClient docker) : PageModel
     {
         { State: "on", Container: null } => ("installed, but its container is missing", "warn"),
         { State: "on", Container.State: "running" } => ("on", "ok"),
-        { State: "on" } => ("on, but it doesn't run", "warn"),
-        { State: "off" } => ("switched off", "muted"),
-        { State: "removed" } => ("not installed, its data was kept", "muted"),
+        { State: "on" } => ("on, but not running", "warn"),
+        { State: "off" } => ("turned off", "muted"),
+        { State: "removed" } => ("not installed, data kept", "muted"),
         _ => ("not installed", "muted"),
     };
 }

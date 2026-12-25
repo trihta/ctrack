@@ -91,7 +91,7 @@ test("cost centres: a part of one payment and all of another, with the money lef
       await entry.getByLabel("Cost centre 1").selectOption({ label: "Household" });
       await entry.getByLabel("Amount 1").fill("90,00");
       await entry.getByRole("button", { name: "Save" }).click();
-      await expect(entry.getByRole("alert")).toContainText("more than the amount");
+      await expect(entry.getByRole("alert")).toContainText("exceed the amount");
       await entry.getByLabel("Amount 1").fill(part);
     }
     await entry.getByRole("button", { name: "Save" }).click();
@@ -103,7 +103,7 @@ test("cost centres: a part of one payment and all of another, with the money lef
   await page.goto(address);
   await page.getByRole("button", { name: "Add payments" }).click();
   await page.getByRole("checkbox", { name: /Power company/ }).check();
-  await page.getByRole("button", { name: /^Count .* here$/ }).click();
+  await page.getByRole("button", { name: /^Assign / }).click();
   await expect(page.getByRole("row", { name: /Power company/ })).toBeVisible();
   await expect(page.locator(".stats > div").first()).toContainText(/50[.,]00/); // 30 of the 50, and 20
   await shot(page, "cost-centre");
@@ -151,7 +151,7 @@ test("consumables and shopping list", async ({ page }) => {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Weekend" })).toBeVisible();
   for (const [what, qty] of [["Lemons", "6"], ["Bread", ""], ["Charcoal", "2,5"]]) {
-    await page.getByLabel("What to buy").fill(what);
+    await page.getByLabel("Item", { exact: true }).fill(what);
     await page.getByLabel("Quantity", { exact: true }).fill(qty);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.locator(".lines li", { hasText: what })).toBeVisible();
@@ -196,7 +196,7 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await asset.getByRole("button", { name: "Save" }).click();
   await expect(asset).toHaveCount(0);
   await page.getByRole("cell", { name: /Apartment/ }).click();
-  await expect(page.getByRole("heading", { name: "Attached costs" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Assigned costs" })).toBeVisible();
   await shot(page, "inventory");
 
   await page.goto("/communities");
@@ -205,24 +205,24 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Open Home" }).click();
   await expect(page.getByRole("heading", { name: /^Home/ })).toBeVisible();
-  await page.getByRole("button", { name: "Invite someone" }).click();
-  await page.getByRole("form", { name: "Invite someone" }).getByLabel("Email").fill("dave@example.test");
+  await page.getByRole("button", { name: "Invite a member" }).click();
+  await page.getByRole("form", { name: "Invite a member" }).getByLabel("Email").fill("dave@example.test");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(page.getByText(/Waiting: dave@example.test/)).toBeVisible();
+  await expect(page.getByText(/Pending: dave@example.test/)).toBeVisible();
   await shot(page, "communities");
 
   // Give the apartment to the community; it then belongs to Home.
   page.once("dialog", (d) => d.accept());
   await page.goto("/inventory");
   await page.getByRole("cell", { name: /Apartment/ }).click();
-  await page.getByLabel("Give to a community").selectOption({ label: "Home" });
+  await page.getByLabel("Transfer to a community").selectOption({ label: "Home" });
   await expect(page.getByText("Belongs to: Home")).toBeVisible();
   await page.goto("/communities");
   await page.getByRole("link", { name: "Open Home" }).click();
   await expect(page.getByRole("row", { name: "Assets 1 0" })).toBeVisible();
   await page.getByRole("button", { name: "Delete Home" }).click();
   await expect(page.getByText("1 asset", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Delete for good" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
   await shot(page, "community-owned");
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Open Home" })).toContainText(/owner.*1 member.*Accounts0/);
@@ -236,7 +236,7 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await expect(page.getByRole("heading", { name: "Agent - OCR" })).toBeVisible();
   await page.getByRole("button", { name: "New agent" }).click();
   await page.getByLabel("Name for this computer").fill("Home PC");
-  await page.getByRole("button", { name: "Get pairing code" }).click();
+  await page.getByRole("button", { name: "Create pairing code" }).click();
   await expect(page.locator("pre.cmd")).toContainText("ctrack-agent pair");
   await shot(page, "agents");
 });
@@ -261,7 +261,7 @@ test("a receipt with an older date is flagged and can be found in the ledger", a
 
   await page.goto("/receipts");
   await page.getByRole("cell", { name: "Old shop" }).click();
-  await expect(page.getByText(/days ago, so the entry goes into/)).toBeVisible();
+  await expect(page.getByText(/days in the past; the entry will be recorded in/)).toBeVisible();
   await page.getByLabel("Pay from account").selectOption(account);
   await page.getByRole("button", { name: "Add to ledger" }).click();
   await page.getByRole("link", { name: /Show in ledger/ }).click();
@@ -370,7 +370,7 @@ test("the plus button on a phone scans one receipt from any page", async ({ page
   await shot(page, "plus-menu");
   await page.getByRole("link", { name: "Scan receipt or bill" }).click();
   // No camera on this machine: the phone's own camera app or a file does it (scan.spec.ts has the live camera).
-  await page.getByLabel("Take a photo").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
+  await page.getByLabel("Use the camera app").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
   // It is sent and opened for review at once.
   await expect(page).toHaveURL(/\/receipts$/);
   await expect(page.getByAltText("Receipt photo")).toBeVisible();
@@ -411,7 +411,7 @@ test("a payment slip is read from its QR code: to pay, then paid; a duplicate is
   await page.goto("/receipts");
   await page.getByLabel("Add files").setInputFiles("e2e/fixtures/upn.png");
   await expect(page.getByText("1 payment slip found.")).toBeVisible();
-  await page.getByRole("link", { name: "Review it" }).click();
+  await page.getByRole("link", { name: "Review", exact: true }).click();
   const slip = page.getByRole("form", { name: "Payment slip" });
   await expect(slip.getByLabel("To", { exact: true })).toHaveValue("Elektro Žarek d.o.o.");
   await expect(slip.getByLabel("Amount")).toHaveValue(/^86[.,]42$/);
@@ -428,7 +428,7 @@ test("a payment slip is read from its QR code: to pay, then paid; a duplicate is
   // The same slip again.
   await page.goto("/receipts");
   await page.getByLabel("Add files").setInputFiles("e2e/fixtures/upn.png");
-  await page.getByRole("link", { name: "Review it" }).click();
+  await page.getByRole("link", { name: "Review", exact: true }).click();
   await slip.getByRole("button", { name: "Add to planned" }).click();
   await expect(slip.getByText("This bill is already in Planned.")).toBeVisible();
   await expect(slip.getByRole("button", { name: "Add anyway" })).toBeVisible();
@@ -491,12 +491,12 @@ test("ledger: several accounts at once; a transfer between them is neither in no
 
   await page.goto(`/ledger?account=${card}`);
   await expect(page.getByRole("heading", { name: "Card" })).toBeVisible();
-  await expect(stat("Out during the month")).toContainText(/42[.,]34/); // 12,34 spent and 30,00 moved away
+  await expect(stat("Outgoing this month")).toContainText(/42[.,]34/); // 12,34 spent and 30,00 moved away
   await page.getByLabel("Account", { exact: true }).click();
   await page.getByLabel("Savings", { exact: true }).check();
   await expect(page.getByRole("heading", { name: "2 accounts" })).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(2); // the transfer once
-  await expect(stat("Out during the month")).toContainText(/12[.,]34/);
+  await expect(stat("Outgoing this month")).toContainText(/12[.,]34/);
   await expect(stat("Balance at month end")).toContainText(/137[.,]66/);
 
   await page.getByLabel("All accounts").check();
@@ -530,7 +530,7 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await page.locator(".head").getByRole("button", { name: "New entry" }).click();
   const form = page.getByRole("form", { name: "New entry" });
   await expect(form.getByLabel("From account").locator("option:checked")).toHaveText("Wallet");
-  await expect(form.getByLabel("Who sees the details")).toHaveValue("amount_only");
+  await expect(form.getByLabel("Visibility of details")).toHaveValue("amount_only");
   await page.goto("/accounts");
   await page.getByRole("button", { name: "New account" }).click();
   await expect(page.getByLabel("Currency")).toHaveValue("USD");
@@ -544,7 +544,7 @@ test("lists are filled from suggestions; location types are the user's own", asy
   await fill.getByRole("button", { name: "Slovenščina" }).click();
   await fill.getByLabel("Živila", { exact: true }).check();
   await fill.getByLabel("Prihodki", { exact: true }).check(); // the whole group
-  await fill.getByLabel(/paste your own/).fill("Robot\nrobot\n\nživila\n");
+  await fill.getByLabel(/enter your own/).fill("Robot\nrobot\n\nživila\n");
   await shot(page, "suggestions");
   await fill.getByRole("button", { name: "Add 7" }).click(); // Živila, five incomes, Robot once
   await expect(fill).toHaveCount(0);
@@ -585,7 +585,7 @@ test("being signed out in the middle of a form loses nothing", async ({ page }) 
   await form.getByLabel("Name").fill("Typed before");
   await page.route(/\/api\/(me|categories)/, (r) => r.fulfill({ status: 401, body: "" }));
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("You were signed out.")).toBeVisible();
+  await expect(page.getByText("Your session has ended.")).toBeVisible();
   await expect(form).toBeHidden();
   await shot(page, "signed-out");
   await page.unroute(/\/api\/(me|categories)/); // signed in again in another tab
@@ -711,12 +711,12 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(page.getByRole("heading", { name: /^Kitchen/ })).toBeVisible();
 
   const add = page.getByRole("form", { name: "Add to General" });
-  await add.getByLabel("What is needed").fill("Tiles");
+  await add.getByLabel("Description").fill("Tiles");
   await add.getByLabel("Quantity").fill("2,5");
-  await add.getByLabel("Price each").fill("40");
+  await add.getByLabel("Unit price").fill("40");
   await add.getByRole("button", { name: "Add" }).click();
   await expect(page.locator(".lines li", { hasText: "Tiles" })).toContainText(/100[.,]00/);
-  await add.getByLabel("What is needed").fill("Windows");
+  await add.getByLabel("Description").fill("Windows");
   await add.getByRole("button", { name: "Add" }).click();
   await expect(page.getByText("One line has no price yet")).toBeVisible();
 
@@ -727,8 +727,8 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   for (const [name, price, note] of [["Local maker", "1500", "Fitting included"], ["Big store", "900", ""]] as const) {
     await offers.getByRole("button", { name: "Add offer" }).click();
     const offer = page.getByRole("form", { name: "New offer for Windows" });
-    await offer.getByLabel("Who or what").fill(name);
-    await offer.getByLabel(/^Price each/).fill(price);
+    await offer.getByLabel("Supplier or product").fill(name);
+    await offer.getByLabel(/^Unit price/).fill(price);
     await offer.getByLabel("Note").fill(note);
     await offer.getByRole("button", { name: "Save" }).click();
     await expect(offer).toHaveCount(0);
@@ -737,12 +737,12 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await shot(page, "project-offers");
   const stat = (name: string) => page.locator(".stats > div", { hasText: name });
   await expect(stat("Estimate")).toContainText(/1[.,]?600[.,]00/);
-  await page.getByText("More figures").click();
-  await expect(page.locator(".totals span", { hasText: "Cheapest offers" })).toContainText(/1[.,]?000[.,]00/);
-  await expect(stat("Expected in the end")).toContainText(/1[.,]?760[.,]00/);
-  await offers.getByLabel("Choose Big store").check();
+  await page.getByText("More details").click();
+  await expect(page.locator(".totals span", { hasText: "Lowest offers" })).toContainText(/1[.,]?000[.,]00/);
+  await expect(stat("Expected total")).toContainText(/1[.,]?760[.,]00/);
+  await offers.getByLabel("Select Big store").check();
   await expect(stat("Estimate")).toContainText(/1[.,]?000[.,]00/);
-  await expect(stat("Left")).toContainText(/3[.,]?900[.,]00/);
+  await expect(stat("Remaining")).toContainText(/3[.,]?900[.,]00/);
   await page.getByRole("button", { name: "Windows: Idea. Change" }).click();
   await page.getByRole("group", { name: "State of Windows" }).getByRole("button", { name: "Decided" }).click();
   await expect(stat("Committed")).toContainText(/900[.,]00/);
@@ -771,7 +771,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(page.locator(".lines li", { hasText: "Windows" })).toContainText(/Paid .*400[.,]00/);
 
   // On a purchase list; ticked there, bought here.
-  await page.getByRole("button", { name: "Put Tiles on a purchase list" }).click();
+  await page.getByRole("button", { name: "Add Tiles to a purchase list" }).click();
   await expect(page.getByText("On list: General")).toBeVisible();
   await page.goto("/shopping");
   await page.getByLabel("Bought Tiles").check();
@@ -783,7 +783,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await entry.getByLabel("Amount").fill("95");
   await entry.getByLabel("Paid to").fill("Tile shop");
   await entry.getByLabel("Project", { exact: true }).selectOption({ label: "Kitchen" });
-  await entry.getByLabel("For which line").selectOption({ label: "Tiles" });
+  await entry.getByLabel("Project line").selectOption({ label: "Tiles" });
   await entry.getByRole("button", { name: "Save" }).click();
   await expect(entry).toHaveCount(0);
   await page.goto("/projects");
@@ -792,13 +792,13 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await expect(stat("Committed")).toContainText(/495[.,]00\D*paid so far/);
   await expect(page.getByRole("row", { name: /Tile shop/ })).toBeVisible();
   // Tiles are bought for 95 instead of 100; windows are still expected at 900.
-  await page.getByText("More figures").click();
+  await page.getByText("More details").click();
   await expect(page.locator(".totals span", { hasText: "Expected without reserve" })).toContainText(/995[.,]00/);
   await shot(page, "project-spending");
 
   // Bought, straight from the line: in the ledger, in the project and marked in one step.
-  await add.getByLabel("What is needed").fill("Paint");
-  await add.getByLabel("Price each").fill("30");
+  await add.getByLabel("Description").fill("Paint");
+  await add.getByLabel("Unit price").fill("30");
   await add.getByRole("button", { name: "Add" }).click();
   await page.getByRole("button", { name: "Bought Paint" }).click();
   const buy = page.getByRole("form", { name: "Bought Paint" });
@@ -814,7 +814,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   await page.evaluate(async (account) => { await fetch("/api/entries", { method: "POST", headers: { "Content-Type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ accountId: account, kind: "expense", occurredOn: new Date().toISOString().slice(0, 10), amountMinor: 1200, payee: "Brush shop" }) }); }, card);
   await page.getByRole("button", { name: "Other spending" }).click();
   const other = page.getByRole("form", { name: "Other spending" });
-  await other.getByRole("button", { name: "It is already in the ledger" }).click();
+  await other.getByRole("button", { name: "Select an existing entry" }).click();
   await other.getByLabel(/Brush shop/).check();
   await other.getByRole("button", { name: "Use this entry" }).click();
   await expect(other).toHaveCount(0);
@@ -823,7 +823,7 @@ test("projects: estimate with sections and offers; the chosen offer decides the 
   // Finished: nothing can be changed until it is opened again.
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Finish" }).click();
-  await expect(page.getByRole("button", { name: "Open again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
   await expect(add).toHaveCount(0);
   await page.goto("/projects");
   await expect(page.getByRole("link", { name: "Open Kitchen" })).toContainText("Finished");
@@ -842,12 +842,12 @@ test("export and import: a bank statement once, a list there and back", async ({
   const choose = async (name: string, text: string) => side.locator("input[type=file]").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
   await page.getByRole("button", { name: "Export / Import" }).click();
   await choose("statement.xml", statement);
-  await expect(side.getByText("After this, cTrack has what the bank says")).toBeVisible();
+  await expect(side.getByText("After the import, the balance in cTrack matches")).toBeVisible();
   await shot(page, "import-bank");
   await side.getByRole("button", { name: "Import 1 entry" }).click();
   await expect(side.getByText("1 added.")).toBeVisible();
   await choose("statement.xml", statement);
-  await expect(side.locator(".chip", { hasText: "Imported before" })).toBeVisible();
+  await expect(side.locator(".chip", { hasText: "Previously imported" })).toBeVisible();
   await expect(side.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   await side.getByRole("button", { name: "Cancel" }).click();
   const downloaded = page.waitForEvent("download");
@@ -893,8 +893,8 @@ test("calendar: a planned cost shows up, and other calendars can read it", async
   await expect(page.getByText("Chimney sweep").filter({ visible: true }).first()).toBeVisible();
   await shot(page, "calendar");
 
-  await page.getByRole("button", { name: "Show on my phone" }).click();
-  await page.getByRole("button", { name: "Get the address" }).click();
+  await page.getByRole("button", { name: "Add to phone calendar" }).click();
+  await page.getByRole("button", { name: "Create address" }).click();
   const address = await page.getByLabel("Address").inputValue();
   const outside = await playwright.request.newContext({ baseURL });
   const feed = await outside.get(new URL(address).pathname);
@@ -907,16 +907,16 @@ test("plugins: switched on, its page is drawn, and its dates are in the calendar
   await signIn(page, "vticnik");
   await page.goto("/settings/plugins");
   const card = page.getByRole("group", { name: "Example" });
-  await card.getByRole("button", { name: "Switch on" }).click();
+  await card.getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByText("Show dates in your calendar")).toBeVisible();
-  await page.getByRole("form", { name: "Example" }).getByRole("button", { name: "Switch on" }).click();
+  await page.getByRole("form", { name: "Example" }).getByRole("button", { name: "Turn on" }).click();
   await card.getByRole("link", { name: "Open" }).click();
-  await page.getByRole("button", { name: "New thing" }).click();
-  const form = page.getByRole("form", { name: "Thing" });
+  await page.getByRole("button", { name: "New item" }).click();
+  const form = page.getByRole("form", { name: "Item" });
   await form.getByLabel("Name").fill("Swimming course");
   await form.getByLabel("Cost").fill("12,50");
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved. It is in your calendar too.")).toBeVisible();
+  await expect(page.getByText("Saved and added to your calendar.")).toBeVisible();
   await expect(page.getByRole("cell", { name: /Swimming course/ })).toBeVisible();
   await expect(page.getByText(/12[.,]50/).first()).toBeVisible();
   await shot(page, "plugin");

@@ -138,7 +138,7 @@ public static partial class Check
         if (a.Sources is { Count: > 0 } && !p.May.Contains("add:entries")) return "sources without the right to enter payments";
         if (a.Sources?.Count > 200 || a.Sources?.Any(s => Bad(s.Ref, 300) || Bad(s.Name, 200) || Long(s.Number, 60) || s.Currency is not (null or { Length: 3 })) == true) return "a source";
         if (a.Page is not null) return "a page where a deed was asked for";
-        if (a.Go is not null && !MayLink(p, a.Go)) return "a way to somewhere it doesn't name";
+        if (a.Go is not null && !MayLink(p, a.Go)) return "a way to somewhere it does not name";
         if (a.Problem is not null && (a.Put is { Count: > 0 } || a.Delete is { Count: > 0 })) return "a problem and a change";
         var kinds = p.Pages.SelectMany(x => x.Kinds).ToHashSet();
         if (a.Put?.Count > MostPut || a.Delete?.Count > MostPut) return "too many records at once";
@@ -151,7 +151,7 @@ public static partial class Check
             {
                 if (!p.May.Contains("add:dates")) return "a date without the right to add dates";
                 if (r.Value.EnumerateObject().Count() != 2 || !r.Value.TryGetProperty("on", out var on) || on.ValueKind != JsonValueKind.String || !DateOnly.TryParseExact(on.GetString(), "yyyy-MM-dd", out _)
-                    || !r.Value.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String || Bad(title.GetString(), 200)) return "a date that isn't one";
+                    || !r.Value.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String || Bad(title.GetString(), 200)) return "a date that is not one";
             }
             else if (!kinds.Contains(r.Kind)) return "a kind of record that no page names";
         }
@@ -162,7 +162,7 @@ public static partial class Check
     private static string? Problem(Plugin p, Answer a)
     {
         if (!p.May.Contains("add:entries")) return "payments without the right to enter them";
-        if (a.Trouble is not null) return Troubles.Contains(a.Trouble) && a.Lines is null ? null : "a trouble that isn't one";
+        if (a.Trouble is not null) return Troubles.Contains(a.Trouble) && a.Lines is null ? null : "a trouble that is not one";
         if (a.Lines is not { Count: <= MostLines } lines) return "no lines, or too many";
         if (lines.Any(l => Bad(l.Id, 300) || l.Minor is <= 0 or > 100_000_000_000_000 || l.Currency.Length != 3 || l.On.Year is < 1990 or > 2200 || Long(l.Name, 300) || Long(l.Iban, 34) || Long(l.Text, 2000)
             || new[] { l.Id, l.Name, l.Iban, l.Text }.Any(x => x?.Contains('\0') == true))) return "a line";
@@ -212,7 +212,7 @@ public static partial class Check
                 "steps" => b.Steps is { Count: >= 1 and <= 20 } s && s.All(x => x.Count > 0),
                 _ => false,
             };
-            if (!ok) return "a part it can't draw";
+            if (!ok) return "a part it cannot draw";
             foreach (var step in b.Steps ?? []) if (Problem(p, step, forms, depth + 1) is { } inside) return inside;
         }
         return null;

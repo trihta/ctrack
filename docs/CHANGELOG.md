@@ -1,12 +1,13 @@
 # Changelog
 
 ## Unreleased
+- The wording of the whole app, the admin console and the bank plugin has been revised in English and Slovenian: neutral, consistent terms. Several buttons have new names, e.g. "Update now", "Disconnect", "Create code". Messages about signing in are now translated into Slovenian.
 - Cost centres (Finance > Cost centres): what something costs, such as the household or the car, whoever paid and from whichever account. By month, by category and by who paid. Choose it on an entry or a receipt, split a receipt among several, or add many payments at once. No money moves.
 - Bank, the first real plugin: reads your bank accounts through Enable Banking twice a day and enters what is booked. Each real account is bound to one here, the bank's balance stands beside it, and what you entered yourself is recognised. You choose where the key to your bank is: on your own computer with the small program Agent - Bank, so that nobody else can ever get at it, or in a closed container on the server, which also reads while your computer is off.
 - Bank: a payment that cannot be matched with certainty, or that is in another currency, waits under Payments to review until you decide. The bank's balance is compared for the day it belongs to. Remove my data states whether the approval at the bank has ended.
 - Settings > Plugins > Remove my data: deletes everything of yours in a plugin. Switching off is only a pause.
 - Plugins: the admin installs, switches off and uninstalls them in the console, and each person switches on what they want under Settings > Plugins, after seeing what it may do. Their pages look like the rest of cTrack, and what they keep is in backups.
-- Calendar (Overview > Calendar): planned costs and instalments, documents that end or need notice, warranties, best-before dates and projects, by month. "Show on my phone" gives an address that Google Calendar, an iPhone or Outlook reads by itself; what it shows is chosen, amounts only when wanted.
+- Calendar (Overview > Calendar): planned costs and instalments, documents that end or need notice, warranties, best-before dates and projects, by month. "Add to phone calendar" gives an address that Google Calendar, an iPhone or Outlook reads by itself; what it shows is chosen, amounts only when wanted.
 - Profile > Delete my account: deletes what you own and your sign-in. Communities with other people in them are passed on or deleted first.
 - The app speaks Slovenian. The admin sets the language for everyone (System defaults), also as the only one; otherwise each person chooses under Settings > Default settings. Until then it stays English.
 - Profile > Reset my data: deletes everything you own, so that you can start again. It shows first what goes and what stays.
@@ -14,7 +15,7 @@
 - On a phone you choose the four buttons beside the green + yourself, for example Purchase lists: menu at the top right > Change the bottom bar, or Settings > UI customization. Everybody has their own.
 - **Everybody signs in once more after this update.**
 - Sign in with an address and a password, if your server offers it. Add a second factor with codes from an app, and keep the recovery codes: they also help with a forgotten password.
-- Profile › How I sign in: connect Google, Microsoft or another way to the same account, change the password. *Where I am signed in* shows your devices and signs them out.
+- Profile › Sign-in methods: connect Google, Microsoft or another way to the same account, change the password. *Active sessions* shows your devices and signs them out.
 - Communities: invite somebody with a link that you send yourself, also when they sign in with a password. It works once and can be withdrawn.
 - **If you run a server:** admin console › Sign-in: switch Google, Microsoft, any OpenID Connect provider and passwords on or off, choose who may join, invite people. What is in `.env` goes on working. The release makes three new keys in `.env`: copy them into your password manager. They are in the encrypted backups too.
 - **If you run a server:** `docker compose run --rm migrator reset-password <address>` makes a link for somebody who has lost everything.
@@ -24,7 +25,7 @@
 - A program that is too old for the server says so. Receipts wait until it is replaced, nothing is lost. What is out there now keeps working.
 - Backups say which server they need, so that a copy isn't put back into one that is too old for it.
 - **If you run a server:** admin console › Versions shows the server's build, the database, and how many computers run which build of the agents. Going back to an earlier release takes its number, like 101. Publishing an agent is ticking a box; the number comes by itself (docs/versions.md).
-- Projects: Committed shows what is decided or bought, and below it what is paid so far. A bar shows how much of the budget that is and what is expected in the end: green, yellow when it gets close, red when it is over. Other figures are under More figures.
+- Projects: Committed shows what is decided or bought, and below it what is paid so far. A bar shows how much of the budget that is and what is expected in the end: green, yellow when it gets close, red when it is over. Other figures are under More details.
 - Projects: every line has its buttons. To list puts it on your purchase list with one click. Bought enters it in the ledger, counts it in the project and marks it, in one step; or it takes an entry you have already, or only marks it.
 - Projects: the arrow before a line opens its offers right there, with price, difference to the cheapest, a note and files. Files can be attached to lines, too.
 - **If you run a server:** a release makes the key for documents by itself, and switches on the nightly backup once its settings are there. The key is part of every backup, encrypted with your recovery key.
@@ -50,7 +51,7 @@
 - Income can be marked as a refund. It then lowers the spending of its category instead of counting as income.
 - Loan payments are shown beside the planned expenses on the Overview, not among them.
 - A new loan asks how much you owe. A loan that is shown as money you have can be turned around with one button, under Accounts.
-- Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase" on an attached cost says which bill was the purchase.
+- Assets: what you bought counts once, also when its bill is attached. A refund lowers the costs, and one bill on several parts of an asset counts once. "This is the purchase payment" on an attached cost says which bill was the purchase.
 - Receipts: say once that a piece is 250 g or 1 l, and stock and price per kilogram are right from then on. A discount lowers the price of the item above it and no longer stops the receipt. 1.5% milk is not taken for 3.5% any more.
 - Deleting an entry also deletes the stock and prices that came from its receipt. Before, a private purchase could become visible to others that way.
 - Amounts can be written as 1,234.56, 1.234,56 or 1'234.56. An amount that can't be read is said, never saved as zero. "1.234" is asked about, because it can mean two things.

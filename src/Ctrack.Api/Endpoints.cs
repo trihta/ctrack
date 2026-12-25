@@ -110,7 +110,7 @@ public static class Endpoints
                 await using (var known = new NpgsqlCommand("select 1 from app.currencies where code = @c and active", conn, tx))
                 {
                     known.Parameters.AddWithValue("c", currency);
-                    if (await known.ExecuteScalarAsync() is null) return Results.BadRequest("Choose a currency from the list");
+                    if (await known.ExecuteScalarAsync() is null) return Results.BadRequest("Select a currency from the list");
                 }
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.accounts (owner_id, name, kind, type, currency, parent_id, opening_minor, default_visibility,
@@ -158,7 +158,7 @@ public static class Endpoints
                 await using var find = new NpgsqlCommand("select app.find_user_by_email(@e)", conn, tx);
                 find.Parameters.AddWithValue("e", body.Email.Trim());
                 if (await find.ExecuteScalarAsync() is not Guid userId)
-                    return Results.NotFound("No cTrack user with that email. Ask them to sign in once first.");
+                    return Results.NotFound("No cTrack user has this email address. The person must sign in once before you can add them.");
 
                 await using var cmd = new NpgsqlCommand("""
                     insert into app.account_members (account_id, user_id, role) values (@a, @u, @r)
@@ -220,7 +220,7 @@ public static class Endpoints
         api.MapPost("/entries", (HttpContext ctx, Db db, NewEntry body) =>
         {
             if (!EntryKinds.All.Contains(body.Kind)) return Task.FromResult(Results.BadRequest("Unknown kind"));
-            if (body.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be above zero"));
+            if (body.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if ((body.Kind == EntryKinds.Transfer) != body.ToAccountId.HasValue)
                 return Task.FromResult(Results.BadRequest("Transfers need toAccountId; other entries must not have it"));
             if (body.Visibility is not null && !Visibility.All.Contains(body.Visibility))
@@ -278,7 +278,7 @@ public static class Endpoints
                     return await saved.ExecuteScalarAsync() switch
                     {
                         true => Results.Ok(new { id = body.Id }),
-                        false => Results.Conflict("This entry was already saved, but with other values. Reload the page and change the saved one."),
+                        false => Results.Conflict("This entry has already been saved with different values. Reload the page and edit the saved entry."),
                         _ => Results.NotFound("Account not found"),
                     };
                 }
@@ -331,11 +331,11 @@ public static class Endpoints
         }
         catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_minor_limit", StringComparison.Ordinal) == true)
         {
-            return Results.BadRequest("An amount is too large");
+            return Results.BadRequest("The amount is too large");
         }
         catch (PostgresException e) when (e.SqlState == PgErrors.CheckViolation && e.ConstraintName?.EndsWith("_length", StringComparison.Ordinal) == true)
         {
-            return Results.BadRequest("A text is too long");
+            return Results.BadRequest("The text is too long");
         }
         catch (PostgresException e) when (e.SqlState is PgErrors.ForeignKeyViolation or PgErrors.CheckViolation or PgErrors.UniqueViolation or PgErrors.InvalidParameter)
         {
@@ -345,7 +345,7 @@ public static class Endpoints
         {
             // Class 22: a value PostgreSQL can't store (NUL characters in text, numbers or dates out of range).
             // The client sent it, so it is a bad request, not a server error. The message carries no user data.
-            return Results.BadRequest("A value can't be stored: text must not contain NUL characters, and numbers and dates must be in range");
+            return Results.BadRequest("A value cannot be stored: text must not contain NUL characters, and numbers and dates must be in range");
         }
     }
 }

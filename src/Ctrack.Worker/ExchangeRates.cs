@@ -69,9 +69,9 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
             {
                 var cell = cells[i].Trim();
                 if (head[i].Length != 3 || cell is "" or "N/A") continue;
-                if (!decimal.TryParse(cell, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate) || rate <= 0) throw new InvalidDataException("A rate that isn't a number");
+                if (!decimal.TryParse(cell, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate) || rate <= 0) throw new InvalidDataException("A rate that is not a number");
                 // No currency has moved like this from one published day to the next; a shifted comma does.
-                if (last.TryGetValue(head[i], out var before) && (rate > before * 5 || rate < before / 5)) throw new InvalidDataException("A rate that can't be right");
+                if (last.TryGetValue(head[i], out var before) && (rate > before * 5 || rate < before / 5)) throw new InvalidDataException("A rate that cannot be right");
                 last[head[i]] = rate;
                 rates.Add(new DayRate(head[i], on, rate));
             }

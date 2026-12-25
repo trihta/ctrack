@@ -38,7 +38,7 @@ public class SettingsModel(AdminData data) : PageModel
         Currencies = await data.CurrenciesAsync();
         if (Currencies.All(c => c.Code != Currency) || Formats.All(f => f.Id != Locale) || Languages.All(l => l.Id != Language) || Visibility is not ("by_account" or "account" or "amount_only"))
         {
-            Error = "Choose a value from each list.";
+            Error = "Select a value from each list.";
             return Page();
         }
         try

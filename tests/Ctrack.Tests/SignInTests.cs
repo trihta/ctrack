@@ -413,7 +413,7 @@ public class SignInTests
         }
         var only = Assert.Single(answers.Distinct());
         Assert.Equal(HttpStatusCode.BadRequest, only.Item1);
-        Assert.Contains("is not right", only.Item2);
+        Assert.Contains("is incorrect", only.Item2);
         Assert.True(times.Min() > times.Max() / 5, string.Join(", ", times)); // all of them calculate; machines in CI are uneven
         // Forgotten: the same.
         async Task<string> Recover(string email) => await (await f.Browser().PostAsJsonAsync("/auth/local/recover", new { email, code = "ABCD-ABCD-ABCD-ABCD", password = "another good one 7" })).Content.ReadAsStringAsync();
@@ -882,8 +882,8 @@ public class SignInTests
             said = (await console.MethodsAsync()).Where(m => m.Kind is OidcKind && !m.Testing && m.TestedAt is not null).ToDictionary(m => m.Settings["issuer"], m => string.Join("|", m.Results.Select(r => $"{r.Ok}:{r.Text}")));
         }
         Assert.Contains("True:The provider accepts", said["https://right.example"]);
-        Assert.Contains("False:The provider doesn't accept", said["https://wrong.example"]);
-        Assert.Contains("False:The provider calls itself https://renamed.example/", said["https://renamed.example"]);
+        Assert.Contains("False:The provider does not accept", said["https://wrong.example"]);
+        Assert.Contains("False:The provider identifies itself as https://renamed.example/", said["https://renamed.example"]);
         Assert.DoesNotContain("not-this", string.Join("", said.Values));
     }
 
@@ -909,11 +909,11 @@ public class SignInTests
         await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Eve', false)");
         var (no, list) = await Run("reset-password", "claimed@example.com");
         Assert.Equal(1, no);
-        Assert.Contains("NOT confirmed", list);
+        Assert.Contains("NOT verified", list);
         await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Real', true)");
         (no, list) = await Run("reset-password", "claimed@example.com");
         Assert.Equal(1, no);
-        foreach (var part in new[] { "Eve", "Real", "NOT confirmed", "confirmed by the provider" }) Assert.Contains(part, list);
+        foreach (var part in new[] { "Eve", "Real", "NOT verified", "confirmed by the provider" }) Assert.Contains(part, list);
         Assert.DoesNotContain("/welcome#", list);
 
         var (code, said) = await Run("reset-password", "ANA@example.com");
@@ -1060,7 +1060,7 @@ public class SignInTests
         {
             var r = await SignInFactory.SignInAsync(other.Browser(), email);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
-            Assert.Contains("Yours isn't wrong", await r.Content.ReadAsStringAsync());
+            Assert.Contains("Your password is not affected", await r.Content.ReadAsStringAsync());
         }
         using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         await using var third = new SignInFactory(f.Db, new Dictionary<string, string?> { ["Auth:SignInKey"] = Convert.ToBase64String(pair.ExportPkcs8PrivateKey()) });

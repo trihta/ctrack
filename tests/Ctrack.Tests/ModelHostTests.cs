@@ -175,6 +175,6 @@ public sealed class ModelHostTests : IDisposable
         await host.ApplyAsync(null, null, CancellationToken.None);
         await host.EnsureRunningAsync(CancellationToken.None);
         Assert.True(host.IsRunning);
-        Assert.DoesNotContain("isn't running", log.ToString());
+        Assert.DoesNotContain("is not running", log.ToString());
     }
 }

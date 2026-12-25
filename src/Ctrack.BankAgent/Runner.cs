@@ -39,7 +39,7 @@ public sealed class BankClient : IDisposable
         using var response = await _http.PostAsJsonAsync("agent/plugin/pair", new { code, name, plugin = "bank" }, Web, ct);
         await WrongBuildException.ThrowIfAsync(response, Compatibility.BankAgent, paired: false, ct: ct);
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidOperationException("The pairing code is invalid or has expired.");
-        if (response.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("This server doesn't know ctrack-bank yet. It has to be updated first.");
+        if (response.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("This server does not know ctrack-bank yet. It has to be updated first.");
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Web, ct)).GetProperty("token").GetString()!;
     }
@@ -101,7 +101,7 @@ public sealed class Runner(BankClient client, BankPlugin plugin, TextWriter log)
             }
             catch (Exception e) when (e is HttpRequestException or IOException or JsonException or WrongBuildException || e is OperationCanceledException && !ct.IsCancellationRequested)
             {
-                var now = e is WrongBuildException ? e.Message : $"cTrack can't be reached now ({((e as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : e.GetType().Name)}). Trying again.";
+                var now = e is WrongBuildException ? e.Message : $"cTrack cannot be reached now ({((e as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : e.GetType().Name)}). Trying again.";
                 if (now != said) log.WriteLine(now);
                 said = now;
             }
@@ -117,7 +117,7 @@ public sealed class Runner(BankClient client, BankPlugin plugin, TextWriter log)
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.WriteLine($"A question failed: {e.GetType().Name}"); // not its text: it could hold what was being read
-            answer = q.Ask.Read is not null ? new Answer(Trouble: "failed") : new Answer(Problem: "The program on your computer couldn't do this. Its log says more.");
+            answer = q.Ask.Read is not null ? new Answer(Trouble: "failed") : new Answer(Problem: "The program on your computer could not complete the request. See its log for details.");
         }
         if (q.Ask.Read is not null) log.WriteLine(answer.Trouble is null ? "An account was read." : $"An account could not be read ({answer.Trouble}).");
         else if (q.Ask.Do is { } what && Check.Name.IsMatch(what)) log.WriteLine($"Asked: {what}{(answer.Problem is null ? "" : ", refused")}.");
