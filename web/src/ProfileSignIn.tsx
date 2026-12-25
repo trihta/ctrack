@@ -7,14 +7,14 @@ import { auth, outcome, type Factor, type MySignIn } from "./signIn";
 import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryCodes } from "./signInParts";
 import { ErrorText, Section, useAction } from "./ui";
 
-type Doing = { what: "confirm" } | { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
+type Doing = { what: "confirm"; then?: "reset" } | { what: "reset" } | { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
 const key = ["my-sign-in"];
 
 /**
  * How one signs in, the second factor, and where one is signed in. Changes only for some minutes after showing that it is oneself.
  * The rest of the profile comes along, because the forms stand in the panel beside all of it.
  */
-export function ProfileSignIn({ before, children }: { before: ReactNode; children: ReactNode }) {
+export function ProfileSignIn({ before, children, reset }: { before: ReactNode; children: ReactNode; /** The part about starting again, and its form, which needs the same proof as a new password. */ reset: { section: (open: () => void) => ReactNode; form: (close: () => void) => ReactNode } }) {
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: key, queryFn: auth.mine });
   const [params, setParams] = useSearchParams();
@@ -46,7 +46,8 @@ export function ProfileSignIn({ before, children }: { before: ReactNode; childre
     void refresh();
   };
   const panel = doing?.what === "codes" ? <PanelCard title="Recovery codes" label="Recovery codes" onClose={close}><RecoveryCodes codes={doing.codes} button="Done" inPanel onDone={() => { setDoing(null); void refresh(); }} /></PanelCard>
-    : doing?.what === "confirm" && !fresh ? <Confirm mine={d} close={close} go={(id) => go.mutate(() => auth.confirmWith(id))} done={() => { setSaid(outcome("confirmed")); setDoing(null); return refresh(); }} />
+    : doing?.what === "confirm" && !fresh ? <Confirm mine={d} close={close} go={(id) => go.mutate(() => auth.confirmWith(id))} done={async () => { await refresh(); if (doing.then) return setDoing({ what: doing.then }); setSaid(outcome("confirmed")); setDoing(null); }} />
+    : doing?.what === "reset" && fresh ? reset.form(close)
     : doing?.what === "password" && fresh ? <NewPassword mine={d} close={close} done={(codes) => { setSaid({ good: true, text: "Your password is set. Everywhere else you are signed out." }); setDoing(codes ? { what: "codes", codes } : null); return refresh(); }} />
     : doing?.what === "factor" && fresh ? (
       <PanelCard title="Set up the second factor" label="Second factor" onClose={close}>
@@ -118,6 +119,7 @@ export function ProfileSignIn({ before, children }: { before: ReactNode; childre
         <p className="muted small">You are signed out after 8 hours without using cTrack, and after 30 days in any case.</p>
       </Section>
       {children}
+      {reset.section(() => setDoing(fresh ? { what: "reset" } : { what: "confirm", then: "reset" }))}
     </Split>
   );
 }

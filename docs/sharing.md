@@ -52,3 +52,7 @@ One exception: on an account the community owns, its owner and admins see the de
 - **Couple:** community "Home" with both partners as members; joint account, pantry, shopping list and apartment shared with it; each salary account stays personal.
 - **Parent who should only look:** invite as *viewer*: sees shared balances and non-private entries, cannot change anything.
 - **Flat-share:** community with all flatmates; a "Flat costs" account that belongs to it, splits on each bill; personal accounts never shared.
+
+## Starting again (Profile > Reset my data)
+
+`app.reset_my_data()` deletes what a person owns, also what they share: accounts with all their entries (other people's too), planned costs, assets, stock, lists, documents, projects, forecasts, contacts, categories, receipt photos, imports. It asks for a recent sign-in and a typed word, and shows the numbers first (`app.my_data_counts()`). The account with its sign-in, settings and agents stays, and so do communities with what belongs to them, other people's records, and what the person entered on other people's accounts. Others keep their figures: a transfer to or from a deleted account becomes an expense or income on theirs, and records about something deleted only lose the link. A new table with an `owner_id` must be added there.

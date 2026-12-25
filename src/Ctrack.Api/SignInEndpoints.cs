@@ -16,6 +16,7 @@ public sealed record RecoverBody(string? Email, string? Code, string? Password);
 public sealed record LinkBody(string? Token);
 public sealed record AcceptLinkBody(string? Token, string? Name, string? Password, bool Replace = false);
 public sealed record ConfirmBody(string? Password, string? Code);
+public sealed record ResetDataBody(string? Confirm);
 public sealed record NewPasswordBody(string? Password);
 public sealed record DisconnectBody(string? Provider);
 public sealed record EndSessionsBody(Guid? Id);
@@ -195,6 +196,27 @@ public static class SignInEndpoints
         {
             var session = await ctx.HttpContext.RequestServices.GetRequiredService<Sessions>().CurrentAsync(ctx.HttpContext.User);
             return session is { } s && s.FreshUntil > DateTime.UtcNow ? await next(ctx) : Results.Text("Confirm first that it is you.", statusCode: StatusCodes.Status403Forbidden);
+        });
+
+        // Starting again. Deleting everything asks for the same proof as changing the password.
+        api.MapGet("/my-data", async (HttpContext ctx, Db db) => Results.Ok(await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
+        {
+            await using var cmd = new NpgsqlCommand("select * from app.my_data_counts()", c, t);
+            await using var r = await cmd.ExecuteReaderAsync();
+            await r.ReadAsync();
+            return Enumerable.Range(0, r.FieldCount).ToDictionary(r.GetName, r.GetInt64);
+        })));
+        change.MapPost("/reset-data", async (ResetDataBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Confirm != "RESET") return Results.BadRequest("Type RESET to confirm");
+            await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
+            {
+                await using var cmd = new NpgsqlCommand("select app.reset_my_data()", c, t) { CommandTimeout = 120 };
+                await cmd.ExecuteNonQueryAsync();
+                await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "user.reset", ctx.User.UserId().ToString());
+                return true;
+            });
+            return Results.NoContent();
         });
 
         change.MapPost("/connect/{method}", (string method, HttpContext ctx, SignInMethods methods, Sessions sessions) => GoAsync("connect", method, ctx, methods, sessions));
