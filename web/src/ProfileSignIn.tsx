@@ -8,14 +8,14 @@ import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryC
 import { ErrorText, Section, useAction } from "./ui";
 import { t, tx } from "./t";
 
-type Doing = { what: "confirm"; then?: "reset" } | { what: "reset" } | { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
+type Doing = { what: "confirm"; then?: "reset" | "delete" } | { what: "reset" } | { what: "delete" } | { what: "password" } | { what: "factor"; factor: Factor } | { what: "codes"; codes: string[] } | null;
 const key = ["my-sign-in"];
 
 /**
  * How one signs in, the second factor, and where one is signed in. Changes only for some minutes after showing that it is oneself.
  * The rest of the profile comes along, because the forms stand in the panel beside all of it.
  */
-export function ProfileSignIn({ before, children, reset }: { before: ReactNode; children: ReactNode; /** The part about starting again, and its form, which needs the same proof as a new password. */ reset: { section: (open: () => void) => ReactNode; form: (close: () => void) => ReactNode } }) {
+export function ProfileSignIn({ before, children, reset }: { before: ReactNode; children: ReactNode; /** The part about starting again, and its form, which needs the same proof as a new password. */ reset: { section: (open: (what: "reset" | "delete") => void) => ReactNode; form: (what: "reset" | "delete", close: () => void) => ReactNode } }) {
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: key, queryFn: auth.mine });
   const [params, setParams] = useSearchParams();
@@ -48,7 +48,7 @@ export function ProfileSignIn({ before, children, reset }: { before: ReactNode; 
   };
   const panel = doing?.what === "codes" ? <PanelCard title={t("Recovery codes")} label={t("Recovery codes")} onClose={close}><RecoveryCodes codes={doing.codes} button={t("Done")} inPanel onDone={() => { setDoing(null); void refresh(); }} /></PanelCard>
     : doing?.what === "confirm" && !fresh ? <Confirm mine={d} close={close} go={(id) => go.mutate(() => auth.confirmWith(id))} done={async () => { await refresh(); if (doing.then) return setDoing({ what: doing.then }); setSaid(outcome("confirmed")); setDoing(null); }} />
-    : doing?.what === "reset" && fresh ? reset.form(close)
+    : (doing?.what === "reset" || doing?.what === "delete") && fresh ? reset.form(doing.what, close)
     : doing?.what === "password" && fresh ? <NewPassword mine={d} close={close} done={(codes) => { setSaid({ good: true, text: t("Your password is set. Everywhere else you are signed out.") }); setDoing(codes ? { what: "codes", codes } : null); return refresh(); }} />
     : doing?.what === "factor" && fresh ? (
       <PanelCard title={t("Set up the second factor")} label={t("Second factor")} onClose={close}>
@@ -120,7 +120,7 @@ export function ProfileSignIn({ before, children, reset }: { before: ReactNode; 
         <p className="muted small">{t("You are signed out after 8 hours without using {app}, and after 30 days in any case.")}</p>
       </Section>
       {children}
-      {reset.section(() => setDoing(fresh ? { what: "reset" } : { what: "confirm", then: "reset" }))}
+      {reset.section((what) => setDoing(fresh ? { what } : { what: "confirm", then: what }))}
     </Split>
   );
 }

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Me } from "../api";
 import { PageHead } from "../panel";
-import { ResetForm, ResetSection } from "../ResetData";
+import { DeleteForm, ResetForm, ResetSection } from "../ResetData";
 import { ProfileSignIn } from "../ProfileSignIn";
 import { Section, useDefaults } from "../ui";
 import { t, tx } from "../t";
@@ -13,7 +13,7 @@ export function Profile() {
   return (
     <main className="page profile">
       <PageHead title={t("Profile")} />
-      <ProfileSignIn reset={{ section: (open) => <ResetSection open={open} />, form: (close) => <ResetForm close={close} /> }} before={
+      <ProfileSignIn reset={{ section: (open) => <ResetSection open={open} />, form: (what, close) => (what === "reset" ? <ResetForm close={close} /> : <DeleteForm close={close} />) }} before={
       <Section title={t("You")}>
         <div className="list">
           <div><span className="muted">{t("Name")}</span><b>{me.data?.name || "—"}</b></div>

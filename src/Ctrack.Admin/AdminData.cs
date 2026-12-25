@@ -44,7 +44,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         await using var cmd = data.CreateCommand("""
             select u.id, u.email, u.display_name, u.status, u.created_at, u.last_seen_at,
                    coalesce((select string_agg(distinct i.provider, ', ') from app.user_identities i where i.user_id = u.id), '')
-            from app.users u order by u.created_at, u.id limit @n offset @o
+            from app.users u where u.status <> 'deleted' order by u.created_at, u.id limit @n offset @o
             """);
         cmd.Parameters.AddWithValue("n", UsersPerPage);
         cmd.Parameters.AddWithValue("o", (long)(page - 1) * UsersPerPage);
@@ -53,7 +53,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         while (await r.ReadAsync())
             list.Add(new UserRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
                 r.GetDateTime(4), r.IsDBNull(5) ? null : r.GetDateTime(5), r.GetString(6)));
-        await using var count = data.CreateCommand("select count(id) from app.users");
+        await using var count = data.CreateCommand("select count(id) from app.users where status <> 'deleted'");
         return (list, (long)(await count.ExecuteScalarAsync())!);
     }
 
@@ -245,7 +245,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         if (status is not ("active" or "disabled")) throw new ArgumentOutOfRangeException(nameof(status));
         await using var conn = await data.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        await using (var cmd = new NpgsqlCommand("update app.users set status = @s where id = @id", conn, tx))
+        await using (var cmd = new NpgsqlCommand("update app.users set status = @s where id = @id and status <> 'deleted'", conn, tx))
         {
             cmd.Parameters.AddWithValue("s", status);
             cmd.Parameters.AddWithValue("id", userId);

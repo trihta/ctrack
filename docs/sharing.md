@@ -56,3 +56,7 @@ One exception: on an account the community owns, its owner and admins see the de
 ## Starting again (Profile > Reset my data)
 
 `app.reset_my_data()` deletes what a person owns, also what they share: accounts with all their entries (other people's too), planned costs, assets, stock, lists, documents, projects, forecasts, contacts, categories, receipt photos, imports. It asks for a recent sign-in and a typed word, and shows the numbers first (`app.my_data_counts()`). The account with its sign-in, settings and agents stays, and so do communities with what belongs to them, other people's records, and what the person entered on other people's accounts. Others keep their figures: a transfer to or from a deleted account becomes an expense or income on theirs, and records about something deleted only lose the link. A new table with an `owner_id` must be added there.
+
+## Deleting the account (Profile > Delete my account)
+
+`app.delete_my_account()` does the above and then removes the way in, settings, agents, memberships, invitations, name and address. It is refused while the person owns a community with others in it (`app.communities_to_pass_on()`); communities with nobody else are deleted. What they entered for others stays by "Deleted user": only then an empty row with the status `deleted` remains in `app.users`, which the admin console doesn't list. Signing in again makes a new account, under the same rules as for everybody. Backups made earlier hold the old data until they are replaced.
