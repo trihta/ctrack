@@ -551,7 +551,7 @@ public class SignInTests
         var other = f.Browser();
         await SignInFactory.SignInAsync(other);
         await Q.Exec(f.Super, null, "update app.sessions set proved_at = now() - interval '6 minutes'");
-        foreach (var (url, body) in new (string, object)[] { ("password", new { password = "another good one 7" }), ("factor", new { }), ("factor/confirm", new { code = "1" }), ("factor/off", new { }), ("recovery-codes", new { }), ("disconnect", new { provider = "local" }), ("connect/google", new { }) })
+        foreach (var (url, body) in new (string, object)[] { ("password", new { password = "another good one 7" }), ("factor", new { }), ("factor/confirm", new { code = "1" }), ("factor/off", new { }), ("recovery-codes", new { }), ("disconnect", new { provider = "local" }), ("reset-data", new { confirm = "RESET" }), ("connect/google", new { }) })
             Assert.Equal(HttpStatusCode.Forbidden, (await browser.PostAsJsonAsync("/api/sign-in/" + url, body)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await browser.PostAsJsonAsync("/api/sign-in/confirm", new { password = "wrong password" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await browser.PostAsJsonAsync("/api/sign-in/confirm", new { password = SignInFactory.Password })).StatusCode);
