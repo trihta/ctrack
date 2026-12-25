@@ -2,6 +2,18 @@
 # create .env from .env.example, then: docker compose up -d
 name: ctrack
 
+# How every plugin runs (docs/plugins.md): only asked, never asking. No database, no password, nothing it could write to, no other plugin in reach.
+# deploy/plugins.test.sh compares each one with its plugin.json. They are made stopped; the admin console starts them.
+x-plugin: &plugin
+  profiles: [plugins]
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 100
+  mem_limit: 192m
+  memswap_limit: 192m             # no swap: nothing of it is written to the disk that way
+
 
 services:
   postgres:
@@ -67,7 +79,7 @@ services:
       - files:/data/files
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge]
+    networks: [backend, edge, plug-example]
 
   worker:
     image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-worker:${CTRACK_VERSION:-latest}
@@ -81,7 +93,14 @@ services:
       Receipts__KeepUnappliedScansDays: ${RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS:-90}
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge]
+    networks: [backend, edge, plug-example]
+
+  plugin-example:
+    <<: *plugin
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-plugin-example:${CTRACK_VERSION:-latest}
+    environment:
+      DOTNET_EnableDiagnostics: "0"
+    networks: [plug-example]
 
   # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
   # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
@@ -186,6 +205,9 @@ networks:
   adminnet: {}
   gatenet:
     internal: true   # only the admin console and the Docker gate
+  # One network per plugin, with the API and the worker: a plugin can't reach another one. One that talks to somebody outside gets plug-<id>-out too.
+  plug-example:
+    internal: true
 
 volumes:
   pgdata: {}

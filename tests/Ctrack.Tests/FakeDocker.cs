@@ -67,6 +67,11 @@ public sealed class FakeDocker : IAsyncDisposable
                 case "restart" when ctx.Request.Method == "POST":
                     ctx.Response.StatusCode = 204;
                     break;
+                case "start" or "stop" when ctx.Request.Method == "POST":
+                    var next = what == "start" ? "running" : "exited";
+                    ctx.Response.StatusCode = found.Status == next ? 304 : 204;
+                    Containers[Containers.IndexOf(found)] = found with { Status = next };
+                    break;
                 default:
                     ctx.Response.StatusCode = 404;
                     break;

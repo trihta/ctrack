@@ -2,7 +2,8 @@ using System.Net.Sockets;
 using Ctrack.DockerGate;
 
 // The only service that can reach Docker, and so the only one that could do anything to the server. It offers the admin
-// console three things and no more: how cTrack's own containers are doing, what they log, and restarting some of them.
+// console four things and no more: how cTrack's own containers are doing, what they log, restarting some of them, and starting and
+// stopping the plugins that the stack file has put there.
 // docs/security-privacy.md ("The Docker gate") says what that is worth to an attacker.
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
@@ -43,6 +44,13 @@ app.MapPost("/services/{service}/restart", async (DockerApi docker, string servi
 {
     RestartResult.Done => Results.NoContent(),
     RestartResult.Started => Results.Accepted(),
+    RestartResult.NotAllowed => Results.StatusCode(StatusCodes.Status403Forbidden),
+    _ => Results.NotFound(),
+});
+
+app.MapPost("/plugins/{id}/{what:regex(^(start|stop)$)}", async (DockerApi docker, string id, string what) => await docker.SwitchPluginAsync(id, what == "start") switch
+{
+    RestartResult.Done => Results.NoContent(),
     RestartResult.NotAllowed => Results.StatusCode(StatusCodes.Status403Forbidden),
     _ => Results.NotFound(),
 });

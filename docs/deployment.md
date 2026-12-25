@@ -6,7 +6,7 @@ Last updated: 2026-12-23
 
 ## The stack on the server
 
-`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `ensure-settings.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
+`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `ensure-settings.sh`, `start-stack.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
 
 | Service | Image | Networks | Published |
 |---|---|---|---|
@@ -17,6 +17,7 @@ Last updated: 2026-12-23
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
 | admin | `ctrack-admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
 | docker-gate | `ctrack-docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
+| plugin-… | `ctrack-plugin-…` | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md) |
 | caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).

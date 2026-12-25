@@ -1,0 +1,63 @@
+@page
+@using Ctrack.Plugins
+@model PluginsModel
+@{ ViewData["Title"] = "Plugins"; }
+<h1>Plugins</h1>
+<p class="muted" style="margin:0 0 24px">Extras that not everybody needs. cTrack works without any of them. After installing one, each person decides for themselves whether to use it.</p>
+@if (Model.Problem is not null) { <p class="warn" role="alert">@Model.Problem</p> }
+@if (Model.Said is not null) { <p class="ok" role="status">@Model.Said</p> }
+@if (Model.Ask is { } ask)
+{
+    var p = ask.Row.Plugin;
+    if (ask.What == "install")
+    {
+        <form method="post" asp-page-handler="On" class="ask" aria-label="Confirm the installation">
+            <p style="margin-top:0"><b>Install @p.Name.En?</b> @p.About.En</p>
+            <p><b>For each person who switches it on, it may:</b></p>
+            <ul>
+                @foreach (var right in p.May) { <li>@Plugin.Rights[right]</li> }
+                @if (p.May.Length == 0) { <li>nothing of theirs</li> }
+            </ul>
+            <p>@if (p.Hosts.Length > 0) { <text>It talks to @string.Join(", ", p.Hosts).</text> } else { <text>It has no way to the internet.</text> }
+            It can't reach the database or this console.</p>
+            @if (p.Storage is { } storage) { <p><b>It keeps something itself, which cTrack can't look into:</b> @storage.Why.En This is in no backup: after a restore people set it up again.</p> }
+            <input type="hidden" name="id" value="@p.Id">
+            <div><button type="submit" class="primary">Install</button> <a asp-page="/Plugins" class="button">Cancel</a></div>
+        </form>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Uninstall" class="ask" aria-label="Confirm the uninstallation">
+            <p style="margin-top:0"><b>Uninstall @p.Name.En?</b> @(ask.Row.People switch { 0 => "Nobody uses it.", 1 => "One person uses it.", var n => $"{n} people use it." })
+            What it entered into accounts stays.</p>
+            <p><label><input type="radio" name="data" value="keep" checked style="min-height:0"> Keep its settings and data, for installing it again</label><br>
+            <label><input type="radio" name="data" value="delete" style="min-height:0"> Delete its settings and data for everybody. This can't be undone.</label></p>
+            <input type="hidden" name="id" value="@p.Id">
+            <div><button type="submit">Uninstall</button> <a asp-page="/Plugins" class="button">Cancel</a></div>
+        </form>
+    }
+}
+<div class="methods">
+@foreach (var r in Model.Rows)
+{
+    var (text, css) = PluginsModel.State(r);
+    <section class="method" aria-label="@r.Plugin.Name.En">
+        <div class="top">
+            <div><h3>@r.Plugin.Name.En @if (r.Plugin.ToTry) { <small class="muted">to try out</small> }</h3><p class="muted">@r.Plugin.About.En</p></div>
+            <span class="state @css">@text</span>
+        </div>
+        @if (r.Installed) { <p class="muted">@(r.People == 1 ? "One person uses it." : $"{r.People} people use it.")</p> }
+        <div class="row">
+            @if (!r.Installed && r.Container is not null) { <a class="button" asp-page="/Plugins" asp-route-ask="install" asp-route-id="@r.Plugin.Id">Install</a> }
+            @if (!r.Installed && r.Container is null && Model.Problem is null) { <span class="muted">It isn't on this server yet. It comes with the next release (docs/plugins.md).</span> }
+            @if (r.State == "on" && r.Container?.State == "running") { <form method="post" asp-page-handler="Off"><input type="hidden" name="id" value="@r.Plugin.Id"><button type="submit">Switch off</button></form> }
+            else if (r.Installed) { <form method="post" asp-page-handler="On"><input type="hidden" name="id" value="@r.Plugin.Id"><button type="submit">Switch on</button></form> }
+            @if (r.Installed)
+            {
+                <a class="button" asp-page="/Plugins" asp-route-ask="uninstall" asp-route-id="@r.Plugin.Id">Uninstall</a>
+                <a class="button" asp-page="/Logs" asp-route-service="@r.Plugin.Service">Logs</a>
+            }
+        </div>
+    </section>
+}
+</div>

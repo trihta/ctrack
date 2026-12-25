@@ -115,11 +115,13 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: nightly backup
         run: bash deploy/backup.test.sh
       - name: settings a release adds
         run: bash deploy/ensure-settings.test.sh
+      - name: plugins run as their descriptions say
+        run: bash deploy/plugins.test.sh
       - name: build numbers
         run: bash deploy/build-number.test.sh
       - name: unpacking the web app
@@ -302,7 +304,7 @@ jobs:
     needs: build-test
     strategy:
       matrix:
-        project: [Ctrack.Api, Ctrack.Admin, Ctrack.DockerGate, Ctrack.Worker, Ctrack.Migrator]
+        project: [Ctrack.Api, Ctrack.Admin, Ctrack.DockerGate, Ctrack.Plugin.Example, Ctrack.Worker, Ctrack.Migrator]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3

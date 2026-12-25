@@ -33,7 +33,7 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
         ("migrator", "Database update", "Runs once when a new version starts, then stops."),
     ];
 
-    public static string Name(string service) => Known.FirstOrDefault(k => k.Service == service).Name ?? service;
+    public static string Name(string service) => Known.FirstOrDefault(k => k.Service == service).Name ?? (Plugins.Plugin.All.FirstOrDefault(p => p.Service == service) is { } plugin ? $"Plugin: {plugin.Name.En}" : service);
 
     public async Task<List<ServiceRow>> ServicesAsync(CancellationToken ct)
     {
@@ -55,6 +55,10 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
     /// <summary>Goes on when the browser has gone.</summary>
     public Task RestartAsync(string service) => SendAsync<object>(HttpMethod.Post, $"/services/{Uri.EscapeDataString(service)}/restart", CancellationToken.None);
 
+    /// <summary>Both are fine when it is so already.</summary>
+    public Task StartPluginAsync(string id) => SendAsync<object>(HttpMethod.Post, $"/plugins/{Uri.EscapeDataString(id)}/start", CancellationToken.None);
+    public Task StopPluginAsync(string id) => SendAsync<object>(HttpMethod.Post, $"/plugins/{Uri.EscapeDataString(id)}/stop", CancellationToken.None);
+
     private async Task<T?> SendAsync<T>(HttpMethod method, string path, CancellationToken ct) where T : class
     {
         if (!Uri.TryCreate(config["Docker:Gate"], UriKind.Absolute, out var gate))
@@ -69,7 +73,7 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
                 return response.StatusCode == HttpStatusCode.OK ? await response.Content.ReadFromJsonAsync<T>(ct) : null;
             throw new DockerGateException(response.StatusCode switch
             {
-                HttpStatusCode.NotFound => "There is no such service on this server.",
+                HttpStatusCode.NotFound => "There is no such service on this server. It comes with a release (docs/deployment.md).",
                 HttpStatusCode.Forbidden => "This service can't be restarted from here.",
                 HttpStatusCode.GatewayTimeout => "That took too long. For logs, choose one service or a shorter time.",
                 _ => "The Docker gate is running, but it can't reach Docker (docs/operations.md).",

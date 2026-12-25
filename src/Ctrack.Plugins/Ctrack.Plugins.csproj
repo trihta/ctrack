@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What plugins there are and what each may do: plugins/<id>/plugin.json, part of the programs like compatibility.json. No packages. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../plugins/**/plugin.json" LogicalName="plugin:%(RecursiveDir)%(Filename)" WithCulture="false" />
+  </ItemGroup>
+</Project>

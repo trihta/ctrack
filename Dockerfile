@@ -5,6 +5,7 @@ WORKDIR /src
 COPY global.json compatibility.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
 COPY db/ db/
+COPY plugins/ plugins/
 # From release.yml: the number of this build, its day, and the newest agents there are (docs/versions.md).
 ARG CTRACK_BUILD=dev
 ARG CTRACK_BUILD_DATE=
