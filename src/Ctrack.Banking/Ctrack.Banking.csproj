@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The keys to people's banks and reading with them: the same code in the server's bank plugin and in ctrack-bank on a person's own
+       computer. No packages and no other project, so that it stays small enough to read in one go. -->
+</Project>

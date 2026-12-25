@@ -1,0 +1,10 @@
+{
+  "userAgent": "ctrack-bank/0.1.0",
+  "version": "0.1.0",
+  "steps": [
+    { "call": "POST /agent/bank/pair", "body": { "code": "{code}", "name": "PC" }, "status": 200, "answer": { "token": "text" } },
+    { "call": "POST /agent/bank/next", "body": {}, "status": 200, "answer": { "id": "guid", "what": "text", "body": {} } },
+    { "call": "POST /agent/bank/answer", "body": { "id": "{questionId}", "status": 200, "answer": "{\"certificate\":\"x\",\"applicationId\":null,\"accounts\":[]}" }, "status": 204 },
+    { "call": "POST /agent/bank/next", "body": {}, "status": 204 }
+  ]
+}

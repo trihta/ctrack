@@ -1,0 +1,101 @@
+using System.Runtime.InteropServices;
+using Ctrack.BankAgent;
+using Ctrack.Banking;
+using Ctrack.ReceiptAgent;
+using Ctrack.Versions;
+
+// cTrack bank: keeps the key to your bank on this computer. cTrack asks, this program reads the bank and answers. The server never gets the key.
+//   ctrack-bank pair <server-url> <code> [--name "Home PC"]   make a key and link this computer to your account
+//   ctrack-bank run                                           answer while this runs (default)
+//   ctrack-bank start on|off                                  start by itself when you sign in to this computer
+//   ctrack-bank status                                        show how it is set
+//   ctrack-bank forget                                        end the approvals at the bank and delete the key
+//   ctrack-bank --version                                     the number of this build
+
+if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - Bank, {Build.Name(Build.Text)}"); return 0; }
+
+var argList = args.ToList();
+string? name = null;
+var at = argList.IndexOf("--name");
+if (at >= 0 && at + 1 < argList.Count) { name = argList[at + 1]; argList.RemoveRange(at, 2); }
+if (argList.Remove("--background")) { Startup.HideWindow(); Console.SetOut(TextWriter.Null); Console.SetError(TextWriter.Null); }
+var command = argList.Count > 0 ? argList[0] : "run";
+var home = Home.OfThisPerson();
+
+var cts = new CancellationTokenSource(); // not disposed: the handlers below can run after Main has returned
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+using var sigterm = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, s => { s.Cancel = true; cts.Cancel(); });
+
+try
+{
+    switch (command)
+    {
+        case "pair": return await PairAsync();
+        case "run": return await RunAsync();
+        case "start": return Start(argList.ElementAtOrDefault(1));
+        case "status":
+            var here = home.Load();
+            Console.WriteLine($"Program: {Build.Name(Build.Text)}\nServer:  {here?.Server ?? "(not paired)"}\nKey:     {(here is null ? "none" : home.Folder)}\nStarts:  {(Startup.Installed ? "by itself, when you sign in" : "only by hand")}");
+            return 0;
+        case "forget": return await ForgetAsync();
+        default: Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, start on|off, status, forget."); return 2;
+    }
+}
+catch (OperationCanceledException) when (cts.IsCancellationRequested) { return 0; }
+catch (DisconnectedException) { Startup.Uninstall(); return 3; }
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or WrongBuildException) { Console.Error.WriteLine(e.Message); return 1; }
+
+static Desk DeskOf(Home home, Pairing p, Action<string> log) =>
+    new(home.Vault(p), new EnableBanking(Desk.Way(), TimeProvider.System, log), TimeProvider.System, log, address => Runner.ReturnsTo(p.Server, address));
+
+async Task<int> PairAsync()
+{
+    if (argList.Count < 3) { Console.Error.WriteLine("Usage: ctrack-bank pair <server-url> <code> [--name \"Home PC\"]"); return 2; }
+    if (ServerAddress.Problem(argList[1]) is { } problem) { Console.Error.WriteLine(problem); return 2; }
+    // Root's files could not be read by the person, and the administrator is not the person.
+    if (!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess) { Console.Error.WriteLine("Run this without sudo, as yourself."); return 2; }
+    if (home.Paired) { Console.Error.WriteLine("This computer is paired already. To start again: remove the bank connection in cTrack, then `ctrack-bank forget`."); return 2; }
+    Console.WriteLine("Making your key. This takes a few seconds.");
+    var server = ServerAddress.Clean(argList[1]);
+    using var client = BankClient.For(server, null);
+    await Runner.PairAsync(client, home, server, argList[2], name ?? Environment.MachineName, cts.Token);
+    Console.WriteLine("Paired. The key is on this computer only, for your account only.");
+    if (Startup.Install(Environment.ProcessPath!) is { } wrong) Console.WriteLine($"{wrong}\nIt doesn't start by itself yet. Until then: ctrack-bank run");
+    else Console.WriteLine("It runs now, and starts by itself when you sign in to this computer (off with: ctrack-bank start off).");
+    Console.WriteLine("Go on in cTrack, Settings, Bank connection.");
+    return 0;
+}
+
+int Start(string? how)
+{
+    if (how is not ("on" or "off")) { Console.Error.WriteLine("Usage: ctrack-bank start on|off"); return 2; }
+    if (how == "on" && !home.Paired) { Console.Error.WriteLine("Pair this computer first."); return 2; }
+    if ((how == "on" ? Startup.Install(Environment.ProcessPath!) : Startup.Uninstall()) is { } wrong) { Console.Error.WriteLine(wrong); return 1; }
+    Console.WriteLine(how == "on" ? "It starts by itself when you sign in." : "It doesn't start by itself any more. What runs now goes on until you sign out.");
+    return 0;
+}
+
+async Task<int> ForgetAsync()
+{
+    using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
+    if (held is null) { Console.Error.WriteLine("Stop the running program first (or remove the connection in cTrack: then it does this by itself)."); return 4; }
+    Pairing? p = null;
+    try { p = home.Load(); } catch (InvalidOperationException) { /* it can't be opened: then it can only be deleted */ }
+    if (p is not null) await DeskOf(home, p, _ => { }).AnswerAsync(p.Box, p.Part, "delete", new Ask());
+    home.Forget();
+    Startup.Uninstall();
+    Console.WriteLine("The key is deleted. Your entries in cTrack stay.");
+    return 0;
+}
+
+async Task<int> RunAsync()
+{
+    if (home.Load() is not { Token.Length: > 0 } p) { Console.Error.WriteLine("This computer is not paired yet. Get a code in cTrack, Settings, Bank connection."); return 2; }
+    using var log = new AgentLog(Console.Out, Path.Combine(home.Folder, "logs"));
+    using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
+    if (held is null) { Console.Error.WriteLine("It runs already."); return 4; }
+    log.WriteLine($"cTrack Agent - Bank, {Build.Name(Build.Text)}, for {p.Server}");
+    using var client = BankClient.For(p.Server, p.Token);
+    try { await new Runner(client, home, p, DeskOf(home, p, log.WriteLine), log).RunAsync(cts.Token); return 0; }
+    catch (Exception e) when (e is not (OperationCanceledException or DisconnectedException)) { log.WriteLine($"Stopped: {e.GetType().Name}"); throw; }
+}

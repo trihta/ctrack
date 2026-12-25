@@ -200,7 +200,7 @@ public sealed class IntegrationSyncJob(
     {
         await using var cmd = data.CreateCommand("""
             update app.integration_connections set last_error = @e, status = case when @ended then 'expired' else 'active' end,
-              next_sync_at = case when @ended then null else now() + case when @e = 'busy' then interval '6 hours' when last_sync_at is null then interval '15 minutes' else interval '3 hours' end end
+              next_sync_at = case when @ended then null else now() + case when @e = 'busy' then interval '6 hours' when @e = 'away' then interval '1 hour' when last_sync_at is null then interval '15 minutes' else interval '3 hours' end end
             where id = @id
             """);
         cmd.Parameters.AddWithValue("e", reason);

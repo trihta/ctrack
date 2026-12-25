@@ -16,6 +16,7 @@ export const bankKeys = [["bank"], ["bank-bound"], ["accounts"], ["entries"], ["
 export function bankState(b: Bound): { text: string; tone: "green" | "amber" | "red" } {
   if (b.status === "expired") return { text: t("approve again"), tone: "red" };
   if (b.status === "error" || !b.accountId) return { text: t("not working"), tone: "red" };
+  if (b.problem === "away") return { text: t("waits for your computer"), tone: "amber" };
   if (b.problem) return { text: t("tries again later"), tone: "amber" };
   if (!b.lastSyncAt) return { text: t("reading for the first time"), tone: "amber" };
   return { text: t("working"), tone: "green" };

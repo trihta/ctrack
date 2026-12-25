@@ -36,7 +36,7 @@ public class VersionTests
     [Fact]
     public void Every_number_in_the_file_makes_sense()
     {
-        Assert.Equal([Compatibility.OcrAgent, Compatibility.BackupAgent], Rules.Agents.Keys);
+        Assert.Equal([Compatibility.OcrAgent, Compatibility.BackupAgent, Compatibility.BankAgent], Rules.Agents.Keys);
         Assert.Equal(1, Rules.Copies.Format);
         foreach (var rule in Rules.Agents.Values)
         {
@@ -117,13 +117,14 @@ public class VersionTests
         Assert.True(File.Exists(file), $"compatibility.json says {agent} {version} works, but there is no recording of what it sends: {file}");
         if (TestDatabase.SuperConnectionString is null) return;
         using var contract = JsonDocument.Parse(File.ReadAllText(file));
-        await using var api = new ApiFactory(await TestDatabase.CreateAsync());
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?> { ["Bank:HoldSeconds"] = "0" });
         var ana = await api.UserAsync("ana");
         var a = api.As(ana);
-        var backup = agent == Compatibility.BackupAgent;
+        var (backup, bank) = (agent == Compatibility.BackupAgent, agent == Compatibility.BankAgent);
+        Task<JsonElement>? page = null;
         var values = new Dictionary<string, string>
         {
-            ["{code}"] = (await a.PostJsonAsync(backup ? "/api/backups/pairing" : "/api/agents/pairing", new { name = "PC" })).GetProperty("code").GetString()!,
+            ["{code}"] = (await a.PostJsonAsync(bank ? "/api/bank/computer" : backup ? "/api/backups/pairing" : "/api/agents/pairing", new { name = "PC" })).GetProperty("code").GetString()!,
         };
         string Fill(string text) => values.Aggregate(text, (t, v) => t.Replace(v.Key, v.Value));
 
@@ -144,10 +145,19 @@ public class VersionTests
             {
                 var answer = await response.JsonAsync();
                 Has(expected, answer, call);
+                if (bank && answer.TryGetProperty("what", out var what)) { Assert.Equal("status", what.GetString()); values["{questionId}"] = answer.Id().ToString(); }
                 if (answer.TryGetProperty("scanId", out var scan)) values["{scanId}"] = scan.GetString()!;
                 if (answer.TryGetProperty("token", out var token))
                 {
                     program.DefaultRequestHeaders.Add("Authorization", "Bearer " + token.GetString());
+                    if (bank)
+                    {
+                        // Heard of once, then somebody opens the page, which asks the computer.
+                        Assert.Equal(HttpStatusCode.NoContent, (await program.PostAsJsonAsync("/agent/bank/next", new { })).StatusCode);
+                        page = a.GetJsonAsync("/api/bank");
+                        for (var i = 0; i < 100 && await Q.Scalar<long>(api.Db.ConnectionString("super"), null, "select count(*) from app.bank_questions") == 0; i++) await Task.Delay(50);
+                        continue;
+                    }
                     var id = answer.GetProperty("agentId").GetGuid();
                     if (backup)
                     {
@@ -175,6 +185,13 @@ public class VersionTests
                 var made = CopyManifest.Parse(await manifest.ReadToEndAsync());
                 Assert.Equal(("person", Build.Text, Schema.Newest), (made.Kind, made.ServerBuild, made.NewestMigration));
             }
+        }
+
+        if (page is not null)
+        {
+            var computer = (await page).GetProperty("computer");
+            Assert.Equal((version, "ok", true), (computer.GetProperty("version").GetString(), computer.GetProperty("fit").GetProperty("state").GetString(), computer.GetProperty("online").GetBoolean()));
+            return;
         }
 
         // And its owner sees what came of it.

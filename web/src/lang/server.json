@@ -111,6 +111,7 @@
  "The statement is in {0}, {1} is in {2}. Choose another account.",
  "The text is too long",
  "The two accounts have different currencies",
+ "There is a bank connection already. Remove it first.",
  "There is a second factor already. Switch it off first.",
  "There is no account \"{0}\" you can add to, so it becomes an expense",
  "There is no account \"{0}\" you can add to, so it becomes an income",
@@ -148,6 +149,7 @@
  "Type RESET to confirm",
  "Up to 20 000 rows can be exported at once. Choose a shorter period.",
  "Upload a JPEG, PNG, HEIF, TIFF or PDF",
+ "Your computer with the key doesn't answer. Is it on, and is ctrack-bank running?",
  "Your last search is still running. Try again in a moment.",
  "Your provider's word for your address doesn't count on this server, so you can't sign in with it. Whoever runs this server can make you a link for a password."
 ]

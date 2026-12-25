@@ -1,3 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- No packages and no other project, like the Docker gate: what holds the keys to people's banks stays small enough to read in one go. -->
+  <!-- No packages, and only the bank code itself: what holds the keys to people's banks stays small enough to read in one go. -->
+  <ItemGroup>
+    <ProjectReference Include="../Ctrack.Banking/Ctrack.Banking.csproj" />
+  </ItemGroup>
 </Project>

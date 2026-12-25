@@ -1,22 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { api, type Account } from "../api";
+import { api, type Account, type Fit } from "../api";
 import { bankKeys, bankState, Difference, untilText, type Bound } from "../bank";
 import { ago, date, thisMonth, today } from "../format";
+import { PairingCode } from "./Agents";
+import { BuildLine } from "../versions";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 import { language, t, tx } from "../t";
 
 interface Real { ref: string; bank: string; country: string; name: string; iban: string; currency: string; validUntil: string }
-interface State { there: boolean; started: boolean; ready: boolean; applicationId: string | null; returnTo: string; problem: string | null; found: Real[]; bound: Bound[] }
+interface Computer { name: string; version: string | null; online: boolean; lastSeenAt: string | null; fit: Fit | null }
+interface State { there: boolean; computer: Computer | null; started: boolean; ready: boolean; applicationId: string | null; returnTo: string; problem: string | null; found: Real[]; bound: Bound[] }
 interface Bank { name: string; country: string; days: number }
 
 const nameOf = (r: { bank: string; iban?: string; number?: string; name?: string }) => [r.bank, r.name, r.iban ?? r.number].filter(Boolean).join(", ");
 
 /** The bank: a key of one's own, an approval at the bank, and which account there belongs to which one here. docs/bank-plugin.md */
 export function BankConnection() {
-  const state = useQuery({ queryKey: ["bank"], queryFn: () => api.get<State>("/api/bank"), refetchInterval: (q) => (q.state.data?.bound.some((b) => !b.lastSyncAt && b.status === "active") ? 5_000 : 60_000) });
+  const state = useQuery({ queryKey: ["bank"], queryFn: () => api.get<State>("/api/bank"), refetchInterval: (q) => (q.state.data?.bound.some((b) => !b.lastSyncAt && b.status === "active") ? 5_000 : !q.state.data?.started || q.state.data.computer ? 15_000 : 60_000) });
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const [open, setOpen] = useState<"approve" | { bind: string } | null>(null);
   const finish = useFinish();
@@ -24,29 +27,20 @@ export function BankConnection() {
   const s = state.data;
   const free = s?.found.filter((r) => !s.bound.some((b) => b.ref === r.ref)) ?? [];
   const chosen = open && open !== "approve" ? free.find((r) => r.ref === open.bind) : undefined;
-  const start = useAction(() => api.post("/api/bank/key"), [["bank"]]);
+  const live = !!s && s.started && (s.computer ? s.computer.online : s.there); // whoever has the key can be asked now
 
   return (
     <main className="page">
-      <PageHead title={t("Bank connection")}>{s?.there && s.ready && <NewButton onClick={() => setOpen("approve")}>{t("Bank")}</NewButton>}</PageHead>
+      <PageHead title={t("Bank connection")}>{live && s?.ready && <NewButton onClick={() => setOpen("approve")}>{t("Bank")}</NewButton>}</PageHead>
       <Split id={open === "approve" ? "approve" : chosen?.ref ?? ""} onClose={close} panel={open === "approve" ? <Approve onClose={close} /> : chosen && <Bind real={chosen} accounts={accounts.data ?? []} onClose={close} />}>
         {finish.isPending && <Loading what={t("Asking the bank for your accounts")} />}
         <ErrorText error={finish.error ?? state.error} />
         {finish.data && <p className="pos" role="status">{finish.data.renewed ? t("Approved. Your accounts go on where they stopped.") : t("Approved. Now choose which account here each one belongs to.")}</p>}
-        {!s ? state.isLoading && <Loading /> : !s.there ? <Empty>{t("The bank plugin is not running on this server.")}</Empty> : !s.started ? (
-          <Section title={t("Your payments, by themselves")}>
-            <p>{t("{app} can read your bank accounts twice a day and enter what the bank has booked. It can only read: it has no way to pay.")}</p>
-            <ul className="plain-list">
-              <li>{t("The way to the bank is Enable Banking, a licensed company in Finland. For your own accounts it is free, but it sees the payments it passes on.")}</li>
-              <li>{t("You get a key of your own. It is made in a separate, closed part of the server, stored encrypted, and never leaves it.")}</li>
-              <li>{t("Setting it up takes about 15 minutes, best at a computer.")}</li>
-            </ul>
-            <ErrorText error={start.error} />
-            <div className="row"><button type="button" className="primary" disabled={start.isPending} onClick={() => start.mutate(undefined)}>{start.isPending ? t("Making your key…") : t("Set it up")}</button></div>
-          </Section>
-        ) : <>
+        {!s ? state.isLoading && <Loading /> : !s.started ? <Where there={s.there} />
+        : <>
+          {s.computer ? <Computer computer={s.computer} /> : !s.there && <p className="error" role="alert">{t("The bank plugin is not running on this server.")}</p>}
           <ErrorText error={s.problem} />
-          {!s.ready && !s.problem && <SetUp returnTo={s.returnTo} />}
+          {!s.ready && !s.problem && live && <SetUp returnTo={s.returnTo} />}
           {s.ready && <>
             {!!free.length && <Section title={t("Not bound yet")}>
               <div className="cards wide-cards">{free.map((r) => (
@@ -65,6 +59,60 @@ export function BankConnection() {
         </>}
       </Split>
     </main>
+  );
+}
+
+const releases = "https://github.com/trihta/ctrack/releases";
+
+/** Where the key is made and stays. It can't be moved later, only made anew. */
+function Where({ there }: { there: boolean }) {
+  const start = useAction(() => api.post("/api/bank/key"), [["bank"]]);
+  const pair = useAction(() => api.post<{ code: string; expiresAt: string }>("/api/bank/computer", {}), []);
+  return (
+    <Section title={t("Your payments, by themselves")}>
+      <p>{t("{app} can read your bank accounts and enter what the bank has booked. It can only read: it has no way to pay.")}</p>
+      <p className="muted">{t("The way to the bank is Enable Banking, a licensed company in Finland. For your own accounts it is free, but it sees the payments it passes on.")}</p>
+      <h3>{t("Where should the key to your bank be?")}</h3>
+      <div className="cards wide-cards">
+        <div className="card" role="group" aria-label={t("On my computer")}>
+          <h3>{t("On my computer")}</h3>
+          <ul className="plain-list small">
+            <li>{t("Only you have the key. Nobody who runs the server can get at it.")}</li>
+            <li>{t("Your accounts are read while your computer is on.")}</li>
+            <li>{t("You install a small program, for Windows or Linux.")}</li>
+          </ul>
+          {!pair.data ? <div className="row bottom"><button type="button" className="primary" disabled={pair.isPending} onClick={() => pair.mutate(undefined)}>{t("Use my computer")}</button></div> : <>
+            <ol className="stack steps small">
+              <li>{tx("Download {0} from {1} and unpack it.", <code>ctrack-bank</code>, <a href={releases} target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
+              <li>{t("Open a terminal in that folder and run this. This page goes on by itself then.")}</li>
+            </ol>
+            <PairingCode code={pair.data.code} expiresAt={pair.data.expiresAt} command={`ctrack-bank pair ${window.location.origin} ${pair.data.code}`} />
+          </>}
+          <ErrorText error={pair.error} />
+        </div>
+        <div className="card" role="group" aria-label={t("On the server")}>
+          <h3>{t("On the server")}</h3>
+          <ul className="plain-list small">
+            <li>{t("Your accounts are read twice a day, also when your computer is off.")}</li>
+            <li>{t("The key is stored encrypted in a closed part of the server. Other people and the admin console can't get at it, but whoever has full control of the server could.")}</li>
+            <li>{t("Nothing to install.")}</li>
+          </ul>
+          <div className="row bottom">{there ? <button type="button" disabled={start.isPending} onClick={() => start.mutate(undefined)}>{start.isPending ? t("Making your key…") : t("Use the server")}</button>
+            : <span className="muted small">{t("The bank plugin is not running on this server.")}</span>}</div>
+          <ErrorText error={start.error} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function Computer({ computer: c }: { computer: Computer }) {
+  return (
+    <div className="stack">
+      <span><span className={`dot${c.online ? " on" : ""}`} />{t("The key is on {0}.", c.name)} <span className="muted small">{t("last heard {0}", ago(c.lastSeenAt))}</span></span>
+      <BuildLine fit={c.fit} />
+      {!c.online && <p className="warn small">{t("Your computer is off, or ctrack-bank isn't running there. Your accounts wait and are read when it is back.")}</p>}
+    </div>
   );
 }
 
@@ -91,7 +139,7 @@ function SetUp({ returnTo }: { returnTo: string }) {
   return (
     <Section title={t("Set it up")}>
       <ol className="stack steps">
-        <li>{tx("{0} It is not secret: the key that belongs to it stays on the server.", <a href="/api/bank/certificate" download="ctrack-bank-certificate.pem">{t("Download your certificate.")}</a>)}</li>
+        <li>{tx("{0} It is not secret: the key that belongs to it stays where it was made.", <a href="/api/bank/certificate" download="ctrack-bank-certificate.pem">{t("Download your certificate.")}</a>)}</li>
         <li>{tx("Make an account at {0} and add an application under API applications: environment Production, and upload the certificate instead of having a key made there.", <a href="https://enablebanking.com/sign-in/" target="_blank" rel="noreferrer">enablebanking.com</a>)}</li>
         <li>{t("As the redirect address enter:")}
           <div className="row"><code className="wrap">{returnTo}</code><button type="button" className="small" onClick={() => void navigator.clipboard.writeText(returnTo).then(() => setCopied(true), () => { /* not allowed here: it can be marked by hand */ })}>{copied ? t("Copied") : t("Copy")}</button></div></li>
@@ -156,6 +204,7 @@ function Bind({ real, accounts, onClose }: { real: Real; accounts: Account[]; on
 }
 
 const problems: Record<string, string> = {
+  away: t("Your computer was off. It is read when it is back."),
   busy: t("The bank allows only a few requests a day."), bank: t("The bank didn't answer."), refused: t("The bank refused the request."), unreachable: t("Enable Banking couldn't be reached."), missing: t("The bank plugin wasn't running."),
   application: t("Enable Banking doesn't accept the application any more."), gone: t("The key can't be opened any more. Remove the connection below and set it up again."),
 };

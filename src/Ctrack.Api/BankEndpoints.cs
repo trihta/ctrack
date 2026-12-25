@@ -1,11 +1,14 @@
 using System.Security.Cryptography;
 using Ctrack.Core;
+using Ctrack.Versions;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
+public sealed record BankComputerBody(string? Name);
+public sealed record BankAnswerBody(Guid Id, int Status, string? Answer);
 public sealed record BankApplicationBody(string? ApplicationId);
 public sealed record BankStartBody(string? Bank, string? Country);
 public sealed record BankFinishBody(string? Code, string? State);
@@ -18,6 +21,7 @@ public sealed record BankBindBody(string? Ref, Guid AccountId, DateOnly From, bo
 public static class BankEndpoints
 {
     public const string Provider = "enable-banking", Page = "/settings/bank";
+    public const string TokenPrefix = "ctrk_";
     private static readonly TimeSpan Pause = TimeSpan.FromHours(2);
 
     private static string Said(string reason) => reason switch
@@ -30,6 +34,7 @@ public static class BankEndpoints
         "expired" => "The bank wants you to approve the access again.",
         "busy" => "The bank allows only a few requests a day. Try again later.",
         "gone" => "The key for your bank can't be opened any more. Remove the connection and set it up again.",
+        "away" => "Your computer with the key doesn't answer. Is it on, and is ctrack-bank running?",
         "missing" => "The bank plugin is not running on this server.",
         "unreachable" => "Enable Banking can't be reached now. Try again in a moment.",
         _ => "The bank didn't accept this. Try again later.",
@@ -44,15 +49,18 @@ public static class BankEndpoints
     private static Task<BankBox?> BoxAsync(HttpContext ctx, Db db) => db.AsUserAsync(ctx.User.UserId(), BoxAsync);
 
     private static async Task<BankBox?> BoxAsync(NpgsqlConnection c, NpgsqlTransaction t) =>
-        await Cmd(c, t, "select box, part from app.bank_boxes where user_id = app.current_user_id()").RowAsync() is { } row ? new BankBox((Guid)row["box"]!, (byte[])row["part"]!) : null;
+        await Cmd(c, t, "select box, part from app.bank_boxes where user_id = app.current_user_id()").RowAsync() is { } row ? new BankBox((Guid)row["box"]!, (byte[])row["part"]!)
+        : await Cmd(c, t, "select user_id from app.bank_agents where user_id = app.current_user_id() and paired_at is not null").ExecuteScalarAsync() is Guid person ? new BankBox(Guid.Empty, [], person) : null;
 
     /// <summary>With the box known, or 404: something that needs a set-up connection.</summary>
     private static Task<IResult> WithBox(HttpContext ctx, Db db, Func<BankBox, Task<IResult>> work) =>
         Run(async () => await BoxAsync(ctx, db) is { } box ? await work(box) : Results.NotFound());
 
-    /// <summary>Takes the person's part of the key out of the database. From then on nobody can open their box.</summary>
+    /// <summary>Takes the person's part of the key out of the database: from then on nobody can open their box. Their own computer learns that it is
+    /// disconnected when it asks next; it then ends the approvals and deletes the key itself.</summary>
     internal static async Task<BankBox?> TakeBoxAsync(NpgsqlConnection c, NpgsqlTransaction t)
     {
+        await Cmd(c, t, "delete from app.bank_agents where user_id = app.current_user_id()").ExecuteNonQueryAsync();
         var box = await BoxAsync(c, t);
         if (box is not null) await Cmd(c, t, "delete from app.bank_boxes where user_id = app.current_user_id()").ExecuteNonQueryAsync();
         return box;
@@ -80,16 +88,20 @@ public static class BankEndpoints
     {
         var api = app.MapGroup("/api/bank").RequireAuthorization();
 
-        api.MapGet("", (HttpContext ctx, Db db, BankPlugin plugin, IConfiguration config) => Run(async () =>
+        api.MapGet("", (HttpContext ctx, Db db, BankPlugin plugin, IConfiguration config, Compatibility rules) => Run(async () =>
         {
             var there = await plugin.IsThereAsync(ctx.RequestAborted);
-            var (box, bound) = await db.AsUserAsync(ctx.User.UserId(), async (c, t) => (await BoxAsync(c, t), await BoundAsync(c, t)));
+            var (box, bound, computer) = await db.AsUserAsync(ctx.User.UserId(), async (c, t) => (await BoxAsync(c, t), await BoundAsync(c, t), await Cmd(c, t, """
+                select name, version, ready, paired_at as "pairedAt", last_seen_at as "lastSeenAt", coalesce(last_seen_at > now() - interval '90 seconds', false) as online
+                from app.bank_agents where user_id = app.current_user_id() and paired_at is not null
+                """).RowsAsync()));
+            var own = computer.WithFit(rules, Compatibility.BankAgent).FirstOrDefault();
             BankStatus? status = null;
             string? problem = null;
-            if (there && box is not null)
+            if (box is not null && (own is null ? there : own["online"] is true))
                 try { status = await plugin.StatusAsync(box, ctx.RequestAborted); }
                 catch (BankPluginException e) { problem = Said(e.Reason); }
-            return Results.Ok(new { there, started = box is not null, ready = status?.ApplicationId is not null, applicationId = status?.ApplicationId, returnTo = ReturnTo(ctx, config), problem,
+            return Results.Ok(new { there, started = box is not null, ready = status?.ApplicationId is not null || own?["ready"] is true, computer = own, applicationId = status?.ApplicationId, returnTo = ReturnTo(ctx, config), problem,
                 found = status?.Accounts ?? [], bound });
         }));
 
@@ -100,6 +112,7 @@ public static class BankEndpoints
         api.MapPost("/key", (HttpContext ctx, Db db, BankPlugin plugin) => Run(async () =>
         {
             if (await BoxAsync(ctx, db) is not null) return Results.NoContent();
+            await db.AsUserAsync(ctx.User.UserId(), (c, t) => Cmd(c, t, "delete from app.bank_agents where user_id = app.current_user_id() and paired_at is null").ExecuteNonQueryAsync()); // a code that wasn't used
             var part = RandomNumberGenerator.GetBytes(32);
             var box = new BankBox(await plugin.CreateAsync(part, ctx.RequestAborted), part);
             var me = ctx.User.UserId();
@@ -113,6 +126,17 @@ public static class BankEndpoints
             return Results.NoContent();
         }));
 
+        // The other place for the key: one's own computer. The code is for the program there, which makes the key itself.
+        api.MapPost("/computer", (BankComputerBody b, HttpContext ctx, Db db) => Run(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (c, t) =>
+        {
+            if (await BoxAsync(c, t) is not null) return Results.Conflict("There is a bank connection already. Remove it first.");
+            await Cmd(c, t, "delete from app.bank_agents where user_id = app.current_user_id()").ExecuteNonQueryAsync();
+            var code = PairingCode.New();
+            var expires = await Cmd(c, t, "insert into app.bank_agents (code_hash, code_expires_at, name) values (@h, now() + interval '15 minutes', @n) returning code_expires_at")
+                .P("h", PairingCode.Hash(PairingCode.Normalize(code)), NpgsqlDbType.Bytea).P("n", b.Name?.Trim(), NpgsqlDbType.Text).ExecuteScalarAsync();
+            return Results.Ok(new { code, expiresAt = expires });
+        })));
+
         api.MapGet("/certificate", (HttpContext ctx, Db db, BankPlugin plugin) => WithBox(ctx, db, async box =>
             Results.File(System.Text.Encoding.ASCII.GetBytes((await plugin.StatusAsync(box, ctx.RequestAborted)).Certificate), "application/x-pem-file", "ctrack-bank-certificate.pem")));
 
@@ -120,6 +144,7 @@ public static class BankEndpoints
         {
             if (!Guid.TryParse(b.ApplicationId?.Trim(), out var id)) return Results.BadRequest("This is not an application ID. It looks like 12345678-1234-1234-1234-123456789abc.");
             await plugin.ApplicationAsync(box, id.ToString(), ReturnTo(ctx, config), ctx.RequestAborted);
+            if (box.Computer is { } person) await db.AsUserAsync(person, (c, t) => Cmd(c, t, "update app.bank_agents set ready = true where user_id = app.current_user_id()").ExecuteNonQueryAsync());
             return Results.NoContent();
         }));
 
@@ -224,5 +249,67 @@ public static class BankEndpoints
             await DestroyAsync(plugin, box);
             return Results.NoContent();
         }));
+
+        // ---------- for the program on a person's computer (bearer token, no user session) ----------
+        var agent = app.MapGroup("/agent/bank");
+
+        agent.MapPost("/pair", async (AgentPairBody b, HttpContext ctx, NpgsqlDataSource data, Compatibility rules) =>
+        {
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.BankAgent) is { } tooOld) return tooOld; // before the code is used up
+            var code = PairingCode.Normalize(b.Code ?? "");
+            if (code.Length != 8) return Results.BadRequest("The pairing code has 8 characters, like ABCD-2345");
+            var token = TokenPrefix + AgentEndpoints.Base64Url(RandomNumberGenerator.GetBytes(32));
+            await using var cmd = data.CreateCommand("select app.bank_agent_pair(@c, @t, @n)");
+            cmd.Parameters.AddWithValue("c", PairingCode.Hash(code));
+            cmd.Parameters.AddWithValue("t", PairingCode.Hash(token));
+            cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = (object?)b.Name?.Trim() ?? DBNull.Value });
+            return await cmd.ExecuteScalarAsync() is true ? Results.Ok(new { token }) // shown once, stored hashed
+                : Results.Problem("The pairing code is invalid or has expired", statusCode: StatusCodes.Status401Unauthorized);
+        });
+
+        // Held open until there is a question, or half a minute: so an answer comes at once and nothing listens at home.
+        agent.MapPost("/next", async (HttpContext ctx, NpgsqlDataSource data, Compatibility rules, IConfiguration config) =>
+        {
+            if (TokenOf(ctx) is not { } token) return Results.Unauthorized();
+            var version = ctx.Request.Headers["X-Agent-Version"].ToString();
+            await using (var seen = data.CreateCommand("select r_active from app.bank_agent_seen(@t, @v)"))
+            {
+                seen.Parameters.AddWithValue("t", token);
+                seen.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = version.Length is > 0 and <= 40 ? version : DBNull.Value });
+                // Gone for good: the program deletes its key then. An account that is switched off can come back, so that is another answer.
+                if (await seen.ExecuteScalarAsync(ctx.RequestAborted) is not bool active) return Results.Json(new { error = "disconnected" }, statusCode: StatusCodes.Status401Unauthorized);
+                if (!active) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+            VersionEndpoints.SayBuild(ctx);
+            if (VersionEndpoints.TooOld(ctx, rules, Compatibility.BankAgent) is { } tooOld) return tooOld;
+            ctx.Response.Headers.CacheControl = "no-store";
+            for (var until = DateTime.UtcNow.AddSeconds(config.GetValue("Bank:HoldSeconds", 25)); ;)
+            {
+                await using (var next = data.CreateCommand("select r_id, r_what, r_body from app.bank_agent_next(@t)"))
+                {
+                    next.Parameters.AddWithValue("t", token);
+                    await using var r = await next.ExecuteReaderAsync(ctx.RequestAborted);
+                    if (await r.ReadAsync(ctx.RequestAborted)) return Results.Ok(new { id = r.GetGuid(0), what = r.GetString(1), body = System.Text.Json.JsonDocument.Parse(r.GetString(2)).RootElement.Clone() });
+                }
+                if (DateTime.UtcNow >= until) return Results.NoContent();
+                await Task.Delay(700, ctx.RequestAborted);
+            }
+        });
+
+        agent.MapPost("/answer", async (BankAnswerBody b, HttpContext ctx, NpgsqlDataSource data) =>
+        {
+            if (TokenOf(ctx) is not { } token) return Results.Unauthorized();
+            if (b.Status is < 200 or > 599 || b.Answer?.Contains('\0') == true) return Results.BadRequest();
+            await using var cmd = data.CreateCommand("select app.bank_agent_answer(@t, @i, @s, @a)");
+            cmd.Parameters.AddWithValue("t", token);
+            cmd.Parameters.AddWithValue("i", b.Id);
+            cmd.Parameters.AddWithValue("s", b.Status);
+            cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Text) { Value = (object?)b.Answer ?? DBNull.Value });
+            await cmd.ExecuteScalarAsync(); // nobody waits any more: then it is simply not used
+            return Results.NoContent();
+        }).WithMetadata(new BodyLimit(20_000_000));
     }
+
+    private static byte[]? TokenOf(HttpContext ctx) =>
+        ctx.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer " + TokenPrefix, StringComparison.Ordinal) && h.Length < 200 ? PairingCode.Hash(h["Bearer ".Length..].Trim()) : null;
 }

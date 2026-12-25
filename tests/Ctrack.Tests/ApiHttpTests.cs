@@ -565,7 +565,7 @@ public class ApiHttpTests
         var db = await TestDatabase.CreateAsync();
         string[] left =
         [
-            "users", "user_identities", "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings", "sign_in_clients", "integration_connections", "import_staging", "bank_boxes", // sign-in and bank access: never leave the server
+            "users", "user_identities", "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings", "sign_in_clients", "integration_connections", "import_staging", "bank_boxes", "bank_agents", "bank_questions", // sign-in and bank access: never leave the server
             "audit_log", "jobs", "barcode_cache", "currencies", "system_settings", "file_settings", "exchange_rates", // the server's own
             "account_members", "community_invites", "community_links", // other people
             "calendar_feeds", // a secret address: a new one is made in no time

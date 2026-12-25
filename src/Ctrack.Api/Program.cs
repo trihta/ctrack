@@ -21,7 +21,7 @@ builder.Services.AddSingleton(sp =>
     var files = sp.GetRequiredService<IConfiguration>().GetSection("Files");
     return new FileVault(new DiskFileStore(files["Path"] ?? "/data/files", files.GetValue("KeepFreeMegabytes", 1024L) << 20), files["Key"]);
 });
-builder.Services.AddSingleton(sp => BankPlugin.At(sp.GetRequiredService<IConfiguration>()["Bank:Plugin"]));
+builder.Services.AddSingleton(sp => BankPlugin.At(sp.GetRequiredService<IConfiguration>()["Bank:Plugin"], new BankRelay(sp.GetRequiredService<Db>())));
 builder.Services.AddSingleton<FileTidying>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<FileTidying>());
 

@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Ctrack.BankPlugin;
+using Ctrack.Banking;
 using Ctrack.Core;
 using Ctrack.Worker;
 using Microsoft.AspNetCore.Hosting;
@@ -90,7 +90,7 @@ public sealed class FakeEnableBanking : HttpMessageHandler
 }
 
 /// <summary>The real plugin in memory, with a made-up bank service behind it.</summary>
-public sealed class PluginFactory(FakeEnableBanking bank) : WebApplicationFactory<Vault>
+public sealed class PluginFactory(FakeEnableBanking bank) : WebApplicationFactory<PartBody>
 {
     public string Folder { get; } = Directory.CreateTempSubdirectory("ctrack-bank").FullName;
     public string KeyFile { get; } = Path.GetTempFileName();

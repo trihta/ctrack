@@ -31,13 +31,10 @@ builder.Services.AddSingleton(_ =>
     return http;
 });
 
-// Banks, through the plugin that holds the keys (docs/bank-plugin.md). Without its address there is nothing to read.
-if (!string.IsNullOrWhiteSpace(builder.Configuration["Bank:Plugin"]))
-{
-    builder.Services.AddSingleton(BankPlugin.At(builder.Configuration["Bank:Plugin"]));
-    builder.Services.AddSingleton<IIntegrationProvider, BankPluginProvider>();
-    builder.Services.AddHostedService<BankSchedule>();
-}
+// Banks, through the plugin that holds the keys or the person's own computer (docs/bank-plugin.md).
+builder.Services.AddSingleton(sp => BankPlugin.At(builder.Configuration["Bank:Plugin"], new BankRelay(sp.GetRequiredService<Db>())));
+builder.Services.AddSingleton<IIntegrationProvider, BankPluginProvider>();
+builder.Services.AddHostedService<BankSchedule>();
 
 builder.Services.AddHostedService<JobRunner>();
 builder.Services.AddSingleton<ReceiptRetention>();

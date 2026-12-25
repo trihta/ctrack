@@ -5,7 +5,9 @@
     <Project Path="src/Ctrack.Api/Ctrack.Api.csproj" />
     <Project Path="src/Ctrack.Admin/Ctrack.Admin.csproj" />
     <Project Path="src/Ctrack.DockerGate/Ctrack.DockerGate.csproj" />
+    <Project Path="src/Ctrack.Banking/Ctrack.Banking.csproj" />
     <Project Path="src/Ctrack.BankPlugin/Ctrack.BankPlugin.csproj" />
+    <Project Path="src/Ctrack.BankAgent/Ctrack.BankAgent.csproj" />
     <Project Path="src/Ctrack.Worker/Ctrack.Worker.csproj" />
     <Project Path="src/Ctrack.Migrator/Ctrack.Migrator.csproj" />
     <Project Path="src/Ctrack.AgentBase/Ctrack.AgentBase.csproj" />

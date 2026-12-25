@@ -54,9 +54,9 @@ rm hub.git/hooks/pre-receive
 # The newest agents: published ones, not those to try out, not the old names.
 echo '[{"tag_name":"ocr-agent-102","prerelease":false,"draft":false},{"tag_name":"ocr-agent-110","prerelease":true,"draft":false},{"tag_name":"ocr-agent-99999x","prerelease":false,"draft":false},
   {"tag_name":"agent-v0.2.0","prerelease":false,"draft":false},{"tag_name":"backup-v0.1.0-rc1","prerelease":true,"draft":false}]' > releases.json
-is "newest" "ocr-agent=102 backup-agent=0" "$(bash "$script" newest releases.json | paste -sd ' ')"
+is "newest" "ocr-agent=102 backup-agent=0 bank-agent=0" "$(bash "$script" newest releases.json | paste -sd ' ')"
 touch empty.json; if bash "$script" newest empty.json > /dev/null 2>&1; then fail "an empty answer"; fi
-echo '[]' > none.json; is "nothing published" "ocr-agent=0 backup-agent=0" "$(bash "$script" newest none.json | paste -sd ' ')"
+echo '[]' > none.json; is "nothing published" "ocr-agent=0 backup-agent=0 bank-agent=0" "$(bash "$script" newest none.json | paste -sd ' ')"
 cd a
 bash "$script" check 0 0 || fail "texts from before the numbers"
 compat 105 103; bash "$script" check 105 0 || fail "the agent is there"

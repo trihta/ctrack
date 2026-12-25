@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Ctrack.BankPlugin;
+namespace Ctrack.Banking;
 
 /// <summary>A bank account the person has linked. Ref is the bank service's fingerprint of it, which stays the same when access is renewed; Uid doesn't.</summary>
 public sealed class LinkedAccount

@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace Ctrack.Worker;
 
-/// <summary>Reads bound accounts through the bank plugin. The keys are in the plugin; this only asks for lines and the balance.</summary>
+/// <summary>Reads bound accounts through the bank plugin or the person's own computer. The keys are there; this only asks for lines and the balance.</summary>
 public sealed class BankPluginProvider(NpgsqlDataSource data, BankPlugin plugin) : IIntegrationProvider
 {
     /// <summary>Lines can still appear, or get their final day, some days later. What is known already is left out by its reference.</summary>
@@ -20,14 +20,14 @@ public sealed class BankPluginProvider(NpgsqlDataSource data, BankPlugin plugin)
         string account;
         DateOnly from;
         await using (var cmd = data.CreateCommand("""
-            select b.box, b.part, c.bank_ref, coalesce(c.import_from, c.created_at::date) from app.integration_connections c join app.bank_boxes b on b.user_id = c.user_id
+            select b.box, b.part, c.bank_ref, coalesce(c.import_from, c.created_at::date) from app.integration_connections c left join app.bank_boxes b on b.user_id = c.user_id
             where c.id = @id and c.bank_ref is not null
             """))
         {
             cmd.Parameters.AddWithValue("id", context.ConnectionId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (!await r.ReadAsync(ct)) throw new ProviderException("gone");
-            (box, account, from) = (new BankBox(r.GetGuid(0), r.GetFieldValue<byte[]>(1)), r.GetString(2), r.GetFieldValue<DateOnly>(3));
+            (box, account, from) = (r.IsDBNull(0) ? new BankBox(Guid.Empty, [], context.UserId) : new BankBox(r.GetGuid(0), r.GetFieldValue<byte[]>(1)), r.GetString(2), r.GetFieldValue<DateOnly>(3));
         }
         if (context.LastSyncAt is { } last && DateOnly.FromDateTime(last.UtcDateTime).AddDays(-Overlap) is var again && again > from) from = again;
 

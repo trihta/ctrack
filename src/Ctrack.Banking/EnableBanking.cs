@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace Ctrack.BankPlugin;
+namespace Ctrack.Banking;
 
 /// <summary>Why the bank or the service between didn't do it. One of a few fixed words: their own texts can name people and accounts.</summary>
 public sealed class BankException(string reason) : Exception(reason)
@@ -26,7 +27,7 @@ public sealed record Balance(string Amount, string Currency);
 /// The Enable Banking API, reading only: this program has no code that could start a payment, and asks for balances and transactions only.
 /// It talks to one fixed host, follows no redirects, and writes no text of an answer into the log. https://enablebanking.com/docs/api/reference/
 /// </summary>
-public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, ILogger<EnableBanking> log)
+public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, Action<string> log)
 {
     public const string Host = "api.enablebanking.com";
     private const int MostPages = 500, MostLines = 50_000;
@@ -78,7 +79,7 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, I
         });
         if (Uri.TryCreate(answer.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0
             && (url.Host == "enablebanking.com" || url.Host.EndsWith(".enablebanking.com", StringComparison.Ordinal) || url.Host.EndsWith(".tilisy.com", StringComparison.Ordinal))) return url.AbsoluteUri;
-        log.LogWarning("The address for the approval is not Enable Banking's own; it was not used");
+        log("The address for the approval is not Enable Banking's own; it was not used");
         throw new BankException(BankException.Refused);
     }
 
@@ -98,7 +99,7 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, I
     public async Task EndAsync(Contents c, string session)
     {
         try { await SendAsync<JsonElement>(c, HttpMethod.Delete, $"/sessions/{Uri.EscapeDataString(session)}"); }
-        catch (BankException e) { log.LogInformation("An approval could not be ended at the service: {Reason}", e.Reason); }
+        catch (BankException e) { log($"An approval could not be ended at the service: {e.Reason}"); }
     }
 
     /// <summary>What the bank has booked; expected amounts are left out, because they change and come back under other names.</summary>
@@ -183,10 +184,10 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, I
             if (response.IsSuccessStatusCode) return JsonSerializer.Deserialize<T>(text, Snake) ?? throw new JsonException();
             throw new BankException(Reason(response.StatusCode, text));
         }
-        catch (JsonException) { log.LogWarning("An answer of Enable Banking could not be read"); throw new BankException(BankException.Bank); }
+        catch (JsonException) { log("An answer of Enable Banking could not be read"); throw new BankException(BankException.Bank); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
-            log.LogWarning("Enable Banking can't be reached: {Kind}", e.GetType().Name);
+            log($"Enable Banking can't be reached: {e.GetType().Name}");
             throw new BankException(BankException.Unreachable);
         }
     }
@@ -200,7 +201,7 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, I
             if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String && Code.IsMatch(e.GetString()!)) code = e.GetString()!;
         }
         catch (JsonException) { /* not theirs */ }
-        log.LogWarning("Enable Banking said {Status} {Code}", (int)status, code);
+        log($"Enable Banking said {(int)status} {code}");
         return code switch
         {
             "EXPIRED_SESSION" or "CLOSED_SESSION" or "REVOKED_SESSION" or "SESSION_DOES_NOT_EXIST" or "WRONG_SESSION_STATUS" or "ASPSP_PSU_ACTION_REQUIRED" => BankException.Expired,
