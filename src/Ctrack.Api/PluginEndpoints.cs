@@ -20,15 +20,16 @@ public static class PluginEndpoints
             var rows = await Cmd(c, t, """
                 select p.id, m.allowed, m.since from app.plugins p left join app.plugin_people m on m.plugin = p.id and m.user_id = app.current_user_id() where p.state = 'on'
                 """).RowsAsync();
-            return Results.Ok(from p in Plugin.All
-                              join r in rows on p.Id equals (string)r["id"]!
-                              let allowed = r["allowed"] as string[]
-                              select new
-                              {
-                                  p.Id, p.Name, p.About, p.May, p.Hosts, storage = p.Storage?.Why, p.RunsOn, p.ToTry, on = allowed is not null, since = r["since"],
-                                  // It got more rights with an update: they don't count until the person has seen them.
-                                  asks = allowed is null ? [] : p.May.Except(allowed).ToArray(),
-                              });
+            return Results.Ok(Plugin.All.Join(rows, p => p.Id, r => (string)r["id"]!, (p, r) =>
+            {
+                var allowed = r["allowed"] as string[];
+                return new
+                {
+                    p.Id, p.Name, p.About, p.May, p.Hosts, storage = p.Storage?.Why, p.RunsOn, p.ToTry, on = allowed is not null, since = r["since"],
+                    // It got more rights with an update: they don't count until the person has seen them.
+                    asks = p.May.Except(allowed ?? p.May).ToArray(),
+                };
+            }));
         })));
 
         api.MapPut("/{id}", (string id, PluginOnBody b, HttpContext ctx, Db db) => Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (c, t) =>
