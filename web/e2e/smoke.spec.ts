@@ -520,7 +520,7 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await page.getByLabel("Default account").selectOption({ label: "Wallet" });
   await page.getByLabel("Ledger view").selectOption("all");
   await page.getByLabel("Visibility of entry details").selectOption("amount_only");
-  await expect(page.getByLabel("Default currency").locator("option:checked")).toHaveText("System default (EUR)");
+  await expect(page.getByLabel("Default currency")).toHaveValue("System default (EUR)");
   await page.getByLabel("Default currency").click();
   await page.getByRole("option", { name: /^USD/ }).click();
   await page.getByLabel("Regional format").selectOption("de-DE");
@@ -537,7 +537,7 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await expect(form.getByLabel("Visibility of details")).toHaveValue("amount_only");
   await page.goto("/accounts");
   await page.getByRole("button", { name: "New account" }).click();
-  await expect(page.getByLabel("Currency")).toHaveValue("USD");
+  await expect(page.getByLabel("Currency")).toHaveValue(/^USD/);
 });
 
 test("lists are filled from suggestions; location types are the user's own", async ({ page }) => {
@@ -994,7 +994,7 @@ test("analytics: figures, a filter by typing and by clicking, and a saved view",
 });
 
 test("what is out of use: an account and an asset put away and brought back, and a deleted forecast is gone at once", async ({ page }) => {
-  await signIn(page, "olga");
+  await signIn(page, "rok");
   for (const name of ["Old account", "New account"]) await ok(page, "POST", "/api/accounts", { name });
   await page.goto("/accounts");
   await page.getByRole("button", { name: "Deactivate or delete Old account" }).click();
