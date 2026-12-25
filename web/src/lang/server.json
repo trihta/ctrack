@@ -33,6 +33,7 @@
  "Choose the first month",
  "Choose what the calendar shows",
  "Choose what the forecast starts with",
+ "Choose what to do with this payment",
  "Choose where it runs",
  "Confirm first that it is you.",
  "Connect your computer first.",
@@ -40,6 +41,7 @@
  "Due date is required",
  "Enter how much one piece is, above zero",
  "Enter how much you owe, above zero",
+ "Enter the amount in the currency of the account",
  "Enter the time as HH:mm",
  "Enter what to buy",
  "Enter your name.",
@@ -66,6 +68,7 @@
  "Quantity must be above zero",
  "Receipt photo storage is full ({0} MB). Delete old scans or apply them; applied photos are removed automatically.",
  "Remove your data of this plugin first, then choose another place",
+ "Review the waiting payments first",
  "Row {0}: something is missing",
  "Row {0}: {1} can't be read",
  "Row {0}: {1} is missing",
@@ -154,6 +157,7 @@
  "Up to 20 000 rows can be exported at once. Choose a shorter period.",
  "Upload a JPEG, PNG, HEIF, TIFF or PDF",
  "Your computer doesn't answer. Is it on, and is the program running there?",
+ "Your data was deleted here. The plugin could not be reached, so approvals given elsewhere may remain valid until they expire.",
  "Your last search is still running. Try again in a moment.",
  "Your provider's word for your address doesn't count on this server, so you can't sign in with it. Whoever runs this server can make you a link for a password."
 ]

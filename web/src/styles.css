@@ -536,3 +536,5 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
 .costpart { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
 .costpart select, .costpart input { width: 100%; min-width: 0; }
 .plugbars .linklike[aria-pressed="true"] { font-weight: 600; color: var(--green); }
+.notice { border: 1px solid var(--line); border-left: 3px solid var(--amber, #b7791f); border-radius: 6px; padding: 10px 12px; }
+.caldates.review li { display: grid; gap: 6px; align-items: stretch; padding: 14px 0; }

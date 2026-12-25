@@ -16,7 +16,7 @@ Last updated: 2026-12-23
 1. Load the connection; decrypt its credentials with `Worker:CredentialKey` (AES-256-GCM).
 2. `IIntegrationProvider.FetchAsync` returns normalised `StagedTransaction`s (and refreshed credentials, if any).
 3. Rows go into `app.import_staging`, unique per connection and external id.
-4. Posting runs as the connection's user, with the same matching and saving as an imported file (`LedgerImport`, import-export.md): what `bank_refs` knows or what is clearly an entry already is `duplicate`, what was deleted here is `ignored`, the rest becomes entries with `source='bank'`. It stands under Past imports and can be undone. Payee default items attach the entry to an item (inventory.md).
+4. Posting runs as the connection's user, with the same matching and saving as an imported file (`LedgerImport`, import-export.md): what `bank_refs` knows or what is clearly an entry already is `duplicate`, what was deleted here is `ignored`, what could be meant in two ways or is in another currency is `ask` and keeps its contents until the person has decided (plugins.md), the rest becomes entries with `source='bank'`. It stands under Past imports and can be undone. Payee default items attach the entry to an item (inventory.md).
 5. Connection status and `last_sync_at` are updated; errors are stored on the connection and shown in the admin console (never credentials).
 
 ## Adding a provider

@@ -2,15 +2,21 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "./api";
-import { ago, date, money, thisMonth, today } from "./format";
-import { PanelForm } from "./panel";
-import { ErrorText, Field, Section, useAction } from "./ui";
+import { ago, amountProblem, date, money, parseMoney, thisMonth, today } from "./format";
+import { PanelCard, PanelForm } from "./panel";
+import { ErrorText, Field, Loading, Section, useAction } from "./ui";
 import { t, tx } from "./t";
 
 /** A real account that a plugin can read, and the account here that it is bound to. The same for every plugin that enters payments. */
 export interface Source {
   id: string; plugin: string; accountId: string | null; status: "pending" | "active" | "expired" | "error" | "revoked"; problem: string | null; lastSyncAt: string | null; validUntil: string | null;
-  from: string | null; name: string; number: string | null; currency: string | null; balanceMinor: number | null; balanceAt: string | null;
+  from: string | null; name: string; number: string | null; currency: string | null; balanceMinor: number | null; balanceAt: string | null; /** The last day whose payments are in the balance, and what the account had here on that day. */ balanceOn: string | null; hereMinor: number | null;
+  /** Payments that need a decision. */ waiting: number;
+}
+/** A payment that could not be assigned with certainty. */
+export interface Waiting {
+  id: number; sourceId: string; accountId: string; account: string; accountCurrency: string; reason: "same" | "transfer" | "currency"; occurredOn: string; kind: "expense" | "income"; amountMinor: number; currency: string;
+  payee: string | null; note: string | null; entryId: string | null; entryOn: string | null; entryPayee: string | null; entryAccount: string | null;
 }
 export const sourceKeys = [["sources"], ["accounts"], ["entries"], ["recent"], ["networth"], ["calendar"]];
 
@@ -26,6 +32,7 @@ function stateOf(s: Source): { text: string; tone: "" | "green" | "amber" | "red
   if (s.status === "expired") return { text: t("approve again"), tone: "red" };
   if (!s.accountId) return { text: t("not bound yet"), tone: "amber" };
   if (s.status === "error") return { text: t("not working"), tone: "red" };
+  if (s.waiting) return { text: t("{0} to review", s.waiting), tone: "amber" };
   if (s.problem === "away") return { text: t("waits for your computer"), tone: "amber" };
   if (s.problem) return { text: t("tries again later"), tone: "amber" };
   if (!s.lastSyncAt) return { text: t("reading for the first time"), tone: "amber" };
@@ -49,27 +56,28 @@ export function SourceLine({ account }: { account: Account }) {
 
 function Difference({ account, source: s }: { account: Account; source: Source }) {
   const match = useAction(() => api.post(`/api/sources/${s.id}/match`), sourceKeys);
-  if (s.balanceMinor === null || !s.balanceAt) return null;
-  const off = account.balanceMinor - s.balanceMinor;
-  if (off === 0) return <span className="muted small">{t("The bank has the same balance ({0}).", ago(s.balanceAt))}</span>;
+  if (s.balanceMinor === null || s.hereMinor === null || !s.balanceOn) return null;
+  const off = s.hereMinor - s.balanceMinor;
+  if (off === 0) return <span className="muted small">{t("The balance matches the bank ({0}).", date(s.balanceOn))}</span>;
   return (
     <>
-      <span className="small">{t("The bank says {0} ({1}), which is {2} away from here. Payments the bank hasn't booked yet can explain it.", money(s.balanceMinor, account.currency), ago(s.balanceAt), money(Math.abs(off), account.currency))}</span>
-      {account.role === "owner" && <div className="row"><button type="button" className="small" disabled={match.isPending}
-        onClick={() => window.confirm(t("Take the bank's balance? The opening balance of {0} changes by {1}; no entry does.", account.name, money(-off, account.currency))) && match.mutate(undefined)}>{t("Take the bank's balance")}</button></div>}
+      <span className="small">{t("Booked balance at the bank on {0}: {1}. Difference: {2}. The difference may result from payments that the bank has not booked yet.", date(s.balanceOn), money(s.balanceMinor, account.currency), money(Math.abs(off), account.currency))}</span>
+      {account.role === "owner" && !s.waiting && <div className="row"><button type="button" className="small" disabled={match.isPending}
+        onClick={() => window.confirm(t("Adjust the opening balance of {0} by {1} to match the bank? Entries are not changed.", account.name, money(-off, account.currency))) && match.mutate(undefined)}>{t("Match the bank balance")}</button></div>}
       <ErrorText error={match.error} />
     </>
   );
 }
 
 /** The part of a plugin's page that cTrack draws itself: which real account belongs to which one here. */
-export function Sources({ plugin, selected, onBind, onApprove }: { plugin: string; selected: string; onBind: (id: string) => void; onApprove?: () => void }) {
+export function Sources({ plugin, selected, onBind, onApprove, onReview }: { plugin: string; selected: string; onBind: (id: string) => void; onApprove?: () => void; onReview: () => void }) {
   const sources = useSources();
   const accounts = useAccounts();
   const mine = sources.data?.filter((s) => s.plugin === plugin) ?? [];
   if (!mine.length) return <ErrorText error={sources.error} />;
   return (
     <Section title={t("Your accounts")}>
+      {mine.some((s) => s.waiting > 0) && <div className="row between notice"><span>{t("{0} payments require your review before they are recorded.", mine.reduce((n, s) => n + s.waiting, 0))}</span><button type="button" className="small primary" onClick={onReview}>{t("Review")}</button></div>}
       <div className="cards wide-cards">{[...mine.filter((s) => !s.accountId), ...mine.filter((s) => s.accountId)].map((s) => (
         <SourceCard key={s.id} source={s} account={accounts.data?.find((a) => a.id === s.accountId)} selected={selected === s.id} onBind={() => onBind(s.id)} onApprove={onApprove} />
       ))}</div>
@@ -129,7 +137,52 @@ export function BindSource({ id, onClose }: { id: string; onClose: () => void })
         <Field label={t("Enter payments from")} wide><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} required /></Field>
       </div>
       {own && <label className="check"><input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} /> {t("Then set the opening balance so that both have the same balance")}</label>}
+      <p className="muted small">{t("If another person has connected the same bank account, connect it only once in accounts that you both see. Otherwise its payments are counted twice.")}</p>
       <p className="muted small">{t("Payments that you entered yourself are recognised by day and amount and not entered twice. Whoever sees the account here sees the payments too.")}</p>
     </PanelForm>
+  );
+}
+
+/** Payments the bank reported that may already be recorded, or that are in another currency. Nothing is recorded until the person decides. */
+export function ReviewPayments({ onClose }: { onClose: () => void }) {
+  const list = useQuery({ queryKey: ["sources", "lines"], queryFn: () => api.get<Waiting[]>("/api/sources/lines") });
+  return (
+    <PanelCard title={t("Payments to review")} label={t("Payments to review")} onClose={onClose}>
+      <p className="muted small">{t("These payments could not be assigned with certainty. They are not included in your balance until you decide.")}</p>
+      <ErrorText error={list.error} />
+      {list.isLoading ? <Loading /> : list.data?.length ? <ul className="caldates review">{list.data.map((w) => <Decision key={w.id} line={w} />)}</ul> : !list.error && <p className="pos" role="status">{t("All payments have been reviewed.")}</p>}
+    </PanelCard>
+  );
+}
+
+function Decision({ line: w }: { line: Waiting }) {
+  const [amount, setAmount] = useState("");
+  const [wrong, setWrong] = useState("");
+  const decide = useAction((b: object) => api.post(`/api/sources/lines/${w.id}`, b), [...sourceKeys, ["cost-centres"]]);
+  const name = w.payee ?? w.note ?? t("Without a name");
+  const entry = w.entryId && [w.entryPayee, date(w.entryOn!), w.entryAccount !== w.account && w.entryAccount].filter(Boolean).join(", ");
+  const record = () => {
+    if (w.reason !== "currency") return decide.mutate({ action: "new" });
+    const minor = parseMoney(amount);
+    if (!minor || minor <= 0) return setWrong(amountProblem(amount));
+    setWrong("");
+    decide.mutate({ action: "new", amountMinor: minor });
+  };
+  const busy = decide.isPending || decide.isSuccess;
+  return (
+    <li className="stack" aria-label={name}>
+      <div className="row between"><b>{name}</b><b className={`num${w.kind === "income" ? " pos" : ""}`}>{money(w.kind === "income" ? w.amountMinor : -w.amountMinor, w.currency)}</b></div>
+      <span className="muted small">{[date(w.occurredOn), w.account, w.payee && w.note].filter(Boolean).join(" · ")}</span>
+      {w.reason === "currency" ? <Field label={t("Amount in {0}", w.accountCurrency)}><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        : entry && <span className="small">{w.reason === "same" ? t("Possibly already recorded: {0}", entry) : t("Possibly a transfer between your accounts: {0}", entry)}</span>}
+      <div className="row">
+        {w.entryId && w.reason === "same" && <button type="button" className="small primary" disabled={busy} onClick={() => decide.mutate({ action: "same", entryId: w.entryId })}>{t("Same payment")}</button>}
+        {w.entryId && w.reason === "transfer" && <button type="button" className="small primary" disabled={busy} onClick={() => decide.mutate({ action: "transfer", entryId: w.entryId })}>{t("Transfer")}</button>}
+        <button type="button" className={`small${w.entryId ? "" : " primary"}`} disabled={busy} onClick={record}>{t("Record as new")}</button>
+        <button type="button" className="small" disabled={busy} onClick={() => decide.mutate({ action: "leave" })}>{t("Do not record")}</button>
+      </div>
+      {wrong && <p className="error" role="alert">{wrong}</p>}
+      <ErrorText error={decide.error} />
+    </li>
   );
 }

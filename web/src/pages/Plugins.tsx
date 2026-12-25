@@ -5,7 +5,7 @@ import { PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Loading, useAction } from "../ui";
 import { sourceKeys } from "../sources";
 import { say, usePlugins, type Plugin } from "../plugins";
-import { t } from "../t";
+import { language, t, told, tx } from "../t";
 
 /** What can be allowed (src/Ctrack.Plugins/Plugin.cs, Rights). */
 const rights: Record<string, string> = {
@@ -38,7 +38,7 @@ export function Plugins() {
 
 function Card({ plugin: p, selected, onOpen }: { plugin: Plugin; selected: boolean; onOpen: () => void }) {
   const off = useAction(() => api.del(`/api/plugins/${p.id}`), [["plugins"]]);
-  const gone = useAction(() => api.del(`/api/plugins/${p.id}/data`), [["plugins"], ["plugin", p.id], ...sourceKeys]);
+  const gone = useAction(() => api.del<{ say: string | null; command: string | null }>(`/api/plugins/${p.id}/data?language=${language()}`), [["plugins"], ["plugin", p.id], ...sourceKeys]);
   const [state, tone] = p.asks.length ? [t("wants to do more"), "amber"] : p.on ? [t("on"), "green"] : [t("off"), ""];
   return (
     <div className={`card${selected ? " selected" : ""}`} role="group" aria-label={say(p.name)}>
@@ -51,6 +51,8 @@ function Card({ plugin: p, selected, onOpen }: { plugin: Plugin; selected: boole
         {p.on && <button type="button" className="small" disabled={off.isPending} onClick={() => off.mutate(undefined)}>{t("Switch off")}</button>}
         {(p.on || p.kept) && <button type="button" className="small danger" disabled={gone.isPending} onClick={() => window.confirm(t("Remove everything of yours in {0} and switch it off? It can't be brought back. What it entered into your accounts stays.", say(p.name))) && gone.mutate(undefined)}>{t("Remove my data")}</button>}
       </div>
+      {gone.data?.say && <p className="warn small" role="status">{told(gone.data.say)}</p>}
+      {gone.data?.command && <p className="warn small" role="status">{tx("The key remains on your computer. To delete it, run {0} there.", <code>{gone.data.command}</code>)}</p>}
       <ErrorText error={off.error ?? gone.error} />
     </div>
   );
