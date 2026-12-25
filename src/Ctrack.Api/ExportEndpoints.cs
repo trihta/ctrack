@@ -65,6 +65,10 @@ public static class ExportEndpoints
             from app.forecasts f join app.forecast_rows r on r.forecast_id = f.id cross join unnest(r.amounts) with ordinality p(minor, n)
             left join app.categories k on k.id = r.category_id left join app.accounts a on a.id = r.account_id where own(f) order by f.starts_on, f.id, r.kind desc, r.id, p.n
             """),
+        ("cost-centres", """
+            select c.name as "costCentre", s.occurred_on as date, s.minor * 0.01 as amount, c.currency::text as currency, s.part as "partOfPayment", s.paid_by as "paidBy", s.contact, s.category, s.account, c.archived
+            from app.cost_centres c left join lateral app.cost_centre_spending(c.id, '-infinity', 'infinity') s on true where own(c) order by c.name, c.id, s.occurred_on, s.entry_id
+            """),
         ("loans", """
             select a.name as loan, a.currency::text as currency, app.loan_owed(a.id) * 0.01 as owed, t.kind, r.valid_from as "rateFrom", r.rate as "ratePerYear", p.first_due as "nextDue", p.last_due as "lastDue"
             from app.loan_terms t join app.accounts a on a.id = t.account_id join app.loan_rates r on r.account_id = t.account_id
@@ -153,6 +157,8 @@ public static class ExportEndpoints
         ("forecasts", "own(x)"),
         ("forecast_accounts", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
         ("forecast_rows", "exists (select 1 from app.forecasts f where f.id = x.forecast_id and own(f))"),
+        ("cost_centres", "own(x)"),
+        ("cost_centre_entries", "exists (select 1 from app.cost_centres c where c.id = x.centre_id and own(c))"),
         ("loan_terms", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("loan_rates", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("loan_payments", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),

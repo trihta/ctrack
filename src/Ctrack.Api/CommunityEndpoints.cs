@@ -11,7 +11,7 @@ public sealed record CommunityBody(string Name);
 public sealed record CommunityLinkBody(string? Role);
 public sealed record InviteBody(string Email, string? Role);
 public sealed record RoleBody(string Role);
-/// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping, shopping-list or project.</param>
+/// <param name="Kind">account, category, payee, location, location-type, item, product, planned, shopping, shopping-list, project, document, forecast or cost-centre.</param>
 public sealed record HandOverBody(string Kind, Guid RecordId);
 public sealed record NewOwnerBody(Guid UserId);
 public sealed record AccountCommunityBody(Guid? CommunityId, string? Role);
@@ -37,6 +37,7 @@ public static class CommunityEndpoints
                    (select count(*) from app.projects where community_id = @id and owner_id is null) as projects,
                    (select count(*) from app.documents where community_id = @id and owner_id is null) as documents,
                    (select count(*) from app.forecasts where community_id = @id and owner_id is null) as forecasts,
+                   (select count(*) from app.cost_centres where community_id = @id and owner_id is null) as "costCentres",
                    (select count(*) from app.categories where community_id = @id and owner_id is null)
                      + (select count(*) from app.payees where community_id = @id and owner_id is null)
                      + (select count(*) from app.locations where community_id = @id and owner_id is null)

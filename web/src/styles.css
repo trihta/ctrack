@@ -531,3 +531,8 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
 .places label.check { align-items: flex-start; padding: 8px 0; }
 .places .check .stack { gap: 2px; }
 .places input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; }
+.costparts { border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 10px 12px; display: grid; gap: 8px; grid-column: 1 / -1; min-width: 0; }
+.costparts legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.costpart { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+.costpart select, .costpart input { width: 100%; min-width: 0; }
+.plugbars .linklike[aria-pressed="true"] { font-weight: 600; color: var(--green); }

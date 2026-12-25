@@ -41,6 +41,7 @@ public sealed class ResetDataTests
         await a.PostJsonAsync("/api/shopping", new { text = "Milk" });
         await a.PostJsonAsync("/api/shopping-lists", new { name = "Weekend" });
         await a.PostJsonAsync("/api/projects", new { name = "Garden", currency = "EUR" });
+        await a.PostJsonAsync("/api/cost-centres", new { name = "Dog", currency = "EUR" });
         await b.PostJsonAsync("/api/shopping", new { text = "Bread" });
 
         async Task<string> BalancesAsync(HttpClient who) => string.Join(", ", (await who.GetJsonAsync("/api/accounts")).EnumerateArray()
@@ -54,7 +55,7 @@ public sealed class ResetDataTests
 
         Assert.Equal(before, await BalancesAsync(b));
         Assert.Equal(before, await BalancesAsync(a)); // still a member of both
-        foreach (var table in new[] { "accounts", "items", "categories", "shopping_items", "shopping_lists", "projects", "recurring_costs", "forecasts" })
+        foreach (var table in new[] { "accounts", "items", "categories", "shopping_items", "shopping_lists", "projects", "recurring_costs", "forecasts", "cost_centres" })
             Assert.Equal((table, 0L), (table, await CountAsync($"{table} where owner_id = '{ana}'")));
         Assert.Equal(1L, await CountAsync($"communities c join app.community_members m on m.community_id = c.id and m.user_id = '{ana}' and m.role = 'owner'"));
         Assert.Equal(1L, await CountAsync("recurring_costs where name = 'Insurance' and item_id is null"));

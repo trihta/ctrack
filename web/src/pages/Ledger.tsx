@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AccountPicker } from "../AccountPicker";
 import { ContactInput } from "../ContactInput";
+import { CostSelect, costsOf, noCosts, readCosts, saveCosts, type CostPart, type Costs } from "../costs";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
@@ -209,7 +210,7 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"],
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"], ["cost-centres"], ["entry-costs"],
   // An entry takes its receipt and stock with it, and counts for the assets it is attached to.
   ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"], ["loan"], ["planned"]];
 
@@ -233,8 +234,16 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   // Which project it is in is asked for separately; until it is known, saving leaves it alone.
   const inProject = useQuery({ queryKey: ["entry-project", entry.id], queryFn: () => api.get<ProjectChoice>(`/api/entries/${entry.id}/project`), enabled: entry.kind !== "transfer" });
   const [project, setProject] = useState<ProjectChoice | null>(null);
-  const save = useAction(async (b: object) => {
+  // Only who made the entry says what it was for.
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
+  const inCosts = useQuery({ queryKey: ["entry-costs", entry.id], queryFn: () => api.get<CostPart[]>(`/api/entries/${entry.id}/cost-centres`), enabled: entry.kind !== "transfer" && entry.createdBy === me.data?.id });
+  const [costs, setCosts] = useState<Costs | null>(null);
+  const save = useAction(async ({ parts, ...b }: { parts: CostPart[] | null; amountMinor: number; [key: string]: unknown }) => {
+    // The parts are never more than the entry: when it gets smaller they go first.
+    const smaller = b.amountMinor < (entry.amountMinor ?? 0);
+    if (parts && smaller) await saveCosts(entry.id, parts);
     await api.put(`/api/entries/${entry.id}`, b);
+    if (parts && !smaller) await saveCosts(entry.id, parts);
     if (project) await assign(entry.id, project, inProject.data);
   }, entryKeys);
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
@@ -245,8 +254,10 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
       if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50")));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
       if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, t("Enter how much arrived in {0}", arrivedIn)));
+      const parts = costs && readCosts(costs, minor);
+      if (typeof parts === "string") return setFormError(parts);
       setFormError("");
-      save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
+      save.mutate({ parts, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
     }}>
       <div className="fields">
         <Field label={arrivedIn ? t("Left in {0}", entry.currency) : t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
@@ -263,6 +274,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         )}
         {entry.kind === "income" && <Refund value={refund} onChange={(r) => { setRefund(r); setCategoryId(""); }} />}
         {inProject.data && <ProjectSelect value={project ?? inProject.data} onChange={setProject} currency={entry.currency} />}
+        {inCosts.data && <CostSelect value={costs ?? costsOf(inCosts.data)} onChange={setCosts} currency={entry.currency} totalMinor={parseMoney(amount)} />}
         <Field label={t("Note")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label={t("Who sees the details")}>
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
@@ -294,6 +306,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const refund = kind === "income" && back;
   const ofKind = kind === "income" && !refund ? "income" : "expense"; // a refund belongs to what was bought
   const [project, setProject] = useState<ProjectChoice>(noProject);
+  const [costs, setCosts] = useState<Costs>(noCosts);
   const [formError, setFormError] = useState("");
   // One id per entry: pressing Save again after a lost connection finds the first one instead of adding another.
   const [id] = useState(() => crypto.randomUUID());
@@ -305,9 +318,10 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const suggested = suggestion.text;
 
   const save = useAction(
-    async (body: object) => {
+    async ({ parts, ...body }: { parts: CostPart[]; [key: string]: unknown }) => {
       await api.post("/api/entries", body);
       if (kind !== "transfer") await assign(id, project);
+      if (parts.length) await saveCosts(id, parts);
     },
     entryKeys,
   );
@@ -318,10 +332,12 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError(t("Choose the account to transfer to"));
     const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
     if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, t("Enter how much arrived in {0}", other)));
+    const parts = kind === "transfer" ? [] : readCosts(costs, minor);
+    if (typeof parts === "string") return setFormError(parts);
     setFormError("");
     save.mutate(
       {
-        id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
+        parts, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null, refund,
@@ -346,6 +362,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             setAccountId(e.target.value);
             setArrived(null);
             setProject(noProject); // it may have another currency
+            setCosts(noCosts);
             setVisibility(defaults.defaultVisibility ?? writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
           }}>
             {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -374,6 +391,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         )}
         {kind === "income" && <Refund value={back} onChange={(r) => { setBack(r); setCategoryId(""); }} />}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
+        {kind !== "transfer" && <CostSelect value={costs} onChange={setCosts} currency={account.currency} totalMinor={parseMoney(amount)} />}
         {other && <Field label={t("Arrived in {0}", other)}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">

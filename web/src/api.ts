@@ -236,6 +236,10 @@ export interface DocVersion { id: string; no: number; fileName: string; contentT
 export interface DocStatus { maxFileBytes: number; quotaBytes: number; usedBytes: number; closed: "key" | "backup" | null }
 export type ForecastKind = "income" | "expense" | "saving";
 /** A period split into parts of whole months, with an amount per part and row. */
+/** What something costs, whoever paid. It holds no money. */
+export interface CostCentre extends Home {
+  id: string; name: string; note: string | null; currency: string; archived: boolean; canEdit: boolean; canDelete: boolean; /** Up to today; the year is this month and the 11 before. */ monthMinor: number; previousMinor: number; yearMinor: number;
+}
 export interface Forecast extends Home {
   id: string; name: string; note: string | null; currency: string; start: string; months: number; parts: number; canEdit: boolean; canDelete: boolean;
   incomeMinor: number; expenseMinor: number; savingMinor: number; rows: number;

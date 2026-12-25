@@ -7,6 +7,7 @@ import type { Bill } from "../bill";
 import { useSuggestion } from "../rates";
 import { CurrencySelect } from "../CurrencySelect";
 import { ContactInput } from "../ContactInput";
+import { CostSelect, noCosts, readCosts, saveCosts, type CostPart, type Costs } from "../costs";
 import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { Icon } from "../icons";
 import { Pager, useServerPages } from "../paging";
@@ -139,6 +140,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
   const [visibility, setVisibility] = useState<string>(defaults.defaultVisibility ?? "");
   const [categoryId, setCategoryId] = useState("");
   const [project, setProject] = useState<ProjectChoice>(noProject);
+  const [costs, setCosts] = useState<Costs>(noCosts);
   const [keep, setKeep] = useState(defaults.keepReceipts);
   const [applied, setApplied] = useState<AppliedLine[] | null>(null);
 
@@ -157,18 +159,21 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
   const keeping = useAction(() => api.post(`/api/receipts/scans/${id}/keep`), [["scan", id], ["documents"]]);
   const retry = useAction(() => api.post(`/api/receipts/scans/${id}/retry`), [["scan", id], ["scans"]]);
   const apply = useAction(
-    async (b: object) => {
+    async ({ parts, ...b }: { parts: CostPart[]; [key: string]: unknown }) => {
       const done = await api.post<{ entryId: string; lines: AppliedLine[] }>(`/api/receipts/scans/${id}/apply`, b);
       await assign(done.entryId, project);
+      if (parts.length) await saveCosts(done.entryId, parts);
       return done;
     },
-    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"], ["projects"]],
+    [["scan", id], ["scans"], ["entries"], ["accounts"], ["recent"], ["stock"], ["products"], ["shopping"], ["projects"], ["cost-centres"]],
   );
 
   // A receipt from abroad: its lines stay in its currency, the ledger gets what left the account.
   const paying = accounts.data?.find((a) => a.id === accountId);
   const suggestion = useSuggestion(parseMoney(total), currency || undefined, paying?.currency, on);
   const left = typed ?? suggestion.text;
+  const paid = suggestion.needed ? parseMoney(left) : parseMoney(total);
+  const parts = readCosts(costs, paid);
 
   if (!scan.data) return <PanelCard title={t("Review")} label={t("Review")} onClose={onClose}>{scan.isLoading ? <Loading /> : <ErrorText error={scan.error} />}</PanelCard>;
   const s = scan.data;
@@ -231,7 +236,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
               {suggestion.needed && <p className="muted small">{tx("The receipt is in {0}, {1} in {2}. {3} Enter what really left the account.", currency, paying?.name, paying?.currency, suggestion.hint)}</p>}
               <div className="fields">
                 <Field label={t("Pay from account")}>
-                  <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); }}>
+                  <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); setCosts(noCosts); }}>
                     <option value="">{t("Choose…")}</option>
                     {accounts.data?.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
@@ -244,6 +249,8 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
                   </select>
                 </Field>
                 {accounts.data?.some((a) => a.id === accountId) && <ProjectSelect value={project} onChange={setProject} currency={accounts.data.find((a) => a.id === accountId)!.currency} />}
+                {paying && <CostSelect value={costs} onChange={setCosts} currency={paying.currency} totalMinor={paid} />}
+                {typeof parts === "string" && <p className="error wide">{parts}</p>}
                 <Field label={t("Who sees the details")}>
                   <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
                     <option value="">{t("Account default")}</option><option value="account">{t("Everyone on the account")}</option><option value="amount_only">{t("Amount only")}</option>
@@ -252,10 +259,11 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
                 <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />{t("Keep the photo in Documents")}</label>
                 <button
                   className="primary"
-                  disabled={!accountId || !!unreadable || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
+                  disabled={!accountId || !!unreadable || typeof parts === "string" || apply.isPending || (suggestion.needed && !((parseMoney(left) ?? 0) > 0))}
                   onClick={async () => {
+                    if (typeof parts === "string") return;
                     await save.mutateAsync(result());
-                    const r = await apply.mutateAsync({ accountId, visibility: visibility || null, categoryId: categoryId || null, paidMinor: suggestion.needed ? parseMoney(left) : null });
+                    const r = await apply.mutateAsync({ parts, accountId, visibility: visibility || null, categoryId: categoryId || null, paidMinor: suggestion.needed ? parseMoney(left) : null });
                     setApplied(r.lines);
                     if (keep) keeping.mutate(undefined);
                   }}
