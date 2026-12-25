@@ -11,8 +11,9 @@ ARG CTRACK_BUILD=dev
 ARG CTRACK_BUILD_DATE=
 ARG CTRACK_NEWEST_OCR_AGENT=
 ARG CTRACK_NEWEST_BACKUP_AGENT=
+ARG CTRACK_NEWEST_BANK_AGENT=
 RUN dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release -o /out /p:UseAppHost=false "/p:CtrackBuild=${CTRACK_BUILD}" "/p:CtrackBuildDate=${CTRACK_BUILD_DATE}" \
-      "/p:CtrackNewestOcrAgent=${CTRACK_NEWEST_OCR_AGENT}" "/p:CtrackNewestBackupAgent=${CTRACK_NEWEST_BACKUP_AGENT}"
+      "/p:CtrackNewestOcrAgent=${CTRACK_NEWEST_OCR_AGENT}" "/p:CtrackNewestBackupAgent=${CTRACK_NEWEST_BACKUP_AGENT}" "/p:CtrackNewestBankAgent=${CTRACK_NEWEST_BANK_AGENT}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 ARG PROJECT
@@ -25,7 +26,7 @@ COPY --from=build /out .
 RUN if [ "$PROJECT" = "Ctrack.Migrator" ]; then apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common age \
       && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y --no-install-recommends postgresql-client-17 \
       && rm -rf /var/lib/apt/lists/*; fi
-# Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups and encrypted documents.
-RUN mkdir -p /data/keys /data/backups /data/files && chown "$APP_UID" /data/keys /data/backups /data/files
+# Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups, encrypted documents, what a plugin keeps itself.
+RUN mkdir -p /data/keys /data/backups /data/files /data/plugin && chown "$APP_UID" /data/keys /data/backups /data/files /data/plugin && chmod 700 /data/plugin
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$CTRACK_ENTRY\" \"$@\"", "--"]

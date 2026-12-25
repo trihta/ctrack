@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using Ctrack.PluginKit;
 using Ctrack.Plugins;
 
 namespace Ctrack.Example;

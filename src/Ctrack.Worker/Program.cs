@@ -3,6 +3,7 @@ using Ctrack.Worker;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -31,8 +32,11 @@ builder.Services.AddSingleton(_ =>
     return http;
 });
 
-// Integration providers (bank sync, receipt OCR, ...). None are registered yet.
-// builder.Services.AddSingleton<IIntegrationProvider, SomeBankProvider>();
+// Plugins that may enter payments, such as the bank (docs/plugins.md).
+builder.Services.AddSingleton(sp => new PluginClient(PluginClient.Way(), builder.Configuration["Plugins:Address"], new PluginRelay(sp.GetRequiredService<Db>()), sp.GetRequiredService<ILogger<PluginClient>>()));
+foreach (var plugin in Ctrack.Plugins.Plugin.All.Where(p => p.May.Contains("add:entries")))
+    builder.Services.AddSingleton<IIntegrationProvider>(sp => new PluginSourceProvider(plugin, sp.GetRequiredService<Db>(), sp.GetRequiredService<PluginClient>()));
+builder.Services.AddHostedService<SourceSchedule>();
 
 builder.Services.AddHostedService<JobRunner>();
 builder.Services.AddSingleton<ReceiptRetention>();

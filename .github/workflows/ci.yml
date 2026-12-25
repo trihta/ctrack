@@ -115,7 +115,7 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/bank-plugin.test.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: nightly backup
         run: bash deploy/backup.test.sh
       - name: settings a release adds
@@ -166,6 +166,24 @@ jobs:
           tags: ghcr.io/trihta/ctrack-docker-gate:ci
           cache-from: type=gha,scope=Ctrack.DockerGate
       - run: bash deploy/docker-gate.test.sh
+
+  # The bank plugin with the real stack file and image: starts only with its key, keeps nothing readable, and reaches no database.
+  bank-plugin:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8   # v6
+        with:
+          context: .
+          build-args: PROJECT=Ctrack.Plugin.Bank
+          load: true
+          tags: ghcr.io/trihta/ctrack-plugin-bank:ci
+          cache-from: type=gha,scope=Ctrack.Plugin.Bank
+      - run: bash deploy/bank-plugin.test.sh
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
@@ -308,7 +326,7 @@ jobs:
     needs: build-test
     strategy:
       matrix:
-        project: [Ctrack.Api, Ctrack.Admin, Ctrack.DockerGate, Ctrack.Plugin.Example, Ctrack.Worker, Ctrack.Migrator]
+        project: [Ctrack.Api, Ctrack.Admin, Ctrack.DockerGate, Ctrack.Plugin.Example, Ctrack.Plugin.Bank, Ctrack.Worker, Ctrack.Migrator]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3

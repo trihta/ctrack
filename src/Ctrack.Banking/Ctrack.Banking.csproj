@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The bank plugin itself: the keys to people's banks and reading with them. The same code on the server (Ctrack.Plugin.Bank) and on a
+       person's own computer (Ctrack.BankAgent). No packages, so that it stays small enough to read in one go. -->
+  <ItemGroup>
+    <ProjectReference Include="../Ctrack.Plugins/Ctrack.Plugins.csproj" />
+  </ItemGroup>
+</Project>

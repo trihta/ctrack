@@ -31,6 +31,9 @@ for i in sorted(on_server):
     for v in s.get("volumes", []): must(v["type"] == "volume" and [n for n, x in services.items() if any(w.get("source") == v["source"] for w in x.get("volumes", []))] == [name], "nobody else has its storage")
     for k in s.get("secrets", []): must([n for n, x in services.items() if any(w["source"] == k["source"] for w in x.get("secrets", []))] == [name], "nobody else has its key")
     must(not any(w in k.upper() for k in s.get("environment", {}) for w in ("PASSWORD", "KEY", "SECRET", "TOKEN", "CONNECTION")), "has no secret in its settings")
+made = open(os.path.join(sys.argv[2], "../deploy/ensure-settings.sh")).read()
+for i in on_server:
+    if plugins[i].get("storage"): assert i in made.split("for plugin in ")[1].split(";")[0].split(), f"plugin-{i}: ensure-settings.sh makes its key"
 print("ok:", ", ".join(sorted(on_server)))
 P
 

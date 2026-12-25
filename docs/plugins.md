@@ -1,12 +1,12 @@
 # Plugins
-Summary: Extras that not everybody needs, all built alike. A plugin is a description (`plugin.json`) and a container that is only asked. The admin installs it in the console, each person switches it on. cTrack works without any.
-Code: plugins/, src/Ctrack.Plugins/ (description, parts of a page, checks), src/Ctrack.PluginKit/, src/Ctrack.Plugin.Example/, src/Ctrack.Api/PluginEndpoints.cs, src/Ctrack.Api/PluginPages.cs, db/migrations/0042_plugin_records.sql, web/src/pages/PluginPage.tsx, web/src/plugins.ts, src/Ctrack.Admin/Pages/Plugins.cshtml, db/migrations/0041_plugins.sql, deploy/start-stack.sh, deploy/plugins.test.sh, web/src/pages/Plugins.tsx
-Related: superpowers/specs/2026-12-25-plugins-design.md, decisions/0010-plugins.md, admin.md, security-privacy.md
+Summary: Extras that not everybody needs, all built alike. A plugin is a description (`plugin.json`) and a container, or a program on the person's own computer, that is only asked. The admin installs it in the console, each person switches it on. cTrack works without any.
+Code: plugins/, src/Ctrack.Plugins/ (description, parts of a page, checks), src/Ctrack.PluginKit/, src/Ctrack.Plugin.Example/, src/Ctrack.Api/PluginEndpoints.cs, src/Ctrack.Api/PluginPages.cs, src/Ctrack.Api/SourceEndpoints.cs, src/Ctrack.Core/PluginClient.cs, src/Ctrack.Worker/PluginSources.cs, db/migrations/0043_plugin_sources.sql, web/src/sources.tsx, db/migrations/0042_plugin_records.sql, web/src/pages/PluginPage.tsx, web/src/plugins.ts, src/Ctrack.Admin/Pages/Plugins.cshtml, db/migrations/0041_plugins.sql, deploy/start-stack.sh, deploy/plugins.test.sh, web/src/pages/Plugins.tsx
+Related: superpowers/specs/2026-12-25-plugins-design.md, decisions/0010-plugins.md, bank-plugin.md (the first one), admin.md, security-privacy.md
 Last updated: 2026-12-25
 
 ## State
 
-Built: descriptions, installing and removing, switching on for oneself, pages drawn by cTrack, data that cTrack keeps, dates in the calendar, the example, the tests every plugin passes. With the bank (design, step 3) come: entries through the import, a line on an account, storage of its own, running on a person's computer. A card on the overview comes when a plugin needs it.
+Built: descriptions, installing and removing, switching on for oneself, pages drawn by cTrack, data that cTrack keeps, dates in the calendar, sources that enter payments, storage of its own, running on a person's computer, the example, the bank, the tests every plugin passes. A card on the overview comes when a plugin needs it.
 
 ## plugin.json
 
@@ -35,24 +35,48 @@ Built: descriptions, installing and removing, switching on for oneself, pages dr
 
 cTrack asks `POST /v1/ask` with an `Ask`; the plugin gives back an `Answer` (`src/Ctrack.Plugins/Page.cs`).
 
-- **To look:** the answer is a page made of parts: `text`, `facts`, `cards`, `table`, `bars`, `actions`, `copy`, `steps`; buttons that ask the plugin, open a form or lead to one of its hosts; forms with `text`, `long`, `number`, `money`, `date`, `choice`, `check`. Texts are plain. The plugin says what, cTrack decides how it looks, how amounts and dates are written, and how it all fits on a phone. Looking never changes anything.
+- **To look:** the answer is a page made of parts: `text`, `facts`, `cards`, `table`, `bars`, `actions`, `copy`, `file` (a small text to download), `steps`; buttons that ask the plugin, open a form or lead to one of its hosts; forms with `text`, `long`, `number`, `money`, `date`, `choice`, `check`. Texts are plain. The plugin says what, cTrack decides how it looks, how amounts and dates are written, and how it all fits on a phone. Looking never changes anything.
 - **Something was pressed:** the answer says which records to keep and delete, a word about it, or a problem, which is shown where the person typed. cTrack saves, then asks for the page again.
+- **Sending the person elsewhere** (`Go`, to one of its hosts): `Ask.Address` is where they come back to. `code`, `state` and `error` behind it then arrive as the deed `back`, and are taken out of the address at once.
 - `Check` refuses whatever goes beyond the description: unknown parts and fields, links elsewhere, kinds of records no page names, sizes. Nothing of a refused answer is shown, saved or logged.
-- A plugin learns the day, the language, whether the person may change something, and the page's records. **Not who asks.** It keeps nothing between two questions.
+- A plugin learns the day, the language, whether the person may change something, and the page's records. **Not who asks.** It keeps nothing between two questions, apart from storage of its own.
 - A part that is missing is added to `Page.cs`, `Check` and `PluginPage.tsx`, for all plugins.
 
 ## Its data
 
 What may be empty needs a default in the plugin's own type: empty fields are left out when a record is written. `plugin_records`: kind, key and a JSON object of up to 20 KB, of a person or of a community, at most 10,000 each. Members of a community change its records, viewers look, as everywhere. They are in the person's backup, and go with *Reset my data*, *Delete account*, the community, or the plugin. The kind `date` (`{"on", "title"}`) shows in the calendar, if the person allowed it.
 
+## Sources: entering payments
+
+For plugins with the right `add:entries`. The plugin says which real accounts it can read (`Sources` in an answer); **cTrack draws the rest on the plugin's page**, the same for each: which account here a source belongs to, how it is doing, *Read now*, *Unbind*.
+
+- A source is a row in `integration_connections` with `plugin` and `source_ref`, the plugin's own name for it, which must stay the same. One source per account here and the other way round (unique indexes): with a joint account at the bank only one of two people binds it, the other sees the entries through sharing. `app.source_bound()` tells everybody on the account that something feeds it, not what.
+- Same currency; not loans; only where the person may add entries.
+- The worker reads twice a day (`SourceSchedule`, `app.queue_source_reads()`): the question `Read` with the source and the day to start from, two weeks before the last time. The lines go through the same import as a bank file, so what is known by its reference is left out, and what was typed by hand is recognised (import-export.md). `import_staging` keeps references only. *Read now* at most every two hours.
+- Trouble is a fixed word (`Check.Troubles`). `expired`, `gone`: waits for the person. `busy`: six hours. `away` (their computer is off): an hour, or as soon as it is back. Anything else: three hours.
+- The source's balance is kept beside the account. A difference is shown, never repaired silently: *Take the bank's balance* moves the opening balance (`app.match_source_balance`, owner only). When binding, the person can ask for that once, after the first payments are in.
+- Nothing is read while the plugin is switched off, for everybody or for the person, or while the account is disabled. Unbinding and binding again enters nothing twice.
+
+## Storage of its own
+
+`app.plugin_boxes`: the number of the person's box and 32 random bytes, their part of what opens it, made when they first use the plugin on the server. Both go with every question (`Ask.Storage`). The plugin's part is a file, `secrets/plugin-<id>.key`, made by `deploy/ensure-settings.sh` and mounted into its container alone; its volume is `plugin-<id>` at `/data/plugin`. Neither is in a backup. Deleting the row makes the box noise; `Ask.End` then has the plugin clean up.
+
+## On a person's own computer
+
+- The person chooses when switching it on (`plugin_people.runs`). It can't be moved, only removed and set up anew.
+- A program `ctrack-<id>` is paired with a code (15 minutes, once) and gets a token (`ctrp_…`); `plugin_computers` has only hashes. One computer per person and plugin.
+- Nothing listens at home. The program asks `/agent/plugin/next`, which the server holds open for up to half a minute; a question is a row in `plugin_questions`, and so is the answer (`/agent/plugin/answer`) until it is read, usually less than a second. Only the person's own connections see them; the console has nothing on these tables. It gets no `Storage`: it has its own.
+- Its builds are in `compatibility.json` as `<id>-agent` (versions.md). It reads questions with `Wire.Newer`, because the server can be newer.
+- *Switch off*: the program waits. *Remove my data*: it is told `disconnected` and deletes what it has.
+
 ## Life of a plugin
 
-A release puts every plugin's container on the server, stopped (`deploy/start-stack.sh`); running ones get the new version and go on. In the console, *Install* starts it, *Switch off* stops it, *Uninstall* stops it and keeps or deletes its settings and data. What it entered into accounts always stays. The Docker gate can start and stop `plugin-…` only; it can't make a container.
+A release puts every plugin's container on the server, stopped (`deploy/start-stack.sh`); running ones get the new version and go on. In the console, *Install* starts it, *Switch off* stops it, *Uninstall* stops it and keeps or deletes its settings and data. What it entered into accounts always stays. For a person, *Switch off* is a pause, and *Remove my data* deletes records, sources and storage. The Docker gate can start and stop `plugin-…` only; it can't make a container.
 
 ## A new plugin
 
 1. Copy `plugins/example` and `src/Ctrack.Plugin.Example`; write the description.
-2. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts.
+2. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts. With storage of its own: a secret and a volume as `plugin-bank` has, and its id in the loop of `ensure-settings.sh`.
 3. Its project in `ctrack.slnx`, `ci.yml` and `release.yml`.
 4. Its `IPlugin` into `PluginRules.Every` (`tests/Ctrack.Tests/PluginPageTests.cs`) with a few records: every page is asked for in every language, empty and used, for people who may and may not change something, and everything on it is pressed.
 5. `bash deploy/plugins.test.sh` compares the stack file with the description; `PluginTests` checks the description.

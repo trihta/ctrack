@@ -7,5 +7,6 @@
     <AssemblyMetadata Include="CtrackBuildDate" Value="$(CtrackBuildDate)" Condition="'$(CtrackBuildDate)' != ''" />
     <AssemblyMetadata Include="CtrackNewest.ocr-agent" Value="$(CtrackNewestOcrAgent)" Condition="'$(CtrackNewestOcrAgent)' != ''" />
     <AssemblyMetadata Include="CtrackNewest.backup-agent" Value="$(CtrackNewestBackupAgent)" Condition="'$(CtrackNewestBackupAgent)' != ''" />
+    <AssemblyMetadata Include="CtrackNewest.bank-agent" Value="$(CtrackNewestBankAgent)" Condition="'$(CtrackNewestBankAgent)' != ''" />
   </ItemGroup>
 </Project>

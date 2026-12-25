@@ -16,6 +16,14 @@
       "why": "keeps older copies when documents are missing",
       "needsServer": 0,
       "before101": ["0.1.0"]
+    },
+    "bank-agent": {
+      "name": "Agent - Bank",
+      "oldestThatWorks": "0.1.0",
+      "recommended": "0.1.0",
+      "why": "keeps the key to the bank on your computer",
+      "needsServer": 0,
+      "before101": ["0.1.0"]
     }
   },
   "copies": { "format": 1 }

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Ctrack.Core;
 using Ctrack.Plugins;
@@ -7,38 +6,6 @@ using NpgsqlTypes;
 using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
-
-/// <summary>The plugin doesn't answer, or gave an answer that isn't allowed.</summary>
-public sealed class PluginAnswerException(string message) : Exception(message);
-
-/// <summary>Asks a plugin's container. It learns the question and what the page needs, not who asks.</summary>
-public sealed class PluginClient(HttpClient http, IConfiguration config, ILogger<PluginClient> log)
-{
-    public static HttpClient Way() => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(5), PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
-        { Timeout = TimeSpan.FromSeconds(100), MaxResponseContentBufferSize = 8 << 20 };
-
-    public async Task<Answer> AskAsync(Plugin p, Ask ask, CancellationToken ct)
-    {
-        Answer? answer;
-        try
-        {
-            // The id is one of this release's own (Plugin.Find), never a text from a request.
-            using var response = await http.PostAsJsonAsync($"{string.Format(System.Globalization.CultureInfo.InvariantCulture, config["Plugins:Address"] ?? "http://{0}:8080", p.Service)}/v1/ask", ask, Wire.Json, ct);
-            if (!response.IsSuccessStatusCode) throw new HttpRequestException(null, null, response.StatusCode);
-            answer = await response.Content.ReadFromJsonAsync<Answer>(Wire.Json, ct);
-        }
-        catch (JsonException) { log.LogWarning("{Plugin} gave an answer that can't be read", p.Service); throw new PluginAnswerException("The plugin gave an answer that can't be shown."); }
-        catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException && !ct.IsCancellationRequested)
-        {
-            log.LogWarning("{Plugin} doesn't answer: {Kind} {Status}", p.Service, e.GetType().Name, (int?)(e as HttpRequestException)?.StatusCode);
-            throw new PluginAnswerException("The plugin doesn't answer now. Try again in a moment.");
-        }
-        var wrong = answer is null ? "nothing" : Check.Problem(p, ask, answer);
-        if (wrong is null) return answer!;
-        log.LogWarning("{Plugin} gave an answer that isn't allowed: {What}", p.Service, wrong);
-        throw new PluginAnswerException("The plugin gave an answer that can't be shown.");
-    }
-}
 
 /// <param name="Whose">Null: one's own. Otherwise the community whose data the page shows.</param>
 public sealed record PluginDoBody(Dictionary<string, string>? Values, Guid? Whose);
@@ -49,7 +16,7 @@ public static class PluginPages
     private const int MostRecords = 10_000;
 
     /// <param name="Dates">Whether the person allowed dates in the calendar.</param>
-    private sealed record Open(Plugin Plugin, PluginPage Page, bool MayEdit, bool Dates, string Language, DateOnly Today);
+    private sealed record Open(Plugin Plugin, PluginPage Page, bool MayEdit, bool Dates, string Language, DateOnly Today, PluginSeat Seat);
 
     private static async Task<IResult> Run(Func<Task<IResult>> work)
     {
@@ -67,39 +34,43 @@ public static class PluginPages
             where m.plugin = @id and m.user_id = app.current_user_id()
             """).P("id", id, NpgsqlDbType.Text).P("w", whose, NpgsqlDbType.Uuid).RowAsync();
         if (row?["role"] is not string role) return null;
-        return new Open(p, at, role is not "viewer", ((string[])row["allowed"]!).Contains("add:dates"), row["language"] as string ?? "en", await TodayAsync(c, t));
+        return new Open(p, at, role is not "viewer", ((string[])row["allowed"]!).Contains("add:dates"), row["language"] as string ?? "en", await TodayAsync(c, t), (await PluginEndpoints.SeatAsync(c, t, p))!);
     }
 
-    private static async Task<Ask> QuestionAsync(NpgsqlConnection c, NpgsqlTransaction t, Open o, Guid? whose, string? language, string? what = null, Dictionary<string, string>? values = null)
+    private static async Task<Ask> QuestionAsync(NpgsqlConnection c, NpgsqlTransaction t, Open o, Guid? whose, string? language, string address, string? what = null, Dictionary<string, string>? values = null)
     {
         var rows = await Cmd(c, t, """
             select kind, key, value from app.plugin_records where plugin = @id and kind = any (@k) and (@w is null and owner_id = app.current_user_id() or community_id = @w) order by kind, key limit @most
             """).P("id", o.Plugin.Id, NpgsqlDbType.Text).P("k", o.Page.Kinds, NpgsqlDbType.Array | NpgsqlDbType.Text).P("w", whose, NpgsqlDbType.Uuid).P("most", MostRecords, NpgsqlDbType.Integer).RowsAsync();
         // The language the app shows, when it is one there is: "browser" is known only there.
-        return new Ask(o.Page.Id, language is "en" or "sl" ? language : o.Language is "sl" ? "sl" : "en", o.Today, o.MayEdit, [.. rows.Select(r => new Record((string)r["kind"]!, (string)r["key"]!, (JsonElement)r["value"]!))], what, values);
+        return new Ask(o.Page.Id, language is "en" or "sl" ? language : o.Language is "sl" ? "sl" : "en", o.Today, o.MayEdit, [.. rows.Select(r => new Record((string)r["kind"]!, (string)r["key"]!, (JsonElement)r["value"]!))], what, values, address);
     }
+
+    /// <summary>Where the page is, for a plugin that sends people elsewhere and back.</summary>
+    private static string AddressOf(HttpContext ctx, IConfiguration config, string id, string page) =>
+        $"{(config["Auth:Domain"] is { Length: > 0 } domain ? $"https://{domain}" : $"{ctx.Request.Scheme}://{ctx.Request.Host}")}/p/{id}/{page}";
 
     public static void MapPluginPages(this WebApplication app)
     {
         var api = app.MapGroup("/api/plugins/{id}/pages/{page}").RequireAuthorization();
 
-        api.MapGet("", (string id, string page, Guid? whose, string? language, HttpContext ctx, Db db, PluginClient plugins) => Run(async () =>
+        api.MapGet("", (string id, string page, Guid? whose, string? language, HttpContext ctx, Db db, PluginClient plugins, IConfiguration config) => Run(async () =>
         {
             // No transaction is held while the plugin thinks.
-            var (open, ask) = await db.AsUserAsync(ctx.User.UserId(), async (c, t) => await OpenAsync(c, t, id, page, whose) is { } o ? (o, await QuestionAsync(c, t, o, whose, language)) : ((Open?)null, (Ask?)null));
-            return open is null ? Results.NotFound() : Results.Json((await plugins.AskAsync(open.Plugin, ask!, ctx.RequestAborted)).Page, Wire.Json);
+            var (open, ask) = await db.AsUserAsync(ctx.User.UserId(), async (c, t) => await OpenAsync(c, t, id, page, whose) is { } o ? (o, await QuestionAsync(c, t, o, whose, language, AddressOf(ctx, config, id, page))) : ((Open?)null, (Ask?)null));
+            return open is null ? Results.NotFound() : Results.Json((await plugins.AskAsync(open.Plugin, open.Seat, ask!, ctx.RequestAborted)).Page, Wire.Json);
         }));
 
-        api.MapPost("/{what}", (string id, string page, string what, string? language, PluginDoBody b, HttpContext ctx, Db db, PluginClient plugins) => Run(async () =>
+        api.MapPost("/{what}", (string id, string page, string what, string? language, PluginDoBody b, HttpContext ctx, Db db, PluginClient plugins, IConfiguration config) => Run(async () =>
         {
             if (!Check.Name.IsMatch(what) || b.Values is { Count: > 60 } || b.Values?.Any(v => !Check.Name.IsMatch(v.Key) || v.Value is null or { Length: > 10_000 } || v.Value.Contains('\0')) == true) return Results.BadRequest("Something here can't be sent to the plugin");
             var me = ctx.User.UserId();
-            var (open, ask) = await db.AsUserAsync(me, async (c, t) => await OpenAsync(c, t, id, page, b.Whose) is { } o ? (o, await QuestionAsync(c, t, o, b.Whose, language, what, b.Values ?? [])) : ((Open?)null, (Ask?)null));
+            var (open, ask) = await db.AsUserAsync(me, async (c, t) => await OpenAsync(c, t, id, page, b.Whose) is { } o ? (o, await QuestionAsync(c, t, o, b.Whose, language, AddressOf(ctx, config, id, page), what, b.Values ?? [])) : ((Open?)null, (Ask?)null));
             if (open is null) return Results.NotFound();
             if (!open.MayEdit) return Results.StatusCode(StatusCodes.Status403Forbidden);
-            var answer = await plugins.AskAsync(open.Plugin, ask!, ctx.RequestAborted);
+            var answer = await plugins.AskAsync(open.Plugin, open.Seat, ask!, ctx.RequestAborted);
             if (answer.Problem is not null) return Results.BadRequest(answer.Problem);
-            if (answer.Put is { Count: > 0 } || answer.Delete is { Count: > 0 })
+            if (answer.Put is { Count: > 0 } || answer.Delete is { Count: > 0 } || answer.Sources is { Count: > 0 })
             {
                 var saved = await db.AsUserAsync(me, async (c, t) =>
                 {
@@ -118,7 +89,8 @@ public static class PluginPages
                             .P("id", id, NpgsqlDbType.Text).P("kind", r.Kind, NpgsqlDbType.Text).P("key", r.Key, NpgsqlDbType.Text).P("w", b.Whose, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                     var many = (long)(await Cmd(c, t, "select count(*) from app.plugin_records where plugin = @id and (@w is null and owner_id = app.current_user_id() or community_id = @w)")
                         .P("id", id, NpgsqlDbType.Text).P("w", b.Whose, NpgsqlDbType.Uuid).ExecuteScalarAsync())!;
-                    if (many > MostRecords) throw new PluginAnswerException("The plugin keeps too much. Delete something there first.");
+                    if (many > MostRecords) throw new PluginAnswerException("wrong", "The plugin keeps too much. Delete something there first.");
+                    if (answer.Sources is { Count: > 0 } sources) await SourceEndpoints.FoundAsync(c, t, id, me, sources);
                     return true;
                 });
                 if (!saved) return Results.NotFound();

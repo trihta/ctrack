@@ -36,6 +36,7 @@ jobs:
       commit: ${{ steps.take.outputs.commit }}
       ocr-agent: ${{ steps.take.outputs.ocr-agent }}
       backup-agent: ${{ steps.take.outputs.backup-agent }}
+      bank-agent: ${{ steps.take.outputs.bank-agent }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - id: take
@@ -46,13 +47,13 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           bash deploy/build-number.sh newest "$RUNNER_TEMP/releases.json" | tee "$RUNNER_TEMP/newest"
-          OCR=$(sed -n 's/^ocr-agent=//p' "$RUNNER_TEMP/newest"); BACKUP=$(sed -n 's/^backup-agent=//p' "$RUNNER_TEMP/newest")
+          OCR=$(sed -n 's/^ocr-agent=//p' "$RUNNER_TEMP/newest"); BACKUP=$(sed -n 's/^backup-agent=//p' "$RUNNER_TEMP/newest"); BANK=$(sed -n 's/^bank-agent=//p' "$RUNNER_TEMP/newest")
           if [ -n "$ASKED" ]; then
             COMMIT=$(bash deploy/build-number.sh find "$ASKED")
-            bash deploy/build-number.sh back "$COMMIT" "$OCR" "$BACKUP"
+            bash deploy/build-number.sh back "$COMMIT" "$OCR" "$BACKUP" "$BANK"
             echo "Going back to $ASKED, commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           else
-            bash deploy/build-number.sh check "$OCR" "$BACKUP"
+            bash deploy/build-number.sh check "$OCR" "$BACKUP" "$BANK"
             COMMIT=$GITHUB_SHA
             BUILD=$(bash deploy/build-number.sh take server)
             echo "build=$BUILD" >> "$GITHUB_OUTPUT"
@@ -77,6 +78,8 @@ jobs:
             image: ctrack-docker-gate
           - project: Ctrack.Plugin.Example
             image: ctrack-plugin-example
+          - project: Ctrack.Plugin.Bank
+            image: ctrack-plugin-bank
           - project: Ctrack.Worker
             image: ctrack-worker
           - project: Ctrack.Migrator
@@ -98,6 +101,7 @@ jobs:
             CTRACK_BUILD_DATE=${{ needs.number.outputs.date }}
             CTRACK_NEWEST_OCR_AGENT=${{ needs.number.outputs.ocr-agent }}
             CTRACK_NEWEST_BACKUP_AGENT=${{ needs.number.outputs.backup-agent }}
+            CTRACK_NEWEST_BANK_AGENT=${{ needs.number.outputs.bank-agent }}
           pull: true          # always the newest patch of the .NET base images
           push: true
           sbom: true          # SBOM attestation stored with the image in GHCR

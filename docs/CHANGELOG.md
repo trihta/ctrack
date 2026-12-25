@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
-- Plugins: the admin installs, switches off and uninstalls them in the console, and each person switches on what they want under Settings > Plugins, after seeing what it may do. Their pages look like the rest of cTrack, and what they keep is in backups. So far there is only an example to try.
+- Bank, the first real plugin: reads your bank accounts through Enable Banking twice a day and enters what is booked. Each real account is bound to one here, the bank's balance stands beside it, and what you entered yourself is recognised. You choose where the key to your bank is: on your own computer with the small program Agent - Bank, so that nobody else can ever get at it, or in a closed container on the server, which also reads while your computer is off.
+- Settings > Plugins > Remove my data: deletes everything of yours in a plugin. Switching off is only a pause.
+- Plugins: the admin installs, switches off and uninstalls them in the console, and each person switches on what they want under Settings > Plugins, after seeing what it may do. Their pages look like the rest of cTrack, and what they keep is in backups.
 - Calendar (Overview > Calendar): planned costs and instalments, documents that end or need notice, warranties, best-before dates and projects, by month. "Show on my phone" gives an address that Google Calendar, an iPhone or Outlook reads by itself; what it shows is chosen, amounts only when wanted.
 - Profile > Delete my account: deletes what you own and your sign-in. Communities with other people in them are passed on or deleted first.
 - The app speaks Slovenian. The admin sets the language for everyone (System defaults), also as the only one; otherwise each person chooses under Settings > Default settings. Until then it stays English.

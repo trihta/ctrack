@@ -79,7 +79,7 @@ services:
       - files:/data/files
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge, plug-example]
+    networks: [backend, edge, plug-example, plug-bank]
 
   worker:
     image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-worker:${CTRACK_VERSION:-latest}
@@ -93,7 +93,7 @@ services:
       Receipts__KeepUnappliedScansDays: ${RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS:-90}
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge, plug-example]
+    networks: [backend, edge, plug-example, plug-bank]
 
   plugin-example:
     <<: *plugin
@@ -101,6 +101,18 @@ services:
     environment:
       DOTNET_EnableDiagnostics: "0"
     networks: [plug-example]
+
+  # Holds people's keys to their banks, sealed, and reads their accounts (docs/bank-plugin.md). Its own key is a file that no other container gets.
+  # Nothing of it is in a backup.
+  plugin-bank:
+    <<: *plugin
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-plugin-bank:${CTRACK_VERSION:-latest}
+    environment:
+      DOTNET_EnableDiagnostics: "0"   # no debugging socket and no memory dumps
+    secrets: [plugin_bank_key]
+    volumes:
+      - plugin-bank:/data/plugin
+    networks: [plug-bank, plug-bank-out]
 
   # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
   # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
@@ -208,6 +220,13 @@ networks:
   # One network per plugin, with the API and the worker: a plugin can't reach another one. One that talks to somebody outside gets plug-<id>-out too.
   plug-example:
     internal: true
+  plug-bank:
+    internal: true
+  plug-bank-out: {}
+
+secrets:
+  plugin_bank_key:
+    file: ./secrets/plugin-bank.key   # made by ensure-settings.sh
 
 volumes:
   pgdata: {}
@@ -215,5 +234,6 @@ volumes:
   adminkeys: {}
   backups: {}
   files: {}
+  plugin-bank: {}
   caddy_data: {}
   caddy_config: {}

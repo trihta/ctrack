@@ -17,6 +17,8 @@
     <ProjectReference Include="../../src/Ctrack.Admin/Ctrack.Admin.csproj" />
     <ProjectReference Include="../../src/Ctrack.DockerGate/Ctrack.DockerGate.csproj" />
     <ProjectReference Include="../../src/Ctrack.Plugin.Example/Ctrack.Plugin.Example.csproj" />
+    <ProjectReference Include="../../src/Ctrack.Banking/Ctrack.Banking.csproj" />
+    <ProjectReference Include="../../src/Ctrack.BankAgent/Ctrack.BankAgent.csproj" />
     <ProjectReference Include="../../src/Ctrack.Worker/Ctrack.Worker.csproj" />
     <ProjectReference Include="../../src/Ctrack.BackupAgent/Ctrack.BackupAgent.csproj" />
     <ProjectReference Include="../../src/Ctrack.ReceiptAgent.Core/Ctrack.ReceiptAgent.Core.csproj" />

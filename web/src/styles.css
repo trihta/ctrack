@@ -527,3 +527,7 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
   .plugtable td::before { content: attr(data-label); color: var(--muted); text-align: left; }
   .plugtable td.acts::before { content: none; }
 }
+.places legend { padding: 0; margin-bottom: 6px; }
+.places label.check { align-items: flex-start; padding: 8px 0; }
+.places .check .stack { gap: 2px; }
+.places input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; }
