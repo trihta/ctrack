@@ -4,6 +4,7 @@ import { api, type Community, type Home, type Preferences } from "./api";
 import { money, visibilityLabel } from "./format";
 import { communityOf, isOwn, own, settle, type HomeChoice, type RecordKind } from "./home";
 import { Icon } from "./icons";
+import { t } from "./t";
 
 export function Money({ minor, currency, signed, kind }: { minor: number | null | undefined; currency?: string; signed?: boolean; kind?: string }) {
   if (minor === null || minor === undefined) return <span className="muted">—</span>;
@@ -37,7 +38,7 @@ export function ErrorText({ error }: { error: unknown }) {
   return <p className="error" role="alert">{error instanceof Error ? error.message : String(error)}</p>;
 }
 
-export function Loading({ what = "Loading" }: { what?: string }) {
+export function Loading({ what = t("Loading") }: { what?: string }) {
   return <p className="muted">{what}…</p>;
 }
 
@@ -64,9 +65,9 @@ export function useDefaults(): Preferences {
   const { data } = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences") });
   return data ?? {
     receiptReader: "server", receiptAgentId: null, keepReceipts: false, defaultCurrency: "EUR", defaultVisibility: null,
-    defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null,
-    own: { defaultCurrency: null, defaultVisibility: null, ledgerShowsAll: null, locale: null },
-    system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser" }, phoneBar: null,
+    defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null, language: "en",
+    own: { defaultCurrency: null, defaultVisibility: null, ledgerShowsAll: null, locale: null, language: null },
+    system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser", language: "en", languageForced: false }, phoneBar: null,
   };
 }
 
@@ -79,10 +80,10 @@ export function useCommunities() {
  * Whose a record is. Only me, shared with a community (stays mine and leaves with me), or the community's own (stays there).
  * Give the record when editing: only its owner may change this, and handing over can't be undone.
  */
-export function ShareSelect({ value, onChange, record, label = "Belongs to" }: { value: HomeChoice; onChange: (v: HomeChoice) => void; record?: Home | null; label?: string }) {
+export function ShareSelect({ value, onChange, record, label = t("Belongs to") }: { value: HomeChoice; onChange: (v: HomeChoice) => void; record?: Home | null; label?: string }) {
   const { data } = useCommunities();
-  const name = (id: string | null) => data?.find((c) => c.id === id)?.name ?? "a community";
-  const fixed = record?.communityOwned ? name(record.communityId) : record && !record.mine ? (record.communityId ? `Someone else, shared with ${name(record.communityId)}` : "Someone else") : null;
+  const name = (id: string | null) => data?.find((c) => c.id === id)?.name ?? t("a community");
+  const fixed = record?.communityOwned ? name(record.communityId) : record && !record.mine ? (record.communityId ? t("Someone else, shared with {0}", name(record.communityId)) : t("Someone else")) : null;
   if (fixed) return <Field label={label} wide><select disabled value=""><option value="">{fixed}</option></select></Field>;
   return (
     <Field label={label} wide>
@@ -91,10 +92,10 @@ export function ShareSelect({ value, onChange, record, label = "Belongs to" }: {
         if (record && isOwn(next) && !window.confirm(giveWarning(name(communityOf(next))))) return;
         onChange(next);
       }}>
-        <option value="">Only me</option>
+        <option value="">{t("Only me")}</option>
         {data?.filter((c) => c.myRole !== "viewer").map((c) => (
           <Fragment key={c.id}>
-            <option value={c.id}>Me, shared with {c.name}</option>
+            <option value={c.id}>{t("Me, shared with {0}", c.name)}</option>
             <option value={own(c.id)}>{c.name}</option>
           </Fragment>
         ))}
@@ -111,12 +112,12 @@ export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id:
   if (!record.mine || mayGet.length === 0) return null;
   return (
     <div className="fields">
-      <Field label="Give to a community">
+      <Field label={t("Give to a community")}>
         <select value="" disabled={give.isPending} onChange={(e) => {
           const c = mayGet.find((x) => x.id === e.target.value);
           if (c && window.confirm(giveWarning(c.name))) give.mutate(own(c.id));
         }}>
-          <option value="">Choose…</option>
+          <option value="">{t("Choose…")}</option>
           {mayGet.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
@@ -125,16 +126,16 @@ export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id:
   );
 }
 
-const giveWarning = (name: string) => `Give this to ${name} for good? It stays there when you leave, and you can't take it back.`;
+const giveWarning = (name: string) => t("Give this to {0} for good? It stays there when you leave, and you can't take it back.", name);
 
 /** For tables: who a record belongs to. */
 export function useHomeName() {
   const { data } = useCommunities();
   return (r: Home & { sharedAccountId?: string | null }) => {
-    const name = data?.find((c) => c.id === r.communityId)?.name ?? "A community";
+    const name = data?.find((c) => c.id === r.communityId)?.name ?? t("A community");
     if (r.communityOwned) return name;
-    if (r.communityId) return r.mine ? `Me, shared with ${name}` : `Shared with ${name}`;
-    return r.sharedAccountId ? "Shared on an account" : "Only me";
+    if (r.communityId) return r.mine ? t("Me, shared with {0}", name) : t("Shared with {0}", name);
+    return r.sharedAccountId ? t("Shared on an account") : t("Only me");
   };
 }
 

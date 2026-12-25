@@ -2,7 +2,7 @@
 Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
 Related: auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-23
+Last updated: 2026-12-25
 
 ## Running it
 
@@ -37,6 +37,15 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/budget.tsx`: how a project's budget stands, on its page and its card.
 - `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (Agent - OCR), Backups (Agent - Backup), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
+
+## Languages
+
+- The code is in English and marks every text: `t("Save")`, `t("{0} of {1}", a, b)`, and `tx(...)` where a value is an element, such as a link (`src/t.ts`). The English text is the key. `{app}` is the name of the app.
+- Every other language is one file, `src/lang/<code>.json`. A text that depends on a number has a form for each case the language knows (`one`, `two`, `few`, `other`; `on` says which value counts). Write whole sentences, never pieces put together: other languages order and bend words differently. `"Bin#throw away"`: what follows `#` tells two meanings of one English word apart.
+- Messages from the server stay English and are looked up in the same file (`told`); `src/lang/server.json` lists those that are translated. Stored words such as `owner` or `checking` go through `word` (`src/words.ts`).
+- `node scripts/texts.mjs` runs with every build and fails when a text is missing, unused or has other values than the English one.
+- The language is chosen before the app is loaded (`src/languages.ts`), because some texts are read once: another language takes a fresh page. What counts: the server's, when the admin allows only that one; else the person's own (Settings > Defaults); else the server's default. Before signing in: `GET /auth/look` and what this browser showed last.
+- A new language: its file, its name in `src/languages.ts` and in the admin console's Settings page (`Settings.cshtml.cs`).
 
 ## Every page the same way
 

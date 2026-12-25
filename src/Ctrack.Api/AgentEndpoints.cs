@@ -18,7 +18,7 @@ public sealed record PreferencesBody(string ReceiptReader, Guid? ReceiptAgentId)
 /// <param name="DefaultVisibility">by_account (as each account is set), account or amount_only.</param>
 /// <param name="Locale">How numbers and dates look, like sl-SI, or "browser".</param>
 public sealed record DefaultsBody(string? DefaultCurrency, string? DefaultVisibility, Guid? DefaultAccountId, Guid? DefaultCommunityId,
-    bool? LedgerShowsAll, string? Locale, bool KeepReceipts = false);
+    bool? LedgerShowsAll, string? Locale, bool KeepReceipts = false, string? Language = null);
 public sealed record AgentPairBody(string Code, string? Name);
 public sealed record AgentErrorBody(string Message);
 /// <summary>Settings the owner manages in the app; the agent pulls them with every heartbeat. Null = agent's own default.</summary>
@@ -133,11 +133,12 @@ public static class AgentEndpoints
         api.MapGet("/preferences", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
             var system = (await Cmd(c, t, """
-                select default_currency::text as "defaultCurrency", default_visibility as "defaultVisibility", ledger_shows_all as "ledgerShowsAll", locale
+                select default_currency::text as "defaultCurrency", default_visibility as "defaultVisibility", ledger_shows_all as "ledgerShowsAll", locale,
+                       language, language_forced as "languageForced"
                 from app.system_settings
                 """).RowAsync())!;
             var own = (await Cmd(c, t, """
-                select p.default_currency::text as "defaultCurrency", p.default_visibility as "defaultVisibility", p.ledger_shows_all as "ledgerShowsAll", p.locale,
+                select p.default_currency::text as "defaultCurrency", p.default_visibility as "defaultVisibility", p.ledger_shows_all as "ledgerShowsAll", p.locale, p.language,
                        coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep, p.phone_bar as bar,
                        case when app.member_role(p.default_account_id) is not null then p.default_account_id end as account,
                        case when app.community_role(p.default_community_id) in ('owner', 'admin', 'member') then p.default_community_id end as community
@@ -152,7 +153,8 @@ public static class AgentEndpoints
                 defaultVisibility = Applies("defaultVisibility") is "by_account" ? null : Applies("defaultVisibility"),
                 ledgerShowsAll = Applies("ledgerShowsAll"),
                 locale = Applies("locale") is "browser" ? null : Applies("locale"),
-                own = new { defaultCurrency = own["defaultCurrency"], defaultVisibility = own["defaultVisibility"], ledgerShowsAll = own["ledgerShowsAll"], locale = own["locale"] },
+                language = system["languageForced"] is true ? system["language"] : Applies("language"),
+                own = new { defaultCurrency = own["defaultCurrency"], defaultVisibility = own["defaultVisibility"], ledgerShowsAll = own["ledgerShowsAll"], locale = own["locale"], language = own["language"] },
                 system,
             });
         }));
@@ -194,6 +196,8 @@ public static class AgentEndpoints
             if (b.DefaultVisibility is not (null or "by_account" or "account" or "amount_only")) return Task.FromResult(Results.BadRequest("Unknown visibility"));
             if (b.Locale is { } l && l != "browser" && (l.Length != 5 || l[2] != '-' || !l[..2].All(char.IsAsciiLetterLower) || !l[3..].All(char.IsAsciiLetterUpper)))
                 return Task.FromResult(Results.BadRequest("Format must look like sl-SI"));
+            if (b.Language is { } lang && lang != "browser" && (lang.Length != 2 || !lang.All(char.IsAsciiLetterLower)))
+                return Task.FromResult(Results.BadRequest("Language must look like sl"));
             return Run(ctx, db, async (c, t) =>
             {
                 // Only accounts the user belongs to, and communities they may add something to.
@@ -204,15 +208,15 @@ public static class AgentEndpoints
                 if (currency is not null && await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", currency, NpgsqlDbType.Text).ExecuteScalarAsync() is null)
                     return Results.BadRequest("Choose a currency from the list");
                 await Cmd(c, t, """
-                    insert into app.user_preferences (user_id, default_currency, default_visibility, default_account_id, default_community_id, ledger_shows_all, locale, keep_receipts)
-                    values (app.current_user_id(), @currency, @vis, @account, @community, @all, @locale, @keep)
+                    insert into app.user_preferences (user_id, default_currency, default_visibility, default_account_id, default_community_id, ledger_shows_all, locale, keep_receipts, language)
+                    values (app.current_user_id(), @currency, @vis, @account, @community, @all, @locale, @keep, @language)
                     on conflict (user_id) do update set default_currency = excluded.default_currency, default_visibility = excluded.default_visibility,
                       default_account_id = excluded.default_account_id, default_community_id = excluded.default_community_id,
-                      ledger_shows_all = excluded.ledger_shows_all, locale = excluded.locale, keep_receipts = excluded.keep_receipts
+                      ledger_shows_all = excluded.ledger_shows_all, locale = excluded.locale, keep_receipts = excluded.keep_receipts, language = excluded.language
                     """)
                     .P("currency", currency, NpgsqlDbType.Text).P("vis", b.DefaultVisibility, NpgsqlDbType.Text)
                     .P("account", b.DefaultAccountId, NpgsqlDbType.Uuid).P("community", b.DefaultCommunityId, NpgsqlDbType.Uuid)
-                    .P("all", b.LedgerShowsAll, NpgsqlDbType.Boolean).P("locale", b.Locale, NpgsqlDbType.Text).P("keep", b.KeepReceipts, NpgsqlDbType.Boolean).ExecuteNonQueryAsync();
+                    .P("all", b.LedgerShowsAll, NpgsqlDbType.Boolean).P("locale", b.Locale, NpgsqlDbType.Text).P("keep", b.KeepReceipts, NpgsqlDbType.Boolean).P("language", b.Language, NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 return Results.NoContent();
             });
         });

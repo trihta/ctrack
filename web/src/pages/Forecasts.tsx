@@ -9,13 +9,14 @@ import { Pager, usePages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { t, tx } from "../t";
 
 export const useForecasts = () => useQuery({ queryKey: ["forecasts"], queryFn: () => api.get<Forecast[]>("/api/forecasts") });
 export const periodOf = (f: Pick<Forecast, "start" | "months">) =>
-  f.months === 1 ? monthYear(f.start) : `${monthYear(f.start)} to ${monthYear(shiftMonth(f.start, f.months - 1))}`;
+  f.months === 1 ? monthYear(f.start) : t("{0} to {1}", monthYear(f.start), monthYear(shiftMonth(f.start, f.months - 1)));
 /** What a plan made from real figures doesn't contain. */
 export interface Skipped { incomeMinor: number; expenseMinor: number; currencies: string[] }
-const partName = (months: number) => (months === 1 ? "month" : months === 3 ? "quarter" : months === 6 ? "half-year" : months === 12 ? "year" : `${months} months`);
+const partName = (months: number) => (months === 1 ? t("month") : months === 3 ? t("quarter") : months === 6 ? t("half-year") : months === 12 ? t("year") : t("{0} months", months));
 
 /** Plans for a period by category: what should come in, go out and be put aside. */
 export function Forecasts() {
@@ -28,30 +29,30 @@ export function Forecasts() {
   const close = () => setAdding(false);
   return (
     <main className="page">
-      <PageHead title="Forecasts">{io.button}<NewButton onClick={() => setAdding(true)}>New forecast</NewButton></PageHead>
+      <PageHead title={t("Forecasts")}>{io.button}<NewButton onClick={() => setAdding(true)}>{t("New forecast")}</NewButton></PageHead>
       <Split {...io.split({ id: "new", onClose: close, panel: adding && <NewForecast existing={forecasts.data ?? []} onClose={close} onSaved={(id, skipped) => go(`/forecasts/${id}`, { state: { skipped } })} /> })}>
-      <p className="muted">Plan income, expenses and savings for a year, a quarter or any other period, by category. Then see how it compares with what really happens. A forecast never changes your accounts.</p>
+      <p className="muted">{t("Plan income, expenses and savings for a year, a quarter or any other period, by category. Then see how it compares with what really happens. A forecast never changes your accounts.")}</p>
       <ErrorText error={forecasts.error} />
       {forecasts.isLoading ? <Loading /> : shown.length ? (<>
         <div className="cards tiles">
           {shown.map((f) => {
             const left = f.incomeMinor - f.expenseMinor - f.savingMinor;
             return (
-              <Link key={f.id} to={`/forecasts/${f.id}`} className="card" aria-label={`Open ${f.name}`}>
+              <Link key={f.id} to={`/forecasts/${f.id}`} className="card" aria-label={t("Open {0}", f.name)}>
                 <b>{f.name}</b>
-                <span className="muted small">{periodOf(f)}, by {partName(f.months / f.parts)} · {home(f)}</span>
+                <span className="muted small">{tx("{0}, by {1} · {2}", periodOf(f), partName(f.months / f.parts), home(f))}</span>
                 <span className="facts">
-                  <span><span className="muted">Income</span><b className="num">{money(f.incomeMinor, f.currency)}</b></span>
-                  <span><span className="muted">Expenses</span><b className="num">{money(f.expenseMinor, f.currency)}</b></span>
-                  <span><span className="muted">Savings</span><b className="num">{money(f.savingMinor, f.currency)}</b></span>
-                  <span><span className="muted">{left < 0 ? "Missing" : "Left over"}</span><b className={`num${left < 0 ? " neg" : ""}`}>{money(Math.abs(left), f.currency)}</b></span>
+                  <span><span className="muted">{t("Income")}</span><b className="num">{money(f.incomeMinor, f.currency)}</b></span>
+                  <span><span className="muted">{t("Expenses")}</span><b className="num">{money(f.expenseMinor, f.currency)}</b></span>
+                  <span><span className="muted">{t("Savings")}</span><b className="num">{money(f.savingMinor, f.currency)}</b></span>
+                  <span><span className="muted">{left < 0 ? t("Missing") : t("Left over")}</span><b className={`num${left < 0 ? " neg" : ""}`}>{money(Math.abs(left), f.currency)}</b></span>
                 </span>
               </Link>
             );
           })}
         </div>
         <Pager pages={pages} of="forecasts" /></>
-      ) : <Empty>No forecasts yet. Add the first one, such as next year.</Empty>}
+      ) : <Empty>{t("No forecasts yet. Add the first one, such as next year.")}</Empty>}
       </Split>
     </main>
   );
@@ -59,14 +60,14 @@ export function Forecasts() {
 
 /** Planned amounts that came from real ones can tell of private entries. */
 function SharedHint() {
-  return <p className="warn">Everyone in the community will see the planned amounts, also those that came from entries only you can see. Check the rows first.</p>;
+  return <p className="warn">{t("Everyone in the community will see the planned amounts, also those that came from entries only you can see. Check the rows first.")}</p>;
 }
 
 /** Which accounts' entries count. */
 export function AccountChoice({ accounts, chosen, onChange }: { accounts: Account[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   return (
     <fieldset className="offers">
-      <legend>Accounts it is compared with</legend>
+      <legend>{t("Accounts it is compared with")}</legend>
       {accounts.map((a) => (
         <label key={a.id} className="check">
           <input type="checkbox" checked={chosen.includes(a.id)} onChange={(e) => onChange(e.target.checked ? [...chosen, a.id] : chosen.filter((x) => x !== a.id))} />{a.name} <span className="muted small">{a.currency}</span>
@@ -81,7 +82,7 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/api/categories") });
   const nextYear = `${Number(thisMonth().slice(0, 4)) + (thisMonth().slice(5) > "06" ? 1 : 0)}-01`;
-  const [name, setName] = useState(`Year ${nextYear.slice(0, 4)}`);
+  const [name, setName] = useState(t("Year {0}", nextYear.slice(0, 4)));
   const [start, setStart] = useState(nextYear);
   const [months, setMonths] = useState("12");
   const [each, setEach] = useState("1");
@@ -104,30 +105,30 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
     return made;
   }, [["forecasts"]]);
   return (
-    <PanelForm title="New forecast" onClose={onClose} pending={save.isPending || accounts.isLoading} wrong={wrong} error={save.error} onSubmit={() => {
-      if (!copyOf && !(Number.isInteger(n) && n >= 1 && n <= 60)) return setWrong("A forecast has 1 to 60 months");
+    <PanelForm title={t("New forecast")} onClose={onClose} pending={save.isPending || accounts.isLoading} wrong={wrong} error={save.error} onSubmit={() => {
+      if (!copyOf && !(Number.isInteger(n) && n >= 1 && n <= 60)) return setWrong(t("A forecast has 1 to 60 months"));
       setWrong("");
       const part = eachChoices.includes(Number(each)) ? Number(each) : 1;
       save.mutate({ name, currency, start, months: n, parts: n / part, accountIds: chosen, from: copyOf ? "copy" : from, copyOf }, { onSuccess: (made) => onSaved(made.id, made.skipped) });
     }}>
       <div className="fields">
-        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus /></Field>
-        <Field label="Start with" wide>
+        <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus /></Field>
+        <Field label={t("Start with")} wide>
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="actual">What was really earned and spent in the period before</option>
-            {budgets && <option value="budgets">The monthly budgets of your categories</option>}
-            <option value="empty">An empty table</option>
-            {existing.map((f) => <option key={f.id} value={`copy:${f.id}`}>A copy of {f.name}</option>)}
+            <option value="actual">{t("What was really earned and spent in the period before")}</option>
+            {budgets && <option value="budgets">{t("The monthly budgets of your categories")}</option>}
+            <option value="empty">{t("An empty table")}</option>
+            {existing.map((f) => <option key={f.id} value={`copy:${f.id}`}>{t("A copy of {0}", f.name)}</option>)}
           </select>
         </Field>
-        <Field label="First month"><input type="month" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
+        <Field label={t("First month")}><input type="month" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
         {!copyOf && (
           <>
-            <Field label="Months"><input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} required /></Field>
-            <Field label="An amount for every">
+            <Field label={t("Months")}><input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} required /></Field>
+            <Field label={t("An amount for every")}>
               <select value={eachChoices.includes(Number(each)) ? each : "1"} onChange={(e) => setEach(e.target.value)}>{(eachChoices.length ? eachChoices : [1]).map((m) => <option key={m} value={m}>{partName(m)}</option>)}</select>
             </Field>
-            <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
+            <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
           </>
         )}
         <ShareSelect value={community} onChange={(v) => { setCommunity(v); setPicked(null); }} />
@@ -146,15 +147,15 @@ export function EditForecast({ forecast: f, accountIds, onClose }: { forecast: F
   const [chosen, setChosen] = useState(accountIds);
   const save = useAction((b: object) => saveIn("forecast", `/api/forecasts/${f.id}`, f.id, b, community, f), [["forecasts"]]);
   return (
-    <PanelForm title="Edit forecast" onClose={onClose} pending={save.isPending || accounts.isLoading} error={save.error} onSubmit={() => save.mutate({ name, note: note || null, accountIds: chosen }, { onSuccess: onClose })}>
+    <PanelForm title={t("Edit forecast")} onClose={onClose} pending={save.isPending || accounts.isLoading} error={save.error} onSubmit={() => save.mutate({ name, note: note || null, accountIds: chosen }, { onSuccess: onClose })}>
       <div className="fields">
-        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required /></Field>
+        <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={f} />
-        <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} /></Field>
+        <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} /></Field>
       </div>
       {communityOf(community) && !f.communityId && <SharedHint />}
       <AccountChoice accounts={accounts.data ?? []} chosen={chosen} onChange={setChosen} />
-      <p className="muted small">The period and its parts stay as they are. For another period, make a new forecast that starts with a copy of this one.</p>
+      <p className="muted small">{t("The period and its parts stay as they are. For another period, make a new forecast that starts with a copy of this one.")}</p>
     </PanelForm>
   );
 }

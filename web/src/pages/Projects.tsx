@@ -11,8 +11,9 @@ import { Pager, usePages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { t } from "../t";
 
-export const statusNames = { planning: "Planning", active: "In progress", done: "Finished" };
+export const statusNames = { planning: t("Planning"), active: t("In progress"), done: t("Finished") };
 export const statusChips = { planning: "chip amber", active: "chip green", done: "chip" };
 
 /** Something bigger to plan: a renovation, a wedding, a holiday. One tile each. */
@@ -26,20 +27,20 @@ export function Projects() {
   const close = () => setAdding(false);
   return (
     <main className="page">
-      <PageHead title="Projects">{io.button}<NewButton onClick={() => setAdding(true)}>New project</NewButton></PageHead>
+      <PageHead title={t("Projects")}>{io.button}<NewButton onClick={() => setAdding(true)}>{t("New project")}</NewButton></PageHead>
       <Split {...io.split({ id: "new", onClose: close, panel: adding && <ProjectForm project={null} onClose={close} onSaved={(id) => go(`/projects/${id}`)} /> })}>
-      <p className="muted">Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Then follow what is really spent. An estimate never changes your accounts.</p>
+      <p className="muted">{t("Estimate what something bigger will cost before you spend the money: a renovation, a wedding, a holiday. Then follow what is really spent. An estimate never changes your accounts.")}</p>
       <ErrorText error={projects.error} />
       {projects.isLoading ? <Loading /> : shown.length ? (<>
         <div className="cards tiles">
           {shown.map((p) => (
-            <Link key={p.id} to={`/projects/${p.id}`} className={`card${p.status === "done" ? " finished" : ""}`} aria-label={`Open ${p.name}`}>
+            <Link key={p.id} to={`/projects/${p.id}`} className={`card${p.status === "done" ? " finished" : ""}`} aria-label={t("Open {0}", p.name)}>
               <span className="head"><b><Icon name="projects" />{p.name}</b><span className={statusChips[p.status]}>{statusNames[p.status]}</span></span>
-              <span className="muted small">{p.endsOn ? `By ${date(p.endsOn)} · ` : ""}{home(p)}</span>
+              <span className="muted small">{p.endsOn ? t("By {0} · ", date(p.endsOn)) : ""}{home(p)}</span>
               <span className="facts">
-                <span><span className="muted">Budget</span><b className="num">{money(p.budgetMinor, p.currency)}</b></span>
-                <span><span className="muted">Expected in the end</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
-                <span><span className="muted">Paid so far</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
+                <span><span className="muted">{t("Budget")}</span><b className="num">{money(p.budgetMinor, p.currency)}</b></span>
+                <span><span className="muted">{t("Expected in the end")}</span><b className="num">{money(p.withReserveMinor, p.currency)}</b></span>
+                <span><span className="muted">{t("Paid so far")}</span><b className="num">{money(p.spentMinor, p.currency)}</b></span>
                 <Left project={p} />
               </span>
               <BudgetBar project={p} />
@@ -47,7 +48,7 @@ export function Projects() {
           ))}
         </div>
         <Pager pages={pages} of="projects" /></>
-      ) : <Empty>No projects yet. Add the first one, such as a renovation or a holiday.</Empty>}
+      ) : <Empty>{t("No projects yet. Add the first one, such as a renovation or a holiday.")}</Empty>}
       </Split>
     </main>
   );
@@ -56,7 +57,7 @@ export function Projects() {
 /** Budget minus the forecast with its reserve: what would be left, or missing. */
 export function Left({ project: p }: { project: Project }) {
   const left = p.budgetMinor === null ? null : p.budgetMinor - p.withReserveMinor;
-  return <span><span className="muted">{left !== null && left < 0 ? "Over budget" : "Left of the budget"}</span><b className={`num${left !== null && left < 0 ? " neg" : ""}`}>{left === null ? "—" : money(Math.abs(left), p.currency)}</b></span>;
+  return <span><span className="muted">{left !== null && left < 0 ? t("Over budget") : t("Left of the budget")}</span><b className={`num${left !== null && left < 0 ? " neg" : ""}`}>{left === null ? "—" : money(Math.abs(left), p.currency)}</b></span>;
 }
 
 export function ProjectForm({ project, onClose, onSaved }: { project: Project | null; onClose: () => void; onSaved: (id: string) => void }) {
@@ -72,23 +73,23 @@ export function ProjectForm({ project, onClose, onSaved }: { project: Project | 
   const [wrong, setWrong] = useState("");
   const save = useAction((b: object) => (project ? saveIn("project", `/api/projects/${project.id}`, project.id, b, community, project) : createIn("project", "/api/projects", b, community)), [["projects"]]);
   return (
-    <PanelForm title={project ? "Edit project" : "New project"} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
+    <PanelForm title={project ? t("Edit project") : t("New project")} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
       const budgetMinor = budget.trim() ? parseMoney(budget) : null;
       const reservePercent = parseFloat(reserve.replace(",", ".") || "0");
-      if (budget.trim() && (budgetMinor === null || budgetMinor < 0)) return setWrong(amountProblem(budget, "Enter the budget as an amount, e.g. 5000"));
-      if (!(reservePercent >= 0 && reservePercent <= 100)) return setWrong("The reserve is between 0 and 100 %");
+      if (budget.trim() && (budgetMinor === null || budgetMinor < 0)) return setWrong(amountProblem(budget, t("Enter the budget as an amount, e.g. 5000")));
+      if (!(reservePercent >= 0 && reservePercent <= 100)) return setWrong(t("The reserve is between 0 and 100 %"));
       setWrong("");
       save.mutate({ name, budgetMinor, currency, reservePercent, startsOn: starts || null, endsOn: ends || null, note: note || null, status: project?.status ?? "planning" }, { onSuccess: onSaved });
     }}>
       <div className="fields">
-        <Field label="Name" wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder="Kitchen renovation" /></Field>
-        <Field label="Budget"><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Not set" /></Field>
-        <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>
-        <Field label="Reserve in %"><input inputMode="decimal" value={reserve} onChange={(e) => setReserve(e.target.value)} /></Field>
-        <Field label="Start"><input type="date" value={starts} onChange={(e) => setStarts(e.target.value)} /></Field>
-        <Field label="Finished by"><input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} /></Field>
+        <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus placeholder={t("Kitchen renovation")} /></Field>
+        <Field label={t("Budget")}><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t("Not set")} /></Field>
+        <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
+        <Field label={t("Reserve in %")}><input inputMode="decimal" value={reserve} onChange={(e) => setReserve(e.target.value)} /></Field>
+        <Field label={t("Start")}><input type="date" value={starts} onChange={(e) => setStarts(e.target.value)} /></Field>
+        <Field label={t("Finished by")}><input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={project} />
-        <Field label="Note" wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
     </PanelForm>
   );

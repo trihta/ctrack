@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { ErrorText } from "./ui";
+import { t } from "./t";
 
 /** The top of every page: its name on the left, what can be done on the right, the main button last. */
 export function PageHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
@@ -55,7 +56,7 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || covered()) return;
       if (e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) return; // it empties the field
-      if (typed.current && !window.confirm("Close without saving what you typed?")) return;
+      if (typed.current && !window.confirm(t("Close without saving what you typed?"))) return;
       close.current();
     };
     // Before the menus: they are gone from the page once their own Escape has run.
@@ -105,15 +106,15 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
   return (
     <div className="panel" ref={box} tabIndex={-1} style={width === null ? undefined : { width: `clamp(${least}px, ${width}px, 60%)` }}
       onInput={() => { typed.current = true; }}>
-      <div className="grab" role="separator" aria-orientation="vertical" aria-label="Width of the panel" aria-valuemin={least} aria-valuemax={size.most} aria-valuenow={size.now} tabIndex={0}
-        title="Drag to change the width, double-click for the usual one" onPointerDown={drag} onKeyDown={press} onDoubleClick={() => { keepWidth(null); setWidth(null); }} />
+      <div className="grab" role="separator" aria-orientation="vertical" aria-label={t("Width of the panel")} aria-valuemin={least} aria-valuemax={size.most} aria-valuenow={size.now} tabIndex={0}
+        title={t("Drag to change the width, double-click for the usual one")} onPointerDown={drag} onKeyDown={press} onDoubleClick={() => { keepWidth(null); setWidth(null); }} />
       <div className="inside">{children}</div>
     </div>
   );
 }
 
 export function PanelHead({ title, onClose }: { title: ReactNode; onClose: () => void }) {
-  return <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label="Close" onClick={onClose}><Icon name="close" size={18} /></button></div>;
+  return <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label={t("Close")} onClick={onClose}><Icon name="close" size={18} /></button></div>;
 }
 
 /** Details in the panel that are no form of their own. */
@@ -125,7 +126,7 @@ export function PanelCard({ title, label, onClose, children }: { title: ReactNod
  * The form in the panel: title and Close, the fields, then the buttons in the same order everywhere: the main one, Cancel, others,
  * and what deletes last. `after` stands below them, for things that are saved apart from the form.
  */
-export function PanelForm({ title, label, onSubmit, onClose, submit = "Save", pending, disabled, wrong, error, more, onDelete, deleting, deleteLabel = "Delete", after, children }: {
+export function PanelForm({ title, label, onSubmit, onClose, submit = t("Save"), pending, disabled, wrong, error, more, onDelete, deleting, deleteLabel = t("Delete"), after, children }: {
   title: ReactNode; label?: string; onSubmit: () => void; onClose: () => void; /** null: nothing can be saved. */ submit?: ReactNode | null; pending?: boolean; disabled?: boolean;
   wrong?: string; error?: unknown; more?: ReactNode; onDelete?: () => void; deleting?: boolean; deleteLabel?: string; after?: ReactNode; children: ReactNode;
 }) {
@@ -137,7 +138,7 @@ export function PanelForm({ title, label, onSubmit, onClose, submit = "Save", pe
       <ErrorText error={error} />
       <div className="row">
         {submit !== null && <button className="primary" disabled={pending || disabled}>{submit}</button>}
-        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" onClick={onClose}>{t("Cancel")}</button>
         {more}
         {onDelete && <button type="button" className="danger" disabled={deleting} onClick={onDelete}>{deleteLabel}</button>}
       </div>

@@ -1,3 +1,4 @@
+import { t } from "./t";
 /** Longer than this a page is shown as it was written: formatting it would keep the browser busy for seconds. */
 const longest = 100_000;
 /** Nobody writes lists in lists or quotes in quotes this deep, and the formatter runs out of memory for them. */
@@ -5,7 +6,7 @@ const deepest = 50;
 
 /** Why a text is better shown as it was written, or null when it can be formatted. Quick: it looks at each character a few times at most. */
 export function whyPlain(text: string): string | null {
-  if (text.length > longest) return "This page is too long to be shown with its formatting.";
+  if (text.length > longest) return t("This page is too long to be shown with its formatting.");
   let brackets = 0, marks = 0;
   for (const line of text.split("\n")) {
     if (!line.trim()) { brackets = marks = 0; continue; } // what is inside a line ends with its paragraph
@@ -29,7 +30,7 @@ export function whyPlain(text: string): string | null {
   }
   return null;
 }
-const tooDeep = "This page is nested too deeply to be shown with its formatting.";
+const tooDeep = t("This page is nested too deeply to be shown with its formatting.");
 
 /** How many quotes and lists a line is in: the signs at its start, and two spaces for each list around it. */
 function blocks(line: string): number {

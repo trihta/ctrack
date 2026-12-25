@@ -1,6 +1,9 @@
+import { language, t } from "./t";
 const browserLocale = typeof navigator !== "undefined" ? navigator.language : "sl-SI";
 let locale = browserLocale;
 let defaultCurrency = "EUR";
+/** For dates with words in them: the names of months are in the language of the app. */
+const worded = () => (language() === "en" || locale.startsWith(language()) ? locale : language());
 
 /** The user's choices from Settings > Defaults. Called before anything is drawn. */
 export function setFormats(chosenLocale: string | null | undefined, currency: string | undefined): void {
@@ -42,11 +45,11 @@ export function parseMoney(text: string): number | null {
 }
 
 /** Why an amount can't be taken, in words; otherwise what the form itself has to say. */
-export function amountProblem(text: string, otherwise = "Enter an amount, e.g. 12,50"): string {
+export function amountProblem(text: string, otherwise = t("Enter an amount, e.g. 12,50")): string {
   const s = plainAmount(text);
   const two = unclear(s);
-  if (two) return `${s} can be read in two ways. Write ${Number(two[1] + two[2])} or ${two[1]}.${two[2]},00.`;
-  return /^-?[\d.,' ]{15,}$/.test(s) ? "The amount is too large" : otherwise;
+  if (two) return t("{0} can be read in two ways. Write {1} or {2}.", s, Number(two[1] + two[2]), `${two[1]}.${two[2]},00`);
+  return /^-?[\d.,' ]{15,}$/.test(s) ? t("The amount is too large") : otherwise;
 }
 
 /** "3,2", "-15" or "3 %" → a number; null if it isn't one. */
@@ -73,21 +76,21 @@ export function decimal(n: number | null): string {
 export function date(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
-  return d.toLocaleDateString(locale, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  return d.toLocaleDateString(worded(), { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
 
 export function dateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString(worded(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 export function ago(iso: string | null | undefined): string {
-  if (!iso) return "never";
+  if (!iso) return t("never");
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} days ago`;
+  if (s < 60) return t("{0}s ago", s);
+  if (s < 3600) return t("{0} min ago", Math.round(s / 60));
+  if (s < 86400) return t("{0} h ago", Math.round(s / 3600));
+  return t("{0} days ago", Math.round(s / 86400));
 }
 
 export function today(): string {
@@ -121,25 +124,25 @@ export function shiftMonth(ym: string, by: number): string {
 
 export function monthName(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "short" });
+  return new Date(y, m - 1, 1).toLocaleDateString(worded(), { month: "short" });
 }
 
 export function monthYear(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "long", year: "numeric" });
+  return new Date(y, m - 1, 1).toLocaleDateString(worded(), { month: "long", year: "numeric" });
 }
 
 /** Why a date read from a receipt deserves a second look; null when it looks normal. */
 export function receiptDateWarning(read: string | null | undefined, chosen: string): string | null {
   const days = Math.round((new Date(today() + "T00:00:00").getTime() - new Date(chosen + "T00:00:00").getTime()) / 86_400_000);
-  if (days < 0) return "This date is in the future. Check it against the photo.";
-  if (days > 31) return `This date is ${days} days ago, so the entry goes into ${monthYear(chosen.slice(0, 7))}. Check it against the photo.`;
-  if (!read) return "No date could be read, so today is filled in. Check it against the photo.";
+  if (days < 0) return t("This date is in the future. Check it against the photo.");
+  if (days > 31) return t("This date is {0} days ago, so the entry goes into {1}. Check it against the photo.", days, monthYear(chosen.slice(0, 7)));
+  if (!read) return t("No date could be read, so today is filled in. Check it against the photo.");
   return null;
 }
 
 export const visibilityLabel: Record<string, string> = {
-  account: "Everyone on account",
-  amount_only: "Amount only",
-  custom: "Chosen people",
+  account: t("Everyone on account"),
+  amount_only: t("Amount only"),
+  custom: t("Chosen people"),
 };

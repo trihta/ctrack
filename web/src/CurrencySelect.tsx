@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
+import { t } from "./t";
 
 export interface Currency { code: string; name: string; type: "fiat" | "crypto"; decimals: number }
-const typeNames = { fiat: "Currencies", crypto: "Cryptocurrencies" };
+const typeNames = { fiat: t("Currencies"), crypto: t("Cryptocurrencies") };
 
 /** The real list of currencies from the server. `follow` adds a first choice with that text, meaning "" (no own choice). */
 export function CurrencySelect({ id, value, onChange, follow }: { id?: string; value: string; onChange: (code: string) => void; follow?: string }) {

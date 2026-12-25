@@ -291,6 +291,33 @@ public class ApiHttpTests
             await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(api.Db.ConnectionString("ctrack_app"), ana, sql));
     }
 
+    /// <summary>The language works like the other defaults, and the admin can also allow only one. It is known before anybody signs in.</summary>
+    [Fact]
+    public async Task The_language_is_the_servers_unless_a_user_chooses_and_may_choose()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        async Task<string?> SpokenAsync() => (await a.GetJsonAsync("/api/preferences")).GetProperty("language").GetString();
+        Task AdminAsync(string set) => Q.Exec(api.Db.ConnectionString("ctrack_admin"), null, $"update app.system_settings set {set}");
+
+        Assert.Equal("en", await SpokenAsync());
+        await AdminAsync("language = 'sl'");
+        Assert.Equal("sl", await SpokenAsync());
+        var look = await api.As(null).GetJsonAsync("/auth/look");
+        Assert.Equal(("sl", false), (look.GetProperty("language").GetString(), look.GetProperty("forced").GetBoolean()));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/preferences/defaults", new { language = "en" })).StatusCode);
+        Assert.Equal("en", await SpokenAsync());
+        await AdminAsync("language_forced = true");
+        Assert.Equal("sl", await SpokenAsync());
+        await AdminAsync("language_forced = false");
+        Assert.Equal("en", await SpokenAsync()); // the own choice was only out of use
+
+        foreach (var bad in new[] { "SL", "../x", "slo", "" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await a.PutAsJsonAsync("/api/preferences/defaults", new { language = bad })).StatusCode);
+    }
+
     [Fact]
     public async Task Totals_are_in_the_default_currency_and_other_currencies_are_listed_apart()
     {

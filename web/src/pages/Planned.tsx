@@ -14,6 +14,7 @@ import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { PayPlanned } from "../loans";
 import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
 import { Empty, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { t, tx } from "../t";
 
 const keys = [["planned"]];
 const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"], ["projects"]];
@@ -52,7 +53,7 @@ export function Planned() {
 
   return (
     <main className="page">
-      <PageHead title="Planned">{io.button}<NewButton onClick={() => { setBills([]); setPanel({ kind: "new" }); }}>New planned cost</NewButton></PageHead>
+      <PageHead title={t("Planned")}>{io.button}<NewButton onClick={() => { setBills([]); setPanel({ kind: "new" }); }}>{t("New planned cost")}</NewButton></PageHead>
       <Split {...io.split({ id: bills.length ? `bill:${bills.length}` : panel ? `${panel.kind}:${"id" in panel ? panel.id : ""}` : "", onClose: bills.length ? nextBill : close, panel:
         bills.length > 0 ? (
           <BillPanel key={bills.length} bill={bills[0]} more={bills.length - 1} accounts={accounts.data ?? []} categories={categories.data ?? []} onNext={nextBill} />
@@ -62,31 +63,31 @@ export function Planned() {
           : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null
       })}>
       <div className="stats">
-        <div><span>Overdue</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
-        <div><span>Next 30 days</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Next 12 months</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
-        <div><span>Loans outstanding</span><b>{owed.length ? owed.map(([currency, minor]) => money(minor, currency)).join(" + ") : "—"}</b></div>
+        <div><span>{t("Overdue")}</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
+        <div><span>{t("Next 30 days")}</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>{t("Next 12 months")}</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>{t("Loans outstanding")}</span><b>{owed.length ? owed.map(([currency, minor]) => money(minor, currency)).join(" + ") : "—"}</b></div>
       </div>
 
-      {list.some((p) => p.expectedMinor === null) && <p className="muted small">Without those that have no amount: {list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", ")}.</p>}
+      {list.some((p) => p.expectedMinor === null) && <p className="muted small">{tx("Without those that have no amount: {0}.", list.filter((p) => p.expectedMinor === null).map((p) => p.name).join(", "))}</p>}
 
           {plans.isLoading ? <Loading /> : list.length ? (<div className="section">
             <div className="scroll">
               <table>
-                <thead><tr><th>Due</th><th>What</th><th className="hide-sm">Repeats</th><th className="hide-sm">For</th><th className="hide-sm">Belongs to</th><th className="num">Amount</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>{t("Due")}</th><th>{t("What")}</th><th className="hide-sm">{t("Repeats")}</th><th className="hide-sm">{t("For")}</th><th className="hide-sm">{t("Belongs to")}</th><th className="num">{t("Amount")}</th><th aria-label={t("Actions")} /></tr></thead>
                 <tbody>
                   {shown.map((p) => (
                     <tr key={p.id} className={chosen?.id === p.id ? "selected" : undefined}>
-                      <td className="nowrap">{date(p.nextDue)}{p.daysLeft < 0 && <div className="neg small">{-p.daysLeft} {p.daysLeft === -1 ? "day" : "days"} late</div>}{p.daysLeft === 0 && <div className="warn small">Today</div>}</td>
-                      <td><b>{p.name}</b>{p.interestMinor !== undefined && p.interestMinor !== null && <div className="muted small">{money(p.interestMinor, p.currency)} of it interest</div>}{p.note && <div className="muted small">{p.note}</div>}</td>
+                      <td className="nowrap">{date(p.nextDue)}{p.daysLeft < 0 && <div className="neg small">{p.daysLeft === -1 ? t("1 day late") : t("{0} days late", -p.daysLeft)}</div>}{p.daysLeft === 0 && <div className="warn small">{t("Today")}</div>}</td>
+                      <td><b>{p.name}</b>{p.interestMinor !== undefined && p.interestMinor !== null && <div className="muted small">{tx("{0} of it interest", money(p.interestMinor, p.currency))}</div>}{p.note && <div className="muted small">{p.note}</div>}</td>
                       <td className="hide-sm muted">{repeats(p)}</td>
                       <td className="hide-sm muted">{belongs(p)}</td>
                       <td className="hide-sm muted">{home(p)}</td>
                       <td className="num">{money(p.expectedMinor, p.currency)}</td>
                       <td className="right actions">
                         {p.canEdit && <>
-                          <button type="button" className="small" aria-label={`Pay ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>Pay</button>
-                          {!p.series && <button type="button" className="small" aria-label={`Edit ${p.name}`} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>Edit</button>}
+                          <button type="button" className="small" aria-label={t("Pay {0}", p.name)} onClick={() => { setBills([]); setPanel({ kind: "pay", id: p.id }); }}>{t("Pay")}</button>
+                          {!p.series && <button type="button" className="small" aria-label={t("Edit {0}", p.name)} onClick={() => { setBills([]); setPanel({ kind: "edit", id: p.id }); }}>{t("Edit")}</button>}
                         </>}
                       </td>
                     </tr>
@@ -94,18 +95,18 @@ export function Planned() {
                 </tbody>
               </table>
             </div>
-            <Pager pages={pages} of="planned costs" />
-          </div>) : <Empty>Nothing planned yet. Scan a payment slip, or add rent, insurance, a loan instalment or a one-off cost.</Empty>}
+            <Pager pages={pages} of={t("planned costs")} />
+          </div>) : <Empty>{t("Nothing planned yet. Scan a payment slip, or add rent, insurance, a loan instalment or a one-off cost.")}</Empty>}
 
           {loans.length > 0 && (
-            <Section title="Loans">
+            <Section title={t("Loans")}>
               <div className="scroll">
                 <table>
-                  <thead><tr><th>Loan</th><th className="num">Outstanding</th><th className="num">Instalment</th><th>Next due</th></tr></thead>
+                  <thead><tr><th>{t("Loan")}</th><th className="num">{t("Outstanding")}</th><th className="num">{t("Instalment")}</th><th>{t("Next due")}</th></tr></thead>
                   <tbody>
                     {loans.map((a) => {
                       const next = list.find((p) => p.toAccountId === a.id);
-                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">Add its interest and instalments under Accounts</span>}</td></tr>;
+                      return <tr key={a.id}><td><b>{a.name}</b></td><td className="num">{money(Math.max(-a.balanceMinor, 0), a.currency)}</td><td className="num">{next ? money(next.expectedMinor, next.currency) : "—"}</td><td>{next ? date(next.nextDue) : <span className="muted">{t("Add its interest and instalments under Accounts")}</span>}</td></tr>;
                     })}
                   </tbody>
                 </table>
@@ -123,7 +124,7 @@ function AccountSelect({ label, value, onChange, accounts, empty }: { label: str
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)} required={empty === undefined}>
-        <option value="">{empty ?? "Choose…"}</option>
+        <option value="">{empty ?? t("Choose…")}</option>
         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </Field>
@@ -132,9 +133,9 @@ function AccountSelect({ label, value, onChange, accounts, empty }: { label: str
 
 function CategorySelect({ value, onChange, categories }: { value: string; onChange: (v: string) => void; categories: Category[] }) {
   return (
-    <Field label="Category">
+    <Field label={t("Category")}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">None</option>
+        <option value="">{t("None")}</option>
         {categories.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
       </select>
     </Field>
@@ -164,10 +165,10 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
   const save = useAction((b: object) => (plan ? saveIn("planned", `/api/planned/${plan.id}`, plan.id, b, community, plan) : createIn("planned", "/api/planned", b, community)), keys);
   const remove = useAction(() => api.del(`/api/planned/${plan?.id}`), keys);
   return (
-    <PanelForm title={plan ? "Edit planned cost" : "New planned cost"} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending}
-      onDelete={plan ? () => { if (window.confirm(`Delete ${plan.name}? What was already paid stays in the ledger.`)) remove.mutate(undefined, { onSuccess: onClose }); } : undefined} onSubmit={() => {
+    <PanelForm title={plan ? t("Edit planned cost") : t("New planned cost")} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending}
+      onDelete={plan ? () => { if (window.confirm(t("Delete {0}? What was already paid stays in the ledger.", plan.name))) remove.mutate(undefined, { onSuccess: onClose }); } : undefined} onSubmit={() => {
       const minor = amount.trim() ? parseMoney(amount) : null;
-      if (amount.trim() && (!minor || minor <= 0)) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50, or leave it empty"));
+      if (amount.trim() && (!minor || minor <= 0)) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50, or leave it empty")));
       setFormError("");
       save.mutate({
         name, nextDue: due, expectedMinor: minor, intervalUnit: every || null, intervalCount: parseInt(count, 10) || 1, categoryId: loanId ? null : categoryId || null,
@@ -175,21 +176,21 @@ function PlanForm({ plan, accounts, categories, onClose }: { plan?: Plan; accoun
       }, { onSuccess: onClose });
     }}>
       <div className="fields">
-        <Field label="What" wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Rent, insurance, photographer…" /></Field>
-        <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
-        {loanCurrency || plan?.forProject ? currency !== defaults.defaultCurrency && <p className="muted small wide">The amount is in {currency}, like the {loanCurrency ? "loan" : "project"}.</p>
-          : <Field label="Currency"><CurrencySelect value={currency} onChange={setCurrency} /></Field>}
-        <Field label={every ? "Next due" : "Due"}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
-        <Field label="Repeats">
+        <Field label={t("What")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Rent, insurance, photographer…")} /></Field>
+        <Field label={t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
+        {loanCurrency || plan?.forProject ? currency !== defaults.defaultCurrency && <p className="muted small wide">{t(loanCurrency ? "The amount is in {0}, like the loan." : "The amount is in {0}, like the project.", currency)}</p>
+          : <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>}
+        <Field label={every ? t("Next due") : t("Due")}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
+        <Field label={t("Repeats")}>
           <select value={every} onChange={(e) => setEvery(e.target.value)}>
-            <option value="">Once</option><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option>
+            <option value="">{t("Once")}</option><option value="day">{t("Days")}</option><option value="week">{t("Weeks")}</option><option value="month">{t("Months")}</option><option value="year">{t("Years")}</option>
           </select>
         </Field>
-        {every && <Field label={`Every how many ${every}s`}><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>}
-        {loans.length > 0 && <AccountSelect label="Pays off" value={loanId} onChange={setLoanId} accounts={loans} empty="No loan" />}
+        {every && <Field label={t("Every how many")}><input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} /></Field>}
+        {loans.length > 0 && <AccountSelect label={t("Pays off")} value={loanId} onChange={setLoanId} accounts={loans} empty={t("No loan")} />}
         {!loanId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
-        <AccountSelect label="Usually paid from" value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId)} empty="Decide when paying" />
-        <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <AccountSelect label={t("Usually paid from")} value={accountId} onChange={setAccountId} accounts={writable(accounts).filter((a) => a.id !== loanId)} empty={t("Decide when paying")} />
+        <Field label={t("Note")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ShareSelect value={community} onChange={setCommunity} record={plan} />
       </div>
       {plan && <Attached kind="planned" id={plan.id} community={plan.communityId} />}
@@ -215,33 +216,33 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
   const amount = typed ?? (suggestion.needed ? suggestion.text : minorToInput(plan.expectedMinor));
   const pay = useAction((b: object) => api.post(`/api/planned/${plan.id}/pay`, b), paidKeys);
   return (
-    <PanelForm title={`Pay ${plan.name}`} submit="Mark as paid" onClose={onClose} pending={pay.isPending} wrong={formError} error={pay.error} onSubmit={() => {
+    <PanelForm title={t("Pay {0}", plan.name)} submit={t("Mark as paid")} onClose={onClose} pending={pay.isPending} wrong={formError} error={pay.error} onSubmit={() => {
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50")));
       const toAmountMinor = toLoan ? parseMoney(arrived) : null;
-      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${toLoan.currency}`));
+      if (toLoan && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, t("Enter how much arrived in {0}", toLoan.currency)));
       setFormError("");
       pay.mutate({ dueOn: plan.nextDue, accountId, paidOn: on, amountMinor: minor, toAmountMinor, visibility: visibility || null, categoryId: categoryId || null }, { onSuccess: onClose });
     }}>
-      <p className="muted">This writes the {plan.toAccountId ? "transfer to the loan" : "expense"} into the ledger. cTrack doesn't pay anything itself.</p>
+      <p className="muted">{plan.toAccountId ? t("This writes the transfer to the loan into the ledger. {app} doesn't pay anything itself.") : t("This writes the expense into the ledger. {app} doesn't pay anything itself.")}</p>
       <div className="fields">
-        <Field label={suggestion.needed ? `Left the account in ${paying?.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setTyped(e.target.value)} required /></Field>
-        {toLoan && <Field label={`Arrived in ${toLoan.currency}`}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
-        <Field label="Paid on"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-        <AccountSelect label="From account" value={accountId} onChange={(v) => { setAccountId(v); setTyped(null); }} accounts={from} />
+        <Field label={suggestion.needed ? t("Left the account in {0}", paying?.currency) : t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setTyped(e.target.value)} required /></Field>
+        {toLoan && <Field label={t("Arrived in {0}", toLoan.currency)}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
+        <Field label={t("Paid on")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+        <AccountSelect label={t("From account")} value={accountId} onChange={(v) => { setAccountId(v); setTyped(null); }} accounts={from} />
         {!plan.toAccountId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
         <VisibilitySelect value={visibility} onChange={setVisibility} />
       </div>
-      {suggestion.needed && <p className="muted small">Planned as {money(plan.expectedMinor, plan.currency)}. {suggestion.hint} Enter what really left the account.{plan.forProject && " The project is in another currency, so this payment won't count as its spending."}</p>}
+      {suggestion.needed && <p className="muted small">{tx("Planned as {0}. {1} Enter what really left the account.{2}", money(plan.expectedMinor, plan.currency), suggestion.hint, plan.forProject && t(" The project is in another currency, so this payment won't count as its spending."))}</p>}
     </PanelForm>
   );
 }
 
 function VisibilitySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <Field label="Who sees the details">
+    <Field label={t("Who sees the details")}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">As the account is set</option><option value="account">Everyone on the account</option><option value="amount_only">Amount only</option>
+        <option value="">{t("As the account is set")}</option><option value="account">{t("Everyone on the account")}</option><option value="amount_only">{t("Amount only")}</option>
       </select>
     </Field>
   );
@@ -291,33 +292,33 @@ function BillPanel({ bill, more, accounts, categories, onNext }: { bill: Bill; m
 
   const submit = (allowDuplicate: boolean) => {
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
-    if (paid && !accountId && from.length !== 1) return setFormError("Choose the account it was paid from");
-    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(amountProblem(left, `Enter how much left the account in ${paying?.currency}`));
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50")));
+    if (paid && !accountId && from.length !== 1) return setFormError(t("Choose the account it was paid from"));
+    if (suggestion.needed && !((parseMoney(left) ?? 0) > 0)) return setFormError(amountProblem(left, t("Enter how much left the account in {0}", paying?.currency)));
     setFormError("");
     save.mutate(allowDuplicate, { onSuccess: onNext });
   };
 
   return (
-    <PanelForm title={more ? `Payment slip, ${more} more to review` : "Payment slip"} label="Payment slip" submit={paid ? "Add to ledger" : "Add to planned"} onClose={onNext} pending={save.isPending} wrong={formError} error={save.error}
-      more={duplicate && <button type="button" disabled={save.isPending} onClick={() => submit(true)}>Add anyway</button>} onSubmit={() => submit(false)}>
-      <p className="muted small">Read from the slip's QR code. The photo stays on this device.</p>
-      <div className="seg" role="group" aria-label="Paid?">
-        <button type="button" aria-pressed={!paid} disabled={!!savedId} onClick={() => setPaid(false)}>Not paid yet</button>
-        <button type="button" aria-pressed={paid} onClick={() => setPaid(true)}>Paid already</button>
+    <PanelForm title={more ? t("Payment slip, {0} more to review", more) : t("Payment slip")} label={t("Payment slip")} submit={paid ? t("Add to ledger") : t("Add to planned")} onClose={onNext} pending={save.isPending} wrong={formError} error={save.error}
+      more={duplicate && <button type="button" disabled={save.isPending} onClick={() => submit(true)}>{t("Add anyway")}</button>} onSubmit={() => submit(false)}>
+      <p className="muted small">{t("Read from the slip's QR code. The photo stays on this device.")}</p>
+      <div className="seg" role="group" aria-label={t("Paid?")}>
+        <button type="button" aria-pressed={!paid} disabled={!!savedId} onClick={() => setPaid(false)}>{t("Not paid yet")}</button>
+        <button type="button" aria-pressed={paid} onClick={() => setPaid(true)}>{t("Paid already")}</button>
       </div>
       <div className="fields">
-        <Field label="To" wide><input value={name} onChange={(e) => setName(e.target.value)} required /></Field>
-        <Field label="Amount"><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-        {suggestion.needed && <Field label={`Left the account in ${paying?.currency}`}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} required /></Field>}
-        <Field label="Due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
-        <Field label="Purpose" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={t("To")} wide><input value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+        <Field label={t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        {suggestion.needed && <Field label={t("Left the account in {0}", paying?.currency)}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} required /></Field>}
+        <Field label={t("Due")}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
+        <Field label={t("Purpose")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <CategorySelect value={category} onChange={setCategory} categories={categories} />
-        {paid && <Field label="Paid on"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>}
-        <AccountSelect label={paid ? "From account" : "Usually paid from"} value={accountId || (from.length === 1 ? from[0].id : "")} onChange={setAccountId} accounts={from} empty={paid ? undefined : "Decide when paying"} />
+        {paid && <Field label={t("Paid on")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>}
+        <AccountSelect label={paid ? t("From account") : t("Usually paid from")} value={accountId || (from.length === 1 ? from[0].id : "")} onChange={setAccountId} accounts={from} empty={paid ? undefined : t("Decide when paying")} />
         {paid ? <VisibilitySelect value={visibility} onChange={setVisibility} /> : <ShareSelect value={community} onChange={setCommunity} />}
       </div>
-      <p className="muted small">IBAN {bill.iban}{bill.reference && `, reference ${bill.reference}`}</p>
+      <p className="muted small">{tx("IBAN {0}{1}", bill.iban, bill.reference && t(", reference {0}", bill.reference))}</p>
     </PanelForm>
   );
 }

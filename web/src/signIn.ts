@@ -1,5 +1,6 @@
 // Signing in and how one signs in: the calls, the types, and the words for what can go wrong (docs/auth.md).
 import { api } from "./api";
+import { t } from "./t";
 
 export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean }
 export type Step = "done" | "code" | "set-up";
@@ -45,29 +46,29 @@ export const auth = {
 
 /** The server sends one word, never a text: a link could put any text here otherwise. */
 const refusals: Record<string, string> = {
-  closed: "You can't join by yourself: your address is not on this server's list. Ask whoever runs it.",
-  unconfirmed: "You can't join by yourself: Google hasn't confirmed your address.",
-  untrusted: "You can't join by yourself this way. Ask whoever runs this server for an invitation. You can connect this way to sign in afterwards.",
-  directory: "People of your organisation can't sign in here.",
-  disabled: "This account is disabled. Ask whoever runs this server.",
-  late: "That took too long, or it was opened in another tab. Try again.",
-  cancelled: "Signing in was cancelled.",
-  client: "This way to sign in was changed on the server, and the change isn't approved yet. Sign in another way, or tell whoever runs the server.",
-  unreachable: "The provider can't be reached now. Try again in a moment, or sign in another way.",
+  closed: t("You can't join by yourself: your address is not on this server's list. Ask whoever runs it."),
+  unconfirmed: t("You can't join by yourself: Google hasn't confirmed your address."),
+  untrusted: t("You can't join by yourself this way. Ask whoever runs this server for an invitation. You can connect this way to sign in afterwards."),
+  directory: t("People of your organisation can't sign in here."),
+  disabled: t("This account is disabled. Ask whoever runs this server."),
+  late: t("That took too long, or it was opened in another tab. Try again."),
+  cancelled: t("Signing in was cancelled."),
+  client: t("This way to sign in was changed on the server, and the change isn't approved yet. Sign in another way, or tell whoever runs the server."),
+  unreachable: t("The provider can't be reached now. Try again in a moment, or sign in another way."),
 };
-export const refusal = (word: string | null) => word === null ? null : refusals[word] ?? "That didn't work. Try again. If it goes on, ask whoever runs this server.";
+export const refusal = (word: string | null) => word === null ? null : refusals[word] ?? t("That didn't work. Try again. If it goes on, ask whoever runs this server.");
 
 /** What came of a visit to a provider from the profile. */
 export const outcome = (word: string | null): { good: boolean; text: string } | null => {
   if (word === null) return null;
-  if (word === "connected") return { good: true, text: "Connected. You can sign in this way from now on." };
-  if (word === "confirmed") return { good: true, text: "Thank you. You can make changes for 5 minutes." };
+  if (word === "connected") return { good: true, text: t("Connected. You can sign in this way from now on.") };
+  if (word === "confirmed") return { good: true, text: t("Thank you. You can make changes for 5 minutes.") };
   const bad: Record<string, string> = {
-    taken: "This one belongs to another cTrack account already. Accounts can't be joined.",
-    other: "You have connected another account of this provider. Disconnect it first.",
-    other_person: "That was not the account you have connected here.",
-    session: "That took too long. Confirm again that it is you.",
-    old: "The provider didn't ask who you are. Sign out there, then try again.",
+    taken: t("This one belongs to another {app} account already. Accounts can't be joined."),
+    other: t("You have connected another account of this provider. Disconnect it first."),
+    other_person: t("That was not the account you have connected here."),
+    session: t("That took too long. Confirm again that it is you."),
+    old: t("The provider didn't ask who you are. Sign out there, then try again."),
   };
   return { good: false, text: bad[word] ?? refusal(word)! };
 };

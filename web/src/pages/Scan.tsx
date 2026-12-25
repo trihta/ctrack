@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { cut, findPaper, LOOK, moved, sharpness, type Quad } from "../paper";
 import { sendReceipt } from "../scans";
 import { ErrorText, FileButton } from "../ui";
+import { t } from "../t";
 
 const LOOK_EVERY = 160; // ms between looks at the picture
 const STILL_FOR = 900; // ms the sheet must lie still before the photo is taken by itself
@@ -77,7 +78,7 @@ export function Scan() {
       canvas.getContext("2d")!.drawImage(photo, part.x, part.y, part.width, part.height, 0, 0, part.width, part.height);
       photo.close();
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.92));
-      if (!blob) throw new Error("The photo could not be taken. Try again.");
+      if (!blob) throw new Error(t("The photo could not be taken. Try again."));
       setShot({ file: new File([blob], "scan.jpg", { type: "image/jpeg" }), url: URL.createObjectURL(blob), found: !!found });
       navigator.vibrate?.(40);
     } catch (e) {
@@ -150,23 +151,23 @@ export function Scan() {
   const off = camera === "refused" || camera === "missing";
 
   return (
-    <main className="scan" aria-label="Scan">
+    <main className="scan" aria-label={t("Scan")}>
       <header>
-        <button type="button" className="icon" aria-label="Close" onClick={close}><Icon name="close" size={24} /></button>
-        <span role="status">{sent > 0 && !shot ? `${sent} sent` : ""}</span>
-        {light !== null && !shot ? <button type="button" className="icon" aria-pressed={light} aria-label="Light" onClick={toggleLight}><Icon name="light" size={24} /></button> : <span className="icon" />}
+        <button type="button" className="icon" aria-label={t("Close")} onClick={close}><Icon name="close" size={24} /></button>
+        <span role="status">{sent > 0 && !shot ? t("{0} sent", sent) : ""}</span>
+        {light !== null && !shot ? <button type="button" className="icon" aria-pressed={light} aria-label={t("Light")} onClick={toggleLight}><Icon name="light" size={24} /></button> : <span className="icon" />}
       </header>
       <div className="view">
         <div className="picture" hidden={!!shot || off}>
           <video ref={video} playsInline muted />
           {quad && <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true"><polygon className={still ? "still" : undefined} points={quad.map((p) => `${p.x * size.width},${p.y * size.height}`).join(" ")} /></svg>}
         </div>
-        {shot && <img src={shot.url} alt="The photo" />}
+        {shot && <img src={shot.url} alt={t("The photo")} />}
         {off && (
           <div className="off">
-            <p>{camera === "refused" ? "cTrack may not use the camera. Allow it in the browser's settings for this site, or take the photo with the phone's camera app." : "No camera was found here. Choose a photo or a PDF instead."}</p>
-            <FileButton label="Take a photo" camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
-            <FileButton label="Choose a file" disabled={sending} onFiles={([f]) => f && void send(f, false)} />
+            <p>{camera === "refused" ? t("{app} may not use the camera. Allow it in the browser's settings for this site, or take the photo with the phone's camera app.") : t("No camera was found here. Choose a photo or a PDF instead.")}</p>
+            <FileButton label={t("Take a photo")} camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
+            <FileButton label={t("Choose a file")} disabled={sending} onFiles={([f]) => f && void send(f, false)} />
           </div>
         )}
       </div>
@@ -174,19 +175,19 @@ export function Scan() {
         <ErrorText error={error} />
         {shot ? (
           <>
-            <p>{shot.found ? "Check that the whole receipt is in the picture and readable." : "The receipt's edges were not found, so the whole picture is used."}</p>
+            <p>{shot.found ? t("Check that the whole receipt is in the picture and readable.") : t("The receipt's edges were not found, so the whole picture is used.")}</p>
             <div className="row">
-              <button type="button" disabled={sending} onClick={again}>Retake</button>
-              <button type="button" disabled={sending} onClick={() => void send(shot.file, true)}>Send, scan next</button>
-              <button type="button" className="primary" disabled={sending} onClick={() => void send(shot.file, false)}>{sending ? "Sending…" : "Send"}</button>
+              <button type="button" disabled={sending} onClick={again}>{t("Retake")}</button>
+              <button type="button" disabled={sending} onClick={() => void send(shot.file, true)}>{t("Send, scan next")}</button>
+              <button type="button" className="primary" disabled={sending} onClick={() => void send(shot.file, false)}>{sending ? t("Sending…") : t("Send")}</button>
             </div>
           </>
         ) : !off && (
           <>
-            <p>{camera === "starting" ? "Starting the camera…" : quad ? (still ? "Hold still…" : "Hold the phone above the receipt.") : "Lay the receipt flat on something darker. Payment slips are recognised by their QR code."}</p>
+            <p>{camera === "starting" ? t("Starting the camera…") : quad ? (still ? t("Hold still…") : t("Hold the phone above the receipt.")) : t("Lay the receipt flat on something darker. Payment slips are recognised by their QR code.")}</p>
             <div className="row">
-              <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Automatic</label>
-              <button type="button" className="shutter" aria-label="Take the photo" disabled={camera !== "on"} onClick={() => void take()} />
+              <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{t("Automatic")}</label>
+              <button type="button" className="shutter" aria-label={t("Take the photo")} disabled={camera !== "on"} onClick={() => void take()} />
               <span className="balance" />
             </div>
           </>
@@ -220,7 +221,7 @@ async function fullPicture(v: HTMLVideoElement, track: MediaStreamTrack): Promis
   const Capture = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
   if (Capture) {
     try {
-      const photo = await Promise.race([new Capture(track).takePhoto(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error("too slow")), 4000))]);
+      const photo = await Promise.race([new Capture(track).takePhoto(), new Promise<never>((_, no) => window.setTimeout(() => no(new Error(t("too slow"))), 4000))]);
       const picture = await createImageBitmap(photo, { imageOrientation: "from-image" });
       if (picture.width >= v.videoWidth || picture.height >= v.videoHeight) return picture;
       picture.close();

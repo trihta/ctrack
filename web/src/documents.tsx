@@ -5,6 +5,7 @@ import { api, type Doc, type DocStatus, type RecordLink } from "./api";
 import { date, today } from "./format";
 import { canPreview, OpenFile } from "./Preview";
 import { useCommunities } from "./ui";
+import { t } from "./t";
 
 export const useDocuments = (bin = false) =>
   useQuery({ queryKey: ["documents", bin ? "bin" : "all"], queryFn: () => api.get<Doc[]>(`/api/documents${bin ? "?bin=true" : ""}`) });
@@ -18,18 +19,18 @@ export async function indexText(versionId: string, data: ArrayBuffer) {
 }
 
 export const size = (bytes: number) =>
-  bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} kB` : `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+  bytes < 1048576 ? t("{0} kB", Math.max(1, Math.round(bytes / 1024))) : t("{0} MB", (bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 export const closedText = {
-  key: "Files can't be stored yet: the server has no key for them. Whoever runs the server sets it (docs/documents.md).",
-  backup: "Files can't be stored yet: no backup of the server includes them. Once one does, or an admin allows it without, you can add files here.",
+  key: t("Files can't be stored yet: the server has no key for them. Whoever runs the server sets it (docs/documents.md)."),
+  backup: t("Files can't be stored yet: no backup of the server includes them. Once one does, or an admin allows it without, you can add files here."),
 };
 
 /** Where a document stands today: ended, something has to be done by now, or neither. */
 export function standing(d: Pick<Doc, "validUntil" | "actBy" | "noticeDays">): { text: string; chip: string } | null {
   if (!d.validUntil) return null;
-  if (d.validUntil < today()) return { text: "Ended", chip: "chip red" };
-  if (d.noticeDays && d.actBy && d.actBy <= today()) return { text: `Notice was due ${date(d.actBy)}`, chip: "chip amber" };
+  if (d.validUntil < today()) return { text: t("Ended"), chip: "chip red" };
+  if (d.noticeDays && d.actBy && d.actBy <= today()) return { text: t("Notice was due {0}", date(d.actBy)), chip: "chip amber" };
   return null;
 }
 
@@ -54,14 +55,14 @@ export function useUpload(target: { community?: string | null; kind?: RecordLink
         ids.push(made.id);
         if (/\.pdf$/i.test(file.name)) await indexText(made.versionId, await file.arrayBuffer());
       }
-      catch (e) { wrong.push(`${file.name}: ${e instanceof Error ? e.message : "could not be stored"}`); }
+      catch (e) { wrong.push(`${file.name}: ${e instanceof Error ? e.message : t("could not be stored")}`); }
     }
     setState(null);
     setErrors(wrong);
     await qc.invalidateQueries({ queryKey: ["documents"] });
     return ids;
   };
-  return { send, sending: state && `Storing ${state.done + 1} of ${state.of}…`, errors };
+  return { send, sending: state && t("Storing {0} of {1}…", state.done + 1, state.of), errors };
 }
 
 export function UploadErrors({ errors }: { errors: string[] }) {
@@ -90,21 +91,21 @@ export function Attached({ kind, id, community, brief }: { kind: RecordLink; id:
   const here = (documents.data ?? []).filter((d) => d.links.some((l) => l.kind === kind && l.recordId === id));
   if (here.length === 0 && status.data?.closed !== null) return null;
   if (brief) return (
-    <span className="files small" role="group" aria-label="Files">
+    <span className="files small" role="group" aria-label={t("Files")}>
       {here.map((d) => canPreview(d.contentType) ? <OpenFile key={d.id} className="btn linklike" label={d.title} file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} />
         : <a key={d.id} href={fileUrl(d.versionId)}>{d.title}</a>)}
-      {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="linklike" />}
+      {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? t("Add file, shared with {0}", shared.name) : t("Add file, only for me"))} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="linklike" />}
       <UploadErrors errors={upload.errors} />
     </span>
   );
   return (
-    <div className="stack" role="group" aria-label="Documents">
+    <div className="stack" role="group" aria-label={t("Documents")}>
       <div className="row">
-        <span className="muted">Documents</span>
-        {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? `Add file, shared with ${shared.name}` : "Add file, only for me")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
+        <span className="muted">{t("Documents")}</span>
+        {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? t("Add file, shared with {0}", shared.name) : t("Add file, only for me"))} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
       </div>
       {here.map((d) => (
-        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><OpenFile className="btn small" label="Show" file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} /></span>
+        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><OpenFile className="btn small" label={t("Show")} file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} /></span>
       ))}
       <UploadErrors errors={upload.errors} />
     </div>

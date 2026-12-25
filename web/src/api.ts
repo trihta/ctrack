@@ -1,3 +1,4 @@
+import { t, told } from "./t";
 // Thin client for the ctrack API. Same origin, cookie session; every write carries the CSRF header.
 
 export class ApiError extends Error {
@@ -8,10 +9,10 @@ export class ApiError extends Error {
 
 /** For answers that say nothing themselves. The browser has no words for a status either: HTTP/2 doesn't send any. */
 const plain: Record<number, string> = {
-  401: "You are signed out. Sign in again.", 403: "You are not allowed to do that.", 404: "Not found. It may have been deleted meanwhile.",
-  413: "This is too large.", 429: "Too many requests. Wait a minute and try again.",
+  401: t("You are signed out. Sign in again."), 403: t("You are not allowed to do that."), 404: t("Not found. It may have been deleted meanwhile."),
+  413: t("This is too large."), 429: t("Too many requests. Wait a minute and try again."),
 };
-const noText = (status: number) => plain[status] ?? (status >= 500 ? "The server can't answer now. Try again in a moment." : `That didn't work (${status}).`);
+const noText = (status: number) => plain[status] ?? (status >= 500 ? t("The server can't answer now. Try again in a moment.") : t("That didn't work ({0}).", status));
 
 async function request<T>(method: string, url: string, body?: unknown, extra?: Record<string, string>, onHeaders?: (h: Headers) => void, blob?: boolean): Promise<T> {
   const headers: Record<string, string> = { ...extra };
@@ -33,7 +34,7 @@ async function request<T>(method: string, url: string, body?: unknown, extra?: R
     } catch {
       /* plain text */
     }
-    throw new ApiError(res.status, message || noText(res.status));
+    throw new ApiError(res.status, message ? told(message) : noText(res.status));
   }
   onHeaders?.(res.headers);
   if (blob) return (await res.blob()) as T;
@@ -249,12 +250,12 @@ export interface ForecastDetail {
   hidden: { kind: "income" | "expense"; actual: number[] }[]; accounts: { id: string; name: string }[]; hiddenAccounts: number; leftOut: string[]; oldRates: string[];
 }
 /** Default settings on one level; null in a user's own means "as the system is set". */
-export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null }
+export interface DefaultSettings { defaultCurrency: string | null; defaultVisibility: "by_account" | "account" | "amount_only" | null; ledgerShowsAll: boolean | null; locale: string | null; language: string | null }
 /** What applies to the user, and the two levels it comes from. */
 export interface Preferences {
   receiptReader: "server" | "agent"; receiptAgentId: string | null; keepReceipts: boolean; defaultCurrency: string; defaultVisibility: "account" | "amount_only" | null;
-  defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null;
-  own: DefaultSettings; system: DefaultSettings;
+  defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null; /** Whose choice it is doesn't show here: the server's, when it allows only one. */ language: string;
+  own: DefaultSettings; system: DefaultSettings & { languageForced: boolean };
   /** Four pages for the bottom of the screen on a phone; null: the usual ones. */
   phoneBar: string[] | null;
 }

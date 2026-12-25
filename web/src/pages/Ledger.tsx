@@ -13,6 +13,8 @@ import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
 import { Empty, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
+import { t, tx } from "../t";
+import { word } from "../words";
 
 export function Ledger() {
   const [params, setParams] = useSearchParams();
@@ -67,7 +69,7 @@ export function Ledger() {
   const otherMonths = [...counts].map(([m, count]) => ({ month: m, count })).filter((m) => m.month !== month).sort((x, y) => y.month.localeCompare(x.month));
   const categoryName = (id: string | null) => categories.data?.find((c) => c.id === id)?.name ?? "";
 
-  const accountName = (id: string) => everyAccount.find((a) => a.id === id)?.name ?? "Another account";
+  const accountName = (id: string) => everyAccount.find((a) => a.id === id)?.name ?? t("Another account");
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -77,7 +79,7 @@ export function Ledger() {
   };
 
   if (accounts.isLoading) return <main className="page"><Loading /></main>;
-  if (!accounts.data?.length) return <main className="page"><PageHead title="Ledger" /><Empty>Create an account first, under <Link to="/accounts">Accounts</Link>.</Empty></main>;
+  if (!accounts.data?.length) return <main className="page"><PageHead title={t("Ledger")} /><Empty>{tx("Create an account first, under {0}.", <Link to="/accounts">{t("Accounts")}</Link>)}</Empty></main>;
 
   const has = (id: string | null) => chosen.some((a) => a.id === id);
   const oneCurrency = currencies.length === 1;
@@ -122,81 +124,81 @@ export function Ledger() {
 
   return (
     <main className="page">
-      <PageHead title={!several ? chosen[0].name : chosen.length === everyAccount.length ? "All accounts" : `${chosen.length} accounts`}>
+      <PageHead title={!several ? chosen[0].name : chosen.length === everyAccount.length ? t("All accounts") : t("{0} accounts", chosen.length)}>
         <div className="stepper">
-          <button type="button" aria-label="Previous month" onClick={() => set("month", shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
-          <input type="month" aria-label="Month" value={month} onChange={(e) => set("month", e.target.value || thisMonth())} />
-          <button type="button" aria-label="Next month" onClick={() => set("month", shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
+          <button type="button" aria-label={t("Previous month")} onClick={() => set("month", shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
+          <input type="month" aria-label={t("Month")} value={month} onChange={(e) => set("month", e.target.value || thisMonth())} />
+          <button type="button" aria-label={t("Next month")} onClick={() => set("month", shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
         {io.button}
-        {canAdd && <NewButton onClick={() => setPanel("new")}>New entry</NewButton>}
+        {canAdd && <NewButton onClick={() => setPanel("new")}>{t("New entry")}</NewButton>}
       </PageHead>
       <Split {...io.split({ id: panel ?? "", onClose: close, panel:
         panel === "new" && canAdd ? <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={close} />
           : edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={close} />
       })}>
       <div className="stats">
-        <div><span>Balance now</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b>
-          {chosen.some((a) => a.laterMinor !== null) && <span className="muted">{total(chosen.map((a) => ({ currency: a.currency, minor: a.laterMinor ?? a.balanceMinor })))} after entries dated ahead</span>}</div>
-        <div><span>In during the month</span><b className="pos">{sumRows(rows, (n) => Math.max(n, 0))}</b></div>
-        <div><span>Out during the month</span><b>{sumRows(rows, (n) => Math.max(-n, 0))}</b></div>
-        <div><span>Balance at month end</span><b>{closings.every((q) => q.data) ? total(chosen.map((a, i) => ({ currency: a.currency, minor: closings[i].data!.closingMinor }))) : "—"}</b></div>
+        <div><span>{t("Balance now")}</span><b>{total(chosen.map((a) => ({ currency: a.currency, minor: a.balanceMinor })))}</b>
+          {chosen.some((a) => a.laterMinor !== null) && <span className="muted">{tx("{0} after entries dated ahead", total(chosen.map((a) => ({ currency: a.currency, minor: a.laterMinor ?? a.balanceMinor }))))}</span>}</div>
+        <div><span>{t("In during the month")}</span><b className="pos">{sumRows(rows, (n) => Math.max(n, 0))}</b></div>
+        <div><span>{t("Out during the month")}</span><b>{sumRows(rows, (n) => Math.max(-n, 0))}</b></div>
+        <div><span>{t("Balance at month end")}</span><b>{closings.every((q) => q.data) ? total(chosen.map((a, i) => ({ currency: a.currency, minor: closings[i].data!.closingMinor }))) : "—"}</b></div>
       </div>
 
           <div className="fields">
-            <Field label="Account">
+            <Field label={t("Account")}>
               <AccountPicker accounts={everyAccount} chosen={chosen.map((a) => a.id)}
                 onChange={(ids) => set("account", ids.length === everyAccount.length && ids.length > 1 ? "all" : ids.join(","))} />
             </Field>
-            <Field label="Search"><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Contact or note" /></Field>
-            <Field label="Show category">
+            <Field label={t("Search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Contact or note")} /></Field>
+            <Field label={t("Show category")}>
               <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">All</option>
+                <option value="">{t("All")}</option>
                 {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </Field>
-            <Field label="Type">
+            <Field label={t("Type")}>
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="">All</option><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
+                <option value="">{t("All")}</option><option value="expense">{t("Expense")}</option><option value="income">{t("Income")}</option><option value="transfer">{t("Transfer")}</option>
               </select>
             </Field>
           </div>
           {loading ? <Loading /> : shown.length ? (<div className="section">
             <div className="scroll">
               <table>
-                <thead><tr><th>Date</th><th>Contact</th>{several && <th className="hide-sm">Account</th>}<th className="hide-sm">Category</th><th className="hide-sm">Visible to</th><th className="num">Amount</th>{oneCurrency && <th className="num hide-sm">Balance</th>}<th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>{t("Date")}</th><th>{t("Contact")}</th>{several && <th className="hide-sm">{t("Account")}</th>}<th className="hide-sm">{t("Category")}</th><th className="hide-sm">{t("Visible to")}</th><th className="num">{t("Amount")}</th>{oneCurrency && <th className="num hide-sm">{t("Balance")}</th>}<th aria-label={t("Actions")} /></tr></thead>
                 <tbody>
                   {page.shown.map(({ e, signed, between, balance }) => (
                     <tr key={e.id} className={panel === e.id ? "selected" : undefined}>
-                      <td className="nowrap">{date(e.occurredOn)}{e.occurredOn > today() && <div className="warn small">Dated ahead</div>}</td>
+                      <td className="nowrap">{date(e.occurredOn)}{e.occurredOn > today() && <div className="warn small">{t("Dated ahead")}</div>}</td>
                       <td>
-                        {e.details ? <b>{e.details.payee || (e.kind === "transfer" ? "Transfer" : "—")}</b> : <i className="muted">Private entry</i>}
-                        {e.source !== "manual" && <span className="muted small"> {e.source}</span>}
-                        {e.refund && <span className="chip"> Refund</span>}
+                        {e.details ? <b>{e.details.payee || (e.kind === "transfer" ? t("Transfer") : "—")}</b> : <i className="muted">{t("Private entry")}</i>}
+                        {e.source !== "manual" && <span className="muted small"> {word(e.source)}</span>}
+                        {e.refund && <span className="chip">{" "}{t("Refund")}</span>}
                         {e.details?.note && <div className="muted small">{e.details.note}</div>}
                       </td>
-                      {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && ` to ${accountName(e.toAccountId)}`}</td>}
-                      <td className="hide-sm muted">{e.details ? categoryName(e.details.categoryId) : "Hidden"}</td>
+                      {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && t(" to {0}", accountName(e.toAccountId))}</td>}
+                      <td className="hide-sm muted">{e.details ? categoryName(e.details.categoryId) : t("Hidden")}</td>
                       <td className="hide-sm"><VisibilityChip v={e.visibility} /></td>
-                      <td className="num">{between ? <span className="muted" title="Between the chosen accounts">{money(e.amountMinor, e.currency)}{e.toAmountMinor !== null && ` = ${money(e.toAmountMinor, everyAccount.find((a) => a.id === e.toAccountId)?.currency)}`}</span> : <b><Money minor={signed} currency={currencyOf(e)} signed /></b>}</td>
+                      <td className="num">{between ? <span className="muted" title={t("Between the chosen accounts")}>{money(e.amountMinor, e.currency)}{e.toAmountMinor !== null && ` = ${money(e.toAmountMinor, everyAccount.find((a) => a.id === e.toAccountId)?.currency)}`}</span> : <b><Money minor={signed} currency={currencyOf(e)} signed /></b>}</td>
                       {oneCurrency && <td className="num hide-sm muted">{balance === undefined ? "—" : money(balance, currencies[0])}</td>}
-                      <td className="right">{e.createdBy === me.data?.id && <button type="button" className="small" onClick={() => setPanel(e.id)} aria-label={`Edit ${e.details?.payee || "entry"} of ${date(e.occurredOn)}`}>Edit</button>}</td>
+                      <td className="right">{e.createdBy === me.data?.id && <button type="button" className="small" onClick={() => setPanel(e.id)} aria-label={t("Edit {0} of {1}", e.details?.payee || "entry", date(e.occurredOn))}>{t("Edit")}</button>}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" colSpan={2}>{filtered ? `Total of ${shown.length} shown` : "Total"}</th>{several && <td className="hide-sm" />}<td className="hide-sm" /><td className="hide-sm" />
+                    <th scope="row" colSpan={2}>{filtered ? t("Total of {0} shown", shown.length) : t("Total")}</th>{several && <td className="hide-sm" />}<td className="hide-sm" /><td className="hide-sm" />
                     <td className="num">{sumRows(shown, (n) => n)}</td>{oneCurrency && <td className="hide-sm" />}<td />
                   </tr>
                 </tfoot>
               </table>
             </div>
             <Pager pages={page.pages} of="entries" />
-          </div>) : <Empty>{rows.length ? "No entry matches these filters." : "No entries in this month."}</Empty>}
+          </div>) : <Empty>{rows.length ? t("No entry matches these filters.") : t("No entries in this month.")}</Empty>}
           {otherMonths.length > 0 && (
             <div className="row">
-              <span className="muted">Also in {several ? "these accounts" : "this account"}:</span>
+              <span className="muted">{tx("Also in {0}:", several ? t("these accounts") : t("this account"))}</span>
               {otherMonths.slice(0, 6).map((m) => (
                 <button key={m.month} type="button" className="small" onClick={() => set("month", m.month)}>{monthYear(m.month)}{!several && ` (${m.count})`}</button>
               ))}
@@ -212,14 +214,14 @@ const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashfl
   ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"], ["loan"], ["planned"]];
 
 function Refund({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return <label className="check wide"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />Refund: money back for something I bought. It lowers spending instead of counting as income.</label>;
+  return <label className="check wide"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />{t("Refund: money back for something I bought. It lowers spending instead of counting as income.")}</label>;
 }
 
 function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; accounts: Account[]; categories: Category[]; onClose: () => void }) {
   const [amount, setAmount] = useState(minorToInput(entry.amountMinor));
   const [arrived, setArrived] = useState(minorToInput(entry.toAmountMinor));
   // Empty when both accounts have one currency, or when the other account isn't mine to see and the amounts are the same.
-  const arrivedIn = entry.kind !== "transfer" ? undefined : accounts.find((a) => a.id === entry.toAccountId && a.currency !== entry.currency)?.currency ?? (entry.toAmountMinor === null ? undefined : "the other currency");
+  const arrivedIn = entry.kind !== "transfer" ? undefined : accounts.find((a) => a.id === entry.toAccountId && a.currency !== entry.currency)?.currency ?? (entry.toAmountMinor === null ? undefined : t("the other currency"));
   const [on, setOn] = useState(entry.occurredOn);
   const [payee, setPayee] = useState(entry.details?.payee ?? "");
   const [categoryId, setCategoryId] = useState(entry.details?.categoryId ?? "");
@@ -237,36 +239,36 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   }, entryKeys);
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
   return (
-    <PanelForm title="Edit entry" onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending} after={<Attached kind="entry" id={entry.id} />}
-      onDelete={() => { if (window.confirm(entry.loanPart ? "Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again." : "Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it.")) remove.mutate(undefined, { onSuccess: onClose }); }} onSubmit={() => {
+    <PanelForm title={t("Edit entry")} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending} after={<Attached kind="entry" id={entry.id} />}
+      onDelete={() => { if (window.confirm(entry.loanPart ? t("Delete this instalment? Both of its entries are deleted, the interest and what paid off the loan, and it is due again.") : t("Delete this entry? The balance changes, and its receipt is deleted too, with the stock and prices that came from it."))) remove.mutate(undefined, { onSuccess: onClose }); }} onSubmit={() => {
       const minor = parseMoney(amount);
-      if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
+      if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50")));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
-      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, `Enter how much arrived in ${arrivedIn}`));
+      if (arrivedIn && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived, t("Enter how much arrived in {0}", arrivedIn)));
       setFormError("");
       save.mutate({ occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
     }}>
       <div className="fields">
-        <Field label={arrivedIn ? `Left in ${entry.currency}` : "Amount"}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-        {arrivedIn && <Field label={`Arrived in ${arrivedIn}`}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
-        <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-        <Field label={entry.kind === "income" ? "Received from" : entry.kind === "transfer" ? "Contact" : "Paid to"}><ContactInput value={payee} onChange={setPayee} /></Field>
+        <Field label={arrivedIn ? t("Left in {0}", entry.currency) : t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+        {arrivedIn && <Field label={t("Arrived in {0}", arrivedIn)}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
+        <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+        <Field label={entry.kind === "income" ? t("Received from") : entry.kind === "transfer" ? t("Contact") : t("Paid to")}><ContactInput value={payee} onChange={setPayee} /></Field>
         {entry.kind !== "transfer" && (
-          <Field label="Category">
+          <Field label={t("Category")}>
             <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">None</option>
+              <option value="">{t("None")}</option>
               {categories.filter((c) => c.kind === ofKind || (c.id === categoryId && refund === entry.refund)).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
             </select>
           </Field>
         )}
         {entry.kind === "income" && <Refund value={refund} onChange={(r) => { setRefund(r); setCategoryId(""); }} />}
         {inProject.data && <ProjectSelect value={project ?? inProject.data} onChange={setProject} currency={entry.currency} />}
-        <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <Field label="Who sees the details">
+        <Field label={t("Note")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={t("Who sees the details")}>
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="account">Everyone on the account</option>
-            <option value="amount_only">Amount only</option>
-            {entry.visibility === "custom" && <option value="custom">Chosen people</option>}
+            <option value="account">{t("Everyone on the account")}</option>
+            <option value="amount_only">{t("Amount only")}</option>
+            {entry.visibility === "custom" && <option value="custom">{t("Chosen people")}</option>}
           </select>
         </Field>
       </div>
@@ -312,10 +314,10 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
 
   const submit = () => {
     const minor = parseMoney(amount);
-    if (!minor || minor <= 0) return setFormError(amountProblem(amount, "Enter an amount above zero, e.g. 12,50"));
-    if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError("Choose the account to transfer to");
+    if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount above zero, e.g. 12,50")));
+    if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError(t("Choose the account to transfer to"));
     const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
-    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, `Enter how much arrived in ${other}`));
+    if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, t("Enter how much arrived in {0}", other)));
     setFormError("");
     save.mutate(
       {
@@ -329,16 +331,16 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   };
 
   return (
-    <PanelForm title="New entry" onSubmit={submit} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error}>
-        <div className="seg" role="group" aria-label="Kind">
+    <PanelForm title={t("New entry")} onSubmit={submit} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error}>
+        <div className="seg" role="group" aria-label={t("Kind")}>
           {(["expense", "income", "transfer"] as const).map((k) => (
             <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k[0].toUpperCase() + k.slice(1)}</button>
           ))}
         </div>
       <div className="fields">
-        <Field label="Amount"><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
-        <Field label="Date"><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
-        <Field label={kind === "income" ? "Into account" : "From account"}>
+        <Field label={t("Amount")}><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
+        <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+        <Field label={kind === "income" ? t("Into account") : t("From account")}>
           <select value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
             setArrived(null);
@@ -349,21 +351,21 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
           </select>
         </Field>
         {kind === "transfer" ? (
-          <Field label="To account">
+          <Field label={t("To account")}>
             <select value={toAccount} onChange={(e) => { setToAccount(e.target.value); setArrived(null); }}>
-              <option value="">Choose…</option>
+              <option value="">{t("Choose…")}</option>
               {targets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.currency !== account.currency && ` (${a.currency})`}</option>)}
             </select>
           </Field>
         ) : (
           <>
-            <Field label={kind === "income" ? "Received from" : "Paid to"}>
-              <ContactInput value={payee} onChange={setPayee} placeholder="Search or type a name"
+            <Field label={kind === "income" ? t("Received from") : t("Paid to")}>
+              <ContactInput value={payee} onChange={setPayee} placeholder={t("Search or type a name")}
                 onPick={(c) => { if (!categoryId && categories.some((x) => x.id === c.defaultCategoryId && x.kind === ofKind)) setCategoryId(c.defaultCategoryId!); }} />
             </Field>
-            <Field label="Category">
+            <Field label={t("Category")}>
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">None</option>
+                <option value="">{t("None")}</option>
                 {categories.filter((c) => c.kind === ofKind).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
               </select>
             </Field>
@@ -371,17 +373,17 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         )}
         {kind === "income" && <Refund value={back} onChange={(r) => { setBack(r); setCategoryId(""); }} />}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
-        {other && <Field label={`Arrived in ${other}`}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
+        {other && <Field label={t("Arrived in {0}", other)}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">
-            {suggestion.hint} Enter what the bank really credited, after its fees.
+            {tx("{0} Enter what the bank really credited, after its fees.", suggestion.hint)}
           </p>
         )}
-        <Field label="Note" wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <Field label="Who sees the details">
+        <Field label={t("Note")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={t("Who sees the details")}>
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="account">Everyone on the account</option>
-            <option value="amount_only">Amount only</option>
+            <option value="account">{t("Everyone on the account")}</option>
+            <option value="amount_only">{t("Amount only")}</option>
           </select>
         </Field>
       </div>

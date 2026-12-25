@@ -817,3 +817,18 @@ test("export and import: a bank statement once, a list there and back", async ({
   await side.getByRole("button", { name: "Import 2 rows" }).click();
   await expect(page.getByRole("cell", { name: "Hrast", exact: true })).toBeVisible();
 });
+
+test("language: one's own choice, also the next time and on the sign-in page", async ({ page }) => {
+  await signIn(page, "jezik");
+  await page.goto("/settings/defaults");
+  await page.getByLabel("Language", { exact: true }).selectOption("sl");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Privzete nastavitve" })).toBeVisible();
+  expect(await page.locator("html").getAttribute("lang")).toBe("sl");
+  await page.goto("/accounts");
+  await expect(page.getByRole("button", { name: "Nov račun" })).toBeVisible();
+  await shot(page, "slovenian");
+  await page.context().clearCookies();
+  await page.goto("/");
+  await expect(page.getByLabel("E-pošta")).toBeVisible();
+});

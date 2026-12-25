@@ -1,5 +1,6 @@
 import { ApiError, api } from "./api";
 import { findBill, type Bill } from "./bill";
+import { t } from "./t";
 
 /** One photo or PDF on its way to the reader. */
 export interface Upload { name: string; state: "waiting" | "sending" | "sent" | "bill" | "failed"; error?: string }
@@ -34,10 +35,10 @@ export async function sendReceipts(files: File[], report: (uploads: Upload[]) =>
       set(i, { state: "sent" });
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      const error = status === 429 ? "Too many uploads in the last hour. Try again later." : e instanceof Error ? e.message : String(e);
+      const error = status === 429 ? t("Too many uploads in the last hour. Try again later.") : e instanceof Error ? e.message : String(e);
       set(i, { state: "failed", error });
       if (status === 413 || status === 429) {
-        for (let j = i + 1; j < files.length; j++) set(j, { state: "failed", error: "Not sent" });
+        for (let j = i + 1; j < files.length; j++) set(j, { state: "failed", error: t("Not sent") });
         break;
       }
     }
