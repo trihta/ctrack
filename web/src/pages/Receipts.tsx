@@ -72,7 +72,7 @@ export function Receipts() {
         <p className="muted">{t("Select one or more files, each containing one receipt or payment slip: JPEG, PNG or PDF, up to 10 MB. Receipt agents from version 0.3.0 can read PDFs of up to 5 pages. Photos should be flat, well lit and show the complete receipt. They are deleted automatically 30 days after the receipt is added to the ledger, unless you keep them in Documents. Unused scans are deleted after 90 days. The server administrator can change these periods.")}</p>
         <ErrorText error={shareError} />
         {offered.length > 0 && (
-          <div role="group" aria-label={t("Shared with {app}")} className="stack">
+          <div role="group" aria-label={t("Received files")} className="stack">
             <p><b>{t("Received from another app:")}</b> {offered.map((f) => f.name).join(", ")}</p>
             <div className="row">
               <button type="button" className="primary" disabled={uploading} onClick={() => { const files = offered; setOffered([]); void upload(files); }}>{offered.length === 1 ? t("Add") : t("Add all {0}", offered.length)}</button>

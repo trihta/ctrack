@@ -95,7 +95,7 @@ test("files shared from another app are uploaded after asking, once; nothing els
   await signIn(page, "mojca");
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await share(page, [{ name: "račun.pdf", type: "application/pdf", size: 20 }, { name: "page.html", type: "text/html", size: 20 }, { name: "huge.pdf", type: "application/pdf", size: 11 * 1024 * 1024 }]);
-  const asked = page.getByRole("group", { name: "Received from another app" });
+  const asked = page.getByRole("group", { name: "Received files" });
   await expect(asked).toContainText("račun.pdf");
   await expect(asked).not.toContainText("huge.pdf"); // too large, and the page is no receipt
   await expect(asked).not.toContainText("page.html");
@@ -123,6 +123,6 @@ test("a form from another website is refused", async ({ page, baseURL }) => {
     document.querySelector("form")!.submit();
   }, baseURL!);
   await page.waitForURL((u) => u.href.startsWith(baseURL!));
-  await expect(page.getByRole("group", { name: "Received from another app" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Received files" })).toHaveCount(0);
   await expect(page.locator("tbody tr")).toHaveCount(0);
 });

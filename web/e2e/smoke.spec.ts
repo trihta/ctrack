@@ -103,7 +103,7 @@ test("cost centres: a part of one payment and all of another, with the money lef
   await page.goto(address);
   await page.getByRole("button", { name: "Add payments" }).click();
   await page.getByRole("checkbox", { name: /Power company/ }).check();
-  await page.getByRole("button", { name: /^Count .* here$/ }).click();
+  await page.getByRole("button", { name: /^Assign / }).click();
   await expect(page.getByRole("row", { name: /Power company/ })).toBeVisible();
   await expect(page.locator(".stats > div").first()).toContainText(/50[.,]00/); // 30 of the 50, and 20
   await shot(page, "cost-centre");
@@ -208,7 +208,7 @@ test("inventory, communities, receipts and receipt agents pages", async ({ page 
   await page.getByRole("button", { name: "Invite a member" }).click();
   await page.getByRole("form", { name: "Invite a member" }).getByLabel("Email").fill("dave@example.test");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(page.getByText(/Waiting: dave@example.test/)).toBeVisible();
+  await expect(page.getByText(/Pending: dave@example.test/)).toBeVisible();
   await shot(page, "communities");
 
   // Give the apartment to the community; it then belongs to Home.
@@ -370,7 +370,7 @@ test("the plus button on a phone scans one receipt from any page", async ({ page
   await shot(page, "plus-menu");
   await page.getByRole("link", { name: "Scan receipt or bill" }).click();
   // No camera on this machine: the phone's own camera app or a file does it (scan.spec.ts has the live camera).
-  await page.getByLabel("Take photo").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
+  await page.getByLabel("Use the camera app").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(PNG) });
   // It is sent and opened for review at once.
   await expect(page).toHaveURL(/\/receipts$/);
   await expect(page.getByAltText("Receipt photo")).toBeVisible();
@@ -912,7 +912,7 @@ test("plugins: switched on, its page is drawn, and its dates are in the calendar
   await page.getByRole("form", { name: "Example" }).getByRole("button", { name: "Turn on" }).click();
   await card.getByRole("link", { name: "Open" }).click();
   await page.getByRole("button", { name: "New item" }).click();
-  const form = page.getByRole("form", { name: "Thing" });
+  const form = page.getByRole("form", { name: "Item" });
   await form.getByLabel("Name").fill("Swimming course");
   await form.getByLabel("Cost").fill("12,50");
   await form.getByRole("button", { name: "Save" }).click();

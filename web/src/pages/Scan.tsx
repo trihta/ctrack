@@ -166,7 +166,7 @@ export function Scan() {
         {off && (
           <div className="off">
             <p>{camera === "refused" ? t("{app} does not have permission to use the camera. Allow access in the browser settings for this site, or take the photo with the camera app.") : t("No camera was detected. Select a photo or a PDF instead.")}</p>
-            <FileButton label={t("Take photo")} camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
+            <FileButton label={t("Use the camera app")} camera primary disabled={sending} onFiles={([f]) => f && void send(f, false)} />
             <FileButton label={t("Select a file")} disabled={sending} onFiles={([f]) => f && void send(f, false)} />
           </div>
         )}

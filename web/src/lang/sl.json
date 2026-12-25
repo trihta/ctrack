@@ -1398,7 +1398,6 @@
  "The shared files could not be imported. Photos and PDFs of up to 10 MB each are supported. Add them here instead.": "Deljenih datotek ni bilo mogoče uvoziti. Podprte so fotografije in datoteke PDF do 10 MB. Dodajte jih tukaj.",
  "Scan": "Skeniraj",
  "Select one or more files, each containing one receipt or payment slip: JPEG, PNG or PDF, up to 10 MB. Receipt agents from version 0.3.0 can read PDFs of up to 5 pages. Photos should be flat, well lit and show the complete receipt. They are deleted automatically 30 days after the receipt is added to the ledger, unless you keep them in Documents. Unused scans are deleted after 90 days. The server administrator can change these periods.": "Izberite eno ali več datotek, vsako z enim blagajniškim računom ali položnico: JPEG, PNG ali PDF, do 10 MB. Agenti za blagajniške račune od različice 0.3.0 berejo datoteke PDF do 5 strani. Fotografije naj bodo ravne, dobro osvetljene in naj prikazujejo celoten račun. Samodejno se izbrišejo 30 dni po dodajanju računa med vnose, razen če jih shranite med dokumente. Neuporabljeni posnetki se izbrišejo po 90 dneh. Roke lahko spremeni skrbnik strežnika.",
- "Shared with {app}": "Deljeno z {app}",
  "Received from another app:": "Prejeto iz druge aplikacije:",
  "Add all {0}": "Dodaj vse ({0})",
  "Discard": "Zavrzi",
@@ -2076,5 +2075,7 @@
  "The local model could not be started": "Lokalnega modela ni bilo mogoče zagnati",
  "The photo could not be opened": "Fotografije ni bilo mogoče odpreti",
  "The model's answer could not be understood": "Odgovora modela ni bilo mogoče razbrati",
- "The local model or the server could not be reached": "Lokalni model ali strežnik ni bil dosegljiv"
+ "The local model or the server could not be reached": "Lokalni model ali strežnik ni bil dosegljiv",
+ "Received files": "Prejete datoteke",
+ "Use the camera app": "Uporabi aplikacijo za kamero"
 }
