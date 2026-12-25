@@ -271,8 +271,12 @@ jobs:
           Auth__DevSignIn: "true"
           ConnectionStrings__App: Host=localhost;Database=ctrack;Username=ctrack_app;Password=e2e-app
           DataProtection__KeysPath: ${{ runner.temp }}/keys
+          Plugins__Address: http://localhost:5090
         run: |
           dotnet build src/Ctrack.Api -c Release
+          # The example plugin, installed as the console does it.
+          ASPNETCORE_URLS=http://localhost:5090 nohup dotnet run --project src/Ctrack.Plugin.Example -c Release --no-launch-profile > "$RUNNER_TEMP/plugin.log" 2>&1 &
+          psql -v ON_ERROR_STOP=1 -U postgres -d ctrack -c "insert into app.plugins (id) values ('example')"
           nohup dotnet run --project src/Ctrack.Api -c Release --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://localhost:5080/health && exit 0; sleep 2; done
           cat "$RUNNER_TEMP/api.log"; exit 1
@@ -285,7 +289,7 @@ jobs:
           npm run e2e
       - name: API log
         if: failure()
-        run: cat "$RUNNER_TEMP/api.log"
+        run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/plugin.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         if: always()
         with:

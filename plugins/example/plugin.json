@@ -3,11 +3,14 @@
   "id": "example",
   "name": { "en": "Example", "sl": "Primer" },
   "about": {
-    "en": "Does nothing useful. It shows how a plugin is installed, switched on and removed, and is the pattern for new ones.",
-    "sl": "Ne počne nič uporabnega. Pokaže, kako se vtičnik namesti, vklopi in odstrani, ter je vzorec za nove."
+    "en": "A small list of things with a day and what they cost. Not of much use, but it shows what a plugin can do, and is the pattern for new ones.",
+    "sl": "Majhen seznam stvari z dnevom in stroškom. Ni posebno uporaben, pokaže pa, kaj vtičnik zna, in je vzorec za nove."
   },
   "runsOn": ["server"],
   "may": ["add:dates"],
   "hosts": [],
+  "pages": [
+    { "id": "main", "title": { "en": "Example", "sl": "Primer" }, "place": "settings", "kinds": ["thing"], "shared": true }
+  ],
   "toTry": true
 }

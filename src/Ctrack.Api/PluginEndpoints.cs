@@ -25,7 +25,7 @@ public static class PluginEndpoints
                 var allowed = r["allowed"] as string[];
                 return new
                 {
-                    p.Id, p.Name, p.About, p.May, p.Hosts, storage = p.Storage?.Why, p.RunsOn, p.ToTry, on = allowed is not null, since = r["since"],
+                    p.Id, p.Name, p.About, p.May, p.Hosts, storage = p.Storage?.Why, p.RunsOn, p.ToTry, pages = p.Pages.Select(x => new { x.Id, x.Title, x.Place, x.Shared }), on = allowed is not null, since = r["since"],
                     // It got more rights with an update: they don't count until the person has seen them.
                     asks = p.May.Except(allowed ?? p.May).ToArray(),
                 };

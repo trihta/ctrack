@@ -36,6 +36,7 @@ public static class Endpoints
         app.MapPlannedEndpoints();
         app.MapCalendarEndpoints();
         app.MapPluginEndpoints();
+        app.MapPluginPages();
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();

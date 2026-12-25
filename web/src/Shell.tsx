@@ -5,6 +5,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
 import { Icon, Logo } from "./icons";
 import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
+import { useModules } from "./plugins";
 import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
 import { useDefaults } from "./ui";
@@ -23,17 +24,19 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   useEffect(() => { void hasShared().then((yes) => { if (yes && window.location.pathname !== "/receipts") go("/receipts?shared=1", { replace: true }); }); }, [go]);
   // On phones the sections scroll sideways: bring the open one into view.
   useEffect(() => { document.querySelector(".topbar nav [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [pathname]);
-  const current = moduleOf(pathname);
+  const all = useModules();
+  // A plugin's page that isn't in the menu is opened from Settings.
+  const current = moduleOf(pathname, all) ?? (pathname.startsWith("/p/") ? all.find((m) => m.id === "settings") : undefined);
   const bar = barOf(useDefaults().phoneBar);
   // The place that is open, or else the first one that belongs to the same module.
   const section = sectionOf(pathname);
-  const lit = bar.find((p) => p === section) ?? bar.find((p) => moduleOf(p) === current);
+  const lit = bar.find((p) => p === section) ?? bar.find((p) => moduleOf(p)?.id === current?.id);
   return (
     <div className="shell">
       <div className="side">
         <Link to="/" className="brand"><Logo />{app()}</Link>
         <nav aria-label={t("Main")} className="hide-phone">
-          {modules.map((m) => <Link key={m.name} to={m.sections[0][0]} aria-current={m === current ? "page" : undefined}><Icon name={m.icon} />{m.name}</Link>)}
+          {all.map((m) => <Link key={m.name} to={m.sections[0][0]} aria-current={m === current ? "page" : undefined}><Icon name={m.icon} />{m.name}</Link>)}
         </nav>
         {/* Phones: four places of one's choice, and adding something one tap away in the middle. */}
         <nav aria-label={t("Main")} className="only-sm">

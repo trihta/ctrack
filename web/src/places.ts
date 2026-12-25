@@ -1,18 +1,18 @@
 import type { IconName } from "./icons";
 import { t } from "./t";
 
-export interface Module { name: string; icon: IconName; sections: [path: string, label: string][] }
+export interface Module { /** As in a plugin's description (src/Ctrack.Plugins/Plugin.cs, Places). */ id: string; name: string; icon: IconName; sections: [path: string, label: string][] }
 
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 export const modules: Module[] = [
-  { name: t("Overview"), icon: "overview", sections: [["/", t("Overview")], ["/calendar", t("Calendar")]] },
-  { name: t("Finance"), icon: "money", sections: [["/ledger", t("Ledger")], ["/planned", t("Planned")], ["/forecasts", t("Forecasts")], ["/accounts", t("Accounts")]] },
-  { name: t("Receipts"), icon: "receipts", sections: [["/receipts", t("Receipts")]] },
-  { name: t("Inventory"), icon: "inventory", sections: [["/inventory", t("Assets")], ["/consumables", t("Consumables")], ["/shopping", t("Purchase lists")]] },
-  { name: t("Projects"), icon: "projects", sections: [["/projects", t("Projects")]] },
-  { name: t("Documents"), icon: "documents", sections: [["/documents", t("All documents")], ["/documents/expiring", t("Expiring")], ["/documents/receipts", t("Receipts")], ["/documents/bin", t("Bin")]] },
-  { name: t("Communities"), icon: "communities", sections: [["/communities", t("Communities")]] },
-  { name: t("Settings"), icon: "settings", sections: [["/settings/defaults", t("Defaults")], ["/settings/lists", t("Lists")], ["/settings/plugins", t("Plugins")], ["/settings/ui", t("UI customization")], ["/settings/receipts", t("Agent - OCR")], ["/settings/backups", t("Agent - Backup")]] },
+  { id: "overview", name: t("Overview"), icon: "overview", sections: [["/", t("Overview")], ["/calendar", t("Calendar")]] },
+  { id: "finance", name: t("Finance"), icon: "money", sections: [["/ledger", t("Ledger")], ["/planned", t("Planned")], ["/forecasts", t("Forecasts")], ["/accounts", t("Accounts")]] },
+  { id: "receipts", name: t("Receipts"), icon: "receipts", sections: [["/receipts", t("Receipts")]] },
+  { id: "inventory", name: t("Inventory"), icon: "inventory", sections: [["/inventory", t("Assets")], ["/consumables", t("Consumables")], ["/shopping", t("Purchase lists")]] },
+  { id: "projects", name: t("Projects"), icon: "projects", sections: [["/projects", t("Projects")]] },
+  { id: "documents", name: t("Documents"), icon: "documents", sections: [["/documents", t("All documents")], ["/documents/expiring", t("Expiring")], ["/documents/receipts", t("Receipts")], ["/documents/bin", t("Bin")]] },
+  { id: "communities", name: t("Communities"), icon: "communities", sections: [["/communities", t("Communities")]] },
+  { id: "settings", name: t("Settings"), icon: "settings", sections: [["/settings/defaults", t("Defaults")], ["/settings/lists", t("Lists")], ["/settings/plugins", t("Plugins")], ["/settings/ui", t("UI customization")], ["/settings/receipts", t("Agent - OCR")], ["/settings/backups", t("Agent - Backup")]] },
 ];
 
 /** The pages one can put into the bar at the bottom on a phone, with a name that fits there. A page left out here can't be chosen. */
@@ -39,6 +39,6 @@ export const placeOf = (path: string) => places.find((p) => p.path === path);
 export const barOf = (own: string[] | null | undefined): string[] => (own?.length === 4 && new Set(own).size === 4 && own.every(placeOf) ? own : usualBar);
 
 const leadsTo = (path: string, pathname: string) => (path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`));
-export const moduleOf = (pathname: string) => modules.find((m) => m.sections.some(([path]) => leadsTo(path, pathname)));
+export const moduleOf = (pathname: string, all = modules) => all.find((m) => m.sections.some(([path]) => leadsTo(path, pathname)));
 /** The most exact page the address belongs to. */
 export const sectionOf = (pathname: string) => modules.flatMap((m) => m.sections.map(([path]) => path)).filter((p) => leadsTo(p, pathname)).sort((a, b) => b.length - a.length)[0];

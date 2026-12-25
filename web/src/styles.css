@@ -488,6 +488,7 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .warranties { --dot: #7a4fb0; --tint: #f1ebf9; }
 .food { --dot: #b06a00; --tint: #fff3dc; }
 .projects { --dot: #b1366f; --tint: #fbeaf2; }
+.plugins { --dot: #4a5a63; --tint: #eceff1; }
 .calendar { table-layout: fixed; width: 100%; border: 1px solid var(--line); border-collapse: collapse; }
 .calendar th { text-align: left; padding: 6px 8px; }
 .calendar td { padding: 0; border: 1px solid var(--line); vertical-align: top; height: 104px; }
@@ -505,3 +506,21 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .caldates li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .caldates .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .checks { border: 0; margin: 0; padding: 0; }
+
+/* pages of plugins (PluginPage.tsx) */
+code.wrap { overflow-wrap: anywhere; min-width: 0; }
+.plugtable { overflow-x: auto; }
+.plugtable table { width: 100%; }
+.plugtable .acts .row { justify-content: flex-end; flex-wrap: nowrap; }
+.plugbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plugbars li { display: grid; grid-template-columns: minmax(72px, 140px) 1fr auto; gap: 12px; align-items: center; }
+.plugbars li > i { height: 14px; background: var(--paper); border-radius: 4px; overflow: hidden; }
+.plugbars li > i > i { display: block; height: 100%; min-width: 2px; background: var(--green); border-radius: 4px; }
+@media (max-width: 800px) {
+  .plugtable thead { display: none; }
+  .plugtable table, .plugtable tbody, .plugtable tr, .plugtable td { display: block; }
+  .plugtable tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .plugtable td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; text-align: right; }
+  .plugtable td::before { content: attr(data-label); color: var(--muted); text-align: left; }
+  .plugtable td.acts::before { content: none; }
+}

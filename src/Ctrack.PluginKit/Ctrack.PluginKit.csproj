@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What every plugin's program is made of: it answers questions, and that is all. No packages. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Ctrack.Plugins/Ctrack.Plugins.csproj" />
+  </ItemGroup>
+</Project>
