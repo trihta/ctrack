@@ -5,6 +5,7 @@ import { api, type Doc, type DocStatus, type RecordLink } from "./api";
 import { date, today } from "./format";
 import { canPreview, OpenFile } from "./Preview";
 import { useCommunities } from "./ui";
+import { Icon } from "./icons";
 import { t } from "./t";
 
 export const useDocuments = (bin = false) =>
@@ -99,13 +100,14 @@ export function Attached({ kind, id, community, brief }: { kind: RecordLink; id:
     </span>
   );
   return (
-    <div className="stack" role="group" aria-label={t("Documents")}>
-      <div className="row">
-        <span className="muted">{t("Documents")}</span>
-        {status.data?.closed === null && <AddFiles label={upload.sending || (shared ? t("Add file, shared with {0}", shared.name) : t("Add file, only for me"))} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
+    <div className="attached" role="group" aria-label={t("Documents")}>
+      <div className="row between">
+        <b><Icon name="documents" size={18} />{t("Documents")}{here.length > 0 && <span className="chip">{here.length}</span>}</b>
+        {status.data?.closed === null && <AddFiles label={upload.sending || t("Add file")} disabled={!!upload.sending} onFiles={(f) => void upload.send(f)} className="small" />}
       </div>
+      {status.data?.closed === null && <span className="muted small">{shared ? t("New files are shared with {0}.", shared.name) : t("New files are visible only to you.")}</span>}
       {here.map((d) => (
-        <span key={d.id} className="row"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><OpenFile className="btn small" label={t("Show")} file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} /></span>
+        <span key={d.id} className="row between file"><Link to={`/documents?open=${d.id}`}>{d.title}</Link><OpenFile className="btn small" label={t("Show")} file={{ versionId: d.versionId, contentType: d.contentType, title: d.title }} /></span>
       ))}
       <UploadErrors errors={upload.errors} />
     </div>

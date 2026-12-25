@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
 using NpgsqlTypes;
+using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
@@ -12,7 +13,7 @@ public sealed record MeDto(Guid Id, string Name, string Email);
 /// <param name="Source">Its payments come by themselves, such as from a bank: "mine" through one's own connection, "other" through somebody else's; null: entered by hand.</param>
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
     string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole, long OpeningMinor,
-    long? LaterMinor, string? Source);
+    long? LaterMinor, string? Source, bool Archived);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
 public sealed record OpeningBody(long OpeningMinor);
@@ -75,7 +76,8 @@ public static class Endpoints
         api.MapGet("/me", (HttpContext ctx) =>
             Results.Ok(new MeDto(ctx.User.UserId(), ctx.User.FindFirst("name")?.Value ?? "", ctx.User.FindFirst("email")?.Value ?? "")));
 
-        api.MapGet("/accounts", (HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+        // The ones in use; ?archived=true gives the inactive ones instead, which forms must not offer.
+        api.MapGet("/accounts", (bool? archived, HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
         {
             const string sql = """
                 select a.id, a.name, a.kind, a.type, a.currency, a.parent_id, app.member_role(a.id), a.default_visibility,
@@ -89,15 +91,16 @@ public static class Endpoints
                     from (select e.occurred_on, case e.kind when 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e where e.account_id = a.id
                           union all
                           select e.occurred_on, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e where e.to_account_id = a.id) x) b
-                where not a.archived
+                where a.archived = @archived
                 order by a.kind, a.name
                 """;
             await using var cmd = new NpgsqlCommand(sql, conn, tx);
+            cmd.Parameters.AddWithValue("archived", archived ?? false);
             await using var r = await cmd.ExecuteReaderAsync();
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetString(15)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetString(15), archived ?? false));
             return Results.Ok(list);
         })));
 
@@ -149,6 +152,42 @@ public static class Endpoints
                 return Results.NoContent();
             }));
         });
+
+        // Out of use, with everything on it kept. Only its owner, and not while something still pays into it or is owed on it.
+        api.MapPut("/accounts/{id:guid}/archived", (Guid id, ArchivedBody body, HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+        {
+            var state = await Cmd(conn, tx, """
+                select a.type, app.balance_before(a.id, current_date + 1)::bigint as balance, exists (select 1 from app.source_bound() k where k.r_account = a.id) as fed
+                from app.accounts a where a.id = @id and app.member_role(a.id) = 'owner' for update
+                """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+            if (state is null) return Results.NotFound();
+            if (body.Archived && state["fed"] is true) return Results.BadRequest("Payments still arrive in this account automatically. Disconnect it first.");
+            if (body.Archived && state["type"] is "loan" && state["balance"] is not 0L) return Results.BadRequest("This loan still has an outstanding amount.");
+            await Cmd(conn, tx, "update app.accounts set archived = @archived where id = @id").P("archived", body.Archived, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            await Audit.WriteAsync(conn, tx, "user", ctx.User.UserId().ToString(), body.Archived ? "account.deactivate" : "account.reactivate", id.ToString());
+            return Results.NoContent();
+        })));
+
+        // Only one that was never used: entries are other accounts' and other people's history too.
+        api.MapDelete("/accounts/{id:guid}", (Guid id, HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+        {
+            var state = await Cmd(conn, tx, """
+                select exists (select 1 from app.entries e where e.account_id = a.id or e.to_account_id = a.id) as used,
+                       exists (select 1 from app.source_bound() k where k.r_account = a.id) as fed,
+                       exists (select 1 from app.accounts x where x.parent_id = a.id) or exists (select 1 from app.categories x where x.shared_account_id = a.id) or exists (select 1 from app.payees x where x.shared_account_id = a.id)
+                         or exists (select 1 from app.locations x where x.shared_account_id = a.id) or exists (select 1 from app.location_types x where x.shared_account_id = a.id) or exists (select 1 from app.items x where x.shared_account_id = a.id)
+                         or exists (select 1 from app.products x where x.shared_account_id = a.id) or exists (select 1 from app.recurring_costs x where x.shared_account_id = a.id) or exists (select 1 from app.projects x where x.shared_account_id = a.id)
+                         or exists (select 1 from app.shopping_items x where x.shared_account_id = a.id) or exists (select 1 from app.shopping_lists x where x.shared_account_id = a.id) as holds
+                from app.accounts a where a.id = @id and app.member_role(a.id) = 'owner' for update
+                """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
+            if (state is null) return Results.NotFound();
+            if (state["fed"] is true) return Results.BadRequest("Payments still arrive in this account automatically. Disconnect it first.");
+            if (state["used"] is true) return Results.BadRequest("This account has entries and cannot be deleted. Deactivate it to keep its history, or delete the entries first.");
+            if (state["holds"] is true) return Results.BadRequest("Other records are shared through this account. Deactivate it instead.");
+            await Cmd(conn, tx, "delete from app.accounts where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            await Audit.WriteAsync(conn, tx, "user", ctx.User.UserId().ToString(), "account.delete", id.ToString());
+            return Results.NoContent();
+        })));
 
         api.MapPost("/accounts/{id:guid}/members", (Guid id, HttpContext ctx, Db db, NewMember body) =>
         {

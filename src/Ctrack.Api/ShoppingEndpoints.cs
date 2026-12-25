@@ -7,7 +7,7 @@ using static Ctrack.Api.Sql;
 namespace Ctrack.Api;
 
 /// <param name="ListId">The list it goes on; it then belongs to whoever the list belongs to. Null: the built-in General list.</param>
-public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId, Guid? CommunityId = null, Guid? ListId = null);
+public sealed record ShoppingBody(string Text, Guid? ProductId, decimal? Qty, Guid? SharedAccountId, Guid? CommunityId = null, Guid? ListId = null, string? Note = null);
 public sealed record ShoppingOrderBody(Guid[] Ids);
 public sealed record ShoppingListBody(string Name, Guid? CommunityId = null);
 
@@ -54,7 +54,7 @@ public static class ShoppingEndpoints
         // Ticked lines stay on their list until they are deleted. On General, which fills by itself, they go after a week.
         api.MapGet("/shopping", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(await Cmd(c, t, """
-                select s.id, s.list_id as "listId", s.text, s.qty, s.source, (s.done_at is not null) as done, s.product_id as "productId", s.shared_account_id as "sharedAccountId",
+                select s.id, s.list_id as "listId", s.text, s.note, s.qty, s.source, (s.done_at is not null) as done, s.product_id as "productId", s.shared_account_id as "sharedAccountId",
                        s.community_id as "communityId", (s.owner_id is null) as "communityOwned", (s.owner_id = app.current_user_id()) is true as mine,
                        app.can_edit_shared(s.owner_id, s.shared_account_id, s.community_id) is true as "canEdit",
                        u.display_name as "addedBy", s.created_at as "createdAt", p.unit,
@@ -74,17 +74,17 @@ public static class ShoppingEndpoints
         {
             if (b.Qty is <= 0) return Results.BadRequest("Quantity must be greater than zero");
             var id = await Cmd(c, t, """
-                insert into app.shopping_items (owner_id, shared_account_id, community_id, product_id, text, qty, list_id)
-                values (@me, @shared, @community, @product, @text, @qty, @list) returning id
+                insert into app.shopping_items (owner_id, shared_account_id, community_id, product_id, text, qty, list_id, note)
+                values (@me, @shared, @community, @product, @text, @qty, @list, nullif(trim(@note), '')) returning id
                 """)
                 .P("me", ctx.User.UserId(), NpgsqlDbType.Uuid).P("shared", b.SharedAccountId, NpgsqlDbType.Uuid)
                 .P("community", b.CommunityId, NpgsqlDbType.Uuid)
                 .P("product", b.ProductId, NpgsqlDbType.Uuid).P("text", b.Text.Trim(), NpgsqlDbType.Text)
-                .P("qty", b.Qty, NpgsqlDbType.Numeric).P("list", b.ListId, NpgsqlDbType.Uuid).ExecuteScalarAsync();
+                .P("qty", b.Qty, NpgsqlDbType.Numeric).P("list", b.ListId, NpgsqlDbType.Uuid).P("note", b.Note, NpgsqlDbType.Text).ExecuteScalarAsync();
             return Results.Created($"/api/shopping/{id}", new { id });
         }));
 
-        // Text, quantity, ticked or not, and the list it is on: only what is sent changes, so two people with the list open don't undo
+        // Text, note, quantity, the item it is, ticked or not, and the list it is on: only what is sent changes, so two people with the list open don't undo
         // each other's changes.
         api.MapPut("/shopping/{id:guid}", (Guid id, JsonElement b, HttpContext ctx, Db db) =>
         {
@@ -92,7 +92,10 @@ public static class ShoppingEndpoints
             var (hasText, hasQty, hasDone, hasList) = (b.TryGetProperty("text", out var t0), b.TryGetProperty("qty", out var q0), b.TryGetProperty("done", out var d0), b.TryGetProperty("listId", out var l0));
             var text = hasText && t0.ValueKind == JsonValueKind.String ? t0.GetString()!.Trim() : null;
             decimal qty = 0;
-            Guid list = default;
+            Guid list = default, product = default;
+            var (hasNote, hasProduct) = (b.TryGetProperty("note", out var n0), b.TryGetProperty("productId", out var p0));
+            if (hasNote && n0.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) return Task.FromResult(Results.BadRequest("The note is text"));
+            if (hasProduct && p0.ValueKind != JsonValueKind.Null && !(p0.ValueKind == JsonValueKind.String && p0.TryGetGuid(out product))) return Task.FromResult(Results.BadRequest("Unknown item"));
             if (hasText && string.IsNullOrEmpty(text)) return Task.FromResult(Results.BadRequest("Enter what to buy"));
             if (hasQty && q0.ValueKind != JsonValueKind.Null && !(q0.ValueKind == JsonValueKind.Number && q0.TryGetDecimal(out qty) && qty > 0)) return Task.FromResult(Results.BadRequest("Quantity must be greater than zero"));
             if (hasDone && d0.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Task.FromResult(Results.BadRequest("Done is yes or no"));
@@ -100,13 +103,16 @@ public static class ShoppingEndpoints
             return Run(ctx, db, async (c, t) =>
             {
                 var n = await Cmd(c, t, """
-                    update app.shopping_items set text = coalesce(@text, text), qty = case when @hasQty then @qty else qty end,
+                    update app.shopping_items set text = coalesce(@text, text), note = case when @hasNote then nullif(trim(@note), '') else note end,
+                      product_id = case when @hasProduct then @product else product_id end, qty = case when @hasQty then @qty else qty end,
                       list_id = case when @hasList then @list else list_id end,
                       position = case when @hasList and list_id is distinct from @list then extract(epoch from clock_timestamp()) else position end,
                       done_at = case when @done then coalesce(done_at, now()) when not @done then null else done_at end,
                       done_by = case when @done then coalesce(done_by, app.current_user_id()) when not @done then null else done_by end
-                    where id = @id
+                    where id = @id and (@product::uuid is null or exists (select 1 from app.products p where p.id = @product))
                     """)
+                    .P("hasNote", hasNote, NpgsqlDbType.Boolean).P("note", hasNote ? n0.GetString() : null, NpgsqlDbType.Text)
+                    .P("hasProduct", hasProduct, NpgsqlDbType.Boolean).P("product", product == default ? null : product, NpgsqlDbType.Uuid)
                     .P("text", text, NpgsqlDbType.Text).P("hasQty", hasQty, NpgsqlDbType.Boolean).P("qty", qty > 0 ? qty : null, NpgsqlDbType.Numeric)
                     .P("hasList", hasList, NpgsqlDbType.Boolean).P("list", list == default ? null : list, NpgsqlDbType.Uuid)
                     .P("done", hasDone ? d0.ValueKind == JsonValueKind.True : null, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();

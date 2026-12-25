@@ -60,6 +60,17 @@ export function useAction<TArgs, TResult = unknown>(fn: (args: TArgs) => Promise
   });
 }
 
+/**
+ * Deletes the record whose own page is open. The list it was in is asked for again; its page is not, because there is nothing left to show.
+ */
+export function useRemoval(fn: () => Promise<unknown>, list: string, also: QueryKey[] = []) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: [list], exact: true, refetchType: "all" }), ...also.map((queryKey) => qc.invalidateQueries({ queryKey }))]),
+  });
+}
+
 /** The user's defaults. The app loads them before the first page, so they are there when a form opens. */
 export function useDefaults(): Preferences {
   const { data } = useQuery({ queryKey: ["preferences"], queryFn: () => api.get<Preferences>("/api/preferences") });

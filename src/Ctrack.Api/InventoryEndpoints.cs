@@ -29,6 +29,9 @@ public sealed record ArchiveBody(bool Archived);
 public sealed record StockBody(Guid ProductId, decimal Qty, long? TotalMinor, DateOnly? PurchasedOn, DateOnly? BestBefore,
     Guid? LocationId, string? Store);
 public sealed record QtyBody(decimal? Qty, string? Reason);
+/// <param name="Discard">Thrown away rather than used.</param>
+/// <param name="ToList">Put it on the purchase list too, unless it is on one already.</param>
+public sealed record UseProductBody(decimal Qty, bool Discard = false, bool ToList = false);
 public sealed record ReceiptLineBody(string Text, decimal? Qty, long TotalMinor);
 public sealed record ReceiptBody(string? Store, DateOnly PurchasedOn, long? TotalMinor, ReceiptLineBody[] Lines);
 /// <param name="PackQty">How much of the product's unit one piece on the receipt is; left out, it is read from the line.</param>
@@ -173,6 +176,7 @@ public static partial class InventoryEndpoints
                        i.currency, coalesce(app.purchase_entry(i.id), case when app.can_see_details(i.purchase_entry_id) then i.purchase_entry_id end) as "purchaseEntryId", i.valuation, i.current_value_minor as "currentValueMinor",
                        i.useful_life_months as "usefulLifeMonths", i.residual_minor as "residualMinor", i.yearly_change as "yearlyChange", i.value_as_of as "valueAsOf",
                        app.can_edit_shared(i.owner_id, i.shared_account_id, i.community_id) is true as "canEdit",
+                       (i.owner_id = app.current_user_id() or (i.owner_id is null and app.community_role(i.community_id) in ('owner', 'admin'))) is true as "canDelete",
                        i.warranty_until as "warrantyUntil", i.serial, case when app.member_role(i.loan_account_id) is not null then i.loan_account_id end as "loanAccountId",
                        i.sold_on as "soldOn", i.sold_minor as "soldMinor", i.notes
                 from app.items i where i.id = @id
@@ -264,6 +268,26 @@ public static partial class InventoryEndpoints
                 .P("on", b.SoldOn, NpgsqlDbType.Date).P("amount", b.SoldMinor, NpgsqlDbType.Bigint)
                 .P("entry", b.SoldEntryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // A mistake, or it is in use again.
+        api.MapPost("/items/{id:guid}/reactivate", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, "update app.items set status = 'active', sold_on = null, sold_minor = null, sold_entry_id = null where id = @id and status <> 'active'")
+                .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            return n == 0 ? Results.NotFound() : Results.NoContent();
+        }));
+
+        // The payments stay in the ledger; what was inside it stays, on its own. Whoever it belongs to, as with purchase lists.
+        api.MapDelete("/items/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var n = await Cmd(c, t, """
+                delete from app.items where id = @id
+                  and (owner_id = app.current_user_id() or (owner_id is null and app.community_role(community_id) in ('owner', 'admin')))
+                """).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            if (n == 0) return Results.NotFound();
+            await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "item.delete", id.ToString());
+            return Results.NoContent();
         }));
 
         // Which attached entry is the purchase itself, so that it doesn't count beside the typed price; none takes it back. Like attaching,
@@ -482,6 +506,38 @@ public static partial class InventoryEndpoints
 
         api.MapPost("/stock/{id:guid}/use", (Guid id, QtyBody b, HttpContext ctx, Db db) => Consume(ctx, db, id, b, "use"));
         api.MapPost("/stock/{id:guid}/discard", (Guid id, QtyBody b, HttpContext ctx, Db db) => Consume(ctx, db, id, b, "discard"));
+
+        // So much of an item, whichever packages it comes from: the open ones first, then what expires first.
+        api.MapPost("/products/{id:guid}/use", (Guid id, UseProductBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Qty <= 0) return Task.FromResult(Results.BadRequest("Quantity must be greater than zero"));
+            return Run(ctx, db, async (c, t) =>
+            {
+                var batches = await Cmd(c, t, """
+                    select id, qty_left as qty from app.stock_batches where product_id = @id and status = 'active'
+                    order by opened_on is null, best_before nulls last, purchased_on, id for update
+                    """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
+                if (batches.Count == 0) return Results.NotFound();
+                if (b.Qty > batches.Sum(x => (decimal)x["qty"]!)) return Results.BadRequest("There is less than that in stock");
+                var open = b.Qty;
+                foreach (var batch in batches)
+                {
+                    if (open <= 0) break;
+                    var part = Math.Min(open, (decimal)batch["qty"]!);
+                    await Cmd(c, t, "select app.consume(@id, @q, @kind, @reason)").P("id", batch["id"], NpgsqlDbType.Uuid).P("q", part, NpgsqlDbType.Numeric)
+                        .P("kind", b.Discard ? "discard" : "use", NpgsqlDbType.Text).P("reason", b.Discard ? "expired" : null, NpgsqlDbType.Text).ExecuteScalarAsync();
+                    open -= part;
+                }
+                // Below its minimum it went on the list just now.
+                if (b.ToList)
+                    await Cmd(c, t, """
+                        insert into app.shopping_items (owner_id, community_id, product_id, text)
+                        select app.current_user_id(), p.community_id, p.id, p.name from app.products p
+                        where p.id = @id and not exists (select 1 from app.shopping_items s where s.product_id = p.id and s.done_at is null)
+                        """).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                return Results.Ok(new { qtyLeft = batches.Sum(x => (decimal)x["qty"]!) - b.Qty });
+            });
+        });
 
         api.MapPost("/stock/{id:guid}/open", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             Results.Ok(new { bestBefore = await Cmd(c, t, "select app.open_batch(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() })));

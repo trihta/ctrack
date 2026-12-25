@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Project, type ProjectDetail } from "./api";
 import { Field } from "./ui";
@@ -21,19 +22,19 @@ export function ProjectSelect({ value, onChange, currency }: { value: ProjectCho
   return (
     <>
       <Field label={t("Project")}>
-        <select value={value.projectId ?? ""} onChange={(e) => onChange({ projectId: e.target.value || null, lineId: null })}>
+        <Choose value={value.projectId ?? ""} onChange={(e) => onChange({ projectId: e.target.value || null, lineId: null })}>
           <option value="">{t("None")}</option>
           {open.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </Choose>
       </Field>
       {value.projectId && (
         <Field label={t("Project line")}>
-          <select value={value.lineId ?? ""} onChange={(e) => onChange({ ...value, lineId: e.target.value || null })}>
+          <Choose value={value.lineId ?? ""} onChange={(e) => onChange({ ...value, lineId: e.target.value || null })}>
             <option value="">{t("Not in the estimate")}</option>
             {detail.data?.sections.map((s) => (
               <optgroup key={s.id} label={s.name}>{detail.data.lines.filter((l) => l.sectionId === s.id).map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}</optgroup>
             ))}
-          </select>
+          </Choose>
         </Field>
       )}
       {chosen?.communityId && <p className="muted small wide">{tx("All members of {0} can view the date and amount of this entry.", chosen.name)}</p>}

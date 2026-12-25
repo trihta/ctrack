@@ -23,7 +23,7 @@ This is enforced by the database: the `ctrack_admin` role has no grants on finan
 ## Access
 
 - With a VPN: connect to it, then open `http://<ADMIN_BIND>:8081`. Without a VPN: from an allowlisted IP, open `https://<domain>:8443` (server-hardening.md).
-- Sign in with user name and password, then the 6-digit authenticator code. A password alone never gets in; five wrong attempts lock the account for 15 minutes; sessions end after 30 minutes idle.
+- Sign in with user name and password, then the 6-digit authenticator code. A password alone never gets in; five wrong attempts lock the account for 15 minutes; sessions end after 30 minutes idle. Each session is compared with the account once a minute; the renewed one keeps the mark of the second factor (`OnRefreshingPrincipal` in `Program.cs`).
 - There is no sign-up page and no password reset by email.
 
 ## Admin accounts (on the server)

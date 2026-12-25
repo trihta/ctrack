@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useState } from "react";
 import type { Item, ItemDetail } from "./api";
 import { CurrencySelect } from "./CurrencySelect";
@@ -72,7 +73,7 @@ export function ItemForm({ item, items, onClose }: { item?: ItemDetail["item"]; 
           <Field label={t("Value, if known")}><input inputMode="decimal" value={f.worth} onChange={(e) => set({ worth: e.target.value })} placeholder={t("Appraisal")} /></Field>
           {f.worth.trim() && <Field label={t("Valuation date")}><input type="date" max={today()} value={f.worthOn} onChange={(e) => set({ worthOn: e.target.value })} /></Field>}
           <Field label={t("Category")}><input value={f.category} onChange={(e) => set({ category: e.target.value })} placeholder={t("property")} /></Field>
-          <Field label={t("Inside")}><select value={f.parentId} onChange={(e) => set({ parentId: e.target.value })}><option value="">—</option>{items.filter((i) => i.id !== item?.id).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>
+          <Field label={t("Inside")}><Choose value={f.parentId} onChange={(e) => set({ parentId: e.target.value })}><option value="">—</option>{items.filter((i) => i.id !== item?.id).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</Choose></Field>
           <Field label={t("Currency")}><CurrencySelect value={f.currency} onChange={(currency) => set({ currency })} /></Field>
           <ShareSelect value={community} onChange={setCommunity} record={item} />
         </div>

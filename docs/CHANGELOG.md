@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Accounts, assets and cost centres that are no longer used can be deactivated and reactivated; their history is kept. An account without entries and an asset can also be deleted. An asset is retired as sold, or as given away, lost or scrapped.
+- Consumables: one line for each item, also when none is left. *Use* asks how much, and what is used up can go on the purchase list at the same time.
+- Purchase lists: notes, suggestions with the quantity in stock, and an offer to add what you bought to stock. Select a line to change it.
+- Long lists of choices, such as categories and currencies, can be searched by typing. The calendar has the same filters as other pages.
+- Documents have a section of their own on accounts, assets and projects. *Profile and data*, with resetting and deleting, is also under Settings.
+- A deleted forecast, project or cost centre disappears from its list at once.
+- **If you run a server:** the admin console no longer signs you out after about a minute.
 - Analytics (Overview > Analytics): income and expenses over time, by category, shop, account, person, cost centre or project, with the largest changes compared with the previous period or last year. Select a bar or a name to go into detail. A query line with suggestions filters by several criteria at once, e.g. `category:Groceries amount:>50`. Views can be saved, and the result exported to Excel or CSV.
 - The wording of the whole app, the admin console and the bank plugin has been revised in English and Slovenian: neutral, consistent terms. Several buttons have new names, e.g. "Update now", "Disconnect", "Create code". Messages about signing in are now translated into Slovenian.
 - Cost centres (Finance > Cost centres): what something costs, such as the household or the car, whoever paid and from whichever account. By month, by category and by who paid. Choose it on an entry or a receipt, split a receipt among several, or add many payments at once. No money moves.

@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { Attached } from "../documents";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -26,7 +27,9 @@ export function Ledger() {
   // ?account= holds one id, several separated by commas, or "all".
   const defaults = useDefaults();
   const wanted = params.get("account") ?? (defaults.ledgerShowsAll ? "all" : defaults.defaultAccountId);
-  const everyAccount = accounts.data ?? [];
+  // An inactive account's history can be looked at and corrected; only new entries are not offered for it.
+  const inactive = useQuery({ queryKey: ["accounts", "inactive"], queryFn: () => api.get<Account[]>("/api/accounts?archived=true") });
+  const everyAccount = [...(accounts.data ?? []), ...(inactive.data ?? [])];
   const found = wanted === "all" ? everyAccount : everyAccount.filter((a) => wanted?.split(",").includes(a.id));
   const chosen = found.length ? found : everyAccount.slice(0, 1);
   const several = chosen.length > 1;
@@ -81,8 +84,8 @@ export function Ledger() {
     setPanel(null);
   };
 
-  if (accounts.isLoading) return <main className="page"><Loading /></main>;
-  if (!accounts.data?.length) return <main className="page"><PageHead title={t("Ledger")} /><Empty>{tx("Create an account first, under {0}.", <Link to="/accounts">{t("Accounts")}</Link>)}</Empty></main>;
+  if (accounts.isLoading || inactive.isLoading) return <main className="page"><Loading /></main>;
+  if (!everyAccount.length) return <main className="page"><PageHead title={t("Ledger")} /><Empty>{tx("Create an account first, under {0}.", <Link to="/accounts">{t("Accounts")}</Link>)}</Empty></main>;
 
   const has = (id: string | null) => chosen.some((a) => a.id === id);
   const oneCurrency = currencies.length === 1;
@@ -113,7 +116,7 @@ export function Ledger() {
     && (!kind || e.kind === kind));
   const filtered = shown.length !== rows.length;
   const page = paging(shown); // only what is drawn: sums and balances count everything
-  const writable = accounts.data.filter((a) => a.role !== "viewer");
+  const writable = (accounts.data ?? []).filter((a) => a.role !== "viewer");
   const canAdd = writable.length > 0;
   const io = importExport({ list: "ledger", ids: shown.map(({ e }) => e.id), canImport: canAdd, ledger: { accounts: chosen.map((a) => a.id), writable, year: Number(month.slice(0, 4)) } });
   // Show the account and month the new entry went to, so it never seems to vanish.
@@ -137,7 +140,7 @@ export function Ledger() {
         {canAdd && <NewButton onClick={() => setPanel("new")}>{t("New entry")}</NewButton>}
       </PageHead>
       <Split {...io.split({ id: panel ?? "", onClose: close, panel:
-        panel === "new" && canAdd ? <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data} categories={choices} onAdded={added} onClose={close} />
+        panel === "new" && canAdd ? <AddEntry first={writable.find((a) => a.id === defaults.defaultAccountId && has(a.id)) ?? writable.find((a) => has(a.id)) ?? writable[0]} writable={writable} accounts={accounts.data ?? []} categories={choices} onAdded={added} onClose={close} />
           : edited && <EditEntry key={edited.id} entry={edited} accounts={everyAccount} categories={(categories.data ?? []).filter((c) => !c.archived || c.id === edited.details?.categoryId)} onClose={close} />
       })}>
       <div className="stats">
@@ -155,10 +158,10 @@ export function Ledger() {
             </Field>
             <Field label={t("Search")}><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Contact or note")} /></Field>
             <Field label={t("Show category")}>
-              <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <Choose value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">{t("All")}</option>
                 {categories.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              </Choose>
             </Field>
             <Field label={t("Type")}>
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -268,10 +271,10 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         <Field label={entry.kind === "income" ? t("Received from") : entry.kind === "transfer" ? t("Contact") : t("Paid to")}><ContactInput value={payee} onChange={setPayee} /></Field>
         {entry.kind !== "transfer" && (
           <Field label={t("Category")}>
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <Choose value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
               <option value="">{t("None")}</option>
               {categories.filter((c) => c.kind === ofKind || (c.id === categoryId && refund === entry.refund)).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
-            </select>
+            </Choose>
           </Field>
         )}
         {entry.kind === "income" && <Refund value={refund} onChange={(r) => { setRefund(r); setCategoryId(""); }} />}
@@ -384,10 +387,10 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
                 onPick={(c) => { if (!categoryId && categories.some((x) => x.id === c.defaultCategoryId && x.kind === ofKind)) setCategoryId(c.defaultCategoryId!); }} />
             </Field>
             <Field label={t("Category")}>
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <Choose value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 <option value="">{t("None")}</option>
                 {categories.filter((c) => c.kind === ofKind).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
-              </select>
+              </Choose>
             </Field>
           </>
         )}

@@ -7,7 +7,7 @@ Last updated: 2026-12-22
 ## Tables (schema `app`)
 
 - `users`, `user_identities`: a person, and their logins (provider + stable subject). One person can have Google and Entra identities.
-- `accounts`: `kind` real or virtual (envelope inside a real account via `parent_id`), `type` checking/savings/cash/credit/investment/loan, `opening_minor`, `default_visibility` for new entries.
+- `accounts`: `kind` real or virtual (envelope inside a real account via `parent_id`), `type` checking/savings/cash/credit/investment/loan, `opening_minor`, `default_visibility` for new entries. `archived` is shown as *inactive*: the entries stay and can be corrected, a trigger (`keep_inactive`, 0048) refuses new ones, and `GET /api/accounts` leaves it out unless `?archived=true` asks for those. Its owner sets it; not while a plugin feeds the account or a loan is still owed. Only an account that was never used can be deleted.
 - `account_members`: who shares an account and their role: owner, manager, contributor, viewer. The creator becomes owner by trigger.
 - `cards`: debit or credit, linked to an account. A credit card posts to its own credit account; paying it off is a transfer.
 - `categories`, `payees`: personal (`shared_account_id` null) or shared with one account's members. Payees carry a default category (first step of auto-classification).

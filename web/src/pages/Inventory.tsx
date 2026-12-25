@@ -9,11 +9,11 @@ import { ItemForm } from "../ItemForm";
 import { Pager, usePages, useServerPages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
-import { Empty, ErrorText, Field, GiveTo, Loading, Money, useAction, useHomeName } from "../ui";
+import { Empty, ErrorText, Field, GiveTo, Loading, Money, useAction, useHomeName, useRemoval } from "../ui";
 import { t, tx } from "../t";
 import { word } from "../words";
 
-type Open = { what: "new" } | { what: "show" | "edit" | "recurring"; id: string };
+type Open = { what: "new" } | { what: "show" | "edit" | "recurring" | "retire"; id: string };
 
 export function Inventory() {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
@@ -25,7 +25,10 @@ export function Inventory() {
   const add = (parent: string | null, depth: number) =>
     items.data?.filter((i) => i.parentId === parent).forEach((i) => { ordered.push({ item: i, depth }); add(i.id, depth + 1); });
   add(null, 0);
-  const { shown, pages } = usePages(ordered);
+  const [show, setShow] = useState("active");
+  const some = items.data?.some((i) => i.status !== "active");
+  const listed = some && show !== "all" ? ordered.filter((o) => (o.item.status === "active") === (show === "active")) : ordered;
+  const { shown, pages } = usePages(listed, show);
   const io = useImportExport()({ list: "assets", ids: ordered.map((o) => o.item.id) });
   const selected = open && "id" in open ? open.id : null;
 
@@ -36,6 +39,7 @@ export function Inventory() {
         !open ? null : open.what === "new" ? <ItemForm items={items.data ?? []} onClose={close} />
           : <ItemPanel id={open.id} what={open.what} items={items.data ?? []} onOpen={(what) => setOpen({ what, id: open.id })} onClose={close} />
       })}>
+        {some && <div className="fields"><Field label={t("Show")}><select value={show} onChange={(e) => setShow(e.target.value)}><option value="active">{t("In use")}</option><option value="retired">{t("Retired#assets")}</option><option value="all">{t("All")}</option></select></Field></div>}
         {items.isLoading ? <Loading /> : shown.length ? (
           <div className="section">
             <div className="scroll">
@@ -66,22 +70,53 @@ export function Inventory() {
   );
 }
 
-function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "show" | "edit" | "recurring"; items: Item[]; onOpen: (what: "show" | "edit" | "recurring") => void; onClose: () => void }) {
+const itemKeys = [["item"], ["items"], ["networth"], ["calendar"]];
+
+/** Sold, or given away, lost or scrapped: it stops counting, and its costs stay for looking back. */
+function Retire({ item, onClose }: { item: ItemDetail["item"]; onClose: () => void }) {
+  const [how, setHow] = useState("sold");
+  const [on, setOn] = useState(today());
+  const [price, setPrice] = useState("");
+  const [wrong, setWrong] = useState("");
+  const save = useAction((b: object) => api.post(`/api/items/${item.id}/sell`, b), itemKeys);
+  return (
+    <PanelForm title={t("Retire {0}", item.name)} label={t("Retire")} submit={t("Retire")} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
+      const minor = how === "sold" ? parseMoney(price) : 0;
+      if (minor === null || minor < 0) return setWrong(amountProblem(price));
+      setWrong("");
+      save.mutate({ soldOn: on, soldMinor: minor, status: how }, { onSuccess: onClose });
+    }}>
+      <div className="fields">
+        <Field label={t("Reason")}><select value={how} onChange={(e) => setHow(e.target.value)}><option value="sold">{t("Sold")}</option><option value="disposed">{t("Given away, lost or scrapped")}</option></select></Field>
+        <Field label={t("Date")}><input type="date" value={on} max={today()} onChange={(e) => setOn(e.target.value)} required /></Field>
+        {how === "sold" && <Field label={t("Sale price, {0}", item.currency)}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0,00" required /></Field>}
+      </div>
+      <p className="muted small">{t("A retired asset has no value in your net worth. Its costs and documents are kept.")}{how === "sold" && ` ${t("Record the money received in the ledger as income.")}`}</p>
+    </PanelForm>
+  );
+}
+
+function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "show" | "edit" | "recurring" | "retire"; items: Item[]; onOpen: (what: "show" | "edit" | "recurring" | "retire") => void; onClose: () => void }) {
   const detail = useQuery({ queryKey: ["item", id], queryFn: () => api.get<ItemDetail>(`/api/items/${id}`) });
   const purchase = useAction(({ item, entryId }: { item: string; entryId: string | null }) => api.put(`/api/items/${item}/purchase-entry`, { entryId }), [["item"], ["items"]]);
   const done = useAction((r: { id: string; nextDue: string }) => api.post(`/api/recurring/${r.id}/done`, { dueOn: r.nextDue }), [["item", id], ["planned"]]);
+  const back = useAction(() => api.post(`/api/items/${id}/reactivate`, {}), itemKeys);
+  const remove = useRemoval(() => api.del(`/api/items/${id}`), "items", [["networth"], ["planned"], ["calendar"]]);
   const home = useHomeName();
 
   const costRows = useServerPages<AttachedCost>(["item", id, "costs"], `/api/items/${id}/costs`);
 
   if (!detail.data) return <PanelCard title={t("Asset")} label={t("Asset")} onClose={onClose}>{detail.isLoading ? <Loading /> : <ErrorText error={detail.error} />}</PanelCard>;
   if (what === "edit") return <ItemForm item={detail.data.item} items={items} onClose={() => onOpen("show")} />;
+  if (what === "retire") return <Retire item={detail.data.item} onClose={() => onOpen("show")} />;
   if (what === "recurring") return <RecurringForm item={detail.data.item} onClose={() => onOpen("show")} />;
   const { item, costs, recurring, children, loans, yoursMinor } = detail.data;
   const show = (minor: number) => money(minor, item.currency);
   return (
     <PanelCard title={item.name} label={item.name} onClose={onClose}>
-      {item.canEdit && item.status === "active" && <div className="row"><button type="button" className="small" onClick={() => onOpen("edit")}>{t("Edit")}</button><button type="button" className="small" onClick={() => onOpen("recurring")}>{t("New recurring cost")}</button></div>}
+      {item.canEdit && item.status === "active" && <div className="row"><button type="button" className="small" onClick={() => onOpen("edit")}>{t("Edit")}</button><button type="button" className="small" onClick={() => onOpen("recurring")}>{t("New recurring cost")}</button><button type="button" className="small" onClick={() => onOpen("retire")}>{t("Retire")}</button></div>}
+      {item.status !== "active" && <div className="row between"><span className="muted">{item.status === "sold" ? tx("Sold on {0} for {1}", date(item.soldOn), show(item.soldMinor ?? 0)) : tx("Retired on {0}", date(item.soldOn))}</span>
+        {item.canEdit && <button type="button" className="small" disabled={back.isPending} onClick={() => back.mutate(undefined)}>{t("Reactivate")}</button>}</div>}
       <div className="metrics two">
         <div><span className="muted small">{t("Value")}</span><div className="num"><Money minor={costs.valueMinor} currency={item.currency} /></div>
           {costs.gainedMinor > 0 && <span className="pos small">{tx("{0} gained since purchase", show(costs.gainedMinor))}</span>}</div>
@@ -124,7 +159,8 @@ function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "sh
           <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" disabled={done.isPending} onClick={() => done.mutate(r)}>{t("Done")}</button></span>
         </div>
       ))}
-      <ErrorText error={costRows.query.error ?? done.error ?? purchase.error} />
+      {item.canDelete && <div className="row"><button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0} and its recurring costs? Payments are kept in the ledger. To keep the history of an asset you no longer have, retire it instead. This action cannot be undone.", item.name)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete asset")}</button></div>}
+      <ErrorText error={costRows.query.error ?? done.error ?? purchase.error ?? back.error ?? remove.error} />
     </PanelCard>
   );
 }

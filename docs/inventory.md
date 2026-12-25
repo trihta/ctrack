@@ -11,7 +11,7 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 ## Assets (`items`)
 
 - Nest with `parent_id` (Apartment → Kitchen → Fridge). Costs roll up the tree.
-- Purchase: `purchased_on`, `purchase_minor`, optional `purchase_entry_id`. Sale/disposal: `POST /api/items/{id}/sell` sets status, `sold_minor`, `sold_entry_id`.
+- Purchase: `purchased_on`, `purchase_minor`, optional `purchase_entry_id`. Sale/disposal: `POST /api/items/{id}/sell` sets status, `sold_minor`, `sold_entry_id`; `/reactivate` takes it back. The page calls it *Retire* and shows retired assets only when asked. `DELETE /api/items/{id}` is for its owner or the admins of the community it belongs to: links to entries and its recurring costs go, the entries stay.
 - Value (`app.asset_value`, the only function for it; `app.value_on` for a day), chosen by "Change in value":
   - `manual`: the value entered last (`current_value_minor` of `value_as_of`), else the price.
   - `linear`: evenly to `residual_minor` over `useful_life_months`. After an appraisal the end of use stays, and the rest is spread over the months left.
@@ -40,6 +40,7 @@ Every inventory record has an owner and, optionally, `shared_account_id` (that a
 - `stock_movements`: append-only history (purchase, use, discard with reason, adjust) with money value, used for usage rates and waste.
 - Functions: `app.add_stock`, `app.consume(batch, qty, 'use'|'discard', reason)`, `app.open_batch` (moves best-before to today + keeps_opened_days), `app.product_on_hand`.
 - Low stock: when `consume` leaves a `stock` product below `min_qty`, it adds a `low_stock` item to the shopping list (once).
+- `POST /api/products/{id}/use` takes a quantity across packages, the open ones first, then what expires first, as used or thrown away; `toList` also puts the item on General unless it is on a list. The page shows one line for each tracked item, also at zero.
 - `GET /api/stock/expiring?days=3` is the "use soon" list. `GET /api/reports/waste` totals discarded value and the top wasted products.
 
 ## Receipts
@@ -75,7 +76,7 @@ Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default cat
 
 ## Shopping list
 
-`shopping_items` with source `manual`, `low_stock` or `recurring`. `GET /api/shopping` adds the cheapest recent store and price per kg/l/piece for linked products.
+`shopping_items` with source `manual`, `low_stock` or `recurring`. `note` is free text that everyone who sees the line sees. After ticking a line of a tracked item the page offers to add it to stock; it never does so by itself, because a scanned receipt adds it too. `GET /api/shopping` adds the cheapest recent store and price per kg/l/piece for linked products.
 
 ## Reports
 

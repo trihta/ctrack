@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useQuery } from "@tanstack/react-query";
 import { api, type CostCentre } from "./api";
 import { amountProblem, minorToInput, money, parseMoney } from "./format";
@@ -48,9 +49,9 @@ export function CostSelect({ value, onChange, currency, totalMinor }: { value: C
   if (!split) return (
     <>
       <Field label={t("Cost centre")}>
-        <select value={value.centre} onChange={(e) => onChange(e.target.value === "split" ? { parts: [{ centreId: value.centre, text: "" }] } : { centre: e.target.value })}>
+        <Choose value={value.centre} onChange={(e) => onChange(e.target.value === "split" ? { parts: [{ centreId: value.centre, text: "" }] } : { centre: e.target.value })}>
           <option value="">{t("None")}</option>{options}<option value="split">{t("Split amount…")}</option>
-        </select>
+        </Choose>
       </Field>
       {hint}
     </>
@@ -62,7 +63,7 @@ export function CostSelect({ value, onChange, currency, totalMinor }: { value: C
       <legend>{t("Cost centres")}</legend>
       {value.parts.map((p, i) => (
         <div key={i} className="costpart">
-          <select aria-label={t("Cost centre {0}", i + 1)} value={p.centreId} onChange={(e) => set(i, { centreId: e.target.value })}><option value="">{t("Select…")}</option>{options}</select>
+          <Choose aria-label={t("Cost centre {0}", i + 1)} value={p.centreId} onChange={(e) => set(i, { centreId: e.target.value })}><option value="">{t("Select…")}</option>{options}</Choose>
           <input aria-label={t("Amount {0}", i + 1)} inputMode="decimal" placeholder="0,00" value={p.text} onChange={(e) => set(i, { text: e.target.value })} />
           <button type="button" className="icon" aria-label={t("Remove part {0}", i + 1)} onClick={() => onChange(value.parts.length > 1 ? { parts: value.parts.filter((_, j) => j !== i) } : noCosts)}><Icon name="close" size={16} /></button>
         </div>

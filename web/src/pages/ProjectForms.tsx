@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -79,7 +80,7 @@ export function BuyForm({ project: p, line, lines, onClose }: { project: Project
           <p className="muted small">{t("This records an expense in your ledger.")}</p>
         </>
       )}
-      {!line && lines.length > 0 && <Field label={t("For")}><select value={lineId} onChange={(e) => setLineId(e.target.value)}><option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}</select></Field>}
+      {!line && lines.length > 0 && <Field label={t("For")}><Choose value={lineId} onChange={(e) => setLineId(e.target.value)}><option value="">{t("Not in the estimate")}</option>{lines.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}</Choose></Field>}
     </PanelForm>
   );
 }

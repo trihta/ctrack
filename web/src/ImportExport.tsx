@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type Category, type ImportField, type ImportPreview, type LedgerRow, type ListRow, type PastImport } from "./api";
@@ -307,11 +308,11 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
               {open === r.n && free && doing(r) === "new" && (
                 <div className="fields inrow">
                   <Field label={r.minor < 0 ? t("Paid to") : t("Received from")}><ContactInput value={name ?? ""} onChange={(v) => change(r.n, { payee: v })} onPick={(c) => { const v = categories.data?.find((x) => x.id === c.defaultCategoryId && x.kind === (r.minor < 0 ? "expense" : "income")); change(r.n, { payee: c.name, ...(v && { category: v.id }) }); }} placeholder={t("Search or type a name")} /></Field>
-                  <Field label={t("Category or transfer")}><select value={other ? `a:${other}` : category ?? ""} onChange={(x) => change(r.n, x.target.value.startsWith("a:") ? { other: x.target.value.slice(2) } : { other: "", category: x.target.value })}>
+                  <Field label={t("Category or transfer")}><Choose value={other ? `a:${other}` : category ?? ""} onChange={(x) => change(r.n, x.target.value.startsWith("a:") ? { other: x.target.value.slice(2) } : { other: "", category: x.target.value })}>
                     <option value="">{t("No category")}</option>
                     {categories.data?.filter((c) => !c.archived && c.kind === (r.minor < 0 ? "expense" : "income")).map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
                     <optgroup label={r.minor < 0 ? t("Transfer to") : t("Transfer from")}>{writable.filter((a) => a.id !== r.account && a.currency === currency(r.account) || a.id === other).map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}</option>)}</optgroup>
-                  </select></Field>
+                  </Choose></Field>
                 </div>
               )}
             </li>

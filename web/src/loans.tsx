@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Account, type Category, type Item, type LoanDetail, type LoanPreview, type Planned } from "./api";
@@ -58,9 +59,9 @@ export function LoanInputs({ value: f, onChange, owedMinor, currency, loanId, as
           <Field label={t("Paid from")}><select value={f.payAccountId} onChange={(e) => set({ payAccountId: e.target.value })}>
             <option value="">{t("Select when paying")}</option>{accounts.data?.filter((a) => canWrite(a) && a.type !== "loan" && a.id !== loanId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select></Field>
-          <Field label={t("Category of the interest")}><select value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+          <Field label={t("Category of the interest")}><Choose value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
             <option value="">{t("None")}</option>{categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
-          </select></Field>
+          </Choose></Field>
           {!assetAsked && <AssetSelect value={f.itemId} onChange={(itemId) => set({ itemId })} />}
           <Field label={t("Every month")}><select value={f.kind} onChange={(e) => set({ kind: e.target.value as LoanFields["kind"] })}>
             <option value="annuity">{t("The same instalment")}</option><option value="principal">{t("Equal principal, decreasing instalment")}</option>
@@ -73,7 +74,7 @@ export function LoanInputs({ value: f, onChange, owedMinor, currency, loanId, as
 
 export function AssetSelect({ value, onChange, label = t("Purpose") }: { value: string; onChange: (id: string) => void; label?: string }) {
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
-  return <Field label={label}><select value={value} onChange={(e) => onChange(e.target.value)}><option value="">{t("No asset")}</option>{items.data?.filter((i) => i.status === "active").map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>;
+  return <Field label={label}><Choose value={value} onChange={(e) => onChange(e.target.value)}><option value="">{t("No asset")}</option>{items.data?.filter((i) => i.status === "active").map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</Choose></Field>;
 }
 
 export type LoanAction = "pay" | "repay" | "rate" | "terms" | "plan";

@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -243,10 +244,10 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
                 </Field>
                 {suggestion.needed && <Field label={t("Amount debited in {0}", paying?.currency)}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} /></Field>}
                 <Field label={t("Category")}>
-                  <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  <Choose value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                     <option value="">{t("As set for the merchant")}</option>
                     {categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                  </Choose>
                 </Field>
                 {accounts.data?.some((a) => a.id === accountId) && <ProjectSelect value={project} onChange={setProject} currency={accounts.data.find((a) => a.id === accountId)!.currency} />}
                 {paying && <CostSelect value={costs} onChange={setCosts} currency={paying.currency} totalMinor={paid} />}
