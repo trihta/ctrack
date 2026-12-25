@@ -63,14 +63,7 @@ public sealed class BankSchedule(NpgsqlDataSource data, ILogger<BankSchedule> lo
 
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
-        await using var cmd = data.CreateCommand("""
-            with due as (
-              update app.integration_connections c set next_sync_at = now() + interval '12 hours'
-              where c.next_sync_at <= now() and c.status in ('pending', 'active') and c.account_id is not null
-                and exists (select 1 from app.users u where u.id = c.user_id and u.status = 'active')
-              returning c.id)
-            insert into app.jobs (kind, payload) select 'integration.sync', jsonb_build_object('connectionId', id) from due
-            """);
-        return await cmd.ExecuteNonQueryAsync(ct);
+        await using var cmd = data.CreateCommand("select app.queue_bank_reads()");
+        return (int)(await cmd.ExecuteScalarAsync(ct))!;
     }
 }

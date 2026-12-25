@@ -162,6 +162,7 @@ public sealed class BankPluginTests
         foreach (var word in new[] { "PrivateKey", "BEGIN", "SI56", "Test Bank", FakeEnableBanking.ApplicationId }) Assert.DoesNotContain(word, stored);
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(File_(a)));
         // Every write has a key and a nonce of its own.
+        bank.Certificate = (await client.StatusAsync(a, default)).Certificate;
         await client.StartAsync(a, "Test Bank", "SI", Returns, "en", default);
         Assert.NotEqual(mine[1..45], (await File.ReadAllBytesAsync(File_(a)))[1..45]);
 
@@ -351,6 +352,9 @@ public sealed class BankPluginTests
 
         // Moved to another account, unbound, and all of it removed: entries stay, the key is gone.
         connection = (await a.PostJsonAsync("/api/bank/bindings", Bind("hash-a", other))).Id();
+        await Q.Exec(super, null, $"update app.users set status = 'disabled' where id = '{ana}'");
+        Assert.Equal(0, await WorkAsync());
+        await Q.Exec(super, null, $"update app.users set status = 'active' where id = '{ana}'");
         Assert.Equal(JsonValueKind.Null, (await AccountAsync(a, everyday)).GetProperty("bank").ValueKind);
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/bank/bindings/{connection}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync("/api/bank")).StatusCode);

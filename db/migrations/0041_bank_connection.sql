@@ -44,6 +44,21 @@ $$;
 revoke all on function app.bank_bound() from public;
 grant execute on function app.bank_bound() to ctrack_app;
 
+-- Puts the accounts that are due into the worker's queue: twice a day. A function, because the worker can't see the list of people, and
+-- nothing is read for somebody who is disabled.
+create function app.queue_bank_reads() returns integer
+language sql security definer set search_path = app, pg_temp as $$
+  with due as (
+    update app.integration_connections c set next_sync_at = now() + interval '12 hours'
+    where c.next_sync_at <= now() and c.status in ('pending', 'active') and c.account_id is not null
+      and exists (select 1 from app.users u where u.id = c.user_id and u.status = 'active')
+    returning c.id),
+  queued as (insert into app.jobs (kind, payload) select 'integration.sync', jsonb_build_object('connectionId', id) from due returning 1)
+  select count(*)::integer from queued
+$$;
+revoke all on function app.queue_bank_reads() from public;
+grant execute on function app.queue_bank_reads() to ctrack_worker;
+
 -- Moves the opening balance so that the balance here is what the bank says. Only on one's own binding and as the account's owner.
 create function app.match_bank_balance(p_connection uuid) returns boolean
 language plpgsql security definer set search_path = app, pg_temp as $$
