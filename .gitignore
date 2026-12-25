@@ -8,3 +8,4 @@ TestResults/
 .env
 deploy/.env
 appsettings.*.local.json
+deploy/secrets/

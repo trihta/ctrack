@@ -30,10 +30,10 @@ public sealed record Fact(string Label, Value Value);
 public sealed record Card(string Title, List<Value>? Lines = null, string? Chip = null, string? ChipTone = null, List<Act>? Actions = null);
 public sealed record Row(List<Value> Cells, List<Act>? Actions = null);
 public sealed record Bar(string Label, Value Value);
-/// <param name="Kind">text, facts, cards, table, bars, actions, copy (a text to copy) or steps (numbered, each made of blocks).</param>
+/// <param name="Kind">text, facts, cards, table, bars, actions, copy (a text to copy), file (a small text file to download, called Name) or steps (numbered, each made of blocks).</param>
 /// <param name="Empty">What stands there when a list has nothing in it.</param>
 public sealed record Block(string Kind, string? Title = null, string? Text = null, string? Tone = null, List<Fact>? Facts = null, List<Card>? Cards = null, List<string>? Columns = null, List<Row>? Rows = null,
-    List<Bar>? Bars = null, List<Act>? Actions = null, List<List<Block>>? Steps = null, string? Empty = null);
+    List<Bar>? Bars = null, List<Act>? Actions = null, List<List<Block>>? Steps = null, string? Empty = null, string? Name = null);
 /// <param name="Main">The button in the top right corner.</param>
 public sealed record PageView(string Title, List<Block> Blocks, Act? Main = null, List<Form>? Forms = null);
 
@@ -53,15 +53,45 @@ public sealed record RecordName(string Kind, string Key);
 /// <param name="Do">Null: only show the page. Otherwise what was pressed.</param>
 /// <param name="Records">Those of the kinds the page names in plugin.json, of the person or of the community that is shown.</param>
 /// <param name="MayEdit">False for somebody who only looks on.</param>
-public sealed record Ask(string Page, string Language, DateOnly Today, bool MayEdit, List<Record> Records, string? Do = null, Dictionary<string, string>? Values = null)
+/// <param name="Address">Of this page. A plugin that sends the person elsewhere has them come back here; what stands behind "?" then arrives as the deed "back".</param>
+/// <param name="Storage">Only for a plugin with storage of its own that runs on the server.</param>
+/// <param name="Read">Not a page but a source to read; Forget: a source nobody needs any more; End: the person removes everything.</param>
+public sealed record Ask(string Page, string Language, DateOnly Today, bool MayEdit, List<Record> Records, string? Do = null, Dictionary<string, string>? Values = null,
+    string? Address = null, Storage? Storage = null, ReadAsk? Read = null, string? Forget = null, bool End = false)
 {
+    /// <summary>What the person came back with from somewhere else.</summary>
+    public const string Back = "back";
     public string Text(string name) => Values?.GetValueOrDefault(name)?.Trim() ?? "";
 }
 
 /// <summary>To a question for the page: Page. To something pressed: what to keep and delete, and a word about it; the page is asked for again then.</summary>
 /// <param name="Problem">Nothing was done, and why. Shown where the person typed.</param>
 /// <param name="Go">Send the person to one of the plugin's hosts.</param>
-public sealed record Answer(PageView? Page = null, string? Say = null, string? Problem = null, List<Record>? Put = null, List<RecordName>? Delete = null, string? Go = null);
+/// <param name="Sources">Real accounts the plugin can read now. The person binds each to an account here, on a part of the page that cTrack draws. Needs the right add:entries.</param>
+/// <param name="Lines">To Read: what the source has booked. Trouble: why it couldn't be read, from <see cref="Check.Troubles"/>.</param>
+public sealed record Answer(PageView? Page = null, string? Say = null, string? Problem = null, List<Record>? Put = null, List<RecordName>? Delete = null, string? Go = null,
+    List<Source>? Sources = null, List<Line>? Lines = null, Balance? Balance = null, DateTimeOffset? ValidUntil = null, string? Trouble = null);
+
+/// <summary>The number of the person's box and their part of what opens it. The other part is the plugin's own.</summary>
+public sealed record Storage(Guid Box, byte[] Part);
+public sealed record ReadAsk(string Source, DateOnly From);
+/// <param name="Ref">The plugin's name for it, the same every time.</param>
+/// <param name="Name">Who has it, such as the bank.</param>
+/// <param name="Number">Shortened: enough to tell which one it is.</param>
+/// <param name="Currency">Null when it isn't known.</param>
+public sealed record Source(string Ref, string Name, string? Number = null, string? Currency = null, DateTimeOffset? ValidUntil = null);
+/// <param name="Id">The same whenever the source is read again: so nothing is entered twice.</param>
+/// <param name="Minor">In cents, above zero.</param>
+/// <param name="In">Whether the money arrived.</param>
+public sealed record Line(string Id, DateOnly On, long Minor, string Currency, bool In, string? Name = null, string? Iban = null, string? Text = null);
+public sealed record Balance(long Minor, string Currency);
+
+/// <summary>What a plugin does. It gets everything it needs with the question and keeps nothing between two of them, apart from storage of its own.</summary>
+public interface IPlugin
+{
+    string Id { get; }
+    Task<Answer> AnswerAsync(Ask ask, CancellationToken ct);
+}
 
 public static class Wire
 {
@@ -71,6 +101,9 @@ public static class Wire
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, MaxDepth = 24,
         RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true, NumberHandling = JsonNumberHandling.Strict,
     };
+
+    /// <summary>For a program on somebody's computer reading a question: the server can be newer and say more than it knows.</summary>
+    public static readonly JsonSerializerOptions Newer = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
 }
 
 /// <summary>Whether an answer keeps to what the plugin's description allows. Nothing that fails here is shown or saved.</summary>
@@ -79,6 +112,11 @@ public static partial class Check
     public const int MostRecordBytes = 20_000, MostPut = 2_000;
     private static readonly string[] Tones = ["muted", "good", "warn", "bad"], FieldKinds = ["text", "long", "number", "money", "date", "choice", "check"];
 
+    /// <summary>expired: the person has to allow it again. gone: it can't be opened any more. busy: asked too often. The rest is tried again by itself.</summary>
+    public static readonly string[] Troubles = ["expired", "gone", "busy", "refused", "unreachable", "failed"];
+    private const int MostLines = 50_000;
+
+    [GeneratedRegex("^[A-Za-z0-9 ._-]{1,60}[.](pem|txt|csv|ics|json)$")] private static partial Regex FileName { get; }
     [GeneratedRegex("^[a-z][a-zA-Z0-9-]{0,39}$")] public static partial Regex Name { get; }
     [GeneratedRegex("^[A-Za-z0-9:._-]{1,100}$")] public static partial Regex Key { get; }
 
@@ -90,7 +128,13 @@ public static partial class Check
     public static string? Problem(Plugin p, Ask q, Answer a)
     {
         if (Long(a.Say, 300) || Long(a.Problem, 500)) return "a word that is too long";
-        if (q.Do is null) return a.Page is null ? "no page" : a.Put is { Count: > 0 } || a.Delete is { Count: > 0 } || a.Go is not null ? "a page that wants to change something" : Problem(p, a.Page);
+        if (q.Read is null && (a.Lines is not null || a.Balance is not null || a.ValidUntil is not null || a.Trouble is not null)) return "lines nobody asked for";
+        var changes = a.Put is { Count: > 0 } || a.Delete is { Count: > 0 } || a.Go is not null || a.Sources is { Count: > 0 };
+        if (q.Read is not null) return changes || a.Page is not null ? "more than what it was asked to read" : Problem(p, a);
+        if (q.Forget is not null || q.End) return changes || a.Page is not null ? "more than goodbye" : null;
+        if (q.Do is null) return a.Page is null ? "no page" : changes ? "a page that wants to change something" : Problem(p, a.Page);
+        if (a.Sources is { Count: > 0 } && !p.May.Contains("add:entries")) return "sources without the right to enter payments";
+        if (a.Sources?.Count > 200 || a.Sources?.Any(s => Bad(s.Ref, 300) || Bad(s.Name, 200) || Long(s.Number, 60) || s.Currency is not (null or { Length: 3 })) == true) return "a source";
         if (a.Page is not null) return "a page where a deed was asked for";
         if (a.Go is not null && !MayLink(p, a.Go)) return "a way to somewhere it doesn't name";
         if (a.Problem is not null && (a.Put is { Count: > 0 } || a.Delete is { Count: > 0 })) return "a problem and a change";
@@ -112,6 +156,18 @@ public static partial class Check
         return null;
     }
 
+    /// <summary>What was read from a source.</summary>
+    private static string? Problem(Plugin p, Answer a)
+    {
+        if (!p.May.Contains("add:entries")) return "payments without the right to enter them";
+        if (a.Trouble is not null) return Troubles.Contains(a.Trouble) && a.Lines is null ? null : "a trouble that isn't one";
+        if (a.Lines is not { Count: <= MostLines } lines) return "no lines, or too many";
+        if (lines.Any(l => Bad(l.Id, 300) || l.Minor is <= 0 or > 100_000_000_000_000 || l.Currency.Length != 3 || l.On.Year is < 1990 or > 2200 || Long(l.Name, 300) || Long(l.Iban, 34) || Long(l.Text, 2000)
+            || new[] { l.Id, l.Name, l.Iban, l.Text }.Any(x => x?.Contains('\0') == true))) return "a line";
+        if (lines.Select(l => l.Id).Distinct().Count() != lines.Count) return "two lines of one name";
+        return a.Balance is { Currency.Length: not 3 } ? "a balance" : null;
+    }
+
     private static bool Bad(string? s, int most) => string.IsNullOrWhiteSpace(s) || s.Length > most;
     private static bool Long(string? s, int most) => s?.Length > most;
 
@@ -125,7 +181,7 @@ public static partial class Check
             if (!Name.IsMatch(f.Id) || !Name.IsMatch(f.Do) || Bad(f.Title, 100) || Bad(f.Submit, 60) || Long(f.Text, 2000) || f.Fields.Count > 40) return "a form";
             if (f.Fields.Select(x => x.Name).Distinct().Count() != f.Fields.Count) return "two fields of one name";
             foreach (var x in f.Fields)
-                if (!Name.IsMatch(x.Name) || Bad(x.Label, 200) || !FieldKinds.Contains(x.Kind) || Long(x.Value, 10_000) || Long(x.Help, 500) || (x.Kind == "choice") != (x.Choices is not null) || x.Choices?.Count > 1000
+                if (!Name.IsMatch(x.Name) || Bad(x.Label, 200) || !FieldKinds.Contains(x.Kind) || Long(x.Value, 10_000) || Long(x.Help, 500) || (x.Kind == "choice") != (x.Choices is not null) || x.Choices?.Count > 5000
                     || x.Choices?.Any(c => Long(c.Value, 500) || Bad(c.Label, 200)) == true) return "a field";
         }
         var ids = forms.Select(f => f.Id).ToHashSet();
@@ -143,6 +199,7 @@ public static partial class Check
             var ok = b.Kind switch
             {
                 "text" or "copy" => b.Text is not null,
+                "file" => b.Text is not null && FileName.IsMatch(b.Name ?? ""),
                 "facts" => b.Facts is { Count: <= 30 } f && f.All(x => !Bad(x.Label, 200) && !Wrong(x.Value)),
                 "cards" => b.Cards is { Count: <= 500 } c && c.All(x => !Bad(x.Title, 200) && !Long(x.Chip, 60) && (x.ChipTone is null || Tones.Contains(x.ChipTone)) && x.Lines is null or { Count: <= 20 }
                     && x.Lines?.Any(Wrong) != true && x.Actions is null or { Count: <= 5 } && x.Actions?.Any(a => Wrong(p, a, forms)) != true),

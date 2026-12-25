@@ -568,6 +568,7 @@ public class ApiHttpTests
             "users", "user_identities", "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings", "sign_in_clients", "integration_connections", "import_staging", // sign-in and bank access: never leave the server
             "audit_log", "jobs", "barcode_cache", "currencies", "system_settings", "file_settings", "exchange_rates", "plugins", // the server's own
             "account_members", "community_invites", "community_links", // other people
+            "plugin_boxes", "plugin_computers", "plugin_questions", // what opens a plugin's own storage, and the way to one's own computer: never leave the server
             "plugin_people", // which plugins are switched on: what they are allowed is agreed to again
             "calendar_feeds", // a secret address: a new one is made in no time
             "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", "system_backups", // paired programs: paired again

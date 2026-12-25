@@ -4,11 +4,10 @@ using System.Text;
 using System.Text.Json;
 using Ctrack.Api;
 using Ctrack.Example;
-using Ctrack.PluginKit;
+using Ctrack.Core;
 using Ctrack.Plugins;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Record = Ctrack.Plugins.Record;
@@ -18,10 +17,13 @@ namespace Ctrack.Tests;
 /// <summary>What every plugin has to pass (docs/plugins.md). A new one is added to <see cref="Every"/> and to nothing else here.</summary>
 public sealed class PluginRules
 {
-    /// <summary>With records as they could be after some use, for its pages to show.</summary>
-    private static readonly (IPlugin Plugin, List<Record> Used)[] Every =
+    private static readonly BankHost Bank = new();
+
+    /// <summary>With records as they could be after some use, for its pages to show, and what its own storage holds then.</summary>
+    private static readonly (IPlugin Plugin, List<Record> Used, Lazy<Task<Storage>>? Storage)[] Every =
     [
-        (new ExamplePlugin(), [Record.Of("thing", "a", new { name = "Zajtrk", on = "2027-01-05", minor = 1250 }), Record.Of("thing", "b", new { name = "x", on = "2026-01-05" })]),
+        (new ExamplePlugin(), [Record.Of("thing", "a", new { name = "Zajtrk", on = "2027-01-05", minor = 1250 }), Record.Of("thing", "b", new { name = "x", on = "2026-01-05" })], null),
+        (Bank.It, [Record.Of("setup", "country", new { code = "SI" })], new(Bank.ReadyAsync)),
     ];
     private static readonly DateOnly Today = new(2027, 1, 1);
 
@@ -46,10 +48,11 @@ public sealed class PluginRules
     public async Task Its_pages_can_be_drawn_and_everything_on_them_works(string id, string language, bool edit, bool used)
     {
         var about = Plugin.Find(id)!;
-        var (plugin, records) = Every.Single(e => e.Plugin.Id == id);
+        var (plugin, records, storage) = Every.Single(e => e.Plugin.Id == id);
+        var box = storage is null ? null : used ? await storage.Value : BankHost.NewSeat();
         foreach (var page in about.Pages)
         {
-            var ask = new Ask(page.Id, language, Today, edit, used ? [.. records.Where(r => page.Kinds.Contains(r.Kind))] : []);
+            var ask = new Ask(page.Id, language, Today, edit, used ? [.. records.Where(r => page.Kinds.Contains(r.Kind))] : [], Address: $"https://budget.example.com/p/{id}/{page.Id}", Storage: box);
             var answer = await AskAsync(plugin, ask);
             Assert.Null(Check.Problem(about, ask, answer));
             var forms = answer.Page!.Forms ?? [];
@@ -69,7 +72,7 @@ public sealed class PluginRules
         // Its texts are in the language that was asked for.
         if (used && edit && about.Pages.Length > 0)
         {
-            async Task<string> TextAsync(string l) => JsonSerializer.Serialize((await AskAsync(plugin, new Ask(about.Pages[0].Id, l, Today, true, records))).Page, Wire.Json);
+            async Task<string> TextAsync(string l) => JsonSerializer.Serialize((await AskAsync(plugin, new Ask(about.Pages[0].Id, l, Today, true, records, Storage: box))).Page, Wire.Json);
             Assert.NotEqual(await TextAsync("en"), await TextAsync("sl"));
         }
     }
@@ -114,6 +117,25 @@ public sealed class PluginRules
         Assert.NotNull(Put(Record.Of("date", "a", new { on = "2027-02-31", title = "T" })));
         Assert.NotNull(Check.Problem(Allowed with { May = [] }, press, new Answer(Put: [Record.DateOf("a", Today, "T")])));
         Assert.NotNull(Check.Problem(Allowed, press, new Answer(Go: "https://evil.net/")));
+        // Accounts and payments only from a plugin that may enter them, and only when it was asked to read.
+        var enters = Allowed with { May = ["add:entries"] };
+        var found = new Answer(Sources: [new Source("r", "Bank")]);
+        Assert.Null(Check.Problem(enters, press, found));
+        Assert.NotNull(Check.Problem(Allowed, press, found));
+        Assert.NotNull(Check.Problem(enters, look, found with { Page = new PageView("T", []) }));
+        var read = look with { Read = new ReadAsk("r", Today) };
+        string? Lines(params Line[] lines) => Check.Problem(enters, read, new Answer(Lines: [.. lines]));
+        var line = new Line("a", Today, 100, "EUR", false);
+        Assert.Null(Lines(line, line with { Id = "b" }));
+        Assert.Null(Check.Problem(enters, read, new Answer(Trouble: "busy")));
+        foreach (var wrong in new[] { line with { Minor = 0 }, line with { Minor = -5 }, line with { Currency = "EURO" }, line with { Id = "" }, line with { On = default }, line with { Name = "a\0b" } }) Assert.NotNull(Lines(wrong));
+        Assert.NotNull(Lines(line, line));
+        Assert.NotNull(Check.Problem(Allowed, read, new Answer(Lines: [line])));
+        Assert.NotNull(Check.Problem(enters, press, new Answer(Lines: [line])));
+        Assert.NotNull(Check.Problem(enters, read, new Answer(Lines: [line], Go: "https://example.com/")));
+        Assert.NotNull(Check.Problem(enters, read, new Answer(Trouble: "Ana's bank said no")));
+        Assert.NotNull(Page(new Block("file", Text: "x", Name: "../a.pem")));
+        Assert.NotNull(Page(new Block("file", Text: "x", Name: "a.exe")));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Answer>("""{"script":"x"}""", Wire.Json));
     }
 
@@ -127,7 +149,8 @@ public sealed class PluginRules
         var other = new Other();
         PluginClient? way = null;
         var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddTransient(_ => way!)));
-        void Use(HttpClient http) => way = new PluginClient(http, new ConfigurationBuilder().Build(), NullLogger<PluginClient>.Instance);
+        await using var data = Npgsql.NpgsqlDataSource.Create(api.Db.ConnectionString("ctrack_app"));
+        void Use(HttpClient http) => way = new PluginClient(http, null, new PluginRelay(new Db(data)), NullLogger<PluginClient>.Instance);
         Use(program.CreateClient());
         HttpClient As(Guid user) { var c = host.CreateClient(); c.DefaultRequestHeaders.Add(TestAuthHandler.Header, user.ToString()); c.DefaultRequestHeaders.Add(CsrfHeaderMiddleware.HeaderName, "1"); return c; }
         var (ana, bor, eva) = (await api.UserAsync("ana"), await api.UserAsync("bor"), await api.UserAsync("eva"));

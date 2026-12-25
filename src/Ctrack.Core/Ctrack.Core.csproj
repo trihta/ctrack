@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Ctrack.Versions/Ctrack.Versions.csproj" />
+    <ProjectReference Include="../Ctrack.Plugins/Ctrack.Plugins.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Npgsql" />

@@ -8,6 +8,9 @@
     <Project Path="src/Ctrack.Plugins/Ctrack.Plugins.csproj" />
     <Project Path="src/Ctrack.PluginKit/Ctrack.PluginKit.csproj" />
     <Project Path="src/Ctrack.Plugin.Example/Ctrack.Plugin.Example.csproj" />
+    <Project Path="src/Ctrack.Banking/Ctrack.Banking.csproj" />
+    <Project Path="src/Ctrack.Plugin.Bank/Ctrack.Plugin.Bank.csproj" />
+    <Project Path="src/Ctrack.BankAgent/Ctrack.BankAgent.csproj" />
     <Project Path="src/Ctrack.Worker/Ctrack.Worker.csproj" />
     <Project Path="src/Ctrack.Migrator/Ctrack.Migrator.csproj" />
     <Project Path="src/Ctrack.AgentBase/Ctrack.AgentBase.csproj" />

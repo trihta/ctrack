@@ -57,6 +57,7 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
         foreach (var page in Pages)
             if (page.Id is null || !Regex.IsMatch(page.Id, "^[a-z][a-z0-9]{0,29}$") || Bad(page.Title, 30) || !Places.Contains(page.Place) || page.Kinds is not { Length: <= 10 } || page.Kinds.Any(k => k is null || k == Record.DateKind || !Check.Name.IsMatch(k)))
                 return $"page {page.Id}: id, title, place and kinds";
+        if (May.Contains("add:entries") && Pages.Length == 0) return "a plugin that enters payments needs a page to bind them on";
         if (Storage is not null && Bad(Storage.Why, 300)) return "storage: say why, in every language";
         return null;
     }

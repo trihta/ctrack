@@ -1,0 +1,95 @@
+name: bank-agent
+
+# ctrack-bank, the program that keeps the key to somebody's bank on their own computer: built as one file per system, tried on Windows and
+# Linux, and published when asked to (by hand with "publish"); its number comes by itself (docs/versions.md).
+on:
+  workflow_dispatch:
+    inputs:
+      publish: { description: "Publish it. The number comes by itself.", type: boolean, default: false }
+      to_try: { description: "Only to try out (a pre-release). cTrack tells nobody to update to it.", type: boolean, default: false }
+  pull_request:
+    paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.Banking/**", "src/Ctrack.BankAgent/**", "tests/Ctrack.Tests/BankAgentTests.cs",
+            "bank-agent/**", "Directory.*.props", "global.json", ".github/workflows/bank-agent.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bank-agent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The number of this build (docs/versions.md), taken before building because it goes into the program. This job may write to the
+  # repository, for that one tag; it has no secrets and runs nothing but the script. A build to look at has no number: it says "dev".
+  number:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    outputs: { build: "${{ steps.take.outputs.build }}" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - id: take
+        run: |
+          BUILD=$(bash deploy/build-number.sh take bank-agent)
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"; echo "bank-agent $BUILD" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: number
+    if: ${{ !cancelled() && needs.number.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+    runs-on: ${{ matrix.os }}   # never self-hosted: the repository is public
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    env: { DOTNET_NOLOGO: "true", RID: "${{ matrix.rid }}", BUILD: "${{ needs.number.outputs.build || 'dev' }}" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9   # v4
+        with: { global-json-file: global.json }
+      - name: Build
+        run: |
+          dotnet publish src/Ctrack.BankAgent -c Release -r "$RID" --self-contained -p:CtrackBuild="$BUILD" -p:DebugType=none -o out
+          cp bank-agent/README.txt LICENSE out/
+          ls -l out
+          SAYS=$(out/ctrack-bank --version | tr -d '\r'); echo "$SAYS"
+          [ "$SAYS" = "cTrack Agent - Bank, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
+      - name: Tests on Windows
+        if: runner.os == 'Windows'   # Linux: in ci, with the database
+        run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~BankAgentTests"
+      - name: The program itself
+        run: |
+          export CTRACK_BANK_HOME="$RUNNER_TEMP/bank-home"
+          out/ctrack-bank status
+          if out/ctrack-bank run; then echo "::error::runs without being paired"; exit 1; fi
+          if out/ctrack-bank pair http://example.com ABCD-2345; then echo "::error::takes an address without https"; exit 1; fi
+      - name: Package
+        run: |
+          NAME="ctrack-bank-$BUILD-$RID"; mv out "$NAME"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "$NAME.zip" "$NAME"; else chmod +x "$NAME/ctrack-bank"; tar -czf "$NAME.tar.gz" "$NAME"; fi
+          mkdir finished; mv "$NAME".zip "$NAME".tar.gz finished/ 2> /dev/null || true; ls -l finished; [ "$(ls finished | wc -l)" = 1 ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with: { name: "ctrack-bank-${{ matrix.rid }}", path: finished/*, retention-days: 7, if-no-files-found: error }
+
+  # The only job that may write to the repository; it runs nothing it gets.
+  publish:
+    needs: [number, build]
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", BUILD: "${{ needs.number.outputs.build }}", TO_TRY: "${{ inputs.to_try }}" }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with: { path: files, merge-multiple: true }
+      - run: |
+          PRE=(); [ "$TO_TRY" != true ] || PRE=(--prerelease)
+          if gh release view "bank-agent-$BUILD" > /dev/null 2>&1; then echo "::error::bank-agent-$BUILD exists already; a published version is never replaced"; exit 1; fi
+          ls -l files; [ "$(find files -type f | wc -l)" = 2 ] || { echo "::error::Expected exactly the two finished files"; exit 1; }
+          (cd files && sha256sum ctrack-bank-* > SHA256SUMS)
+          gh release create "bank-agent-$BUILD" "${PRE[@]}" --latest=false --verify-tag \
+            --title "cTrack Agent - Bank, build $BUILD" --notes "Keeps the key to your bank on your own computer and reads your accounts there. Setup: README.txt in the download, or docs/bank-plugin.md." files/ctrack-bank-* files/SHA256SUMS

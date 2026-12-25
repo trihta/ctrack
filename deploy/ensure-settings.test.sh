@@ -40,6 +40,12 @@ if grep -Fq "$first" said; then fail "the key was printed"; fi
 [ ! -e tab ] || fail "a backup without settings"
 run; [ "$(key)" = "$first" ] || fail "the key was changed"
 
+# A plugin's key: a file of its own, never in .env, never printed, never changed.
+[ "$(base64 -d < secrets/plugin-bank.key | wc -c)" = 32 ] || fail "not a plugin key of 32 bytes"
+[ "$(stat -c %a secrets) $(stat -c %a secrets/plugin-bank.key)" = "700 644" ] || fail "rights of the plugin's key"
+if grep -Fq "$(cat secrets/plugin-bank.key)" said .env; then fail "the plugin's key is somewhere else too"; fi
+bank=$(cat secrets/plugin-bank.key); run; [ "$(cat secrets/plugin-bank.key)" = "$bank" ] || fail "the plugin's key was changed"
+
 # The keys for signing in: a pair that fits together, and none of them is ever changed or printed.
 value() { sed -n "s/^$1=//p" .env; }
 [ "$(base64 -d <<< "$(value CTRACK_SIGNIN_KEY)" | openssl pkey -inform DER -pubout -outform DER | base64 -w0)" = "$(value CTRACK_SIGNIN_PUBLIC_KEY)" ] || fail "the two halves don't fit"

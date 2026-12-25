@@ -1,0 +1,21 @@
+{
+  "contract": 1,
+  "id": "bank",
+  "name": { "en": "Bank", "sl": "Banka" },
+  "about": {
+    "en": "Reads your bank accounts and enters what the bank has booked. It can only read: it has no way to pay. The way to the bank is Enable Banking, a licensed company in Finland, which sees the payments it passes on.",
+    "sl": "Prebere vaše bančne račune in vnese, kar je banka knjižila. Lahko samo bere, plačevati ne more. Pot do banke je Enable Banking, podjetje z dovoljenjem na Finskem, ki vidi plačila, ki jih posreduje."
+  },
+  "runsOn": ["computer", "server"],
+  "may": ["add:entries"],
+  "hosts": ["enablebanking.com", "tilisy.com"],
+  "pages": [
+    { "id": "main", "title": { "en": "Bank", "sl": "Banka" }, "place": "finance", "kinds": ["setup"] }
+  ],
+  "storage": {
+    "why": {
+      "en": "The key to your bank. Whoever has it could read your accounts, so it is kept encrypted and apart from everything else.",
+      "sl": "Ključ do vaše banke. Kdor ga ima, bi lahko bral vaše račune, zato je shranjen šifrirano in ločeno od vsega drugega."
+    }
+  }
+}

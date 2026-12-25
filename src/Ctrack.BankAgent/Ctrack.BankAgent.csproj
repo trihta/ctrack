@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ctrack-bank</AssemblyName>
+    <RootNamespace>Ctrack.BankAgent</RootNamespace>
+    <!-- Released as one self-contained file per platform (see .github/workflows/bank-agent.yml). -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <!-- No packages: it holds the key to somebody's bank. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ctrack.Tests" />
+    <ProjectReference Include="../Ctrack.AgentBase/Ctrack.AgentBase.csproj" />
+    <ProjectReference Include="../Ctrack.Banking/Ctrack.Banking.csproj" />
+  </ItemGroup>
+</Project>

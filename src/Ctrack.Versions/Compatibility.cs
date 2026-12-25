@@ -36,7 +36,7 @@ public sealed record CopyRule(int Format);
 /// <summary>compatibility.json: which builds work together. Part of the program; nothing is asked on the internet.</summary>
 public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, AgentRule> Agents, CopyRule Copies)
 {
-    public const string OcrAgent = "ocr-agent", BackupAgent = "backup-agent";
+    public const string OcrAgent = "ocr-agent", BackupAgent = "backup-agent", BankAgent = "bank-agent";
     /// <summary>The server's build, in its answers to paired programs.</summary>
     public const string ServerHeader = "X-Ctrack-Build";
 

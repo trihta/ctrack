@@ -1,0 +1,10 @@
+{
+  "userAgent": "ctrack-bank/0.1.0",
+  "version": "0.1.0",
+  "steps": [
+    { "call": "POST /agent/plugin/pair", "body": { "code": "{code}", "name": "PC", "plugin": "bank" }, "status": 200, "answer": { "token": "text" } },
+    { "call": "POST /agent/plugin/next", "body": {}, "status": 200, "answer": { "id": "guid", "ask": { "page": "text", "language": "text", "today": "text", "address": "text" } } },
+    { "call": "POST /agent/plugin/answer", "body": { "id": "{questionId}", "answer": "{\"page\":{\"title\":\"Bank\",\"blocks\":[]}}" }, "status": 204 },
+    { "call": "POST /agent/plugin/next", "body": {}, "status": 204 }
+  ]
+}

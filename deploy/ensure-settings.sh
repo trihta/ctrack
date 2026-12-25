@@ -72,6 +72,19 @@ if ! has CTRACK_PASSWORD_KEY; then
   echo "A key for passwords was made and put into .env."
 fi
 
+# Keys of plugins with storage of their own (docs/plugins.md): files and not lines in .env, so that only that plugin's container gets one and no
+# "docker inspect" shows it. The folder is closed; the files have to be readable for the container's user. Without the old one people set that
+# plugin up again, nothing else is lost.
+mkdir -p secrets; chmod 700 secrets
+for plugin in bank; do
+  file=secrets/plugin-$plugin.key
+  if [ ! -s "$file" ]; then
+    made=$(openssl rand -base64 32); printf '%s\n' "$made" > "$file.new"
+    chmod 644 "$file.new"; mv "$file.new" "$file"
+    echo "A key for the plugin $plugin was made: $PWD/$file"
+  fi
+done
+
 # A line that mentions backup.sh stays as it is, also one that was switched off with #.
 if has BACKUP_AGE_RECIPIENT && has BACKUP_RCLONE_REMOTE; then
   jobs=$(crontab -l 2>/dev/null || true)

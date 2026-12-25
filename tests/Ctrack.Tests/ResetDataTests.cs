@@ -92,11 +92,16 @@ public sealed class ResetDataTests
         Task<long> LeftAsync() => Q.Scalar<long>(f.Super, null, "select count(*) from app.categories");
         async Task<HttpStatusCode> ResetAsync(string word) => (await browser.PostAsJsonAsync("/api/sign-in/reset-data", new { confirm = word })).StatusCode;
 
+        // What opens a plugin's storage goes too, also when the plugin can't be reached.
+        await Q.Exec(f.Super, null, $"insert into app.plugins (id) values ('bank'); insert into app.plugin_people (user_id, plugin) values ('{id}', 'bank'); insert into app.plugin_boxes (user_id, plugin, part) values ('{id}', 'bank', decode(repeat('ab', 32), 'hex')); insert into app.plugin_computers (user_id, plugin) values ('{id}', 'bank')");
+        Task<long> OpensAsync() => Q.Scalar<long>(f.Super, null, "select (select count(*) from app.plugin_boxes) + (select count(*) from app.plugin_computers)");
+
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/sign-in/my-data")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, await ResetAsync("yes"));
         Assert.Equal(1L, await LeftAsync());
+        Assert.Equal(2L, await OpensAsync());
         Assert.Equal(HttpStatusCode.NoContent, await ResetAsync("RESET"));
-        Assert.Equal(0L, await LeftAsync());
+        Assert.Equal((0L, 0L), (await LeftAsync(), await OpensAsync()));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/me")).StatusCode);
     }
 

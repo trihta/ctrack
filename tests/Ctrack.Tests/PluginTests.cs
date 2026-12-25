@@ -30,6 +30,7 @@ public sealed class PluginTests
         })
             Assert.Throws<InvalidDataException>(() => Plugin.Parse(Good.Replace(from, to)));
         Assert.Throws<InvalidDataException>(() => Plugin.Parse("null"));
+        Assert.NotNull((Plugin.Parse(Good) with { May = ["add:entries"], Pages = [] }).Problem()); // nowhere to bind its accounts
     }
 
     [Fact]
