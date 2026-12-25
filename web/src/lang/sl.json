@@ -1801,5 +1801,13 @@
  "Receipts#short": "Blag. računi",
  "Bin#throw away": "V koš",
  "read": "prebrano",
- "working": "deluje"
+ "working": "deluje",
+ "Type DELETE to confirm": "Za potrditev vpišite DELETE",
+ "First pass on or delete the communities you own that have other members.": "Najprej predajte ali izbrišite skupnosti, ki so vaše in imajo druge člane.",
+ "Delete my account": "Izbris uporabniškega računa",
+ "Deletes everything you own and your sign-in. Afterwards nobody can sign in with it any more.": "Izbriše vse, kar je vaše, in vašo prijavo. Potem se z njo nihče več ne more prijaviti.",
+ "Other people are in communities you own. Pass each on to another member, or delete it, then come back here:": "V skupnostih, ki so vaše, so tudi drugi. Vsako predajte drugemu članu ali jo izbrišite, nato se vrnite sem:",
+ "your sign-in, settings, agents, and communities only you are in": "prijava, nastavitve, agenti in skupnosti, v katerih ste sami",
+ "What you entered on other people's accounts and in their communities stays there, without your name.": "Kar ste vpisali na račune drugih in v njihove skupnosti, ostane tam, brez vašega imena.",
+ "You can join again later like anybody else, and start from nothing.": "Pozneje se lahko znova pridružite kot vsak drug in začnete od začetka."
 }

@@ -16,6 +16,7 @@ public sealed record RecoverBody(string? Email, string? Code, string? Password);
 public sealed record LinkBody(string? Token);
 public sealed record AcceptLinkBody(string? Token, string? Name, string? Password, bool Replace = false);
 public sealed record ConfirmBody(string? Password, string? Code);
+public sealed record DeleteAccountBody(string? Confirm);
 public sealed record ResetDataBody(string? Confirm);
 public sealed record NewPasswordBody(string? Password);
 public sealed record DisconnectBody(string? Provider);
@@ -225,6 +226,28 @@ public static class SignInEndpoints
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "user.reset", ctx.User.UserId().ToString());
                 return true;
             });
+            return Results.NoContent();
+        });
+
+        // The account itself. What stands in the way is said before anything happens.
+        api.MapGet("/to-pass-on", async (HttpContext ctx, Db db) => Results.Ok(await db.AsUserAsync(ctx.User.UserId(), (c, t) =>
+            Cmd(c, t, "select id, name from app.communities_to_pass_on()").RowsAsync())));
+        change.MapPost("/delete-account", async (DeleteAccountBody b, HttpContext ctx, Db db) =>
+        {
+            if (b.Confirm != "DELETE") return Results.BadRequest("Type DELETE to confirm");
+            var me = ctx.User.UserId();
+            try
+            {
+                await db.AsUserAsync(me, async (c, t) =>
+                {
+                    await Audit.WriteAsync(c, t, "user", me.ToString(), "user.delete", me.ToString());
+                    await using var cmd = new NpgsqlCommand("select app.delete_my_account()", c, t) { CommandTimeout = 120 };
+                    await cmd.ExecuteNonQueryAsync();
+                    return true;
+                });
+            }
+            catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("First pass on or delete the communities you own that have other members."); }
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });
 

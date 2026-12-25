@@ -99,4 +99,59 @@ public sealed class ResetDataTests
         Assert.Equal(0L, await LeftAsync());
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/me")).StatusCode);
     }
+
+    [Fact]
+    public async Task Deleting_the_account_takes_the_way_in_and_leaves_others_their_figures()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var f = await SignInFactory.StartAsync();
+        var (browser, ana, _) = await f.JoinAsync();
+        var bor = await Q.Scalar<Guid>(f.Super, null, "insert into app.users (email, display_name) values ('bor@example.com', 'Bor') returning id");
+        async Task<HttpResponseMessage> DeleteAsync(string word) => await browser.PostAsJsonAsync("/api/sign-in/delete-account", new { confirm = word });
+        Task<long> CountAsync(string from) => Q.Scalar<long>(f.Super, null, $"select count(*) from app.{from}");
+
+        var home = await Q.Scalar<Guid>(f.App, ana, "insert into app.communities (name) values ('Home') returning id");
+        await Q.Exec(f.App, ana, "insert into app.communities (name) values ('Alone')");
+        await Q.Exec(f.App, ana, $"insert into app.categories (owner_id, name) values ('{ana}', 'Food')");
+        await Q.Exec(f.App, ana, $"insert into app.user_preferences (user_id, language) values ('{ana}', 'sl')");
+        await Q.Exec(f.Super, null, $"""
+            insert into app.community_members (community_id, user_id, role) values ('{home}', '{bor}', 'member');
+            insert into app.accounts (id, name, type, currency, owner_id) values ('{bor}', 'Bor', 'cash', 'EUR', '{bor}');
+            insert into app.entries (account_id, created_by, kind, occurred_on, amount_minor) values ('{bor}', '{ana}', 'expense', current_date, 500);
+            insert into app.ocr_agents (owner_id, name, token_hash) values ('{ana}', 'PC', 'x');
+            """);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await DeleteAsync("yes")).StatusCode);
+        // Somebody else is in there: nothing happens until it is passed on.
+        Assert.Contains("Home", await browser.GetStringAsync("/api/sign-in/to-pass-on"));
+        Assert.Equal(HttpStatusCode.Conflict, (await DeleteAsync("DELETE")).StatusCode);
+        Assert.Equal(1L, await CountAsync("categories"));
+        await Q.Exec(f.Super, null, $"update app.community_members set role = case when user_id = '{bor}' then 'owner' else 'admin' end where community_id = '{home}'");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync("DELETE")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/me")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await SignInFactory.SignInAsync(f.Browser())).StatusCode);
+        foreach (var gone in new[] { "categories", "user_preferences", "ocr_agents", "local_accounts", $"sessions where user_id = '{ana}'", $"community_members where user_id = '{ana}'", "communities where name = 'Alone'", "users where email ilike '%ana%' or display_name ilike '%ana%'" })
+            Assert.Equal((gone, 0L), (gone, await CountAsync(gone)));
+        Assert.Equal(500L, await Q.Scalar<long>(f.App, bor, "select sum(amount_minor)::bigint from app.entries"));
+        Assert.Equal("Deleted user deleted", await Q.Scalar<string>(f.Super, null, $"select display_name || ' ' || status from app.users where id = '{ana}'"));
+        // The console neither lists nor revives it.
+        Assert.DoesNotContain((await f.Console().UsersAsync(1)).Rows, u => u.Id == ana);
+        // Somebody who invites the same address again gets a new, empty account.
+        var (again, id, _) = await f.JoinAsync();
+        Assert.NotEqual(ana, id);
+        Assert.Equal(HttpStatusCode.OK, (await again.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Nothing_is_left_of_somebody_who_entered_nothing_for_others()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync());
+        var ana = await api.UserAsync("ana");
+        await api.As(ana).PostJsonAsync("/api/accounts", new { name = "Everyday" });
+        await Q.Exec(api.Db.ConnectionString("ctrack_app"), ana, "select app.delete_my_account()");
+        Assert.Equal(0L, await Q.Scalar<long>(api.Db.ConnectionString("super"), null, $"select count(*) from app.users where id = '{ana}'"));
+    }
 }
