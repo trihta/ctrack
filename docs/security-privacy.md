@@ -2,7 +2,7 @@
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
 Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0013_community_ownership.sql, 0025_admin_operations.sql, 0029_security_fixes.sql, src/Ctrack.Core/Db.cs, src/Ctrack.DockerGate/
 Related: auth.md, admin.md, data-model.md
-Last updated: 2026-12-23
+Last updated: 2026-12-25
 
 ## Database roles
 
@@ -45,6 +45,7 @@ Last updated: 2026-12-23
 - Receipt scans (photos and OCR results): only the uploader, until applied. The worker, or the user's chosen local agent, can read the image and write the result; the admin has no access. With server OCR the image goes to the OCR provider; with a local agent it goes to that agent's computer (the owner's, possibly shared within a community).
 - Receipt agents: authenticated by a 256-bit token stored hashed; may only claim scans routed to them whose uploader they still serve (`app.agent_claim`), and submit results for scans they hold. Pairing codes are single-use, hashed, 15 minutes. Only the owner changes an agent's settings (RLS update policy). An agent's status and metrics are visible to the people it serves, so they carry counts and times only; error reasons are fixed phrases, never exception text that could quote a receipt. Photos and PDFs from other people are untrusted: size limits before decoding, and PDFs are opened in a separate process with limits for memory and time. See receipt-agent.md.
 - Builds (versions.md): each owner sees the build of their own programs. The console sees how many computers run which build, as sums over everyone (`app.agent_builds()`, 0032), never whose, and not a program's text that doesn't look like a version. The server says its own build only to people who are signed in and to paired programs, not on `/health`: which holes are open would be easier to guess.
+- Bank connections (bank-plugin.md): the keys are in a container of their own; opening one takes a file only that container has and a part only the database has (`bank_boxes`, own row; the worker reads it, the console has nothing). The console sees that a connection exists and how it is doing, not the bank.
 - Development sign-in (`/auth/dev`) exists only when `ASPNETCORE_ENVIRONMENT=Development` and `Auth:DevSignIn=true`; production runs neither.
 
 Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTests, ApiHttpTests) prove these against a real PostgreSQL.
@@ -65,7 +66,7 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 
 ## The Docker gate
 
-Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, four small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers three things: the state of this compose project's containers, their logs, and restarting `api`, `worker`, `backup`, `postgres` and `admin`. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
+Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, four small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers three things: the state of this compose project's containers, their logs, and restarting `api`, `worker`, `backup`, `postgres`, `admin` and `bank-plugin`. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
 
 - **It runs as root inside its container**, because the socket belongs to root and to a group whose number differs between servers; guessing it would break installs. It has no capabilities, can't gain any, and its file system is read-only. That limits accidents, not an attacker who takes over the gate itself: the socket is the power, whatever user holds it.
 - **There is no shared secret** between console and gate. It would have to sit in the console, so whoever took over the console would have it, and nobody else is on that network. It would only add a setting to every existing server.
@@ -88,7 +89,7 @@ Whoever can talk to Docker is root on the server. So the console can't: `docker-
 
 ## Networks
 
-The API and the worker face the internet, so they share no network with the admin console (`admindb`: the console and Postgres; `adminnet`: the console and Caddy; `gatenet`: the console and the Docker gate). Keep it so: a new service that faces the internet goes on `edge` and `backend` only.
+The API and the worker face the internet, so they share no network with the admin console (`admindb`: the console and Postgres; `adminnet`: the console and Caddy; `gatenet`: the console and the Docker gate). Keep it so: a new service that faces the internet goes on `edge` and `backend` only. The bank plugin is on neither: `banknet` (the API, the worker and it, no way out) and `bankout` (its own way out).
 
 ## The server's own tables
 

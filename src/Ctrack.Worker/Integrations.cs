@@ -14,7 +14,13 @@ public sealed record StagedTransaction(string ExternalId, DateOnly OccurredOn, l
 
 public sealed record IntegrationContext(Guid ConnectionId, Guid UserId, Guid AccountId, byte[]? Credentials, DateTimeOffset? LastSyncAt);
 
-public sealed record FetchResult(IReadOnlyList<StagedTransaction> Transactions, byte[]? UpdatedCredentials = null);
+/// <param name="Balance">What the bank has booked, if the provider knows it.</param>
+/// <param name="ValidUntil">When the person has to allow it again.</param>
+public sealed record FetchResult(IReadOnlyList<StagedTransaction> Transactions, byte[]? UpdatedCredentials = null, FetchedBalance? Balance = null, DateTimeOffset? ValidUntil = null);
+public sealed record FetchedBalance(long Minor, string Currency);
+
+/// <summary>Something the job can't repair by trying again at once: a bank that is busy, or an access that ended. The reason is a fixed word, for the person and the console.</summary>
+public sealed class ProviderException(string reason) : Exception(reason);
 
 /// <summary>
 /// One implementation per provider (a PSD2 bank aggregator, receipt OCR, CSV import...).
@@ -100,6 +106,13 @@ public sealed class IntegrationSyncJob(
         {
             result = await provider.FetchAsync(new IntegrationContext(connectionId, userId, accountId, credentials, lastSync), ct);
         }
+        catch (ProviderException ex)
+        {
+            // Not thrown on: the queue would try five times within an hour, and a bank answers about four times a day.
+            await WaitAsync(connectionId, ex.Message, ct);
+            log.LogInformation("Connection {Id}: {Reason}", connectionId, ex.Message);
+            return;
+        }
         catch (Exception ex)
         {
             await SetConnectionAsync(connectionId, "error", ex.Message, null, ct);
@@ -123,6 +136,7 @@ public sealed class IntegrationSyncJob(
         var posted = await PostStagedAsync(connectionId, userId, ct);
         await SetConnectionAsync(connectionId, "active", null,
             result.UpdatedCredentials is null ? null : protector.Protect(result.UpdatedCredentials), ct);
+        await SaveBalanceAsync(connectionId, userId, accountId, result, ct);
         log.LogInformation("Connection {Id}: {Fetched} fetched, {Posted} posted", connectionId, result.Transactions.Count, posted);
     }
 
@@ -170,7 +184,7 @@ public sealed class IntegrationSyncJob(
             foreach (var (id, _, _) in rows)
             {
                 await using var mark = new NpgsqlCommand("""
-                    update app.import_staging s set status = @s, entry_id = (select b.r_entry from app.bank_refs_known(array[s.account_id], array[s.external_id], 'infinity', '-infinity') b) where id = @id
+                    update app.import_staging s set status = @s, payload = null, entry_id = (select b.r_entry from app.bank_refs_known(array[s.account_id], array[s.external_id], 'infinity', '-infinity') b) where id = @id
                     """, conn, tx);
                 mark.Parameters.AddWithValue("s", status.GetValueOrDefault((int)(id % int.MaxValue), "error"));
                 mark.Parameters.AddWithValue("id", id);
@@ -180,6 +194,49 @@ public sealed class IntegrationSyncJob(
             await Audit.WriteAsync(conn, tx, "system", "worker", "integration.posted", connectionId.ToString(), new { posted }, ct);
             return posted;
         }, ct);
+
+    /// <summary>An access that ended waits for the person; anything else is tried again later, by itself.</summary>
+    private async Task WaitAsync(Guid id, string reason, CancellationToken ct)
+    {
+        await using var cmd = data.CreateCommand("""
+            update app.integration_connections set last_error = @e, status = case when @ended then 'expired' else 'active' end,
+              next_sync_at = case when @ended then null else now() + case when @e = 'busy' then interval '6 hours' when last_sync_at is null then interval '15 minutes' else interval '3 hours' end end
+            where id = @id
+            """);
+        cmd.Parameters.AddWithValue("e", reason);
+        cmd.Parameters.AddWithValue("ended", reason is "expired" or "gone" or "application");
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task SaveBalanceAsync(Guid id, Guid userId, Guid accountId, FetchResult result, CancellationToken ct)
+    {
+        if (result.Balance is null && result.ValidUntil is null) return;
+        await db.AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand("""
+                update app.integration_connections c set consent_expires_at = coalesce(@until, consent_expires_at),
+                  bank_balance_minor = case when a.currency = @currency then @minor else c.bank_balance_minor end, bank_balance_at = case when a.currency = @currency then now() else c.bank_balance_at end
+                from app.accounts a where c.id = @id and a.id = @account and c.account_id = a.id
+                """, conn, tx);
+            cmd.Parameters.Add(new NpgsqlParameter("until", NpgsqlDbType.TimestampTz) { Value = (object?)result.ValidUntil?.ToUniversalTime() ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("currency", NpgsqlDbType.Text) { Value = (object?)result.Balance?.Currency ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("minor", NpgsqlDbType.Bigint) { Value = (object?)result.Balance?.Minor ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.Parameters.AddWithValue("account", accountId);
+            await cmd.ExecuteNonQueryAsync(ct);
+            // Asked for when it was bound: once, after the first payments are in.
+            await using var match = new NpgsqlCommand("select match_balance and bank_balance_minor is not null and app.match_bank_balance(id) from app.integration_connections where id = @id", conn, tx);
+            match.Parameters.AddWithValue("id", id);
+            if (await match.ExecuteScalarAsync(ct) is true)
+            {
+                await using var done = new NpgsqlCommand("update app.integration_connections set match_balance = false where id = @id", conn, tx);
+                done.Parameters.AddWithValue("id", id);
+                await done.ExecuteNonQueryAsync(ct);
+            }
+            return true;
+        }, ct);
+    }
 
     /// <summary>As much as the database takes: a bank's long text must not stop the import.</summary>
     private static string? Cut(string? text, int most) => text is { } t && t.Length > most ? t[..most] : text;

@@ -2,7 +2,7 @@
 Summary: The worker runs a Postgres-backed job queue. Integrations are provider plugins that only fetch and normalise; staging, de-duplication and posting to the ledger are shared, and posting happens as the user under RLS.
 Code: src/Ctrack.Worker/Jobs.cs, src/Ctrack.Worker/Integrations.cs, src/Ctrack.Worker/BarcodeLookupJob.cs, src/Ctrack.Worker/ReceiptScanning.cs, db/migrations/0003_ops.sql
 Related: data-model.md, import-export.md, security-privacy.md
-Last updated: 2026-12-23
+Last updated: 2026-12-25
 
 ## Job queue
 
@@ -21,10 +21,7 @@ Last updated: 2026-12-23
 
 ## Adding a provider
 
-Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.cs`, and add a way for users to create the connection (consent flow in the API). Planned providers:
-
-- **Bank sync (PSD2):** via an open-banking aggregator; check which ones accept new sign-ups when building it. Consent expires (usually 90–180 days) → status `expired`, user is asked to renew.
-- **Exchange rates:** daily ECB reference rates for multi-currency totals.
+Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.cs`, and add a way for users to create the connection (consent flow in the API). What the job can't repair by trying again at once is a `ProviderException`: the connection waits, the queue doesn't retry. Banks: `BankPluginProvider`, through a container of its own (bank-plugin.md).
 
 ## Barcode lookup (job `barcode.lookup`)
 

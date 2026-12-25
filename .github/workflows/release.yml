@@ -75,6 +75,8 @@ jobs:
             image: ctrack-admin
           - project: Ctrack.DockerGate
             image: ctrack-docker-gate
+          - project: Ctrack.BankPlugin
+            image: ctrack-bank-plugin
           - project: Ctrack.Worker
             image: ctrack-worker
           - project: Ctrack.Migrator

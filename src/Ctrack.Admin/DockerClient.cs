@@ -29,6 +29,7 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
         ("backup", "Backup", "Makes the encrypted copies of the server."),
         ("admin", "Admin console", "This console."),
         ("caddy", "Web server", "The way in from outside, with the certificate."),
+        ("bank-plugin", "Bank plugin", "Holds the keys to people's banks and reads their accounts."),
         ("docker-gate", "Docker gate", "Lets this console see and restart the others."),
         ("migrator", "Database update", "Runs once when a new version starts, then stops."),
     ];

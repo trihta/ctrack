@@ -1,3 +1,4 @@
+import { BankLine } from "../bank";
 import { Attached } from "../documents";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -52,6 +53,7 @@ export function Accounts() {
                   </div>
                   {a.communityId && <span className="muted">{tx("Belongs to: {0}", home(a))}</span>}
                   {a.type === "loan" && <LoanCard account={a} replaced={replaced?.id === a.id ? replaced.names : []} onOpen={(kind) => setOpen({ kind, id: a.id })} />}
+                  {a.bank && <BankLine account={a} />}
                   <Attached kind="account" id={a.id} community={a.communityId} />
                   {a.role === "owner" && a.type === "loan" && a.openingMinor > 0 && <Owed account={a} />}
                   {(a.role === "owner" || a.role === "manager") && (

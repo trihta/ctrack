@@ -61,13 +61,14 @@ services:
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
       Files__Path: /data/files
       Files__Key: ${CTRACK_FILES_KEY:-}
+      Bank__Plugin: http://bank-plugin:8080
     volumes:
       - apikeys:/data/keys
       - backups:/data/backups:ro
       - files:/data/files
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge]
+    networks: [backend, edge, banknet]
 
   worker:
     image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-worker:${CTRACK_VERSION:-latest}
@@ -79,9 +80,29 @@ services:
       Receipts__Azure__Key: ${RECEIPTS_AZURE_KEY:-}
       Receipts__KeepAppliedPhotosDays: ${RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS:-30}
       Receipts__KeepUnappliedScansDays: ${RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS:-90}
+      Bank__Plugin: http://bank-plugin:8080
     depends_on:
       migrator: { condition: service_completed_successfully }
-    networks: [backend, edge]
+    networks: [backend, edge, banknet]
+
+  # Holds people's keys to their banks, sealed, and reads their accounts (docs/bank-plugin.md). It can't reach the database or the console, only
+  # the API and the worker can reach it, and it has no password of this server: its key is a file that no other container gets. Nothing of it is
+  # in a backup. Without swap, so that no key is written to the disk that way. To do without it, delete this service: everything else works.
+  bank-plugin:
+    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-bank-plugin:${CTRACK_VERSION:-latest}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment:
+      DOTNET_EnableDiagnostics: "0"   # no debugging socket and no memory dumps
+    secrets: [bank_key]
+    volumes:
+      - bankkeys:/data/bank
+    networks: [banknet, bankout]
 
   # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
   # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
@@ -186,6 +207,13 @@ networks:
   adminnet: {}
   gatenet:
     internal: true   # only the admin console and the Docker gate
+  banknet:
+    internal: true   # the API, the worker and the bank plugin
+  bankout: {}        # the bank plugin's way to the internet, shared with nobody
+
+secrets:
+  bank_key:
+    file: ./secrets/bank.key   # made by ensure-settings.sh
 
 volumes:
   pgdata: {}
@@ -193,5 +221,6 @@ volumes:
   adminkeys: {}
   backups: {}
   files: {}
+  bankkeys: {}
   caddy_data: {}
   caddy_config: {}

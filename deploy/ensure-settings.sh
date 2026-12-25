@@ -72,6 +72,15 @@ if ! has CTRACK_PASSWORD_KEY; then
   echo "A key for passwords was made and put into .env."
 fi
 
+# The bank plugin's key: a file and not a line in .env, so that only its container gets it and no "docker inspect" shows it. The folder is closed;
+# the file itself has to be readable for the container's user. Without the old one people connect their bank again, nothing else is lost.
+mkdir -p secrets; chmod 700 secrets
+if [ ! -s secrets/bank.key ]; then
+  made=$(openssl rand -base64 32); printf '%s\n' "$made" > secrets/bank.key.new
+  chmod 644 secrets/bank.key.new; mv secrets/bank.key.new secrets/bank.key
+  echo "A key for the bank plugin was made: $PWD/secrets/bank.key"
+fi
+
 # A line that mentions backup.sh stays as it is, also one that was switched off with #.
 if has BACKUP_AGE_RECIPIENT && has BACKUP_RCLONE_REMOTE; then
   jobs=$(crontab -l 2>/dev/null || true)

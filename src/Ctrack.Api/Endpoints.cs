@@ -9,9 +9,10 @@ namespace Ctrack.Api;
 public sealed record MeDto(Guid Id, string Name, string Email);
 /// <param name="BalanceMinor">Today.</param>
 /// <param name="LaterMinor">With the entries dated ahead; null when there are none.</param>
+/// <param name="Bank">Its payments come from a bank: "mine" through one's own connection, "other" through somebody else's; null: entered by hand.</param>
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
     string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole, long OpeningMinor,
-    long? LaterMinor);
+    long? LaterMinor, string? Bank);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
 public sealed record OpeningBody(long OpeningMinor);
@@ -35,6 +36,7 @@ public static class Endpoints
         app.MapInventoryEndpoints();
         app.MapPlannedEndpoints();
         app.MapCalendarEndpoints();
+        app.MapBankEndpoints();
         app.MapReceiptScanEndpoints();
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
@@ -75,7 +77,8 @@ public static class Endpoints
                 select a.id, a.name, a.kind, a.type, a.currency, a.parent_id, app.member_role(a.id), a.default_visibility,
                        a.opening_minor + b.today,
                        a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role, a.opening_minor,
-                       case when b.ahead then a.opening_minor + b.every end
+                       case when b.ahead then a.opening_minor + b.every end,
+                       (select case when k.r_mine then 'mine' else 'other' end from app.bank_bound() k where k.r_account = a.id)
                 from app.accounts a cross join lateral (
                     select coalesce(sum(x.minor) filter (where x.occurred_on <= current_date), 0) as today, coalesce(sum(x.minor), 0) as every,
                            coalesce(bool_or(x.occurred_on > current_date), false) as ahead
@@ -90,7 +93,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14)));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetString(15)));
             return Results.Ok(list);
         })));
 

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Bank connection (Settings > Bank connection), a plugin: reads your bank accounts through Enable Banking twice a day and enters what is booked. Each real account is bound to one here, the bank's balance stands beside it, and what you entered yourself is recognised. The key is made in a closed container and never leaves it.
 - Calendar (Overview > Calendar): planned costs and instalments, documents that end or need notice, warranties, best-before dates and projects, by month. "Show on my phone" gives an address that Google Calendar, an iPhone or Outlook reads by itself; what it shows is chosen, amounts only when wanted.
 - Profile > Delete my account: deletes what you own and your sign-in. Communities with other people in them are passed on or deleted first.
 - The app speaks Slovenian. The admin sets the language for everyone (System defaults), also as the only one; otherwise each person chooses under Settings > Default settings. Until then it stays English.

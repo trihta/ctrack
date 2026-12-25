@@ -83,6 +83,7 @@ export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
   role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
   /** balanceMinor is today's; this one is with the entries dated ahead, null when there are none. */ laterMinor: number | null;
+  /** Its payments come from a bank, through one's own connection or somebody else's. */ bank: "mine" | "other" | null;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {

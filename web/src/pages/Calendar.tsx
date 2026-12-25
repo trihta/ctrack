@@ -8,20 +8,20 @@ import { PageHead, PanelCard, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
 import { language, t, tx } from "../t";
 
-type Kind = "planned" | "loan" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end";
+type Kind = "planned" | "loan" | "bank" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end";
 interface Day { kind: Kind; id: string; on: string; title: string; minor: number | null; currency: string | null; communityId: string | null; mine: boolean }
 type Group = "payments" | "documents" | "warranties" | "food" | "projects";
 
 const groups: [Group, string, Kind[]][] = [
-  ["payments", t("Payments"), ["planned", "loan"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
+  ["payments", t("Payments"), ["planned", "loan", "bank"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
   ["food", t("Food"), ["food"]], ["projects", t("Projects"), ["project-start", "project-end"]],
 ];
 const groupOf = (kind: Kind) => groups.find(([, , kinds]) => kinds.includes(kind))![0];
 /** What a date means, where the name alone doesn't say it. */
 const means: Record<Kind, string> = {
-  planned: "", loan: t("instalment"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"),
+  planned: "", loan: t("instalment"), bank: t("bank connection ends"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"),
 };
-const linkOf = (d: Day) => d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
+const linkOf = (d: Day) => d.kind === "bank" ? "/settings/bank" : d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
   : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : `/projects/${d.id}`;
 
 /** Monday first. */

@@ -20,7 +20,7 @@ public enum RestartResult { Done, Started, NotAllowed, NotFound }
 public sealed partial class DockerApi : IDisposable
 {
     /// <summary>Not caddy (it is the way in), not the gate itself, not the migrator (it runs once, before the others).</summary>
-    public static readonly IReadOnlySet<string> Restartable = new HashSet<string>(StringComparer.Ordinal) { "api", "worker", "backup", "postgres", "admin" };
+    public static readonly IReadOnlySet<string> Restartable = new HashSet<string>(StringComparer.Ordinal) { "api", "worker", "backup", "postgres", "admin", "bank-plugin" };
 
     private const int MaxLines = 5000;                      // looked through per service
     private const long MaxBytes = 32L << 20;                // read per service

@@ -2,7 +2,7 @@
 Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
 Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
 Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
-Last updated: 2026-12-23
+Last updated: 2026-12-25
 
 ## The stack on the server
 
@@ -17,13 +17,14 @@ Last updated: 2026-12-23
 | worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
 | admin | `ctrack-admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
 | docker-gate | `ctrack-docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
+| bank-plugin | `ctrack-bank-plugin` | banknet (internal), bankout | nothing; holds the keys to people's banks (bank-plugin.md). Its key is `secrets/bank.key`, made by `ensure-settings.sh` |
 | caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
 Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
 
-All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user (except `docker-gate`, see security-privacy.md), and listen on 8080 inside the container.
+All six .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user (except `docker-gate`, see security-privacy.md), and listen on 8080 inside the container.
 
 ## Workflows
 

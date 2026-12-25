@@ -19,14 +19,14 @@ public static class CalendarEndpoints
     /// <summary>What can be chosen for the feed, and the kinds of dates behind it (app.calendar).</summary>
     private static readonly Dictionary<string, string[]> Kinds = new()
     {
-        ["payments"] = ["planned", "loan"], ["documents"] = ["document", "notice"], ["warranties"] = ["warranty"], ["food"] = ["food"], ["projects"] = ["project-start", "project-end"],
+        ["payments"] = ["planned", "loan", "bank"], ["documents"] = ["document", "notice"], ["warranties"] = ["warranty"], ["food"] = ["food"], ["projects"] = ["project-start", "project-end"],
     };
 
     /// <summary>The words in front of a name. The feed is made here, so these few texts are not among the app's own.</summary>
     private static readonly Dictionary<string, (string En, string Sl)> Words = new()
     {
         ["planned"] = ("Due", "Zapade"), ["loan"] = ("Instalment", "Obrok"), ["document"] = ("Ends", "Poteče"), ["notice"] = ("Last day to give notice", "Zadnji dan za odpoved"),
-        ["warranty"] = ("Warranty ends", "Garancija poteče"), ["food"] = ("Best before", "Uporabno do"), ["project-start"] = ("Starts", "Začetek"), ["project-end"] = ("Finished by", "Zaključek do"),
+        ["warranty"] = ("Warranty ends", "Garancija poteče"), ["bank"] = ("Bank connection ends", "Povezava z banko poteče"), ["food"] = ("Best before", "Uporabno do"), ["project-start"] = ("Starts", "Začetek"), ["project-end"] = ("Finished by", "Zaključek do"),
     };
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>

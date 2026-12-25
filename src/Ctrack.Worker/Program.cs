@@ -31,8 +31,13 @@ builder.Services.AddSingleton(_ =>
     return http;
 });
 
-// Integration providers (bank sync, receipt OCR, ...). None are registered yet.
-// builder.Services.AddSingleton<IIntegrationProvider, SomeBankProvider>();
+// Banks, through the plugin that holds the keys (docs/bank-plugin.md). Without its address there is nothing to read.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Bank:Plugin"]))
+{
+    builder.Services.AddSingleton(BankPlugin.At(builder.Configuration["Bank:Plugin"]));
+    builder.Services.AddSingleton<IIntegrationProvider, BankPluginProvider>();
+    builder.Services.AddHostedService<BankSchedule>();
+}
 
 builder.Services.AddHostedService<JobRunner>();
 builder.Services.AddSingleton<ReceiptRetention>();

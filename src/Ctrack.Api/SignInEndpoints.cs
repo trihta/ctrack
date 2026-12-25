@@ -216,30 +216,35 @@ public static class SignInEndpoints
             await r.ReadAsync();
             return Enumerable.Range(0, r.FieldCount).ToDictionary(r.GetName, r.GetInt64);
         })));
-        change.MapPost("/reset-data", async (ResetDataBody b, HttpContext ctx, Db db) =>
+        change.MapPost("/reset-data", async (ResetDataBody b, HttpContext ctx, Db db, BankPlugin bank) =>
         {
             if (b.Confirm != "RESET") return Results.BadRequest("Type RESET to confirm");
+            BankBox? box = null;
             await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
             {
+                box = await BankEndpoints.TakeBoxAsync(c, t);
                 await using var cmd = new NpgsqlCommand("select app.reset_my_data()", c, t) { CommandTimeout = 120 };
                 await cmd.ExecuteNonQueryAsync();
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "user.reset", ctx.User.UserId().ToString());
                 return true;
             });
+            await BankEndpoints.DestroyAsync(bank, box);
             return Results.NoContent();
         });
 
         // The account itself. What stands in the way is said before anything happens.
         api.MapGet("/to-pass-on", async (HttpContext ctx, Db db) => Results.Ok(await db.AsUserAsync(ctx.User.UserId(), (c, t) =>
             Cmd(c, t, "select id, name from app.communities_to_pass_on()").RowsAsync())));
-        change.MapPost("/delete-account", async (DeleteAccountBody b, HttpContext ctx, Db db) =>
+        change.MapPost("/delete-account", async (DeleteAccountBody b, HttpContext ctx, Db db, BankPlugin bank) =>
         {
             if (b.Confirm != "DELETE") return Results.BadRequest("Type DELETE to confirm");
             var me = ctx.User.UserId();
+            BankBox? box = null;
             try
             {
                 await db.AsUserAsync(me, async (c, t) =>
                 {
+                    box = await BankEndpoints.TakeBoxAsync(c, t);
                     await Audit.WriteAsync(c, t, "user", me.ToString(), "user.delete", me.ToString());
                     await using var cmd = new NpgsqlCommand("select app.delete_my_account()", c, t) { CommandTimeout = 120 };
                     await cmd.ExecuteNonQueryAsync();
@@ -247,6 +252,7 @@ public static class SignInEndpoints
                 });
             }
             catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("First pass on or delete the communities you own that have other members."); }
+            await BankEndpoints.DestroyAsync(bank, box);
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });

@@ -7,6 +7,7 @@ import { follow } from "./languages";
 import { Accounts } from "./pages/Accounts";
 import { Agents } from "./pages/Agents";
 import { Backups } from "./pages/Backups";
+import { BankConnection } from "./pages/BankConnection";
 import { Calendar } from "./pages/Calendar";
 import { Communities } from "./pages/Communities";
 import { CommunityPage } from "./pages/CommunityPage";
@@ -112,6 +113,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/settings/defaults" element={<Defaults />} />
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />
+        <Route path="/settings/bank" element={<BankConnection />} />
         <Route path="/settings/ui" element={<Customize />} />
         <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />
