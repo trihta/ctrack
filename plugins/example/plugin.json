@@ -1,0 +1,13 @@
+{
+  "contract": 1,
+  "id": "example",
+  "name": { "en": "Example", "sl": "Primer" },
+  "about": {
+    "en": "Does nothing useful. It shows how a plugin is installed, switched on and removed, and is the pattern for new ones.",
+    "sl": "Ne počne nič uporabnega. Pokaže, kako se vtičnik namesti, vklopi in odstrani, ter je vzorec za nove."
+  },
+  "runsOn": ["server"],
+  "may": ["add:dates"],
+  "hosts": [],
+  "toTry": true
+}

@@ -284,6 +284,63 @@ public partial class AdminHttpTests
     }
 
     [Fact]
+    public async Task Plugins_are_installed_switched_off_and_uninstalled()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        FakeDocker.Container plugin = new(FakeDocker.Id('a'), "plugin-example", Status: "created");
+        await using var docker = await FakeDocker.StartAsync(plugin, new FakeDocker.Container(FakeDocker.Id('b'), "api"));
+        await using var gate = new GateFactory(docker);
+        var (factory, client) = await StartAsync(() => gate.Server.CreateHandler());
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+        var super = factory.Db.ConnectionString("super");
+        Task<string?> StateAsync() => Q.Scalar<string?>(super, null, "select max(state) from app.plugins where id = 'example'");
+        string Container() => docker.Containers.Single(c => c.Service == "plugin-example").Status;
+        async Task DoAsync(string handler, string says, string? data = null)
+        {
+            var form = new Dictionary<string, string> { ["id"] = "example" };
+            if (data is not null) form["data"] = data;
+            var answer = await PostFormAsync(client, $"/Plugins?handler={handler}", form);
+            Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+            Assert.Contains(says, await PageAsync(client, answer.Headers.Location!.OriginalString));
+        }
+
+        // Looking and asking change nothing; the question says what it may do.
+        Assert.Contains("not installed", await PageAsync(client, "/Plugins"));
+        var ask = await PageAsync(client, "/Plugins?ask=install&id=example");
+        foreach (var part in new[] { "Install Example?", "Show dates in your calendar", "It has no way to the internet" }) Assert.Contains(part, ask);
+        Assert.DoesNotContain("Uninstall Example?", await PageAsync(client, "/Plugins?ask=uninstall&id=example"));
+        foreach (var id in new[] { "postgres", "api", "../api", "" }) Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, "/Plugins?handler=On", new() { ["id"] = id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostFormAsync(client, "/Plugins?handler=Uninstall", new() { ["id"] = "example", ["data"] = "delete" })).StatusCode);
+        Assert.False(docker.Asked("POST"));
+        Assert.Null(await StateAsync());
+
+        await DoAsync("On", "Example is installed");
+        Assert.Equal(("on", "running"), (await StateAsync(), Container()));
+        await DoAsync("Off", "Example is switched off");
+        Assert.Equal(("off", "exited"), (await StateAsync(), Container()));
+        await DoAsync("On", "Example is switched on again");
+
+        // Somebody uses it. Kept, their setting is there after installing it again; deleted, it isn't.
+        var ana = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'ana', true)");
+        await Q.Exec(factory.Db.ConnectionString("ctrack_app"), ana, "insert into app.plugin_people (plugin) values ('example')");
+        Assert.Contains("One person uses it", await PageAsync(client, "/Plugins?ask=uninstall&id=example"));
+        await DoAsync("Uninstall", "Example was uninstalled", "keep");
+        Assert.Equal(("removed", "exited"), (await StateAsync(), Container()));
+        Assert.Equal(1L, await Q.Scalar<long>(super, null, "select count(*) from app.plugin_people"));
+        await DoAsync("On", "Example is installed");
+        await DoAsync("Uninstall", "Example was uninstalled", "delete");
+        Assert.Equal(0L, await Q.Scalar<long>(super, null, "select (select count(*) from app.plugins) + (select count(*) from app.plugin_people)"));
+        foreach (var action in new[] { "plugin.install", "plugin.switch_off", "plugin.switch_on", "plugin.uninstall", "plugin.delete" }) Assert.True(await AuditedAsync(factory, action, "example") >= 1, action);
+
+        // Its container isn't there: said, and nothing is offered to people.
+        docker.Containers.RemoveAll(c => c.Service == "plugin-example");
+        Assert.Contains("on this server yet", await PageAsync(client, "/Plugins"));
+        Assert.Contains("comes with a release", await (await PostFormAsync(client, "/Plugins?handler=On", new() { ["id"] = "example" })).Content.ReadAsStringAsync());
+        Assert.Null(await StateAsync());
+    }
+
+    [Fact]
     public async Task Database_page_shows_technical_tables_and_no_contents()
     {
         if (TestDatabase.SuperConnectionString is null) return;

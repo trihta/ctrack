@@ -65,7 +65,7 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 
 ## The Docker gate
 
-Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, four small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers three things: the state of this compose project's containers, their logs, and restarting `api`, `worker`, `backup`, `postgres` and `admin`. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
+Whoever can talk to Docker is root on the server. So the console can't: `docker-gate` (`src/Ctrack.DockerGate`, four small files without any package) is the only container with Docker's socket, on a network of its own (`gatenet`, no way out) that only the console shares, with no published port. It offers four things: the state of this compose project's containers, their logs, restarting `api`, `worker`, `backup`, `postgres` and `admin`, and starting and stopping the containers called `plugin-…` that the stack file has made (plugins.md); it can't make one. Callers name a service; the container's id comes from Docker's own list, checked for the project's label, so nothing sent by a caller becomes part of an address. Environment variables, mounts and the rest of a container's settings are never given out, because they hold every password. One-off containers (`docker compose run`) are left out: creating an admin prints the authenticator's secret in one.
 
 - **It runs as root inside its container**, because the socket belongs to root and to a group whose number differs between servers; guessing it would break installs. It has no capabilities, can't gain any, and its file system is read-only. That limits accidents, not an attacker who takes over the gate itself: the socket is the power, whatever user holds it.
 - **There is no shared secret** between console and gate. It would have to sit in the console, so whoever took over the console would have it, and nobody else is on that network. It would only add a setting to every existing server.
@@ -89,6 +89,8 @@ Whoever can talk to Docker is root on the server. So the console can't: `docker-
 ## Networks
 
 The API and the worker face the internet, so they share no network with the admin console (`admindb`: the console and Postgres; `adminnet`: the console and Caddy; `gatenet`: the console and the Docker gate). Keep it so: a new service that faces the internet goes on `edge` and `backend` only.
+
+Each plugin has a network of its own with the API and the worker (`plug-<id>`, no way out), and another one out only when its description names whom it talks to. `deploy/plugins.test.sh` proves it.
 
 ## The server's own tables
 

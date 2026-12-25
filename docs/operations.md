@@ -50,6 +50,7 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 
 - Merge to `main`, then GitHub › Actions › **release** › Run workflow, and approve `production`. The workflow builds images tagged with the commit SHA, builds the web app, copies stack files and the web app to `/opt/ctrack`, sets `CTRACK_VERSION=<sha>` in `.env`, pulls and restarts. The migrator runs first; the API, worker and admin start only if it succeeds. See deployment.md for the details.
 - Downtime: a few seconds while containers restart. Open browser tabs keep working (the web app is unpacked in place).
+- Plugins are in the profile `plugins`: `bash start-stack.sh` starts the version in `.env` with them; `docker compose up -d` alone leaves them as they are.
 - Configuration-only change (`.env`): `docker compose up -d` recreates only the services whose settings changed.
 - Base images (`postgres:17`, `caddy:2`): `docker compose pull postgres caddy && docker compose up -d postgres caddy`. Minor Postgres updates are safe this way; **a major version (17 → 18) needs a dump and restore**, see below.
 

@@ -200,6 +200,26 @@ public sealed partial class AdminData(NpgsqlDataSource data)
             cmd.Parameters.AddWithValue("a", acceptedWithoutBackup);
         }, adminName, acceptedWithoutBackup ? "files.settings_without_backup" : "files.settings", null);
 
+    /// <summary>What is installed, and how many people use it (never who).</summary>
+    public async Task<Dictionary<string, (string State, long People)>> PluginsAsync()
+    {
+        await using var cmd = data.CreateCommand("select p.id, p.state, coalesce(u.r_people, 0) from app.plugins p left join app.plugin_use() u on u.r_plugin = p.id");
+        await using var r = await cmd.ExecuteReaderAsync();
+        var found = new Dictionary<string, (string, long)>();
+        while (await r.ReadAsync()) found[r.GetString(0)] = (r.GetString(1), r.GetInt64(2));
+        return found;
+    }
+
+    public Task SetPluginAsync(string id, string state, string action, string adminName) => ChangeAsync(
+        "insert into app.plugins (id, state) values (@id, @s) on conflict (id) do update set state = excluded.state, changed_at = now()", cmd =>
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            cmd.Parameters.AddWithValue("s", state);
+        }, adminName, action, id);
+
+    /// <summary>With everything that belongs to it, for everybody. Also what opens a plugin's own storage, which is noise from then on.</summary>
+    public Task DeletePluginAsync(string id, string adminName) => ChangeAsync("delete from app.plugins where id = @id", cmd => cmd.Parameters.AddWithValue("id", id), adminName, "plugin.delete", id);
+
     public Task AddBackupPairingAsync(byte[] codeHash, string? name, string adminName) => ChangeAsync(
         "insert into app.backup_agent_pairings (code_hash, user_id, system, name) values (@h, null, true, @n)", cmd =>
         {

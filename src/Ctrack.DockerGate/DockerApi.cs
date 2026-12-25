@@ -150,6 +150,24 @@ public sealed partial class DockerApi : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    /// <summary>
+    /// Starts or stops a plugin's container, which the stack file has made. The gate can't make one: that would be the right to everything on
+    /// the server. Only services called plugin-… count, so nothing else of cTrack can be stopped this way.
+    /// </summary>
+    public async Task<RestartResult> SwitchPluginAsync(string id, bool on)
+    {
+        if (!PluginId().IsMatch(id)) return RestartResult.NotAllowed;
+        using var time = new CancellationTokenSource(TimeSpan.FromSeconds(StopSeconds + 25));
+        if ((await ContainersAsync(time.Token)).Find(c => c.Service == "plugin-" + id) is not { } container) return RestartResult.NotFound;
+        _log.LogWarning("{What} {Service}", on ? "Starting" : "Stopping", container.Service);
+        using var response = await _http.PostAsync($"/containers/{container.Id}/{(on ? "start" : $"stop?t={StopSeconds}")}", null, time.Token);
+        if (response.StatusCode != System.Net.HttpStatusCode.NotModified) response.EnsureSuccessStatusCode(); // 304: it is so already
+        return RestartResult.Done;
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9]{1,29}$")]
+    private static partial Regex PluginId();
+
     private static CancellationTokenSource Limit(CancellationToken ct)
     {
         var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
