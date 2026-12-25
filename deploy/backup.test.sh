@@ -8,7 +8,7 @@ fail() { echo "FAILED: $1" >&2; exit 1; }
 mkdir bin stack; cp "$here/backup.sh" stack/
 cat > bin/docker <<'X'
 #!/usr/bin/env bash
-case "$*" in *pg_dump*) echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
+case "$*" in *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
 X
 printf '#!/usr/bin/env bash\necho "for $2"; cat\n' > bin/age
 printf '#!/usr/bin/env bash\necho "$*" >> "$LOG"; [ -z "${OFFSITE_FAILS:-}" ]\n' > bin/rclone
@@ -34,6 +34,7 @@ backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 [ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = abc+/= ] || fail "the documents' key"
 [ "$(tail -n 2 "$BACKUP_DIR"/signin-*.keys.age)" = "$(grep -E '^CTRACK_(SIGNIN|PASSWORD)_KEY=' stack/.env)" ] || fail "the keys for signing in"
 [ "$(head -qn 1 "$BACKUP_DIR"/* | sort -u)" = "for age1test" ] || fail "the wrong key"
+[ "$(grep -c -- "--exclude-table-data=app.plugin_questions ctrack" "$LOG.dumps")" = 2 ] || fail "questions to plugins are in the backup"
 grep -F ' offsite:bucket/ctrack --include' "$LOG" > /dev/null || fail "the wrong place"
 if backup DUMP_DIES=1; then fail "a dump that broke off counted"; fi
 [ -z "$(find "$BACKUP_DIR" -name '*.age')" ] || fail "a broken dump has a backup's name"

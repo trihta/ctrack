@@ -30,7 +30,7 @@ public sealed class FakeEnableBanking : HttpMessageHandler
     public int Session;
     public string Balance = "1000.00";
     /// <summary>The kinds of balance it gives; the booked one is <see cref="Balance"/>, the others are 1.00.</summary>
-    public string[] Balances = ["ITAV", "CLBD"];
+    public string[] Balances = ["ITAV", "ITBD"];
     public string? BalanceOn;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -273,7 +273,7 @@ public sealed class BankPluginTests
         Assert.Equal(read.Lines!.Select(l => $"{l.Id} {l.Minor}").Order(), (await host.ReadAsync(at)).Lines!.Select(l => $"{l.Id} {l.Minor}").Order());
         host.Bank.Lines.Reverse();
         // A balance is only what is booked, with its day.
-        host.Bank.BalanceOn = "2026-12-03";
+        (host.Bank.Balances, host.Bank.BalanceOn) = (["CLBD", "ITAV"], "2026-12-03");
         Assert.Equal(new DateOnly(2026, 12, 3), (await host.ReadAsync(at)).Balance!.On);
         host.Bank.Balances = ["ITAV", "XPCD", "CLAV"];
         Assert.Null((await host.ReadAsync(at)).Balance);
@@ -386,10 +386,10 @@ public sealed class BankPluginTests
         await using var b = await Bound.StartAsync();
         var groceries = await b.TypeAsync(0, 2_500, "Supermarket");
         var tyres = await b.TypeAsync(-4, 10_000, "Tyres");
-        await b.TypeAsync(1, 700, "Bakery Rožič");
+        await b.TypeAsync(1, 700, "Rožič");
         b.Books("p", 0, "25.00", "Petrol station");       // somebody else, the same amount and day
         b.Books("t", 0, "100.00", "Tyres");               // booked four days later
-        b.Books("r", 1, "7.00", "BAKERY 0042 LJUBLJANA"); // plainly the same
+        b.Books("r", 1, "7.00", "PEKARNA ROZIC 0042 LJUBLJANA"); // plainly the same
         b.Books("x", 2, "30.00", "Shop abroad", currency: "USD");
         await b.ReadAsync();
         Assert.Equal(2_500 + 10_000 + 700, await b.SpentAsync()); // nothing twice, nothing guessed
@@ -422,6 +422,33 @@ public sealed class BankPluginTests
         Assert.Equal("transfer", await Q.Scalar<string>(b.Super, null, $"select kind from app.entries where id = '{half}'"));
     }
 
+    /// <summary>Amount and day alone don't say that it is the same: with nobody looking, half of what was spent would be missing.</summary>
+    [Fact]
+    public async Task Without_a_name_that_says_so_nothing_is_taken_for_the_same()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        await b.TypeAsync(0, 5_000, null);              // money from a machine
+        await b.TypeAsync(1, 300, "Ok");
+        await b.TypeAsync(2, 900, "Kmetija Novak");
+        await b.TypeAsync(3, 800, "Lipa");
+        b.Books("card", 0, "50.00", "Shoe shop");
+        b.Books("short", 1, "3.00", "Cafe");
+        b.Books("first", 2, "9.00", "Kmetija Kos");
+        b.Books("lipa", 3, "8.00", "LIPA 12 LJUBLJANA"); // this one does
+        b.Books("none", 4, "4.00", null);                // nothing like it is there
+        await b.ReadAsync();
+        await b.ReadAsync();
+        var waiting = await b.WaitingAsync();
+        Assert.Equal(["Cafe", "Kmetija Kos", "Shoe shop"], waiting.Select(w => w.GetProperty("payee").GetString()!).Order());
+        Assert.Equal(5_000 + 300 + 900 + 800 + 400, await b.SpentAsync());
+        foreach (var line in waiting) Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(line, new { action = "new" }));
+        await b.ReadAsync();
+        Assert.Empty(await b.WaitingAsync());
+        Assert.Equal(2 * (5_000 + 300 + 900) + 800 + 400, await b.SpentAsync());
+        Assert.Equal(5L, await Q.Scalar<long>(b.Super, null, "select count(distinct entry_id) from app.bank_refs"));
+    }
+
     [Fact]
     public async Task The_opening_balance_follows_only_what_is_booked_up_to_its_day_and_never_while_something_waits()
     {
@@ -430,6 +457,12 @@ public sealed class BankPluginTests
         // Only an available amount, which has a card payment in it that isn't booked yet: nothing is moved.
         b.Bank.Balances = ["ITAV"];
         b.Books("a", 0, "10.00", "Shop");
+        await b.ReadAsync();
+        Assert.Equal(49_000, await b.BalanceAsync());
+        Assert.Equal(JsonValueKind.Null, (await b.StateAsync()).GetProperty("balanceMinor").ValueKind);
+
+        // A closing balance that doesn't say of which day: it could be yesterday's, so nothing is moved either.
+        (b.Bank.Balances, b.Bank.BalanceOn, b.Bank.Balance) = (["CLBD"], null, "300.00");
         await b.ReadAsync();
         Assert.Equal(49_000, await b.BalanceAsync());
         Assert.Equal(JsonValueKind.Null, (await b.StateAsync()).GetProperty("balanceMinor").ValueKind);

@@ -80,7 +80,7 @@ for plugin in bank; do
   file=secrets/plugin-$plugin.key
   if [ ! -s "$file" ]; then
     # What the plugin stores opens only with the old key. A new one would make it useless without a word, so that is a decision.
-    if docker volume ls --format '{{.Name}}' 2> /dev/null | grep -qx "ctrack_plugin-$plugin"; then
+    if grep -qx "ctrack_plugin-$plugin" <<< "$volumes"; then
       echo "The key of the plugin $plugin is missing: $PWD/$file. Restore it. If it is lost, delete what it protected, and people set the plugin up again:" >&2
       echo "  docker compose --profile plugins rm -sf plugin-$plugin && docker volume rm ctrack_plugin-$plugin" >&2
       exit 1
