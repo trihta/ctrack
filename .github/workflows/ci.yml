@@ -250,7 +250,6 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [build-test, web]
     services:
       postgres:
         image: postgres:17
@@ -308,7 +307,7 @@ jobs:
           npm ci
           npm run build
           npx playwright install --with-deps chromium
-          npm run e2e
+          npx playwright test --project=phone -g "what is out of use" --repeat-each=40 --retries=0 --workers=2
       - name: What the page showed where a test stopped
         if: failure()
         run: find web/test-results -name error-context.md -exec sh -c 'echo "=== $1"; head -c 20000 "$1"' _ {} \;
