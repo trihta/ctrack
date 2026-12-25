@@ -78,7 +78,7 @@ public sealed class BankAgentTests
         foreach (var unknown in new[] { "key", "export", "pay" }) Assert.NotNull((await BankHost.OverTheWireAsync(plugin, look with { Do = unknown, Values = [] })).Problem);
         Assert.Contains("ExecStart=\"/home/ana/my %% dir/ctrack-bank\" run", Startup.Unit("/home/ana/my % dir/ctrack-bank"));
         // A newer server may say more than this program knows.
-        Assert.Equal("main", JsonSerializer.Deserialize<Question>($$"""{"id":"{{Guid.NewGuid()}}","new":1,"ask":{"page":"main","language":"en","today":"2027-01-01","mayEdit":true,"records":[],"later":{}}}""", Wire.Newer)!.Ask.Page);
+        Assert.Equal("main", JsonSerializer.Deserialize<Question>($$"""{"id":"{{Guid.NewGuid()}}","new":1,"ask":{"page":"main","language":"en","today":"2027-01-01","mayEdit":true,"records":[],"later":{} } }""", Wire.Newer)!.Ask.Page);
     }
 
     [Fact]

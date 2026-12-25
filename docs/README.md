@@ -36,6 +36,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | [receipt-agent.md](receipt-agent.md) | Local OCR agent: bundle, desktop app, pairing, sharing, status and metrics, settings pulled from the server, protocol, building | The agent, local OCR, its releases | `src/Ctrack.ReceiptAgent.Core/`, `src/Ctrack.ReceiptAgent/`, `src/Ctrack.ReceiptAgent.Desktop/`, `agent/`, `AgentEndpoints.cs` |
 | [integrations.md](integrations.md) | Worker, job queue, provider plugins, import pipeline | Bank sync, OCR, classification, any background job | `src/Ctrack.Worker/` |
 | [plugins.md](plugins.md) | What a plugin is, its description, installing, rules | Anything about plugins; a new one | `plugins/`, `src/Ctrack.Plugins/` |
+| [bank-plugin.md](bank-plugin.md) | The bank through Enable Banking: where the keys are, the approval, reading | The bank plugin, `ctrack-bank` | `src/Ctrack.Banking/`, `src/Ctrack.Plugin.Bank/`, `src/Ctrack.BankAgent/` |
 | [frontend.md](frontend.md) | React web app: structure, running locally, deploy, UI rules | Building UI | `web/` |
 | [deployment.md](deployment.md) | The stack on the server and the workflows: CI, release, security-live, agent | Changing the pipeline or stack | `deploy/`, `.github/workflows/` |
 | [versions.md](versions.md) | Build numbers, which builds work together, publishing, what to do when an interface changes | Publishing anything; changing what the server and an agent say to each other, or how backups are made | `compatibility.json`, `src/Ctrack.Versions/`, `deploy/build-number.sh` |

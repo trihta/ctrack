@@ -21,10 +21,7 @@ Last updated: 2026-12-23
 
 ## Adding a provider
 
-Implement `IIntegrationProvider` (`Id`, `FetchAsync`), register it in `Program.cs`, and add a way for users to create the connection (consent flow in the API). Planned providers:
-
-- **Bank sync (PSD2):** via an open-banking aggregator; check which ones accept new sign-ups when building it. Consent expires (usually 90–180 days) → status `expired`, user is asked to renew.
-- **Exchange rates:** daily ECB reference rates for multi-currency totals.
+Something that reads accounts is a plugin with the right `add:entries` (plugins.md); `PluginSourceProvider` reads all of them. What the job can't repair by trying again at once is a `ProviderException`: the connection waits, the queue doesn't retry.
 
 ## Barcode lookup (job `barcode.lookup`)
 
