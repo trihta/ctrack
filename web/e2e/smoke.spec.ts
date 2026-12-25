@@ -952,7 +952,8 @@ test("analytics: figures, a filter by typing and by clicking, and a saved view",
   for (const [payee, amountMinor, categoryId] of [["Corner shop", 4000, food], ["Market", 2500, food], ["Cinema", 1200, null]]) await ok(page, "POST", "/api/entries", { accountId: account.id, kind: "expense", occurredOn: day, amountMinor, payee, categoryId });
   await page.goto("/");
   await page.getByRole("link", { name: "Analytics" }).filter({ visible: true }).first().click();
-  const spent = page.locator(".stats > div", { hasText: "Expenses" });
+  await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
+  const spent = page.locator(".analytics .stats > div", { hasText: "Expenses" });
   await expect(spent).toContainText(/77[.,]00/);
   await shot(page, "analytics");
 
@@ -966,7 +967,7 @@ test("analytics: figures, a filter by typing and by clicking, and a saved view",
   await expect(spent).toContainText(/65[.,]00/);
   await expect(line).toContainText('category:"Food and drink"');
   await page.getByRole("combobox", { name: "Group by" }).selectOption({ label: "Shop" });
-  await page.getByRole("button", { name: /^Market/ }).click();
+  await page.locator(".breakdown").getByRole("button", { name: /^Market/ }).click();
   await expect(spent).toContainText(/25[.,]00/);
   await expect(line).toContainText("shop:Market");
   expect(new URL(page.url()).search).toBe(""); // no names in the address
