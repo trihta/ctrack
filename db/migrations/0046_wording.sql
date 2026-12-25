@@ -33,8 +33,7 @@ begin
         ($t$There are ten open links already. Withdraw one first.$t$, $t$The maximum of ten open links has been reached. Withdraw one first.$t$),
         ($t$A cost centre takes expenses and income in its own currency$t$, $t$A cost centre accepts only expenses and income in its own currency$t$),
         ($t$The parts for cost centres are more than the amount$t$, $t$The parts exceed the amount of the payment$t$),
-        ($t$The currency can''t change while payments are counted here$t$, $t$The currency cannot be changed while payments are assigned$t$),
-        ($t$Your receipt agent is not connected any more. Choose who reads your receipts under Settings, Agent - OCR, then read it again.$t$, $t$Your receipt agent is no longer connected. Select a reader under Settings, Agent - OCR, then read the receipt again.$t$)
+        ($t$The currency can''t change while payments are counted here$t$, $t$The currency cannot be changed while payments are assigned$t$)
     ) as x(old, new) loop
         if not exists (select 1 from pg_proc p where p.pronamespace = 'app'::regnamespace and strpos(p.prosrc, q || w.old || q) > 0) then
             raise exception 'No function says: %', w.old;
@@ -44,3 +43,8 @@ begin
         end loop;
     end loop;
 end $do$;
+
+-- Written anew and not replaced: 0027 was changed after servers had run it, so this text is not the same everywhere.
+create or replace function app.no_agent_text() returns text language sql immutable as $$
+  select 'Your receipt agent is no longer connected. Select a reader under Settings, Agent - OCR, then read the receipt again.'
+$$;
