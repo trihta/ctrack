@@ -251,7 +251,7 @@ public class LedgerIntegrityTests
         public Task<FetchResult> FetchAsync(IntegrationContext context, CancellationToken ct) => Task.FromResult(new FetchResult(list));
     }
 
-    /// <summary>Bank imports overlap and are repeated: every transaction is posted once, and none in a foreign currency.</summary>
+    /// <summary>Bank imports overlap and are repeated: every transaction is posted once, and one in a foreign currency waits for its owner.</summary>
     [Fact]
     public async Task Imports_can_be_repeated_without_posting_twice()
     {
@@ -279,7 +279,7 @@ public class LedgerIntegrityTests
         await SyncAsync(second);
         await SyncAsync(second);
         Assert.Equal(1470, await BalanceAsync());
-        Assert.Equal("error", await Q.Scalar<string>(api.Db.ConnectionString("super"), null, "select status from app.import_staging where external_id = 't4'"));
+        Assert.Equal("ask currency", await Q.Scalar<string>(api.Db.ConnectionString("super"), null, "select status || ' ' || reason from app.import_staging where external_id = 't4'"));
     }
 
     [Fact]
