@@ -170,8 +170,9 @@ public sealed partial class SystemBackup(string connectionString, string recipie
     private Task<bool> PackFilesAsync(string target, CancellationToken ct) => PipeAsync(
         "set -o pipefail; mkdir -p /tmp/none; [ -d \"$1\" ] || set -- /tmp/none \"$2\" \"$3\"; { tar -C \"$1\" --exclude='*.part' -cf - . || [ $? = 1 ]; } | age -r \"$2\" -o \"$3\"", files!, target, ct);
 
+    // Without what is on its way between the server and somebody's computer: a second later it wouldn't be there either.
     private Task<bool> DumpAsync(string database, string target, CancellationToken ct) =>
-        PipeAsync("set -o pipefail; pg_dump -Fc \"$1\" | age -r \"$2\" -o \"$3\"", database, target, ct);
+        PipeAsync("set -o pipefail; pg_dump -Fc --exclude-table-data=app.plugin_questions \"$1\" | age -r \"$2\" -o \"$3\"", database, target, ct);
 
     private async Task<bool> PipeAsync(string script, string what, string target, CancellationToken ct)
     {

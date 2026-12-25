@@ -17,7 +17,8 @@ public sealed record IntegrationContext(Guid ConnectionId, Guid UserId, Guid Acc
 /// <param name="Balance">What the bank has booked, if the provider knows it.</param>
 /// <param name="ValidUntil">When the person has to allow it again.</param>
 public sealed record FetchResult(IReadOnlyList<StagedTransaction> Transactions, byte[]? UpdatedCredentials = null, FetchedBalance? Balance = null, DateTimeOffset? ValidUntil = null);
-public sealed record FetchedBalance(long Minor, string Currency);
+/// <param name="On">The last day whose payments are in it.</param>
+public sealed record FetchedBalance(long Minor, string Currency, DateOnly On);
 
 /// <summary>Something the job can't repair by trying again at once: a bank that is busy, or an access that ended. The reason is a fixed word, for the person and the console.</summary>
 public sealed class ProviderException(string reason) : Exception(reason);
@@ -164,29 +165,43 @@ public sealed class IntegrationSyncJob(
             var own = rows.Where(r => currencies.GetValueOrDefault(r.AccountId) == r.T.Currency && r.T.AmountMinor > 0).ToDictionary(r => (int)(r.Id % int.MaxValue));
             long Signed(StagedTransaction t) => t.Kind == "expense" ? -t.AmountMinor : t.AmountMinor;
 
-            // The same as for a file somebody imports; without anyone to ask, only what is clear is linked to an entry that is there.
-            var found = await LedgerImport.MatchAsync(conn, tx, [.. own.Select(r => new MatchRow(r.Key, r.Value.AccountId, r.Value.T.ExternalId, r.Value.T.OccurredOn, Signed(r.Value.T), r.Value.T.Payee, BankFile.Iban(r.Value.T.Iban)))], ct);
+            // The same as for a file somebody imports; without anyone to ask, only what is sure is linked to an entry that is there.
+            var before = new HashSet<Guid>();
+            await using (var earlier = new NpgsqlCommand("select entry_id from app.import_staging where connection_id = @c and entry_id is not null", conn, tx))
+            {
+                earlier.Parameters.AddWithValue("c", connectionId);
+                await using var r = await earlier.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct)) before.Add(r.GetGuid(0));
+            }
+            var found = await LedgerImport.MatchAsync(conn, tx, [.. own.Select(r => new MatchRow(r.Key, r.Value.AccountId, r.Value.T.ExternalId, r.Value.T.OccurredOn, Signed(r.Value.T), r.Value.T.Payee, BankFile.Iban(r.Value.T.Iban)))], ct, before);
+            // What could be meant in two ways waits for the person (SourceEndpoints): entered at once, it could stand there twice, or not at all.
+            var ask = found.Where(f => f is { Status: "same" } and not { Clear: true, Sure: true } or { Status: "other-side", Clear: false }).ToDictionary(f => f.N);
             var status = found.ToDictionary(f => f.N, f => f switch
             {
-                { Status: "there" } or { Status: "same", Clear: true } => "duplicate",
+                { Status: "there" } or { Status: "same", Clear: true, Sure: true } => "duplicate",
                 { Status: "deleted" } => "ignored",
+                { Status: "same" or "other-side" } when ask.ContainsKey(f.N) => "ask",
                 _ => "posted",
             });
-            var save = found.Where(f => f.Status is not ("there" or "deleted")).Select(f =>
+            var save = found.Where(f => f.Status is not ("there" or "deleted") && !ask.ContainsKey(f.N)).Select(f =>
             {
                 var (_, account, t) = own[f.N];
-                var action = f is { Status: "same", Clear: true } ? "link" : f is { Status: "other-side", Clear: true } ? "join" : "new";
+                var action = f is { Status: "same", Clear: true, Sure: true } ? "link" : f is { Status: "other-side", Clear: true } ? "join" : "new";
                 return new ImportRow(f.N, account, t.ExternalId, t.OccurredOn, Signed(t), action, action == "new" ? null : f.Entry, null, null, Cut(t.Payee, 300), Cut(t.Note, 10_000));
             }).ToList();
             if (save.Count > 0) await LedgerImport.SaveAsync(conn, tx, save, "Bank connection", null, rows[0].AccountId, ct);
             var posted = status.Values.Count(s => s == "posted");
 
-            foreach (var (id, _, _) in rows)
+            foreach (var (id, _, line) in rows)
             {
+                var n = (int)(id % int.MaxValue);
+                var (state, reason) = ask.TryGetValue(n, out var a) ? ("ask", a.Status == "same" ? "same" : "transfer") : own.ContainsKey(n) ? (status[n], (string?)null) : line.AmountMinor > 0 ? ("ask", "currency") : ("error", null);
                 await using var mark = new NpgsqlCommand("""
-                    update app.import_staging s set status = @s, payload = null, entry_id = (select b.r_entry from app.bank_refs_known(array[s.account_id], array[s.external_id], 'infinity', '-infinity') b) where id = @id
+                    update app.import_staging s set status = @s, reason = @r, suggested = @e, payload = case when @s = 'ask' then payload end, entry_id = case when @s = 'ask' then null else (select b.r_entry from app.bank_refs_known(array[s.account_id], array[s.external_id], 'infinity', '-infinity') b) end where id = @id
                     """, conn, tx);
-                mark.Parameters.AddWithValue("s", status.GetValueOrDefault((int)(id % int.MaxValue), "error"));
+                mark.Parameters.AddWithValue("s", state);
+                mark.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = (object?)reason ?? DBNull.Value });
+                mark.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.Uuid) { Value = (object?)a?.Entry ?? DBNull.Value });
                 mark.Parameters.AddWithValue("id", id);
                 await mark.ExecuteNonQueryAsync(ct);
             }
@@ -216,12 +231,13 @@ public sealed class IntegrationSyncJob(
         {
             await using var cmd = new NpgsqlCommand("""
                 update app.integration_connections c set consent_expires_at = coalesce(@until, consent_expires_at),
-                  source_balance_minor = case when a.currency = @currency then @minor else c.source_balance_minor end, source_balance_at = case when a.currency = @currency then now() else c.source_balance_at end
+                  source_balance_minor = case when a.currency = @currency then @minor else c.source_balance_minor end, source_balance_at = case when a.currency = @currency then now() else c.source_balance_at end, source_balance_on = case when a.currency = @currency then @on else c.source_balance_on end
                 from app.accounts a where c.id = @id and a.id = @account and c.account_id = a.id
                 """, conn, tx);
             cmd.Parameters.Add(new NpgsqlParameter("until", NpgsqlDbType.TimestampTz) { Value = (object?)result.ValidUntil?.ToUniversalTime() ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter("currency", NpgsqlDbType.Text) { Value = (object?)result.Balance?.Currency ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter("minor", NpgsqlDbType.Bigint) { Value = (object?)result.Balance?.Minor ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("on", NpgsqlDbType.Date) { Value = (object?)result.Balance?.On ?? DBNull.Value });
             cmd.Parameters.AddWithValue("id", id);
             cmd.Parameters.AddWithValue("account", accountId);
             await cmd.ExecuteNonQueryAsync(ct);

@@ -136,6 +136,9 @@ public sealed class PluginRules
         Assert.NotNull(Check.Problem(enters, read, new Answer(Trouble: "Ana's bank said no")));
         Assert.NotNull(Page(new Block("file", Text: "x", Name: "../a.pem")));
         Assert.NotNull(Page(new Block("file", Text: "x", Name: "a.exe")));
+        Assert.NotNull(Check.Problem(Allowed, press, new Answer(Delete: [new RecordName("other", "a")])));
+        Assert.NotNull(Check.Problem(Allowed with { May = [] }, press, new Answer(Delete: [new RecordName("date", "a")])));
+        Assert.Null(Check.Problem(Allowed, press, new Answer(Delete: [new RecordName("thing", "a"), new RecordName("date", "a")])));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Answer>("""{"script":"x"}""", Wire.Json));
     }
 

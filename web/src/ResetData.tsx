@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { api } from "./api";
 import { PanelCard } from "./panel";
 import { ErrorText, Field, Loading, Section, useAction } from "./ui";
-import { t, tx } from "./t";
+import { language, t, told, tx } from "./t";
 
 type Counts = Record<"accounts" | "entries" | "others" | "planned" | "assets" | "documents" | "projects" | "lists" | "shared", number>;
 
@@ -30,12 +30,20 @@ const named: [keyof Counts, (n: number) => string][] = [
   ["lists", (n) => (n === 1 ? t("1 purchase list") : t("{0} purchase lists", n))],
 ];
 
+type Left = { say: string | null; commands: string[] };
+/** What remains elsewhere has to be read before the page is gone, also when the account is: so it stops everything until it is confirmed. */
+function leave({ say, commands }: Left) {
+  const about = [say && told(say), ...commands.map((c) => t("The key remains on your computer. To delete it, run {0} there.", c))].filter(Boolean);
+  if (about.length) window.alert(about.join("\n\n"));
+  window.location.replace("/");
+}
+
 /** Says what goes and what stays before anything happens. There is no way back, so a word has to be typed. */
 export function ResetForm({ close }: { close: () => void }) {
   const [word, setWord] = useState("");
   const counts = useQuery({ queryKey: ["my-data"], queryFn: () => api.get<Counts>("/api/sign-in/my-data"), gcTime: 0 });
   // Everything shown anywhere is out of date then: begin with a fresh page.
-  const reset = useAction(async () => { await api.post("/api/sign-in/reset-data", { confirm: word }); window.location.replace("/"); }, []);
+  const reset = useAction(async () => { leave(await api.post<Left>("/api/sign-in/reset-data", { confirm: word, language: language() })); }, []);
   const c = counts.data;
   return (
     <PanelCard title={t("Reset my data")} label={t("Reset my data")} onClose={close}>
@@ -69,7 +77,7 @@ export function DeleteForm({ close }: { close: () => void }) {
   const [word, setWord] = useState("");
   const counts = useQuery({ queryKey: ["my-data"], queryFn: () => api.get<Counts>("/api/sign-in/my-data"), gcTime: 0 });
   const mine = useQuery({ queryKey: ["to-pass-on"], queryFn: () => api.get<{ id: string; name: string }[]>("/api/sign-in/to-pass-on"), gcTime: 0 });
-  const remove = useAction(async () => { await api.post("/api/sign-in/delete-account", { confirm: word }); window.location.replace("/"); }, []);
+  const remove = useAction(async () => { leave(await api.post<Left>("/api/sign-in/delete-account", { confirm: word, language: language() })); }, []);
   const c = counts.data;
   return (
     <PanelCard title={t("Delete my account")} label={t("Delete my account")} onClose={close}>

@@ -29,6 +29,9 @@ public sealed class FakeEnableBanking : HttpMessageHandler
     public bool Active = true;
     public int Session;
     public string Balance = "1000.00";
+    /// <summary>The kinds of balance it gives; the booked one is <see cref="Balance"/>, the others are 1.00.</summary>
+    public string[] Balances = ["ITAV", "ITBD"];
+    public string? BalanceOn;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -57,7 +60,7 @@ public sealed class FakeEnableBanking : HttpMessageHandler
                 } });
             case var p when request.Method == HttpMethod.Delete && p.StartsWith("/sessions/"): return Json(new { message = "OK" });
             case var p when p.StartsWith($"/accounts/u{Session}a/balances"):
-                return Json(new { balances = new object[] { new { balance_type = "ITAV", balance_amount = new { amount = "1.00", currency = "EUR" } }, new { balance_type = "CLBD", balance_amount = new { amount = Balance, currency = "EUR" } } } });
+                return Json(new { balances = Balances.Select(b => new { balance_type = b, balance_amount = new { amount = b is "CLBD" or "ITBD" ? Balance : "1.00", currency = "EUR" }, reference_date = b == "CLBD" ? BalanceOn : null }) });
             case var p when p.StartsWith($"/accounts/u{Session}a/transactions"):
                 // Two pages, the first of them empty.
                 return p.Contains("continuation_key=next") ? Json(new { transactions = Lines, continuation_key = (string?)null }) : Json(new { transactions = Array.Empty<object>(), continuation_key = "next" });
@@ -264,7 +267,16 @@ public sealed class BankPluginTests
             FakeEnableBanking.Line("r4", "2026-10-01", "7", "DBIT", "Too old"), FakeEnableBanking.Line("r5", "2026-12-04", "abc", "DBIT", "Broken"), FakeEnableBanking.Line("r6", "2026-12-04", "0.00", "DBIT", "Nothing")]);
         var read = await host.ReadAsync(at);
         Assert.Equal(["Shop 1250 out", " 30 out", "Kiosk 200 out", "Kiosk 200 out", "Work 150000 in"], read.Lines!.Select(l => $"{l.Name} {l.Minor} {(l.In ? "in" : "out")}"));
-        Assert.Equal(new Balance(100_000, "EUR"), read.Balance);
+        Assert.Equal((100_000L, "EUR"), (read.Balance!.Minor, read.Balance.Currency));
+        // The names don't depend on the order, nor on what else came along.
+        host.Bank.Lines.Reverse();
+        Assert.Equal(read.Lines!.Select(l => $"{l.Id} {l.Minor}").Order(), (await host.ReadAsync(at)).Lines!.Select(l => $"{l.Id} {l.Minor}").Order());
+        host.Bank.Lines.Reverse();
+        // A balance is only what is booked, with its day.
+        (host.Bank.Balances, host.Bank.BalanceOn) = (["CLBD", "ITAV"], "2026-12-03");
+        Assert.Equal(new DateOnly(2026, 12, 3), (await host.ReadAsync(at)).Balance!.On);
+        host.Bank.Balances = ["ITAV", "XPCD", "CLAV"];
+        Assert.Null((await host.ReadAsync(at)).Balance);
         Assert.Equal(5, read.Lines!.Select(l => l.Id).Distinct().Count());
         Assert.Equal(read.Lines!.Select(l => l.Id), (await host.ReadAsync(at)).Lines!.Select(l => l.Id));
         Assert.Equal("expired", (await host.ReadAsync(at, "hash-x")).Trouble);
@@ -273,6 +285,214 @@ public sealed class BankPluginTests
             host.Bank.Fails = (HttpStatusCode.BadRequest, error);
             Assert.Equal(says, (await host.ReadAsync(at)).Trouble);
         }
+    }
+
+    [Fact]
+    public async Task Two_requests_for_a_key_make_one_and_a_deleted_box_stays_deleted()
+    {
+        var host = new BankHost();
+        var at = BankHost.NewSeat();
+        var made = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => host.PressAsync(at, "make")));
+        Assert.All(made, m => Assert.Null(m.Problem));
+        var first = BankHost.CertificateOf(await host.PageAsync(at));
+        await host.PressAsync(at, "make");
+        Assert.Equal(first, BankHost.CertificateOf(await host.PageAsync(at)));
+        var vault = new Vault(host.Folder, host.Key);
+        var writing = new TaskCompletionSource();
+        var write = vault.UseAsync(at.Box, at.Part, async c => { await writing.Task; return (true, true); });
+        var delete = vault.DeleteAsync(at.Box, at.Part);
+        Assert.False(delete.IsCompleted);
+        writing.SetResult();
+        await Task.WhenAll(write, delete);
+        Assert.Empty(Directory.GetFiles(host.Folder));
+    }
+
+    /// <summary>One account that is bound, and the worker behind it, for what the bank brings in.</summary>
+    private sealed class Bound(BankHost plugin, ApiFactory api, NpgsqlDataSource data, HttpClient a, Guid account, Guid source, PluginClient client) : IAsyncDisposable
+    {
+        public HttpClient A => a;
+        public Guid Account => account;
+        public Guid Source => source;
+        public FakeEnableBanking Bank => plugin.Bank;
+        public string Super => api.Db.ConnectionString("super");
+        public static readonly DateOnly Day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10);
+        public static string On(int days = 0) => $"{Day.AddDays(days):yyyy-MM-dd}";
+
+        public static async Task<Bound> StartAsync(bool match = false, long opening = 0)
+        {
+            var plugin = new BankHost();
+            var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?> { ["Auth:Domain"] = "budget.example.com" });
+            var data = NpgsqlDataSource.Create(api.Db.ConnectionString("ctrack_worker"));
+            var client = new PluginClient(new HttpClient(new BankHost.Way(plugin.It)), null, new PluginRelay(new Db(data)), NullLogger<PluginClient>.Instance);
+            var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(client)));
+            var ana = await api.UserAsync("ana");
+            var a = host.CreateClient();
+            a.DefaultRequestHeaders.Add(TestAuthHandler.Header, ana.ToString());
+            a.DefaultRequestHeaders.Add(CsrfHeaderMiddleware.HeaderName, "1");
+            await Q.Exec(api.Db.ConnectionString("super"), null, "insert into app.plugins (id) values ('bank')");
+            await a.PutAsJsonAsync("/api/plugins/bank", new { allow = new[] { "add:entries" }, runs = "server" });
+            const string Page = "/api/plugins/bank/pages/main";
+            await a.PostAsJsonAsync($"{Page}/make", new { });
+            plugin.Bank.Certificate = BankHost.CertificateOf(JsonSerializer.Deserialize<PageView>(await a.GetStringAsync(Page), Wire.Json)!);
+            await a.PostAsJsonAsync($"{Page}/application", new { values = new { id = FakeEnableBanking.ApplicationId } });
+            await a.PostAsJsonAsync($"{Page}/start", new { values = new { bank = "Test Bank" } });
+            await a.PostAsJsonAsync($"{Page}/back", new { values = new { code = "good", state = plugin.Bank.State } });
+            var account = (await a.PostJsonAsync("/api/accounts", new { name = "Everyday", currency = "EUR", openingMinor = opening })).Id();
+            var source = (await a.GetJsonAsync("/api/sources")).EnumerateArray().Single(x => x.GetProperty("currency").GetString() == "EUR").Id();
+            Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/sources/{source}/account", new { accountId = account, from = On(-5), matchBalance = match })).StatusCode);
+            return new(plugin, api, data, a, account, source, client);
+        }
+
+        public async Task ReadAsync()
+        {
+            await Q.Exec(Super, null, "update app.integration_connections set next_sync_at = now() where account_id is not null");
+            Assert.Equal(1, await new SourceSchedule(data, NullLogger<SourceSchedule>.Instance).RunOnceAsync(default));
+            await new IntegrationSyncJob(data, new Db(data), [new PluginSourceProvider(BankHost.About, new Db(data), client)], new CredentialProtector(new ConfigurationBuilder().Build()), NullLogger<IntegrationSyncJob>.Instance)
+                .HandleAsync(JsonSerializer.SerializeToElement(new { connectionId = source }), default);
+        }
+        public void Books(string reference, int day, string amount, string? who, string kind = "DBIT", string currency = "EUR") => Bank.Lines.Add(FakeEnableBanking.Line(reference, On(day), amount, kind, who, currency: currency));
+        public async Task<Guid> TypeAsync(int day, long minor, string? payee, string kind = "expense", Guid? on = null)
+        {
+            var id = Guid.NewGuid();
+            await a.PostJsonAsync("/api/entries", new { id, accountId = on ?? account, kind, occurredOn = On(day), amountMinor = minor, payee });
+            return id;
+        }
+        public async Task<List<JsonElement>> WaitingAsync() => [.. (await a.GetJsonAsync("/api/sources/lines")).EnumerateArray()];
+        public async Task<HttpStatusCode> DecideAsync(JsonElement line, object what) => (await a.PostAsJsonAsync($"/api/sources/lines/{line.GetProperty("id").GetInt64()}", what)).StatusCode;
+        public Task<long> SpentAsync() => Q.Scalar<long>(Super, null, $"select coalesce(sum(case kind when 'income' then -amount_minor else amount_minor end), 0)::bigint from app.entries where account_id = '{account}' and kind <> 'transfer'");
+        public async Task<JsonElement> StateAsync() => (await a.GetJsonAsync("/api/sources")).EnumerateArray().Single(x => x.Id() == source);
+        public async Task<long> BalanceAsync() => (await a.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.Id() == account).GetProperty("balanceMinor").GetInt64();
+        public async ValueTask DisposeAsync() { await data.DisposeAsync(); await api.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task Equal_payments_are_two_also_when_they_come_one_after_the_other()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        b.Books("c1", 0, "5.00", "Cafe");
+        await b.ReadAsync();
+        b.Books("c2", 0, "5.00", "Cafe");
+        await b.ReadAsync();
+        await b.ReadAsync();
+        Assert.Equal(1_000, await b.SpentAsync());
+        Assert.Empty(await b.WaitingAsync());
+    }
+
+    [Fact]
+    public async Task What_could_be_meant_in_two_ways_waits_for_the_person_and_is_entered_once()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        var groceries = await b.TypeAsync(0, 2_500, "Supermarket");
+        var tyres = await b.TypeAsync(-4, 10_000, "Tyres");
+        await b.TypeAsync(1, 700, "Rožič");
+        b.Books("p", 0, "25.00", "Petrol station");       // somebody else, the same amount and day
+        b.Books("t", 0, "100.00", "Tyres");               // booked four days later
+        b.Books("r", 1, "7.00", "PEKARNA ROZIC 0042 LJUBLJANA"); // plainly the same
+        b.Books("x", 2, "30.00", "Shop abroad", currency: "USD");
+        await b.ReadAsync();
+        Assert.Equal(2_500 + 10_000 + 700, await b.SpentAsync()); // nothing twice, nothing guessed
+        var waiting = await b.WaitingAsync();
+        Assert.Equal(["currency Shop abroad", "same Petrol station", "same Tyres"], waiting.Select(w => $"{w.GetProperty("reason").GetString()} {w.GetProperty("payee").GetString()}").Order());
+        Assert.Equal(3, (await b.StateAsync()).GetProperty("waiting").GetInt32());
+        JsonElement Of(string payee) => waiting.Single(w => w.GetProperty("payee").GetString() == payee);
+        Assert.Equal((groceries, "Supermarket"), (Of("Petrol station").GetProperty("entryId").GetGuid(), Of("Petrol station").GetProperty("entryPayee").GetString()));
+
+        // Nonsense changes nothing; each is decided once; reading again brings none of them back.
+        foreach (var wrong in new object[] { new { action = "same" }, new { action = "pay" }, new { action = "new", entryId = groceries }, new { } }) Assert.Equal(HttpStatusCode.BadRequest, await b.DecideAsync(Of("Petrol station"), wrong));
+        Assert.Equal(HttpStatusCode.BadRequest, await b.DecideAsync(Of("Shop abroad"), new { action = "new" }));
+        Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(Of("Petrol station"), new { action = "new" }));
+        Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(Of("Tyres"), new { action = "same", entryId = tyres }));
+        Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(Of("Shop abroad"), new { action = "new", amountMinor = 2_760 }));
+        Assert.Equal(HttpStatusCode.NotFound, await b.DecideAsync(Of("Tyres"), new { action = "new" }));
+        await b.ReadAsync();
+        Assert.Equal(2_500 + 2_500 + 10_000 + 700 + 2_760, await b.SpentAsync());
+        Assert.Empty(await b.WaitingAsync());
+        Assert.Equal(0L, await Q.Scalar<long>(b.Super, null, "select count(payload) from app.import_staging"));
+
+        // Money that arrived from another own account: a transfer only if the person says so.
+        var savings = (await b.A.PostJsonAsync("/api/accounts", new { name = "Savings", currency = "EUR" })).Id();
+        var half = await b.TypeAsync(3, 40_000, "To everyday", on: savings);
+        b.Books("s", 3, "400.00", "Ana", "CRDT");
+        await b.ReadAsync();
+        var transfer = Assert.Single(await b.WaitingAsync());
+        Assert.Equal(("transfer", half, "Savings"), (transfer.GetProperty("reason").GetString(), transfer.GetProperty("entryId").GetGuid(), transfer.GetProperty("entryAccount").GetString()));
+        Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(transfer, new { action = "transfer", entryId = half }));
+        Assert.Equal("transfer", await Q.Scalar<string>(b.Super, null, $"select kind from app.entries where id = '{half}'"));
+    }
+
+    /// <summary>Amount and day alone don't say that it is the same: with nobody looking, half of what was spent would be missing.</summary>
+    [Fact]
+    public async Task Without_a_name_that_says_so_nothing_is_taken_for_the_same()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        await b.TypeAsync(0, 5_000, null);              // money from a machine
+        await b.TypeAsync(1, 300, "Ok");
+        await b.TypeAsync(2, 900, "Kmetija Novak");
+        await b.TypeAsync(3, 800, "Lipa");
+        b.Books("card", 0, "50.00", "Shoe shop");
+        b.Books("short", 1, "3.00", "Cafe");
+        b.Books("first", 2, "9.00", "Kmetija Kos");
+        b.Books("lipa", 3, "8.00", "LIPA 12 LJUBLJANA"); // this one does
+        b.Books("none", 4, "4.00", null);                // nothing like it is there
+        await b.ReadAsync();
+        await b.ReadAsync();
+        var waiting = await b.WaitingAsync();
+        Assert.Equal(["Cafe", "Kmetija Kos", "Shoe shop"], waiting.Select(w => w.GetProperty("payee").GetString()!).Order());
+        Assert.Equal(5_000 + 300 + 900 + 800 + 400, await b.SpentAsync());
+        foreach (var line in waiting) Assert.Equal(HttpStatusCode.NoContent, await b.DecideAsync(line, new { action = "new" }));
+        await b.ReadAsync();
+        Assert.Empty(await b.WaitingAsync());
+        Assert.Equal(2 * (5_000 + 300 + 900) + 800 + 400, await b.SpentAsync());
+        Assert.Equal(5L, await Q.Scalar<long>(b.Super, null, "select count(distinct entry_id) from app.bank_refs"));
+    }
+
+    [Fact]
+    public async Task The_opening_balance_follows_only_what_is_booked_up_to_its_day_and_never_while_something_waits()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync(match: true, opening: 50_000);
+        // Only an available amount, which has a card payment in it that isn't booked yet: nothing is moved.
+        b.Bank.Balances = ["ITAV"];
+        b.Books("a", 0, "10.00", "Shop");
+        await b.ReadAsync();
+        Assert.Equal(49_000, await b.BalanceAsync());
+        Assert.Equal(JsonValueKind.Null, (await b.StateAsync()).GetProperty("balanceMinor").ValueKind);
+
+        // A closing balance that doesn't say of which day: it could be yesterday's, so nothing is moved either.
+        (b.Bank.Balances, b.Bank.BalanceOn, b.Bank.Balance) = (["CLBD"], null, "300.00");
+        await b.ReadAsync();
+        Assert.Equal(49_000, await b.BalanceAsync());
+        Assert.Equal(JsonValueKind.Null, (await b.StateAsync()).GetProperty("balanceMinor").ValueKind);
+
+        // A closing balance of day 1: what was booked later isn't in it.
+        await b.TypeAsync(2, 2_500, "Supermarket");
+        (b.Bank.Balances, b.Bank.BalanceOn, b.Bank.Balance) = (["CLBD", "ITAV"], Bound.On(1), "300.00");
+        b.Books("w", 2, "25.00", "Petrol station");
+        await b.ReadAsync();
+        Assert.Equal(46_500, await b.BalanceAsync()); // one waits
+        Assert.Equal(HttpStatusCode.Conflict, (await b.A.PostAsJsonAsync($"/api/sources/{b.Source}/match", new { })).StatusCode);
+        await b.DecideAsync(Assert.Single(await b.WaitingAsync()), new { action = "new" });
+        await b.ReadAsync();
+        Assert.Equal(30_000 - 2_500 - 2_500, await b.BalanceAsync());
+        var state = await b.StateAsync();
+        Assert.Equal((30_000L, 30_000L), (state.GetProperty("balanceMinor").GetInt64(), state.GetProperty("hereMinor").GetInt64()));
+        await b.ReadAsync();
+        Assert.Equal(25_000, await b.BalanceAsync()); // once
+    }
+
+    [Fact]
+    public async Task A_payment_is_recognised_when_whoever_imported_it_is_gone()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        b.Books("a", 0, "10.00", "Shop");
+        await b.ReadAsync();
+        var bor = await Q.Scalar<Guid>(b.Super, null, "insert into app.users (email, display_name) values ('bor@example.com', 'Bor') returning id");
+        await Q.Exec(b.Super, null, $"update app.bank_refs set created_by = '{bor}'; delete from app.users where id = '{bor}'");
+        Assert.Equal(1L, await Q.Scalar<long>(b.Super, null, "select count(*) from app.bank_refs where created_by is null"));
     }
 
     [Fact]
@@ -409,7 +629,7 @@ public sealed class BankPluginTests
         Assert.Equal(3L, await Q.Scalar<long>(super, null, $"select count(*) from app.entries where account_id = '{everyday}'"));
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/sources/{dollars}")).StatusCode);
         Assert.Single((await a.GetJsonAsync("/api/sources")).EnumerateArray());
-        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync("/api/plugins/bank/data")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await a.DeleteAsync("/api/plugins/bank/data")).StatusCode);
         Assert.Empty(Directory.GetFiles(plugin.Folder));
         Assert.Equal(0L, await Q.Scalar<long>(super, null, "select (select count(*) from app.plugin_boxes) + (select count(*) from app.integration_connections) + (select count(*) from app.plugin_people)"));
         Assert.Equal(3L, await Q.Scalar<long>(super, null, $"select count(*) from app.entries where account_id = '{everyday}'"));

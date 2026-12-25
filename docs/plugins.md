@@ -50,11 +50,12 @@ What may be empty needs a default in the plugin's own type: empty fields are lef
 
 For plugins with the right `add:entries`. The plugin says which real accounts it can read (`Sources` in an answer); **cTrack draws the rest on the plugin's page**, the same for each: which account here a source belongs to, how it is doing, *Read now*, *Unbind*.
 
-- A source is a row in `integration_connections` with `plugin` and `source_ref`, the plugin's own name for it, which must stay the same. One source per account here and the other way round (unique indexes): with a joint account at the bank only one of two people binds it, the other sees the entries through sharing. `app.source_bound()` tells everybody on the account that something feeds it, not what.
+- A source is a row in `integration_connections` with `plugin` and `source_ref`, the plugin's own name for it, which must stay the same. One source per account here, and one account per source of a person (unique indexes). Two people can each connect the same joint account at the bank to different accounts here; its payments then count twice in what both see. The form says so. cTrack can't notice it without telling one of them what the other has connected. `app.source_bound()` tells everybody on the account that something feeds it, not what.
 - Same currency; not loans; only where the person may add entries.
 - The worker reads twice a day (`SourceSchedule`, `app.queue_source_reads()`): the question `Read` with the source and the day to start from, two weeks before the last time. The lines go through the same import as a bank file, so what is known by its reference is left out, and what was typed by hand is recognised (import-export.md). `import_staging` keeps references only. *Read now* at most every two hours.
+- **What isn't certain is never guessed.** A line that could be an entry already, that could be half of a transfer, or in another currency waits as `ask` in `import_staging` (`GET /api/sources/lines`, `POST /api/sources/lines/{id}`): same, transfer, new or not entered. Only its owner sees it. An entry typed by hand is taken for the same only when both say with whom and every word of the shorter name is in the other (`Found.Sure`); amount and day alone are not enough. A bank's fee or an odd name asks once more than needed; that is on purpose.
 - Trouble is a fixed word (`Check.Troubles`). `expired`, `gone`: waits for the person. `busy`: six hours. `away` (their computer is off): an hour, or as soon as it is back. Anything else: three hours.
-- The source's balance is kept beside the account. A difference is shown, never repaired silently: *Take the bank's balance* moves the opening balance (`app.match_source_balance`, owner only). When binding, the person can ask for that once, after the first payments are in.
+- The source's **booked** balance is kept with the day it is of (`source_balance_on`), and compared with the account on that day (`app.balance_on`), whatever time zone the browser or the worker is in. Available and expected amounts are never used, nor a closing balance that doesn't say of which day it is; then there is no comparison. A difference is shown, never repaired silently: *Match the bank balance* moves the opening balance (`app.match_source_balance`, owner only, not while payments wait). When binding, the person can ask for that once, after the first payments are in.
 - Nothing is read while the plugin is switched off, for everybody or for the person, or while the account is disabled. Unbinding and binding again enters nothing twice.
 
 ## Storage of its own
@@ -67,7 +68,8 @@ For plugins with the right `add:entries`. The plugin says which real accounts it
 - A program `ctrack-<id>` is paired with a code (15 minutes, once) and gets a token (`ctrp_…`); `plugin_computers` has only hashes. One computer per person and plugin.
 - Nothing listens at home. The program asks `/agent/plugin/next`, which the server holds open for up to half a minute; a question is a row in `plugin_questions`, and so is the answer (`/agent/plugin/answer`) until it is read, usually less than a second. Only the person's own connections see them; the console has nothing on these tables. It gets no `Storage`: it has its own.
 - Its builds are in `compatibility.json` as `<id>-agent` (versions.md). It reads questions with `Wire.Newer`, because the server can be newer.
-- *Switch off*: the program waits. *Remove my data*: it is told `disconnected` and deletes what it has.
+- *Switch off*: the program waits. *Remove my data*, or a server that was restored from an older backup: it is told `disconnected`, stops, and **keeps what it has**. Only the person deletes that, on the computer. Pairing again goes on with it.
+- Questions and answers are deleted with the pairing, after 15 minutes by the worker, and are in no backup of the server (`SystemBackup.cs`, `backup.sh`).
 
 ## Life of a plugin
 

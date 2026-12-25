@@ -9,8 +9,9 @@ using Ctrack.Versions;
 
 namespace Ctrack.BankAgent;
 
-/// <summary>The person disconnected this computer in cTrack: the key is of no use any more.</summary>
-public sealed class DisconnectedException() : Exception("This computer was disconnected in cTrack.");
+/// <summary>The server doesn't know this computer (any more). It stops asking, and keeps the key: a server that was restored from an old backup, or taken
+/// over, must not be able to delete it. Only `ctrack-bank forget` does.</summary>
+public sealed class DisconnectedException() : Exception("This computer is no longer connected to cTrack.");
 
 public sealed record Question(Guid Id, Ask Ask);
 
@@ -68,7 +69,7 @@ public sealed class BankClient : IDisposable
 }
 
 /// <summary>Fetches cTrack's questions and answers them with the key that is here. Never logs what a bank said.</summary>
-public sealed class Runner(BankClient client, Home home, Pairing pairing, BankPlugin plugin, TextWriter log)
+public sealed class Runner(BankClient client, BankPlugin plugin, TextWriter log)
 {
     public TimeSpan Pause { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -95,9 +96,7 @@ public sealed class Runner(BankClient client, Home home, Pairing pairing, BankPl
             }
             catch (DisconnectedException)
             {
-                log.WriteLine("This computer was disconnected in cTrack. Ending the approvals at the bank and deleting the key.");
-                await plugin.EndAsync(new Storage(pairing.Box, pairing.Part));
-                home.Forget();
+                log.WriteLine("This computer is no longer connected to cTrack. The key was kept. To connect again: ctrack-bank pair, with a new code. To delete the key: ctrack-bank forget.");
                 throw;
             }
             catch (Exception e) when (e is HttpRequestException or IOException or JsonException or WrongBuildException || e is OperationCanceledException && !ct.IsCancellationRequested)
@@ -125,19 +124,26 @@ public sealed class Runner(BankClient client, Home home, Pairing pairing, BankPl
         await client.AnswerAsync(q.Id, answer, ct);
     }
 
-    /// <summary>Makes the key and pairs. The code is used only once everything else has worked.</summary>
+    /// <summary>
+    /// Makes the key and pairs. The code is used only once everything else has worked. A key that is here already is kept and connected again: after
+    /// the server lost this computer, or when pairing was interrupted, which leaves a key without a token.
+    /// </summary>
     public static async Task<Pairing> PairAsync(BankClient client, Home home, string server, string code, string name, CancellationToken ct)
     {
         home.Open();
-        var pairing = new Pairing(server, "", RandomNumberGenerator.GetBytes(Vault.KeySize), RandomNumberGenerator.GetBytes(Vault.KeySize), Guid.NewGuid());
-        home.Save(pairing); // before the code is used: it works once, and would be lost if this couldn't be kept
+        var before = home.Load();
+        if (before is not null && before.Server != server) throw new InvalidOperationException($"This computer has a key for {before.Server}. To use another server, run `ctrack-bank forget` first.");
+        var pairing = before ?? new Pairing(server, "", RandomNumberGenerator.GetBytes(Vault.KeySize), RandomNumberGenerator.GetBytes(Vault.KeySize), Guid.NewGuid());
+        if (before is null) home.Save(pairing); // before the code is used: it works once, and would be lost if this couldn't be kept
         try
         {
             using var way = new HttpClient();
-            await PluginOf(home, pairing, way, _ => { }).MakeAsync(new Storage(pairing.Box, pairing.Part));
+            var (plugin, at) = (PluginOf(home, pairing, way, _ => { }), new Storage(pairing.Box, pairing.Part));
+            if (!plugin.HasKey(at)) await plugin.MakeAsync(at);
             pairing = pairing with { Token = await client.PairAsync(code, name, ct) };
         }
-        catch { home.Forget(); throw; }
+        // Refused for certain, and nothing was here before: nothing is left behind. After anything else the server may know this computer already.
+        catch (Exception e) when (before is null && e is InvalidOperationException or WrongBuildException) { if (before is null) home.Forget(); throw; }
         home.Save(pairing);
         return pairing;
     }

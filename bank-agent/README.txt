@@ -19,4 +19,5 @@ ctrack-bank forget         end the approvals at the bank and delete the key
 
 Your accounts are read while this computer is on and you are signed in. What the bank booked in between comes along later.
 The key is in your own profile (Windows: %APPDATA%\ctrack-bank, encrypted for your Windows account; Linux: ~/.config/ctrack-bank).
-A new computer gets a new key: remove your data of the plugin in cTrack and set it up again. Your entries stay.
+If cTrack no longer knows this computer, the program stops and keeps the key. Get a new code in cTrack and run the pair command again.
+A new computer gets a new key: remove your data of the plugin in cTrack, run ctrack-bank forget on the old computer, and set it up again. Your entries stay.

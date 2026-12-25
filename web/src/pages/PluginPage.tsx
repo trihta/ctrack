@@ -5,7 +5,7 @@ import { api } from "../api";
 import { ago, amountProblem, date, decimal, minorToInput, money, parseMoney, parseQuantity } from "../format";
 import { PageHead, PanelForm, Split } from "../panel";
 import { say, usePlugins, type Plugin } from "../plugins";
-import { BindSource, sourceKeys, Sources } from "../sources";
+import { BindSource, ReviewPayments, sourceKeys, Sources } from "../sources";
 import { BuildLine } from "../versions";
 import { PairingCode } from "./Agents";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
@@ -116,13 +116,13 @@ function Drawn({ about, page, name, shared }: { about: Plugin; page: string; nam
         </select>}
         {view.data?.main && button(view.data.main, false)}
       </PageHead>
-      <Split id={binding || (open ? `${open.form.id}:${open.values.key ?? ""}` : "")} onClose={close} panel={binding ? <BindSource key={binding} id={binding} onClose={close} /> : open && (
+      <Split id={binding || (open ? `${open.form.id}:${open.values.key ?? ""}` : "")} onClose={close} panel={binding === "review" ? <ReviewPayments onClose={close} /> : binding ? <BindSource key={binding} id={binding} onClose={close} /> : open && (
         <PluginForm form={open.form} start={open.values} pending={act.isPending} error={act.error} onClose={close} onSubmit={(values) => run(open.form.do, values, () => setOpen(null))} />)}>
         {about.computer && <Computer plugin={about} />}
         <ErrorText error={(asleep ? null : view.error) ?? (open ? null : act.error)} />
         {act.isPending && act.variables?.what === "back" && <Loading what={t("Finishing the approval")} />}
         {act.data?.say && <p className="pos" role="status">{act.data.say}</p>}
-        {enters && <Sources plugin={plugin} selected={binding} onBind={(id) => { setOpen(null); act.reset(); setBinding(id); }} onApprove={view.data?.main && (() => press(view.data!.main!))} />}
+        {enters && <Sources plugin={plugin} selected={binding} onBind={(id) => { setOpen(null); act.reset(); setBinding(id); }} onReview={() => { setOpen(null); act.reset(); setBinding("review"); }} onApprove={view.data?.main && (() => press(view.data!.main!))} />}
         {view.isLoading ? <Loading /> : view.data?.blocks.map((b, i) => <Drawing key={i} block={b} button={button} />)}
       </Split>
     </main>

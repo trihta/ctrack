@@ -11,8 +11,9 @@ public sealed record Candidate(Guid Entry, Guid Account, DateOnly On, long Minor
 
 /// <summary>What to do with a row: there (it has been imported), deleted (it was, and the entry is gone), same (an entry says the same), other-side (it is on
 /// the other account as a payment, so together they are a transfer), new.</summary>
-/// <param name="Clear">Nothing speaks against it; the app proposes it.</param>
-public sealed record Found(int N, string Status, bool Clear, Guid? Entry = null, Guid? Other = null);
+/// <param name="Clear">Nothing speaks against it; the app proposes it to the person who looks at the rows.</param>
+/// <param name="Sure">Something speaks for it: both say with whom, and it is the same. Only then may it be done with nobody looking.</param>
+public sealed record Found(int N, string Status, bool Clear, Guid? Entry = null, Guid? Other = null, bool Sure = false);
 
 /// <summary>
 /// Which rows are in the ledger already. The one place for this: files people import and a bank connection use the same.
@@ -25,7 +26,8 @@ public static class BankMatch
 
     /// <param name="candidates">The entries of the rows' accounts and of the person's others, from <see cref="Days"/> before to after.</param>
     /// <param name="ibans">Account numbers known to be the person's own.</param>
-    public static List<Found> Find(IReadOnlyList<MatchRow> rows, IReadOnlyList<KnownRef> known, IReadOnlyList<Candidate> candidates, IReadOnlyDictionary<string, Guid> ibans)
+    /// <param name="takenBefore">Entries that stand for another line of the same source already, read earlier: its next equal payment is another one.</param>
+    public static List<Found> Find(IReadOnlyList<MatchRow> rows, IReadOnlyList<KnownRef> known, IReadOnlyList<Candidate> candidates, IReadOnlyDictionary<string, Guid> ibans, IReadOnlySet<Guid>? takenBefore = null)
     {
         var refs = known.ToDictionary(k => (k.Account, k.Ref), k => k.Entry);
         var inFile = rows.Select(r => (r.Account, r.Ref)).ToHashSet();
@@ -44,12 +46,12 @@ public static class BankMatch
             foreach (var r in open)
             {
                 if (found.ContainsKey(r.N)) continue;
-                var fits = byAmount[(r.Account, r.Minor)].Where(c => Apart(c, r) == days && !taken.Contains((c.Account, c.Entry)) && (days == 0 || !imported.Contains((c.Account, c.Entry)))).ToList();
+                var fits = byAmount[(r.Account, r.Minor)].Where(c => Apart(c, r) == days && !taken.Contains((c.Account, c.Entry)) && takenBefore?.Contains(c.Entry) != true && (days == 0 || !imported.Contains((c.Account, c.Entry)))).ToList();
                 if (fits.Count == 0) continue;
                 var best = fits.OrderByDescending(c => SameName(c.Name, r.Name)).ThenBy(c => c.On).First();
-                // Clear: near enough, and no second entry that could be meant as well, unless they are all of the same day and so alike.
+                // Clear: near enough, not with somebody else, and no second entry that could be meant as well, unless they are all of the same day and so alike.
                 var others = byAmount[(r.Account, r.Minor)].Count(c => c.Entry != best.Entry && Apart(c, r) <= ClearDays && c.On != best.On && !taken.Contains((c.Account, c.Entry)));
-                found[r.N] = new(r.N, "same", days <= ClearDays && (others == 0 || days == 0 || SameName(best.Name, r.Name)), best.Entry);
+                found[r.N] = new(r.N, "same", days <= ClearDays && !OtherName(best.Name, r.Name) && (others == 0 || days == 0 || SameName(best.Name, r.Name)), best.Entry, Sure: SaysTheSame(best.Name, r.Name));
                 taken.Add((best.Account, best.Entry));
             }
 
@@ -73,6 +75,23 @@ public static class BankMatch
     {
         if (a is null || b is null) return false;
         var (x, y) = (FileText.Key(a), FileText.Key(b));
-        return x.Length >= 3 && y.Length >= 3 && (x.Contains(y, StringComparison.Ordinal) || y.Contains(x, StringComparison.Ordinal));
+        return x.Length >= 3 && y.Length >= 3 && (x.Contains(y, StringComparison.Ordinal) || y.Contains(x, StringComparison.Ordinal) || First(a) is { Length: >= 4 } first && first == First(b));
     }
+
+    /// <summary>Banks add a place or a number behind the name, people a word of their own.</summary>
+    private static string First(string name) => FileText.Key(name.Trim().Split([' ', ',', '.', '*', '-', '/'], 2)[0]);
+
+    /// <summary>Every word of the shorter name is in the other: "Lipa" and "LIPA 0042 LJUBLJANA", but neither "Kmetija Novak" and "Kmetija Kos" nor "Bar" and "Barvarna".</summary>
+    private static bool SaysTheSame(string? a, string? b)
+    {
+        if (a is null || b is null) return false;
+        var (x, y) = (Words(a), Words(b));
+        var (few, many) = x.Count <= y.Count ? (x, y) : (y, x);
+        return few.Sum(w => w.Length) >= 3 && few.IsSubsetOf(many);
+    }
+
+    private static HashSet<string> Words(string name) => [.. name.Split([' ', ',', '.', '*', '-', '/', '\'', '&'], StringSplitOptions.RemoveEmptyEntries).Select(FileText.Key).Where(w => w.Length > 0)];
+
+    /// <summary>Both say with whom, and it isn't the same: two payments can have one amount and one day.</summary>
+    private static bool OtherName(string? a, string? b) => a is not null && b is not null && FileText.Key(a).Length >= 3 && FileText.Key(b).Length >= 3 && !SameName(a, b);
 }

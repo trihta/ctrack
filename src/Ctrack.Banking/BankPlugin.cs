@@ -30,7 +30,9 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
         if (seat(ask) is not { } at) throw new InvalidOperationException("No storage came with the question");
         if (ask.Read is { } read) return await ReadAsync(at, read);
         if (ask.Forget is { } gone) { await ForgetAsync(at, gone); return new(); }
-        if (ask.End) { await EndAsync(at); return new(); }
+        if (ask.End) return await EndAsync(at) ? new() : new(Problem: L(ask,
+            "The key was deleted, but the end of the approval could not be confirmed. The approval ends on its expiry date. To end it now, delete the application in your Enable Banking account.",
+            "Ključ je izbrisan, preklica odobritve pa ni bilo mogoče potrditi. Odobritev preneha veljati z dnem poteka. Če jo želite preklicati takoj, izbrišite aplikacijo v svojem računu Enable Banking."));
         if (ask.Do is null)
         {
             var page = await PageAsync(at, ask);
@@ -145,7 +147,8 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
 
     private async Task<Answer> MakeAsync(Storage at, Ask ask)
     {
-        if (!vault.Has(at.Box)) await MakeAsync(at); // pressed twice makes one
+        try { await MakeAsync(at); }
+        catch (BoxThereException) { /* pressed twice makes one */ }
         return new(Say: L(ask, "Your key is made.", "Vaš ključ je ustvarjen."));
     }
 
@@ -220,7 +223,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
                 // The balance after the lines: what is booked in between shows as a difference once, and not as a line that is missing for good.
                 var lines = await bank.LinesAsync(c, account, read.From);
                 Balance? balance = null;
-                try { balance = await bank.BalanceAsync(c, account); }
+                try { balance = await bank.BalanceAsync(c, account, lines.Count == 0 ? null : lines.Max(l => l.On)); }
                 catch (BankException) { /* the lines count */ }
                 return (new Answer(Lines: lines, Balance: balance, ValidUntil: account.ValidUntil), false);
             });
@@ -247,19 +250,23 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
         catch (NoBoxException) { /* nothing to forget */ }
     }
 
-    /// <summary>Ends the approvals at the bank and deletes the key.</summary>
-    public async Task EndAsync(Storage at)
+    public bool HasKey(Storage at) => vault.Has(at.Box);
+
+    /// <summary>Ends the approvals at the bank and deletes the key. False: the key is gone, but not every approval is known to have ended.</summary>
+    public async Task<bool> EndAsync(Storage at)
     {
+        var ended = true;
         try
         {
             await vault.UseAsync(at.Box, at.Part, async c =>
             {
-                foreach (var session in c.Accounts.Select(x => x.Session).Distinct()) await bank.EndAsync(c, session);
+                foreach (var session in c.Accounts.Select(x => x.Session).Distinct()) ended &= await bank.EndAsync(c, session);
                 return (true, false);
             });
             await vault.DeleteAsync(at.Box, at.Part);
         }
         catch (NoBoxException) { /* there is none */ }
+        return ended;
     }
 
     private static string Name(Ask ask, string country) => Countries.TryGetValue(country, out var n) ? L(ask, n.En, n.Sl) : country;

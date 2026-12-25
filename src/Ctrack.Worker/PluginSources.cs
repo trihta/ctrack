@@ -43,7 +43,7 @@ public sealed class PluginSourceProvider(Plugin plugin, Db db, PluginClient plug
         catch (PluginAnswerException e) { throw new ProviderException(e.Reason); }
         if (read.Trouble is { } trouble) throw new ProviderException(trouble);
         return new FetchResult([.. read.Lines!.Select(l => new StagedTransaction(l.Id, l.On, l.Minor, l.In ? "income" : "expense", l.Currency, l.Name, l.Text, l.Iban))],
-            Balance: read.Balance is { } b ? new FetchedBalance(b.Minor, b.Currency) : null, ValidUntil: read.ValidUntil);
+            Balance: read.Balance is { } b ? new FetchedBalance(b.Minor, b.Currency, b.On) : null, ValidUntil: read.ValidUntil);
     }
 }
 

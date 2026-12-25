@@ -112,7 +112,7 @@ public sealed class BankAgentTests
 
         using var stop = new CancellationTokenSource();
         var client = new BankClient(api.CreateClient(), pairing.Token);
-        var running = new Runner(client, home, pairing, PluginOf(home, pairing, bank, log.WriteLine), log) { Pause = TimeSpan.FromMilliseconds(50) }.RunAsync(stop.Token);
+        var running = new Runner(client, PluginOf(home, pairing, bank, log.WriteLine), log) { Pause = TimeSpan.FromMilliseconds(50) }.RunAsync(stop.Token);
         for (var i = 0; !(await AboutAsync(a)).GetProperty("computer").GetProperty("online").GetBoolean(); i++) { Assert.True(i < 100); await Task.Delay(100); }
         bank.Certificate = BankHost.CertificateOf(JsonSerializer.Deserialize<PageView>(await a.GetStringAsync(Page), Wire.Json)!);
         Assert.Equal(HttpStatusCode.OK, (await PressAsync("application", new { id = FakeEnableBanking.ApplicationId })).StatusCode);
@@ -162,10 +162,26 @@ public sealed class BankAgentTests
         await Q.Exec(super, null, $"update app.users set status = 'active' where id = '{ana}'");
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync("/api/plugins/bank")).StatusCode);
         await Assert.ThrowsAsync<HttpRequestException>(() => client.NextAsync(default));
-        Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync("/api/plugins/bank/data")).StatusCode);
+        var removed = await (await a.DeleteAsync("/api/plugins/bank/data")).JsonAsync();
+        Assert.Equal("ctrack-bank forget", removed.GetProperty("command").GetString());
+        // It stops, and the key stays: a server that was restored or taken over can't delete it. Connected again, it is the same key.
+        await Assert.ThrowsAsync<DisconnectedException>(() => new Runner(client, PluginOf(home, pairing, bank), log).RunAsync(default));
         Assert.True(home.Paired);
-        await Assert.ThrowsAsync<DisconnectedException>(() => new Runner(client, home, pairing, PluginOf(home, pairing, bank), log).RunAsync(default));
-        Assert.False(home.Paired);
+        Assert.DoesNotContain(bank.Asked, x => x.StartsWith("DELETE /sessions/"));
+        await a.PutAsJsonAsync("/api/plugins/bank", new { allow = new[] { "add:entries" }, runs = "computer" });
+        code = (await a.PostJsonAsync("/api/plugins/bank/computer", new { })).GetProperty("code").GetString()!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Runner.PairAsync(new BankClient(api.CreateClient(), null), home, "https://other.example.com", code, "PC", default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Runner.PairAsync(new BankClient(api.CreateClient(), null), home, Server, "ABCD-2345", "PC", default));
+        Assert.True(home.Paired);
+        var again = await Runner.PairAsync(new BankClient(api.CreateClient(), null), home, Server, code, "PC", default);
+        Assert.Equal((pairing.Box, Convert.ToHexString(pairing.Master), true), (again.Box, Convert.ToHexString(again.Master), again.Token != pairing.Token));
+        // Pairing that was interrupted leaves a key without a token; the next code finishes it.
+        home.Save(again with { Token = "" });
+        await a.DeleteAsync("/api/plugins/bank/data");
+        await a.PutAsJsonAsync("/api/plugins/bank", new { allow = new[] { "add:entries" }, runs = "computer" });
+        code = (await a.PostJsonAsync("/api/plugins/bank/computer", new { })).GetProperty("code").GetString()!;
+        Assert.Equal(pairing.Box, (await Runner.PairAsync(new BankClient(api.CreateClient(), null), home, Server, code, "PC", default)).Box);
+        Assert.True(await PluginOf(home, again, bank).EndAsync(new Storage(again.Box, again.Part)));
         Assert.Contains(bank.Asked, x => x == "DELETE /sessions/s1");
         Assert.Equal(1L, await Q.Scalar<long>(super, null, $"select count(*) from app.entries where account_id = '{account}'"));
     }
