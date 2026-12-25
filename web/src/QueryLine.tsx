@@ -35,6 +35,8 @@ export default function QueryLine({ value, names, onChange, onProblem }: { value
     let wait = 0;
     const apply = (finished: boolean) => {
       window.clearTimeout(wait);
+      // Half a name isn't what is meant while the whole ones are on offer.
+      if (!finished && completionStatus(view.current!.state)) return;
       const read = toLook(view.current!.state.doc.toString());
       // While one is typing, half a word is no mistake.
       if ("problem" in read) { if (finished) now.current.onProblem(read.problem); return; }
@@ -42,6 +44,8 @@ export default function QueryLine({ value, names, onChange, onProblem }: { value
       if (toText(read) !== now.current.value) now.current.onChange(read);
     };
     const complete = (c: CompletionContext) => {
+      // After a space nothing is begun yet: the fields come when one asks for them, or with the first letter.
+      if (!c.explicit && /(^|\s)$/.test(c.state.sliceDoc(0, c.pos))) return null;
       const { at, list } = suggest(c.state.sliceDoc(0, c.pos), now.current.names);
       return list.length ? {
         from: at, filter: false,
@@ -57,7 +61,7 @@ export default function QueryLine({ value, names, onChange, onProblem }: { value
         doc: now.current.value,
         extensions: [
           look, history(), drawSelection(), placeholder(t("Filter, e.g. {0}", toText({ filters: [{ field: "category", values: [t("Groceries")] }, { field: "amount", op: ">", minor: 5000 }], by: "category" }))),
-          autocompletion({ override: [complete], icons: false, activateOnTyping: true }),
+          autocompletion({ override: [complete], icons: false, activateOnTyping: true, interactionDelay: 0 }),
           EditorView.contentAttributes.of({ "aria-label": t("Query"), "aria-multiline": "false", autocapitalize: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "search" }),
           // One line: Enter takes the suggestion or shows the result, and what is pasted loses its line breaks.
           Prec.highest(keymap.of([{ key: "Enter", run: (v) => (completionStatus(v.state) === "active" && acceptCompletion(v)) || (apply(true), true) }, { key: "Tab", run: acceptCompletion }])),
