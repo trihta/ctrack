@@ -337,6 +337,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             <button type="button" key={k} aria-pressed={kind === k} onClick={() => { setKind(k); setCategoryId(""); }}>{k[0].toUpperCase() + k.slice(1)}</button>
           ))}
         </div>
+      {account.source && <p className="muted small">{t("The payments of this account come from the bank. Enter here only what it can't know or hasn't booked yet; it is recognised later.")}</p>}
       <div className="fields">
         <Field label={t("Amount")}><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
         <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>

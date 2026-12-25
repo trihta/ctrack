@@ -1,12 +1,15 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api";
 import { ago, amountProblem, date, decimal, minorToInput, money, parseMoney, parseQuantity } from "../format";
 import { PageHead, PanelForm, Split } from "../panel";
-import { say, usePlugins } from "../plugins";
+import { say, usePlugins, type Plugin } from "../plugins";
+import { BindSource, sourceKeys, Sources } from "../sources";
+import { BuildLine } from "../versions";
+import { PairingCode } from "./Agents";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useCommunities } from "../ui";
-import { language, t } from "../t";
+import { language, t, tx } from "../t";
 
 // As in src/Ctrack.Plugins/Page.cs. The server has checked it: only these parts, only links to the plugin's own hosts.
 type Tone = "muted" | "good" | "warn" | "bad";
@@ -16,7 +19,7 @@ interface FormField { name: string; label: string; kind: "text" | "long" | "numb
 interface FormDef { id: string; title: string; submit: string; do: string; fields: FormField[]; text?: string }
 interface Card { title: string; lines?: Value[]; chip?: string; chipTone?: Tone; actions?: Act[] }
 interface Block {
-  kind: "text" | "facts" | "cards" | "table" | "bars" | "actions" | "copy" | "steps"; title?: string; text?: string; tone?: Tone; facts?: { label: string; value: Value }[]; cards?: Card[];
+  kind: "text" | "facts" | "cards" | "table" | "bars" | "actions" | "copy" | "file" | "steps"; title?: string; name?: string; text?: string; tone?: Tone; facts?: { label: string; value: Value }[]; cards?: Card[];
   columns?: string[]; rows?: { cells: Value[]; actions?: Act[] }[]; bars?: { label: string; value: Value }[]; actions?: Act[]; steps?: Block[][]; empty?: string;
 }
 interface View { title: string; blocks: Block[]; main?: Act; forms?: FormDef[] }
@@ -33,24 +36,71 @@ export function PluginPage() {
   const at = about?.pages.find((p) => p.id === page);
   if (plugins.isLoading) return <main className="page"><Loading /></main>;
   if (!about || !at) return <main className="page"><PageHead title={t("Plugins")} /><Empty>{t("This plugin isn't switched on.")} <Link to="/settings/plugins">{t("Go to Plugins")}</Link></Empty></main>;
-  return <Drawn key={`${plugin}/${page}`} plugin={plugin} page={page} name={say(at.title)} shared={at.shared} />;
+  if (about.runs === "computer" && !about.computer) return <main className="page"><PageHead title={say(at.title)} /><Pair plugin={about} /></main>;
+  return <Drawn key={`${plugin}/${page}`} about={about} page={page} name={say(at.title)} shared={at.shared} />;
 }
 
-function Drawn({ plugin, page, name, shared }: { plugin: string; page: string; name: string; shared: boolean }) {
+/** Its program on one's own computer asks cTrack, because nothing listens at home; so it is paired with a code. */
+function Pair({ plugin: p }: { plugin: Plugin }) {
+  const pair = useAction(() => api.post<{ code: string; expiresAt: string }>(`/api/plugins/${p.id}/computer`), []);
+  const program = `ctrack-${p.id}`;
+  return (
+    <Section title={t("Connect your computer")}>
+      <ol className="stack steps">
+        <li>{tx("Download {0} from {1} and unpack it. There is one for Windows and one for Linux.", <code>{program}</code>, <a href="https://github.com/trihta/ctrack/releases" target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
+        <li><div className="stack"><span>{t("Get a code, open a terminal in that folder and run the command. This page goes on by itself then.")}</span>
+          {pair.data ? <PairingCode code={pair.data.code} expiresAt={pair.data.expiresAt} command={`${program} pair ${window.location.origin} ${pair.data.code}`} />
+            : <div className="row"><button type="button" className="primary" disabled={pair.isPending} onClick={() => pair.mutate(undefined)}>{t("Get a code")}</button></div>}
+          <ErrorText error={pair.error} /></div></li>
+      </ol>
+    </Section>
+  );
+}
+
+function Computer({ plugin: p }: { plugin: Plugin }) {
+  const c = p.computer!;
+  return (
+    <div className="stack">
+      <span><span className={`dot${c.online ? " on" : ""}`} />{t("Runs on {0}.", c.name)} <span className="muted small">{t("last heard {0}", ago(c.lastSeenAt))}</span></span>
+      <BuildLine fit={c.fit} />
+      {!c.online && <p className="warn small">{t("Your computer is off, or {0} isn't running there. This page goes on when it is back.", `ctrack-${p.id}`)}</p>}
+    </div>
+  );
+}
+
+/** Back from somewhere the plugin sent the person, such as a bank: what stands in the address is used once, and taken out of it at once. */
+function useBack(send: (values: Record<string, string>) => void) {
+  const [query] = useSearchParams();
+  const go = useNavigate();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!query.has("state")) return;
+    if (!done.current) { done.current = true; send(Object.fromEntries(["code", "state", "error"].flatMap((k) => (query.get(k) ? [[k, query.get(k)!]] : [])))); }
+    go(window.location.pathname, { replace: true });
+  }, [query, go, send]);
+}
+
+function Drawn({ about, page, name, shared }: { about: Plugin; page: string; name: string; shared: boolean }) {
+  const plugin = about.id;
+  const enters = about.may.includes("add:entries");
+  const asleep = about.runs === "computer" && !about.computer?.online;
+  const [binding, setBinding] = useState("");
   const [whose, setWhose] = useState("");
   const [open, setOpen] = useState<{ form: FormDef; values: Record<string, string> } | null>(null);
   const communities = useCommunities();
   const address = `/api/plugins/${plugin}/pages/${page}`;
-  const view = useQuery({ queryKey: ["plugin", plugin, page, whose], queryFn: () => api.get<View>(`${address}?language=${language()}${whose && `&whose=${whose}`}`), placeholderData: keepPreviousData, staleTime: 0 });
-  const act = useAction((b: { what: string; values?: Record<string, string> }) => api.post<Done>(`${address}/${b.what}?language=${language()}`, { values: b.values ?? {}, whose: whose || null }), [["plugin", plugin], ["calendar"]]);
-  const close = () => { setOpen(null); act.reset(); };
+  const view = useQuery({ queryKey: ["plugin", plugin, page, whose], queryFn: () => api.get<View>(`${address}?language=${language()}${whose && `&whose=${whose}`}`), placeholderData: keepPreviousData, staleTime: 0, enabled: !asleep });
+  const act = useAction((b: { what: string; values?: Record<string, string> }) => api.post<Done>(`${address}/${b.what}?language=${language()}`, { values: b.values ?? {}, whose: whose || null }), [["plugin", plugin], ["calendar"], ...(enters ? sourceKeys : [])]);
+  const close = () => { setOpen(null); setBinding(""); act.reset(); };
+  const { mutate } = act;
+  useBack(useCallback((values) => mutate({ what: "back", values }), [mutate]));
   const run = (what: string, values?: Record<string, string>, then?: () => void) =>
     act.mutate({ what, values }, { onSuccess: (r) => { then?.(); if (r.go && new URL(r.go).protocol === "https:") window.location.assign(r.go); } });
 
   const press = (a: Act) => {
     if (a.confirm && !window.confirm(a.confirm)) return;
     const form = view.data?.forms?.find((f) => f.id === a.form);
-    if (form) { act.reset(); setOpen({ form, values: a.values ?? {} }); } else if (a.do) { setOpen(null); run(a.do, a.values); }
+    if (form) { act.reset(); setBinding(""); setOpen({ form, values: a.values ?? {} }); } else if (a.do) { setOpen(null); run(a.do, a.values); }
   };
   const button = (a: Act, small = true) => {
     const cls = [small ? "small" : "", a.tone === "main" ? "primary" : a.tone === "danger" ? "danger" : ""].filter(Boolean).join(" ") || undefined;
@@ -66,10 +116,13 @@ function Drawn({ plugin, page, name, shared }: { plugin: string; page: string; n
         </select>}
         {view.data?.main && button(view.data.main, false)}
       </PageHead>
-      <Split id={open ? `${open.form.id}:${open.values.key ?? ""}` : ""} onClose={close} panel={open && (
+      <Split id={binding || (open ? `${open.form.id}:${open.values.key ?? ""}` : "")} onClose={close} panel={binding ? <BindSource key={binding} id={binding} onClose={close} /> : open && (
         <PluginForm form={open.form} start={open.values} pending={act.isPending} error={act.error} onClose={close} onSubmit={(values) => run(open.form.do, values, () => setOpen(null))} />)}>
-        <ErrorText error={view.error ?? (open ? null : act.error)} />
+        {about.computer && <Computer plugin={about} />}
+        <ErrorText error={(asleep ? null : view.error) ?? (open ? null : act.error)} />
+        {act.isPending && act.variables?.what === "back" && <Loading what={t("Finishing the approval")} />}
         {act.data?.say && <p className="pos" role="status">{act.data.say}</p>}
+        {enters && <Sources plugin={plugin} selected={binding} onBind={(id) => { setOpen(null); act.reset(); setBinding(id); }} onApprove={view.data?.main && (() => press(view.data!.main!))} />}
         {view.isLoading ? <Loading /> : view.data?.blocks.map((b, i) => <Drawing key={i} block={b} button={button} />)}
       </Split>
     </main>
@@ -92,6 +145,7 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
   switch (b.kind) {
     case "text": return <>{b.text!.split("\n").map((line, i) => <p key={i} className={b.tone && colour[b.tone]}>{line}</p>)}{actions}</>;
     case "copy": return <Copy text={b.text!} />;
+    case "file": return <div className="row"><button type="button" className="small" onClick={() => save(b.name!, b.text!)}>{t("Download {0}", b.name!)}</button></div>;
     case "facts": return <div className="stats">{b.facts!.map((f) => <div key={f.label}><span>{f.label}</span><b><Shown v={f.value} /></b></div>)}</div>;
     case "actions": return actions;
     case "steps": return <ol className="stack steps">{b.steps!.map((s, i) => <li key={i}><div className="stack">{s.map((x, j) => <Drawing key={j} block={x} button={button} />)}</div></li>)}</ol>;
@@ -124,6 +178,13 @@ function part(b: Block, button: (a: Act) => ReactNode): ReactNode {
       ))}</ul> : <Empty>{b.empty ?? t("Nothing here yet.")}</Empty>;
     }
   }
+}
+
+function save(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 function Copy({ text }: { text: string }) {

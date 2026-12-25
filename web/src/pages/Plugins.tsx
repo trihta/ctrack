@@ -3,12 +3,18 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Loading, useAction } from "../ui";
+import { sourceKeys } from "../sources";
 import { say, usePlugins, type Plugin } from "../plugins";
 import { t } from "../t";
 
 /** What can be allowed (src/Ctrack.Plugins/Plugin.cs, Rights). */
 const rights: Record<string, string> = {
   "read:accounts": t("See the names and currencies of your accounts"), "add:entries": t("Enter payments into accounts you choose"), "add:dates": t("Show dates in your calendar"),
+};
+
+const places = {
+  computer: [t("On my computer"), t("Only you have what it stores. Nobody who runs the server can get at it. It works while your computer is on, and you install a small program for Windows or Linux.")],
+  server: [t("On the server"), t("Nothing to install, and it works also when your computer is off. What it stores is encrypted, and other people and the admin console can't get at it, but whoever has full control of the server could.")],
 };
 
 /** Extras the admin has installed. Everybody switches them on for themselves, after seeing what they may do. */
@@ -32,6 +38,7 @@ export function Plugins() {
 
 function Card({ plugin: p, selected, onOpen }: { plugin: Plugin; selected: boolean; onOpen: () => void }) {
   const off = useAction(() => api.del(`/api/plugins/${p.id}`), [["plugins"]]);
+  const gone = useAction(() => api.del(`/api/plugins/${p.id}/data`), [["plugins"], ["plugin", p.id], ...sourceKeys]);
   const [state, tone] = p.asks.length ? [t("wants to do more"), "amber"] : p.on ? [t("on"), "green"] : [t("off"), ""];
   return (
     <div className={`card${selected ? " selected" : ""}`} role="group" aria-label={say(p.name)}>
@@ -42,14 +49,16 @@ function Card({ plugin: p, selected, onOpen }: { plugin: Plugin; selected: boole
         {(!p.on || p.asks.length > 0) && <button type="button" className="small primary" onClick={onOpen}>{p.on ? t("Look at it") : t("Switch on")}</button>}
         {p.on && p.pages.map((x) => <Link key={x.id} className="btn small" to={`/p/${p.id}/${x.id}`}>{p.pages.length === 1 ? t("Open") : say(x.title)}</Link>)}
         {p.on && <button type="button" className="small" disabled={off.isPending} onClick={() => off.mutate(undefined)}>{t("Switch off")}</button>}
+        {(p.on || p.kept) && <button type="button" className="small danger" disabled={gone.isPending} onClick={() => window.confirm(t("Remove everything of yours in {0} and switch it off? It can't be brought back. What it entered into your accounts stays.", say(p.name))) && gone.mutate(undefined)}>{t("Remove my data")}</button>}
       </div>
-      <ErrorText error={off.error} />
+      <ErrorText error={off.error ?? gone.error} />
     </div>
   );
 }
 
 function Allow({ plugin: p, onClose }: { plugin: Plugin; onClose: () => void }) {
-  const on = useAction(() => api.put(`/api/plugins/${p.id}`, { allow: p.may }), [["plugins"]]);
+  const [runs, setRuns] = useState(p.kept ?? p.runs ?? p.runsOn[0]);
+  const on = useAction(() => api.put(`/api/plugins/${p.id}`, { allow: p.may, runs }), [["plugins"]]);
   return (
     <PanelForm title={say(p.name)} submit={p.on ? t("Allow it") : t("Switch on")} onClose={onClose} pending={on.isPending} error={on.error} onSubmit={() => on.mutate(undefined, { onSuccess: onClose })}>
       <p>{say(p.about)}</p>
@@ -57,6 +66,13 @@ function Allow({ plugin: p, onClose }: { plugin: Plugin; onClose: () => void }) 
       <ul className="plain-list">{p.may.length ? p.may.map((m) => <li key={m}>{rights[m] ?? m}{p.asks.includes(m) && <b> · {t("new")}</b>}</li>) : <li>{t("Nothing of yours")}</li>}</ul>
       <p className="muted small">{p.hosts.length ? t("It talks to: {0}.", p.hosts.join(", ")) : t("It sends nothing out of this server.")} {t("It sees nothing else of yours.")}</p>
       {p.storage && <p className="muted small">{t("It keeps something itself, which nobody here can look into:")} {say(p.storage)}</p>}
+      {p.runsOn.length > 1 && (p.kept ? <p className="muted small">{p.kept === "computer" ? t("It runs on your computer. To change that, remove your data first.") : t("It runs on the server. To change that, remove your data first.")}</p> : (
+        <fieldset className="checks stack"><legend><h3>{t("Where should it run?")}</h3></legend>
+          {p.runsOn.map((where) => (
+            <label key={where} className="check"><input type="radio" name="runs" checked={runs === where} onChange={() => setRuns(where)} /> <span className="stack"><b>{places[where][0]}</b><span className="muted small">{places[where][1]}</span></span></label>
+          ))}
+        </fieldset>
+      ))}
     </PanelForm>
   );
 }

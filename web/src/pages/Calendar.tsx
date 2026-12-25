@@ -9,21 +9,21 @@ import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
 import { usePlugins } from "../plugins";
 import { language, t, tx } from "../t";
 
-type Kind = "planned" | "loan" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
+type Kind = "planned" | "loan" | "source" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
 interface Day { kind: Kind; id: string; on: string; title: string; minor: number | null; currency: string | null; communityId: string | null; mine: boolean }
 type Group = "payments" | "documents" | "warranties" | "food" | "projects" | "plugins";
 
 const groups: [Group, string, Kind[]][] = [
-  ["payments", t("Payments"), ["planned", "loan"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
+  ["payments", t("Payments"), ["planned", "loan", "source"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
   ["food", t("Food"), ["food"]], ["projects", t("Projects"), ["project-start", "project-end"]], ["plugins", t("Plugins"), ["plugin"]],
 ];
 const groupOf = (kind: Kind) => groups.find(([, , kinds]) => kinds.includes(kind))![0];
 /** What a date means, where the name alone doesn't say it. */
 const means: Record<Kind, string> = {
-  planned: "", loan: t("instalment"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"), plugin: "",
+  planned: "", loan: t("instalment"), source: t("allow access again"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"), plugin: "",
 };
 const linkOf = (d: Day) => d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
-  : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : d.kind === "plugin" ? "/settings/plugins" : `/projects/${d.id}`;
+  : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : d.kind === "plugin" ? "/settings/plugins" : d.kind === "source" ? "/accounts" : `/projects/${d.id}`;
 
 /** Monday first. */
 const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(language(), { weekday: "short" }));
