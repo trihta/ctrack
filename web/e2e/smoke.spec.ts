@@ -838,7 +838,7 @@ test("calendar: a planned cost shows up, and other calendars can read it", async
   await page.goto("/planned");
   await page.getByRole("button", { name: "New planned cost" }).click();
   const form = page.getByRole("form", { name: "New planned cost" });
-  await form.getByLabel("Name").fill("Chimney sweep");
+  await form.getByLabel("What").fill("Chimney sweep");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toHaveCount(0);
   await page.goto("/calendar");
