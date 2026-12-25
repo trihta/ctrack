@@ -38,7 +38,7 @@ public static class Startup
         if (OperatingSystem.IsWindows())
         {
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey)) key.SetValue(Name, $"\"{exe}\" run --background");
-            Process.Start(new ProcessStartInfo(exe, ["run", "--background"]) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+            Process.Start(HiddenProgram.Info(exe, "run", "--background"))?.Dispose(); // goes on after this one has ended
             return null;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(UnitFile)!);
