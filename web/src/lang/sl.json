@@ -1871,5 +1871,14 @@
  "It sends nothing out of this server.": "S tega strežnika ne pošilja ničesar.",
  "It sees nothing else of yours.": "Drugega vašega ne vidi.",
  "It keeps something itself, which nobody here can look into:": "Nekaj hrani sam in v to tukaj nihče ne more pogledati:",
- "The plugin has changed. Look at what it may do and switch it on again.": "Vtičnik se je spremenil. Poglejte, kaj sme početi, in ga znova vklopite."
+ "The plugin has changed. Look at what it may do and switch it on again.": "Vtičnik se je spremenil. Poglejte, kaj sme početi, in ga znova vklopite.",
+ "This plugin isn't switched on.": "Ta vtičnik ni vklopljen.",
+ "Go to Plugins": "Pojdi na Vtičnike",
+ "Nothing here yet.": "Tu še ni ničesar.",
+ "Enter a number: {0}": "Vnesite število: {0}",
+ "Choose": "Izberite",
+ "The plugin gave an answer that can't be shown.": "Vtičnik je vrnil odgovor, ki ga ni mogoče prikazati.",
+ "The plugin doesn't answer now. Try again in a moment.": "Vtičnik se trenutno ne odziva. Poskusite čez trenutek.",
+ "The plugin keeps too much. Delete something there first.": "Vtičnik hrani preveč podatkov. Najprej tam kaj izbrišite.",
+ "Something here can't be sent to the plugin": "Nečesa tukaj ni mogoče poslati vtičniku"
 }

@@ -10,6 +10,12 @@ public sealed record Words(string En, string Sl);
 /// <param name="Why">What would happen if somebody else got at it. The admin reads this before installing.</param>
 public sealed record OwnStorage(Words Why);
 
+/// <summary>A page of the plugin, at one of the places there are.</summary>
+/// <param name="Place">The part of the menu it stands under, from <see cref="Plugin.Places"/>. "settings": opened from the page Plugins, so that the menu stays short.</param>
+/// <param name="Kinds">The records it gets with every question, and may write.</param>
+/// <param name="Shared">A community can have it too: cTrack shows the choice, and keeps the data apart.</param>
+public sealed record PluginPage(string Id, Words Title, string Place, string[] Kinds, bool Shared = false);
+
 /// <summary>
 /// plugin.json: what a plugin is and the limit of what it may do. docs/plugins.md
 /// </summary>
@@ -19,7 +25,7 @@ public sealed record OwnStorage(Words Why);
 /// <param name="Hosts">Whom it talks to outside. Empty: nobody, and it gets no way out.</param>
 /// <param name="Storage">Null, as it should be: cTrack keeps its data. Else a reason for storage of its own.</param>
 /// <param name="ToTry">Shown as something to try out, not for daily use.</param>
-public sealed record Plugin(int Contract, string Id, Words Name, Words About, string[] RunsOn, string[] May, string[] Hosts, OwnStorage? Storage = null, bool ToTry = false)
+public sealed record Plugin(int Contract, string Id, Words Name, Words About, string[] RunsOn, string[] May, string[] Hosts, PluginPage[] Pages, OwnStorage? Storage = null, bool ToTry = false)
 {
     public const int CurrentContract = 1;
 
@@ -30,6 +36,8 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
         ["add:entries"] = "Enter payments into accounts you choose",
         ["add:dates"] = "Show dates in your calendar",
     };
+
+    public static readonly string[] Places = ["overview", "finance", "receipts", "inventory", "projects", "documents", "communities", "settings"];
 
     /// <summary>The service in the stack file.</summary>
     [JsonIgnore] public string Service => "plugin-" + Id;
@@ -45,6 +53,10 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
         if (May is null || May.Distinct().Count() != May.Length) return "may: a list without repeats";
         if (May.FirstOrDefault(m => !Rights.ContainsKey(m)) is { } unknown) return $"may: there is no right \"{unknown}\"";
         if (Hosts is null || Hosts.Any(h => !Regex.IsMatch(h, @"^[a-z0-9-]+(\.[a-z0-9-]+)+$"))) return "hosts: names like api.example.com";
+        if (Pages is null || Pages.Length > 5 || Pages.Any(x => x is null) || Pages.Select(x => x.Id).Distinct().Count() != Pages.Length) return "pages: up to 5, each with an id of its own";
+        foreach (var page in Pages)
+            if (page.Id is null || !Regex.IsMatch(page.Id, "^[a-z][a-z0-9]{0,29}$") || Bad(page.Title, 30) || !Places.Contains(page.Place) || page.Kinds is not { Length: <= 10 } || page.Kinds.Any(k => k is null || k == Record.DateKind || !Check.Name.IsMatch(k)))
+                return $"page {page.Id}: id, title, place and kinds";
         if (Storage is not null && Bad(Storage.Why, 300)) return "storage: say why, in every language";
         return null;
     }

@@ -12,7 +12,7 @@ namespace Ctrack.Tests;
 public sealed class PluginTests
 {
     private const string Good = """
-        {"contract":1,"id":"abc","name":{"en":"A","sl":"A"},"about":{"en":"B","sl":"B"},"runsOn":["server"],"may":["add:dates"],"hosts":["api.example.com"]}
+        {"contract":1,"id":"abc","name":{"en":"A","sl":"A"},"about":{"en":"B","sl":"B"},"runsOn":["server"],"may":["add:dates"],"hosts":["api.example.com"],"pages":[{"id":"main","title":{"en":"M","sl":"M"},"place":"finance","kinds":["thing"]}]}
         """;
 
     [Fact]
@@ -26,7 +26,7 @@ public sealed class PluginTests
         {
             ("\"contract\":1", "\"contract\":2"), ("abc", "../api"), ("abc", "a-b"), ("abc", "A"), ("add:dates", "read:everything"), ("\"add:dates\"", "\"add:dates\",\"add:dates\""),
             ("api.example.com", "https://api.example.com"), ("api.example.com", "*"), ("[\"server\"]", "[\"moon\"]"), ("[\"server\"]", "[]"), (",\"sl\":\"A\"", ""), ("\"hosts\"", "\"host\""),
-            ("\"hosts\"", "\"storage\":{},\"hosts\""), ("{\"en\":\"B\"", "{\"en\":\" \""), ("\"hosts\"", "\"image\":\"evil/image\",\"hosts\""),
+            ("\"hosts\"", "\"storage\":{},\"hosts\""), ("{\"en\":\"B\"", "{\"en\":\" \""), ("finance", "sidebar"), ("\"thing\"", "\"date\""), ("\"thing\"", "\"No good\""), ("\"main\"", "\"a/b\""), ("\"hosts\"", "\"image\":\"evil/image\",\"hosts\""),
         })
             Assert.Throws<InvalidDataException>(() => Plugin.Parse(Good.Replace(from, to)));
         Assert.Throws<InvalidDataException>(() => Plugin.Parse("null"));

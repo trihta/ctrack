@@ -142,6 +142,7 @@ public static class ExportEndpoints
         ("shopping_lists", "own(x)"),
         ("shopping_items", "own(x) or x.added_by = @me"),
         ("projects", "own(x)"),
+        ("plugin_records", "own(x)"),
         ("project_sections", "exists (select 1 from app.projects p where p.id = x.project_id and own(p))"),
         ("project_lines", "exists (select 1 from app.projects p where p.id = x.project_id and own(p))"),
         ("project_offers", "exists (select 1 from app.project_lines l join app.projects p on p.id = l.project_id where l.id = x.line_id and own(p))"),

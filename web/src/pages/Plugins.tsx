@@ -1,15 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { api } from "../api";
 import { PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Loading, useAction } from "../ui";
-import { language, t } from "../t";
+import { say, usePlugins, type Plugin } from "../plugins";
+import { t } from "../t";
 
-interface Words { en: string; sl: string }
-interface Plugin { id: string; name: Words; about: Words; may: string[]; hosts: string[]; storage: Words | null; runsOn: ("server" | "computer")[]; toTry: boolean; on: boolean; since: string | null; asks: string[] }
-
-/** A plugin's own texts come with it, in every language of the app. */
-const say = (w: Words) => w[language() as keyof Words] ?? w.en;
 /** What can be allowed (src/Ctrack.Plugins/Plugin.cs, Rights). */
 const rights: Record<string, string> = {
   "read:accounts": t("See the names and currencies of your accounts"), "add:entries": t("Enter payments into accounts you choose"), "add:dates": t("Show dates in your calendar"),
@@ -17,7 +13,7 @@ const rights: Record<string, string> = {
 
 /** Extras the admin has installed. Everybody switches them on for themselves, after seeing what they may do. */
 export function Plugins() {
-  const list = useQuery({ queryKey: ["plugins"], queryFn: () => api.get<Plugin[]>("/api/plugins") });
+  const list = usePlugins();
   const [open, setOpen] = useState<string | null>(null);
   const close = () => setOpen(null);
   const chosen = list.data?.find((p) => p.id === open);
@@ -44,6 +40,7 @@ function Card({ plugin: p, selected, onOpen }: { plugin: Plugin; selected: boole
       {p.toTry && <span className="muted small">{t("To try out, not for daily use.")}</span>}
       <div className="row bottom">
         {(!p.on || p.asks.length > 0) && <button type="button" className="small primary" onClick={onOpen}>{p.on ? t("Look at it") : t("Switch on")}</button>}
+        {p.on && p.pages.map((x) => <Link key={x.id} className="btn small" to={`/p/${p.id}/${x.id}`}>{p.pages.length === 1 ? t("Open") : say(x.title)}</Link>)}
         {p.on && <button type="button" className="small" disabled={off.isPending} onClick={() => off.mutate(undefined)}>{t("Switch off")}</button>}
       </div>
       <ErrorText error={off.error} />

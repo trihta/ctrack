@@ -854,3 +854,24 @@ test("calendar: a planned cost shows up, and other calendars can read it", async
   expect(await feed.text()).toContain("Chimney sweep");
   await outside.dispose();
 });
+
+test("plugins: switched on, its page is drawn, and its dates are in the calendar", async ({ page }) => {
+  await signIn(page, "vticnik");
+  await page.goto("/settings/plugins");
+  const card = page.getByRole("group", { name: "Example" });
+  await card.getByRole("button", { name: "Switch on" }).click();
+  await expect(page.getByText("Show dates in your calendar")).toBeVisible();
+  await page.getByRole("form", { name: "Example" }).getByRole("button", { name: "Switch on" }).click();
+  await card.getByRole("link", { name: "Open" }).click();
+  await page.getByRole("button", { name: "New thing" }).click();
+  const form = page.getByRole("form", { name: "Thing" });
+  await form.getByLabel("Name").fill("Swimming course");
+  await form.getByLabel("Cost").fill("12,50");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved. It is in your calendar too.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Swimming course/ })).toBeVisible();
+  await expect(page.getByText(/12[.,]50/).first()).toBeVisible();
+  await shot(page, "plugin");
+  await page.goto("/calendar");
+  await expect(page.getByText("Swimming course").filter({ visible: true }).first()).toBeVisible();
+});

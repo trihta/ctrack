@@ -6,23 +6,24 @@ import { addDays, date, dateTime, money, monthYear, shiftMonth, thisMonth, today
 import { Icon } from "../icons";
 import { PageHead, PanelCard, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
+import { usePlugins } from "../plugins";
 import { language, t, tx } from "../t";
 
-type Kind = "planned" | "loan" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end";
+type Kind = "planned" | "loan" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
 interface Day { kind: Kind; id: string; on: string; title: string; minor: number | null; currency: string | null; communityId: string | null; mine: boolean }
-type Group = "payments" | "documents" | "warranties" | "food" | "projects";
+type Group = "payments" | "documents" | "warranties" | "food" | "projects" | "plugins";
 
 const groups: [Group, string, Kind[]][] = [
   ["payments", t("Payments"), ["planned", "loan"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
-  ["food", t("Food"), ["food"]], ["projects", t("Projects"), ["project-start", "project-end"]],
+  ["food", t("Food"), ["food"]], ["projects", t("Projects"), ["project-start", "project-end"]], ["plugins", t("Plugins"), ["plugin"]],
 ];
 const groupOf = (kind: Kind) => groups.find(([, , kinds]) => kinds.includes(kind))![0];
 /** What a date means, where the name alone doesn't say it. */
 const means: Record<Kind, string> = {
-  planned: "", loan: t("instalment"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"),
+  planned: "", loan: t("instalment"), document: t("ends"), notice: t("last day to give notice"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("finished by"), plugin: "",
 };
 const linkOf = (d: Day) => d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
-  : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : `/projects/${d.id}`;
+  : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : d.kind === "plugin" ? "/settings/plugins" : `/projects/${d.id}`;
 
 /** Monday first. */
 const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(language(), { weekday: "short" }));
@@ -36,12 +37,14 @@ export function Calendar() {
   const [whose, setWhose] = useState("");
   const [panel, setPanel] = useState<string | null>(null); // a day, or "feed"
   const communities = useCommunities();
+  const usesPlugins = !!usePlugins().data?.some((p) => p.on);
   const first = `${month}-01`;
   const last = addDays(`${shiftMonth(month, 1)}-01`, -1);
   const from = addDays(first, -weekday(first));
   const to = addDays(last, 6 - weekday(last));
   const days = useQuery({ queryKey: ["calendar", from, to], queryFn: () => api.get<Day[]>(`/api/calendar?from=${from}&to=${to}`), placeholderData: keepPreviousData, staleTime: 0 });
 
+  const shown = groups.filter(([id]) => id !== "plugins" || usesPlugins);
   const all = (days.data ?? []).filter((d) => !off.includes(groupOf(d.kind)) && (!whose || (whose === "me" ? d.communityId === null : d.communityId === whose)));
   const on = (day: string) => all.filter((d) => d.on === day);
   const listed = [...new Set(all.map((d) => d.on))].filter((d) => d >= first && d <= last);
@@ -67,7 +70,7 @@ export function Calendar() {
       )}>
         <div className="calfilter">
           <div className="row" role="group" aria-label={t("What to show")}>
-            {groups.map(([id, name]) => (
+            {shown.map(([id, name]) => (
               <button key={id} type="button" className={`small calkind ${id}`} aria-pressed={!off.includes(id)} onClick={() => setOff(off.includes(id) ? off.filter((g) => g !== id) : [...off, id])}>{name}</button>
             ))}
           </div>
@@ -146,6 +149,7 @@ function FeedForm({ feed, onClose }: { feed: FeedState | null; onClose: () => vo
   const make = useAction((b: object) => api.post<{ path: string }>("/api/calendar/feed", b), keys);
   const save = useAction((b: object) => api.put("/api/calendar/feed", b), keys);
   const stop = useAction(() => api.del("/api/calendar/feed"), keys);
+  const usesPlugins = !!usePlugins().data?.some((p) => p.on);
   const body = { kinds, amounts };
   const create = () => make.mutate(body, { onSuccess: (r) => { setCopied(false); setAddress(window.location.origin + r.path); } });
 
@@ -165,7 +169,7 @@ function FeedForm({ feed, onClose }: { feed: FeedState | null; onClose: () => vo
           </ul>
         </>}
         <fieldset className="checks"><legend>{t("What it shows")}</legend>
-          {groups.map(([id, name]) => (
+          {groups.filter(([id]) => id !== "plugins" || usesPlugins || kinds.includes(id)).map(([id, name]) => (
             <label key={id} className="check"><input type="checkbox" checked={kinds.includes(id)} onChange={(e) => { save.reset(); setKinds(e.target.checked ? [...kinds, id] : kinds.filter((k) => k !== id)); }} /> {name}</label>
           ))}
           <label className="check"><input type="checkbox" checked={amounts} onChange={(e) => { save.reset(); setAmounts(e.target.checked); }} /> {t("Also the amounts of payments")}</label>

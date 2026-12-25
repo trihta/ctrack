@@ -26,6 +26,7 @@ import { Consumables } from "./pages/Consumables";
 import { Planned } from "./pages/Planned";
 import { Profile } from "./pages/Profile";
 import { ProjectPage } from "./pages/ProjectPage";
+import { PluginPage } from "./pages/PluginPage";
 import { Plugins } from "./pages/Plugins";
 import { Projects } from "./pages/Projects";
 import { Receipts } from "./pages/Receipts";
@@ -114,6 +115,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/settings/lists" element={<Lists />} />
         <Route path="/settings/receipts" element={<Agents />} />
         <Route path="/settings/plugins" element={<Plugins />} />
+        <Route path="/p/:plugin/:page" element={<PluginPage />} />
         <Route path="/settings/ui" element={<Customize />} />
         <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />
