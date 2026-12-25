@@ -8,7 +8,7 @@ on:
       publish: { description: "Publish it. The number comes by itself.", type: boolean, default: false }
       to_try: { description: "Only to try out (a pre-release). cTrack tells nobody to update to it.", type: boolean, default: false }
   pull_request:
-    paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.Banking/**", "src/Ctrack.BankAgent/**", "tests/Ctrack.Tests/BankAgentTests.cs",
+    paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.Plugins/**", "plugins/**", "src/Ctrack.Banking/**", "src/Ctrack.BankAgent/**", "tests/Ctrack.Tests/BankAgentTests.cs",
             "bank-agent/**", "Directory.*.props", "global.json", ".github/workflows/bank-agent.yml"]
 
 permissions:

@@ -67,7 +67,7 @@ function Allow({ plugin: p, onClose }: { plugin: Plugin; onClose: () => void }) 
       <p className="muted small">{p.hosts.length ? t("It talks to: {0}.", p.hosts.join(", ")) : t("It sends nothing out of this server.")} {t("It sees nothing else of yours.")}</p>
       {p.storage && <p className="muted small">{t("It keeps something itself, which nobody here can look into:")} {say(p.storage)}</p>}
       {p.runsOn.length > 1 && (p.kept ? <p className="muted small">{p.kept === "computer" ? t("It runs on your computer. To change that, remove your data first.") : t("It runs on the server. To change that, remove your data first.")}</p> : (
-        <fieldset className="checks stack"><legend><h3>{t("Where should it run?")}</h3></legend>
+        <fieldset className="checks places"><legend><h3>{t("Where should it run?")}</h3></legend>
           {p.runsOn.map((where) => (
             <label key={where} className="check"><input type="radio" name="runs" checked={runs === where} onChange={() => setRuns(where)} /> <span className="stack"><b>{places[where][0]}</b><span className="muted small">{places[where][1]}</span></span></label>
           ))}

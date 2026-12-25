@@ -119,7 +119,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
             ? L(ask, "Everything is ready. Choose your bank and approve the access there.", "Vse je pripravljeno. Izberite svojo banko in tam odobrite dostop.")
             : L(ask, "Your accounts are read twice a day. Choose your bank again to add another account, or when it wants to be asked again.", "Računi se berejo dvakrat na dan. Banko izberite znova, če želite dodati račun ali ko banka znova vpraša."), Tone: c.Accounts.Count == 0 ? null : "muted"));
         blocks.Add(new("actions", Actions: [new($"{L(ask, "Country", "Država")}: {Name(ask, country)}", Form: "country")]));
-        return new(title, blocks, forms.Exists(f => f.Id == "bank") ? new Act(L(ask, "Bank", "Banka"), Form: "bank", Tone: "main") : null, forms);
+        return new(title, blocks, forms.Exists(f => f.Id == "bank") ? new Act(L(ask, "Choose a bank", "Izberi banko"), Form: "bank", Tone: "main") : null, forms);
     }
 
     private async Task<List<Bank>> BanksAsync(Contents c, string country)

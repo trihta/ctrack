@@ -1884,7 +1884,7 @@
  "allow access again": "znova dovolite dostop",
  "The payments of this account come from the bank. Enter here only what it can't know or hasn't booked yet; it is recognised later.": "Plačila tega računa prihajajo iz banke. Tukaj vnesite samo tisto, česar banka ne more vedeti ali še ni knjižila; pozneje bo prepoznano.",
  "Connect your computer": "Povežite svoj računalnik",
- "Download {0} from {1} and unpack it. There is one for Windows and one for Linux.": "Prenesite {0} s strani {1} in ga razširite. Na voljo je za Windows in za Linux.",
+ "Download {0} from {1} and unpack it. There is one for Windows and one for Linux.": "Prenesite {0} ({1}) in ga razširite. Na voljo je za Windows in za Linux.",
  "Get a code, open a terminal in that folder and run the command. This page goes on by itself then.": "Pridobite kodo, v tej mapi odprite terminal in zaženite ukaz. Ta stran se nato nadaljuje sama.",
  "Get a code": "Pridobi kodo",
  "Runs on {0}.": "Teče na računalniku {0}.",

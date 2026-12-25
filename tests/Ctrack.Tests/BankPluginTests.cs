@@ -248,7 +248,8 @@ public sealed class BankPluginTests
         Assert.Contains("not active yet", await host.ProblemAsync(a, "application", ("id", FakeEnableBanking.ApplicationId)));
         Assert.Contains("doesn't know this application ID", await host.ProblemAsync(a, "application", ("id", Guid.NewGuid().ToString())));
         Assert.Contains("not an application ID", await host.ProblemAsync(a, "application", ("id", "no")));
-        Assert.NotNull((await host.ReadAsync(a)).Lines);
+        // The right one still signs: otherwise this would be "gone". (The made-up service knows only the accounts of the last approval, b's.)
+        Assert.Equal("refused", (await host.ReadAsync(a)).Trouble);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ Last updated: 2026-12-25
 
 ## What a person does
 
-Settings › Plugins: switch on *Bank* and choose where it runs. Then Finance › Bank: make the key (or pair the computer, which makes it there); download the certificate; at enablebanking.com add a Production application with that certificate and the redirect address shown; *Activate by linking accounts* there; enter the application ID. Then *Bank* › choose the bank, approve it there, and choose which account here each one belongs to.
+Settings › Plugins: switch on *Bank* and choose where it runs. Then Finance › Bank: make the key (or pair the computer, which makes it there); download the certificate; at enablebanking.com add a Production application with that certificate and the redirect address shown; *Activate by linking accounts* there; enter the application ID. Then *Choose a bank*, approve it there, and choose which account here each one belongs to.
 
 Everybody has a key and an Enable Banking account of their own. Its free mode ("restricted production") is for one's own accounts only, so a hosted, paid cTrack would need a contract with them.
 
