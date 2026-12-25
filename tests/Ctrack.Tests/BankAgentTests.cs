@@ -108,7 +108,7 @@ public sealed class BankAgentTests
 
         // Paired but not heard of yet: said at once, without waiting.
         Assert.Equal(("computer", false), ((await AboutAsync(a)).GetProperty("kept").GetString(), (await AboutAsync(a)).GetProperty("computer").GetProperty("online").GetBoolean()));
-        Assert.Contains("Your computer does not answer", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
+        Assert.Contains("Your computer is not responding", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
 
         using var stop = new CancellationTokenSource();
         var client = new BankClient(api.CreateClient(), pairing.Token);

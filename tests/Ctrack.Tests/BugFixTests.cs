@@ -103,7 +103,7 @@ public class BugFixTests
         // Prices are in the project's currency, so it stays.
         var refused = await a.PutAsJsonAsync($"/api/projects/{project}", new { name = "Kitchen", currency = "EUR" });
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("currency cannot change", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("currency cannot be changed", await refused.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, $"/api/projects/{project}", new { name = "New kitchen", currency = "USD", status = "active" }));
     }
 
@@ -152,7 +152,7 @@ public class BugFixTests
         Assert.Equal(("agent", JsonValueKind.Null), (his.GetProperty("receiptReader").GetString(), his.GetProperty("receiptAgentId").ValueKind));
         var stopped = await l.GetJsonAsync($"/api/receipts/scans/{lukas}");
         Assert.Equal("failed", stopped.GetProperty("status").GetString());
-        Assert.Contains("Select who reads your receipts", stopped.GetProperty("error").GetString());
+        Assert.Contains("Select a reader", stopped.GetProperty("error").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await l.PostAsJsonAsync($"/api/receipts/scans/{lukas}/retry", new { })).StatusCode);
         Assert.Equal("failed", (await l.GetJsonAsync($"/api/receipts/scans/{lukas}")).GetProperty("status").GetString());
         Assert.Equal((0L, 0L), (await JobsAsync(lukas), await JobsAsync(anas)));

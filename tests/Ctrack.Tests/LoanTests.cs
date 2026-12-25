@@ -331,7 +331,7 @@ public class LoanTests
         Assert.Equal((64_000, 1_333, 0), await New(new { name = "car", purchasedOn = Ago(24), purchaseMinor = 100_000, valuation = "yearly", yearlyChange = -20 }));
         Assert.Equal((100_000, 0, 0), await New(new { name = "not bought yet", purchasedOn = Today.AddMonths(3).ToString("yyyy-MM-dd"), purchaseMinor = 100_000, valuation = "yearly", yearlyChange = 50 }));
         Assert.Equal(((long?)null, 0, 0), await New(new { name = "no price" }));
-        await RefusedAsync("% a year", c.PostAsJsonAsync("/api/items", new { name = "x", purchasedOn = Ago(1), purchaseMinor = 1, valuation = "yearly" }));
+        await RefusedAsync("annual change", c.PostAsJsonAsync("/api/items", new { name = "x", purchasedOn = Ago(1), purchaseMinor = 1, valuation = "yearly" }));
         await RefusedAsync("requires a purchase price", c.PostAsJsonAsync("/api/items", new { name = "x", valuation = "linear", usefulLifeMonths = 3 }));
 
         // Net worth uses the same values; what isn't bought yet is not in it.

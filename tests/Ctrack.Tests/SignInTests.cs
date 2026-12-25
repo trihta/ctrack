@@ -909,11 +909,11 @@ public class SignInTests
         await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Eve', false)");
         var (no, list) = await Run("reset-password", "claimed@example.com");
         Assert.Equal(1, no);
-        Assert.Contains("NOT confirmed", list);
+        Assert.Contains("NOT verified", list);
         await Q.Exec(f.Super, null, "insert into app.users (email, display_name, email_verified) values ('claimed@example.com', 'Real', true)");
         (no, list) = await Run("reset-password", "claimed@example.com");
         Assert.Equal(1, no);
-        foreach (var part in new[] { "Eve", "Real", "NOT confirmed", "confirmed by the provider" }) Assert.Contains(part, list);
+        foreach (var part in new[] { "Eve", "Real", "NOT verified", "confirmed by the provider" }) Assert.Contains(part, list);
         Assert.DoesNotContain("/welcome#", list);
 
         var (code, said) = await Run("reset-password", "ANA@example.com");
@@ -1060,7 +1060,7 @@ public class SignInTests
         {
             var r = await SignInFactory.SignInAsync(other.Browser(), email);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
-            Assert.Contains("Yours is not wrong", await r.Content.ReadAsStringAsync());
+            Assert.Contains("Your password is not affected", await r.Content.ReadAsStringAsync());
         }
         using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         await using var third = new SignInFactory(f.Db, new Dictionary<string, string?> { ["Auth:SignInKey"] = Convert.ToBase64String(pair.ExportPkcs8PrivateKey()) });

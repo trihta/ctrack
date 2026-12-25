@@ -15,7 +15,7 @@ import { PageHead, PanelCard, Split } from "../panel";
 import { takeShared } from "../shared";
 import { sendReceipts, type Upload } from "../scans";
 import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
-import { t, tx } from "../t";
+import { t, told, tx } from "../t";
 import { word } from "../words";
 
 const statusChip: Record<string, string> = { pending: "chip amber", reading: "chip amber", read: "chip green", failed: "chip red", applied: "chip solid" };
@@ -198,7 +198,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
       <ErrorText error={remove.error} />
       {(s.status === "pending" || s.status === "reading") && <p className="muted">{tx("Processing{0}… This page updates automatically.", s.reader === "agent" ? t(" by the receipt agent") : "")}</p>}
-      {s.status === "failed" && <p className="error">{s.error}</p>}
+      {s.status === "failed" && <p className="error">{s.error && told(s.error)}</p>}
       {s.status === "failed" && !s.imagePurgedAt && <div className="row"><button type="button" className="small" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>{t("Read again")}</button></div>}
       <ErrorText error={retry.error} />
       {(s.status === "read" || s.status === "applied") && !applied && (

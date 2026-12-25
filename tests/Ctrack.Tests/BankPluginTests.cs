@@ -178,7 +178,7 @@ public sealed class BankPluginTests
             await File.WriteAllBytesAsync(host.FileOf(a), broken);
             Assert.Equal("gone", await TroubleAsync(a));
         }
-        Assert.Contains("cannot be opened", (await host.PageAsync(a)).Blocks.Single().Text);
+        Assert.Contains("no longer accessible", (await host.PageAsync(a)).Blocks.Single().Text);
         await File.WriteAllBytesAsync(host.FileOf(a), mine);
         host.Bank.Certificate = await new Vault(host.Folder, host.Key).UseAsync(a.Box, a.Part, c => Task.FromResult((c.Certificate, false)));
         Assert.DoesNotContain((await host.PageAsync(a)).Blocks, x => x.Tone == "bad");
@@ -227,7 +227,7 @@ public sealed class BankPluginTests
         var a = await host.LinkedAsync();
         var hers = bank.Certificate;
         var b = await host.LinkedAsync();
-        const string Old = "has expired or was not started here", Refused = "did not accept this";
+        const string Old = "has expired or was not started here", Refused = "rejected the request";
         Assert.Contains(Old, await host.ProblemAsync(a, "back", ("code", "good"), ("state", bank.State)));   // b's, and used
         bank.Certificate = hers;
         await host.PressAsync(a, "start", ("bank", "Test Bank"));

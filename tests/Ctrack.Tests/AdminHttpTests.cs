@@ -135,7 +135,7 @@ public partial class AdminHttpTests
         Assert.Equal(HttpStatusCode.OK, overview.StatusCode);
         var html = await overview.Content.ReadAsStringAsync();
         Assert.Contains("They have no access to", html);
-        Assert.Contains("User database: reachable", html);
+        Assert.Contains("User database: available", html);
         Assert.Contains("ana@example.com", html);
 
         // The directory has pages of 50: the oldest user is on the first one only.
@@ -220,7 +220,7 @@ public partial class AdminHttpTests
         await using var _ = factory;
         await SignInAsync(factory, client);
         foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("the Docker gate is missing", await PageAsync(client, page));
-        Assert.Contains("User database: reachable", await PageAsync(client, "/"));
+        Assert.Contains("User database: available", await PageAsync(client, "/"));
         Assert.Contains("Applied migrations", await PageAsync(client, "/Database"));
 
         // Set up, but not answering.
@@ -317,9 +317,9 @@ public partial class AdminHttpTests
 
         await DoAsync("On", "Example is installed");
         Assert.Equal(("on", "running"), (await StateAsync(), Container()));
-        await DoAsync("Off", "Example is switched off");
+        await DoAsync("Off", "Example is turned off");
         Assert.Equal(("off", "exited"), (await StateAsync(), Container()));
-        await DoAsync("On", "Example is switched on again");
+        await DoAsync("On", "Example is turned on");
 
         // Somebody uses it. Kept, their setting is there after installing it again; deleted, it isn't.
         var ana = await Q.Scalar<Guid>(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'ana', true)");
@@ -437,7 +437,7 @@ public partial class AdminHttpTests
         await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('google', 'ana', 'ana@example.com', 'Ana', true)");
         Assert.Contains("the only sign-in method of all users", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
         await Q.Exec(factory.Db.ConnectionString("ctrack_app"), null, "select app.resolve_user('oidc:https://home.example', 'bor', 'bor@example.com', 'Bor', false)");
-        Assert.Contains("1 person can sign in only this way", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
+        Assert.Contains("1 user has no other sign-in method", await Post("Switch", new() { ["key"] = "google", ["on"] = "false" }));
         Assert.StartsWith("to ", await Post("Switch", new() { ["key"] = "google", ["on"] = "false", ["sure"] = "true" }));
         Assert.Equal("false from-env", await Q.Scalar<string>(super, null, "select enabled || ' ' || (settings ->> 'clientId') from app.sign_in_methods where kind = 'google'"));
 

@@ -304,7 +304,7 @@ public class ImportExportTests
         }
         await RefusedAsync("empty", SendAsync(c, "contacts", []));
         await RefusedAsync("PDF", SendAsync(c, "ledger", U("%PDF-1.7 x")));
-        await RefusedAsync("in the ledger", SendAsync(c, "contacts", U(Camt("08", First))));
+        await RefusedAsync("from the Ledger page", SendAsync(c, "contacts", U(Camt("08", First))));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await SendAsync(c, "contacts", new byte[(10 << 20) + 1])).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(c, "secrets", U("Name\nx\n"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(c, "project-lines", U("What\nx\n"), new { into = Guid.NewGuid() })).StatusCode);

@@ -52,7 +52,7 @@ public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, 
     }
 
     /// <summary>What a program that is too old is told.</summary>
-    public string TooOld(string agent) => $"This program is too old for the server. Get {Build.Name(Agents[agent].OldestThatWorks)} or newer: {Releases}";
+    public string TooOld(string agent) => $"This program is too old for the server. Install {Build.Name(Agents[agent].OldestThatWorks)} or later: {Releases}";
 
     /// <summary>What the owner of a program is told about it, or null when there is nothing to do.</summary>
     public string? Hint(string agent, string? version, int? newest)
