@@ -19,7 +19,8 @@ out="${BACKUP_DIR:-/var/backups/ctrack}"
 mkdir -p "$out"
 
 for db in ctrack ctrack_admin; do
-  docker compose exec -T postgres pg_dump -U postgres -Fc "$db" \
+  # Without what is on its way between the server and a plugin, as in SystemBackup.cs. The table itself is in it.
+  docker compose exec -T postgres pg_dump -U postgres -Fc --exclude-table-data=app.plugin_questions "$db" \
     | age -r "$BACKUP_AGE_RECIPIENT" > "$out/$db-$stamp.dump.age.new"
   mv "$out/$db-$stamp.dump.age.new" "$out/$db-$stamp.dump.age"
 done

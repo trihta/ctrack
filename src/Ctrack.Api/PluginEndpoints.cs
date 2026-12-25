@@ -56,6 +56,10 @@ public static class PluginEndpoints
         return say;
     }
 
+    /// <summary>The commands that delete what the programs on the person's own computers keep: nobody else can. To be asked before <see cref="TakeAsync"/>.</summary>
+    internal static async Task<List<string>> OnComputersAsync(NpgsqlConnection c, NpgsqlTransaction t) =>
+        [.. (await Cmd(c, t, "select plugin from app.plugin_computers where user_id = app.current_user_id() and paired_at is not null order by plugin").RowsAsync()).Select(r => $"ctrack-{r["plugin"]} forget")];
+
     public static void MapPluginEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api/plugins").RequireAuthorization();

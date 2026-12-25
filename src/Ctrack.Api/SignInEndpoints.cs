@@ -16,8 +16,8 @@ public sealed record RecoverBody(string? Email, string? Code, string? Password);
 public sealed record LinkBody(string? Token);
 public sealed record AcceptLinkBody(string? Token, string? Name, string? Password, bool Replace = false);
 public sealed record ConfirmBody(string? Password, string? Code);
-public sealed record DeleteAccountBody(string? Confirm);
-public sealed record ResetDataBody(string? Confirm);
+public sealed record DeleteAccountBody(string? Confirm, string? Language = null);
+public sealed record ResetDataBody(string? Confirm, string? Language = null);
 public sealed record NewPasswordBody(string? Password);
 public sealed record DisconnectBody(string? Provider);
 public sealed record EndSessionsBody(Guid? Id);
@@ -220,16 +220,17 @@ public static class SignInEndpoints
         {
             if (b.Confirm != "RESET") return Results.BadRequest("Type RESET to confirm");
             List<(Ctrack.Plugins.Plugin, PluginSeat)> taken = [];
+            List<string> commands = [];
             await db.AsUserAsync(ctx.User.UserId(), async (c, t) =>
             {
+                commands = await PluginEndpoints.OnComputersAsync(c, t);
                 taken = await PluginEndpoints.TakeAsync(c, t, ctx.User.UserId());
                 await using var cmd = new NpgsqlCommand("select app.reset_my_data()", c, t) { CommandTimeout = 120 };
                 await cmd.ExecuteNonQueryAsync();
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "user.reset", ctx.User.UserId().ToString());
                 return true;
             });
-            await PluginEndpoints.EndAsync(plugins, taken);
-            return Results.NoContent();
+            return Results.Ok(new { say = await PluginEndpoints.EndAsync(plugins, taken, b.Language is "sl" ? "sl" : "en"), commands });
         });
 
         // The account itself. What stands in the way is said before anything happens.
@@ -240,10 +241,12 @@ public static class SignInEndpoints
             if (b.Confirm != "DELETE") return Results.BadRequest("Type DELETE to confirm");
             var me = ctx.User.UserId();
             List<(Ctrack.Plugins.Plugin, PluginSeat)> taken = [];
+            List<string> commands = [];
             try
             {
                 await db.AsUserAsync(me, async (c, t) =>
                 {
+                    commands = await PluginEndpoints.OnComputersAsync(c, t);
                     taken = await PluginEndpoints.TakeAsync(c, t, me);
                     await Audit.WriteAsync(c, t, "user", me.ToString(), "user.delete", me.ToString());
                     await using var cmd = new NpgsqlCommand("select app.delete_my_account()", c, t) { CommandTimeout = 120 };
@@ -252,9 +255,9 @@ public static class SignInEndpoints
                 });
             }
             catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("First pass on or delete the communities you own that have other members."); }
-            await PluginEndpoints.EndAsync(plugins, taken);
+            var say = await PluginEndpoints.EndAsync(plugins, taken, b.Language is "sl" ? "sl" : "en");
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.NoContent();
+            return Results.Ok(new { say, commands });
         });
 
         change.MapPost("/connect/{method}", (string method, HttpContext ctx, SignInMethods methods, Sessions sessions) => GoAsync("connect", method, ctx, methods, sessions));

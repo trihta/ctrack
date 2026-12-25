@@ -165,7 +165,7 @@ public sealed class IntegrationSyncJob(
             var own = rows.Where(r => currencies.GetValueOrDefault(r.AccountId) == r.T.Currency && r.T.AmountMinor > 0).ToDictionary(r => (int)(r.Id % int.MaxValue));
             long Signed(StagedTransaction t) => t.Kind == "expense" ? -t.AmountMinor : t.AmountMinor;
 
-            // The same as for a file somebody imports; without anyone to ask, only what is clear is linked to an entry that is there.
+            // The same as for a file somebody imports; without anyone to ask, only what is sure is linked to an entry that is there.
             var before = new HashSet<Guid>();
             await using (var earlier = new NpgsqlCommand("select entry_id from app.import_staging where connection_id = @c and entry_id is not null", conn, tx))
             {
@@ -175,10 +175,10 @@ public sealed class IntegrationSyncJob(
             }
             var found = await LedgerImport.MatchAsync(conn, tx, [.. own.Select(r => new MatchRow(r.Key, r.Value.AccountId, r.Value.T.ExternalId, r.Value.T.OccurredOn, Signed(r.Value.T), r.Value.T.Payee, BankFile.Iban(r.Value.T.Iban)))], ct, before);
             // What could be meant in two ways waits for the person (SourceEndpoints): entered at once, it could stand there twice, or not at all.
-            var ask = found.Where(f => f is { Status: "same" or "other-side", Clear: false }).ToDictionary(f => f.N);
+            var ask = found.Where(f => f is { Status: "same" } and not { Clear: true, Sure: true } or { Status: "other-side", Clear: false }).ToDictionary(f => f.N);
             var status = found.ToDictionary(f => f.N, f => f switch
             {
-                { Status: "there" } or { Status: "same", Clear: true } => "duplicate",
+                { Status: "there" } or { Status: "same", Clear: true, Sure: true } => "duplicate",
                 { Status: "deleted" } => "ignored",
                 { Status: "same" or "other-side" } when ask.ContainsKey(f.N) => "ask",
                 _ => "posted",
@@ -186,7 +186,7 @@ public sealed class IntegrationSyncJob(
             var save = found.Where(f => f.Status is not ("there" or "deleted") && !ask.ContainsKey(f.N)).Select(f =>
             {
                 var (_, account, t) = own[f.N];
-                var action = f is { Status: "same", Clear: true } ? "link" : f is { Status: "other-side", Clear: true } ? "join" : "new";
+                var action = f is { Status: "same", Clear: true, Sure: true } ? "link" : f is { Status: "other-side", Clear: true } ? "join" : "new";
                 return new ImportRow(f.N, account, t.ExternalId, t.OccurredOn, Signed(t), action, action == "new" ? null : f.Entry, null, null, Cut(t.Payee, 300), Cut(t.Note, 10_000));
             }).ToList();
             if (save.Count > 0) await LedgerImport.SaveAsync(conn, tx, save, "Bank connection", null, rows[0].AccountId, ct);

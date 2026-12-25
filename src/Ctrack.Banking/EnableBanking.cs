@@ -102,12 +102,13 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
     /// <summary>
     /// What the bank has booked, and until which day. Nothing else: an available or expected amount has card payments in it that aren't among the lines
     /// yet, so the opening balance would be set wrongly. ISO 20022: ITBD is booked up to now, CLBD at the end of a day.
+    /// A closing balance that doesn't say of which day is left out: guessed, yesterday's would be compared with today's payments.
     /// </summary>
     /// <param name="newest">The day of the newest line that was read.</param>
     public async Task<Balance?> BalanceAsync(Contents c, LinkedAccount a, DateOnly? newest)
     {
         var rows = (await SendAsync<Balances>(c, HttpMethod.Get, $"/accounts/{Uri.EscapeDataString(a.Uid)}/balances")).List ?? [];
-        BalanceRow? Of(string type) => rows.Where(r => r?.BalanceType == type && r.BalanceAmount is { Amount: not null, Currency.Length: 3 }).MaxBy(r => r!.ReferenceDate);
+        BalanceRow? Of(string type) => rows.Where(r => r?.BalanceType == type && (type != "CLBD" || r.ReferenceDate is not null) && r.BalanceAmount is { Amount: not null, Currency.Length: 3 }).MaxBy(r => r!.ReferenceDate);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         // Where the bank's day has begun already, its lines tell.
         var now = newest > today ? newest.Value : today;
