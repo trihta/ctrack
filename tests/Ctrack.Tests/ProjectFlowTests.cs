@@ -66,7 +66,6 @@ public sealed class ProjectFlowTests : IDisposable
         await using var api = await StartAsync();
         var a = api.As(await api.UserAsync("ana"));
         var account = (await a.PostJsonAsync("/api/accounts", new { name = "Main" })).Id();
-        var dollars = (await a.PostJsonAsync("/api/accounts", new { name = "Dollars", currency = "USD" })).Id();
         var category = (await a.PostJsonAsync("/api/categories", new { name = "Car" })).Id();
         await a.PostJsonAsync("/api/payees", new { name = "Lipa", defaultCategoryId = category });
         var p = await ProjectAsync(a);
@@ -78,9 +77,8 @@ public sealed class ProjectFlowTests : IDisposable
         Assert.Equal(list, (await a.GetJsonAsync($"/api/projects/{p.Project}")).GetProperty("lastList").Id());
 
         var id = Guid.NewGuid();
-        object Buy(Guid entry, long amount = 15_500, Guid? from = null, string? visibility = null) =>
-            new { entryId = entry, lineId = line, bought = true, accountId = from ?? account, amountMinor = amount, paidOn = Today, payee = "lipa", visibility };
-        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(url, Buy(id, from: dollars))).StatusCode);
+        object Buy(Guid entry, long amount = 15_500, string? visibility = null) =>
+            new { entryId = entry, lineId = line, bought = true, accountId = account, amountMinor = amount, paidOn = Today, payee = "lipa", visibility };
         Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync(url, Buy(id, 0))).StatusCode);
         // A double click, at the same moment and later: one entry.
         var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => a.PostAsJsonAsync(url, Buy(id, visibility: "amount_only"))));
@@ -194,5 +192,57 @@ public sealed class ProjectFlowTests : IDisposable
         await a.DeleteAsync($"/api/project-offers/{z}");
         Assert.Empty(await OffersAsync());
         Assert.Equal(5_000, (await LineOfAsync(a, p.Project, line)).GetProperty("totalMinor").GetInt64()); // its own price again
+    }
+
+    [Fact]
+    public async Task A_project_adds_up_in_its_currency_whatever_its_prices_and_payments_are_in()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        var super = api.Db.ConnectionString("super");
+        // Four dirhams to the euro now, five a month ago; two dollars.
+        await Q.Exec(super, null, "insert into app.exchange_rates (currency, on_date, per_euro, source) values ('AED', current_date - 40, 5, 'frankfurter'), ('AED', current_date - 1, 4, 'frankfurter'), ('USD', current_date - 40, 2, 'ecb')");
+        var euros = (await a.PostJsonAsync("/api/accounts", new { name = "Euros", currency = "EUR" })).Id();
+        var dirhams = (await a.PostJsonAsync("/api/accounts", new { name = "Dirhams", currency = "AED" })).Id();
+        var p = await ProjectAsync(a);
+        async Task<Guid> PricedAsync(string text, long price, string? currency, decimal qty = 1) =>
+            (await a.PostJsonAsync($"/api/projects/{p.Project}/lines", new { sectionId = p.Section, text, unitPriceMinor = price, currency, qty, state = "decided" })).Id();
+        var flight = await PricedAsync("Flight", 60_000, "EUR");
+        var hotel = await PricedAsync("Hotel", 40_000, "AED", 3); // 3 x 400 dirhams: 300 euros
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/api/projects/{p.Project}/lines", new { sectionId = p.Section, text = "x", unitPriceMinor = 1, currency = "QQQ" })).StatusCode);
+        var line = await LineOfAsync(a, p.Project, hotel);
+        Assert.Equal(("AED", 40_000L, 30_000L), (line.GetProperty("currency").GetString(), line.GetProperty("unitPriceMinor").GetInt64(), line.GetProperty("totalMinor").GetInt64()));
+        Assert.Equal((90_000L, 0L), ((await TotalsAsync(a, p.Project)) is var t ? (t.Committed, t.Paid) : default));
+
+        // Offers in three currencies: compared in the project's. The cheapest is chosen when the chosen one goes.
+        var tour = await LineAsync(a, p, "Tour", null);
+        async Task<Guid> OfferAsync(string name, long price, string currency) => (await a.PostJsonAsync($"/api/project-lines/{tour}/offers", new { name, unitPriceMinor = price, currency })).Id();
+        var first = await OfferAsync("Desert", 10_000, "EUR"); // 100
+        await OfferAsync("Dunes", 30_000, "AED");  // 75
+        await OfferAsync("Camp", 16_000, "USD");   // 80
+        line = await LineOfAsync(a, p.Project, tour);
+        Assert.Equal((10_000L, 7_500L, 10_000L), (line.GetProperty("totalMinor").GetInt64(), line.GetProperty("lowMinor").GetInt64(), line.GetProperty("highMinor").GetInt64()));
+        await a.DeleteAsync($"/api/project-offers/{first}");
+        Assert.Equal(7_500, (await LineOfAsync(a, p.Project, tour)).GetProperty("totalMinor").GetInt64());
+
+        // Paid from an account in another currency: the ledger has that account's amount, the project its own.
+        async Task BuyAsync(Guid what, Guid account, long minor, string on) =>
+            await a.PostJsonAsync($"/api/projects/{p.Project}/purchases", new { entryId = Guid.NewGuid(), lineId = what, bought = true, accountId = account, amountMinor = minor, paidOn = on });
+        await BuyAsync(hotel, euros, 30_500, Today);
+        await BuyAsync(flight, dirhams, 250_000, $"{DateTime.UtcNow.AddDays(-30):yyyy-MM-dd}"); // the rate of its day: 500 euros
+        Assert.Equal(-30_500, (await a.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.Id() == euros).GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(-250_000, (await a.GetJsonAsync("/api/accounts")).EnumerateArray().Single(x => x.Id() == dirhams).GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(80_500, (await TotalsAsync(a, p.Project)).Paid);
+        var paid = (await a.GetJsonAsync($"/api/projects/{p.Project}")).GetProperty("spending").EnumerateArray().Single(s => s.GetProperty("lineId").GetGuid() == flight);
+        Assert.Equal((50_000L, 250_000L, "AED"), (paid.GetProperty("minor").GetInt64(), paid.GetProperty("originalMinor").GetInt64(), paid.GetProperty("currency").GetString()));
+
+        // Entries that could belong to it come in every currency. Without a rate there is no price, and the page says why.
+        await a.PostJsonAsync("/api/entries", new { accountId = dirhams, kind = "expense", occurredOn = Today, amountMinor = 4_000 });
+        Assert.Equal(1_000, Assert.Single((await a.GetJsonAsync($"/api/projects/{p.Project}/candidates")).EnumerateArray()).GetProperty("inProjectMinor").GetInt64());
+        var strange = await PricedAsync("Visa", 5_000, "ALL");
+        line = await LineOfAsync(a, p.Project, strange);
+        Assert.Equal((JsonValueKind.Null, true), (line.GetProperty("totalMinor").ValueKind, line.GetProperty("noRate").GetBoolean()));
+        Assert.Equal(1, (await a.GetJsonAsync($"/api/projects/{p.Project}")).GetProperty("project").GetProperty("unpriced").GetInt32());
     }
 }

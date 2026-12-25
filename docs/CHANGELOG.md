@@ -7,6 +7,8 @@
 - Long lists of choices, such as categories and currencies, can be searched by typing. The calendar has the same filters as other pages.
 - Documents have a section of their own on accounts, assets and projects. *Profile and data*, with resetting and deleting, is also under Settings.
 - A deleted forecast, project or cost centre disappears from its list at once.
+- Projects: prices and offers can be in different currencies, and purchases can be paid from an account in any currency. The project adds up in its own currency; the ledger has what was debited.
+- Exchange rates for currencies that the European Central Bank does not publish, such as AED. **If you run a server:** they come from api.frankfurter.dev; `RATES_ADDRESS` in `.env` sets the address of your own copy, or `off`.
 - **If you run a server:** the admin console no longer signs you out after about a minute.
 - Analytics (Overview > Analytics): income and expenses over time, by category, shop, account, person, cost centre or project, with the largest changes compared with the previous period or last year. Select a bar or a name to go into detail. A query line with suggestions filters by several criteria at once, e.g. `category:Groceries amount:>50`. Views can be saved, and the result exported to Excel or CSV.
 - The wording of the whole app, the admin console and the bank plugin has been revised in English and Slovenian: neutral, consistent terms. Several buttons have new names, e.g. "Update now", "Disconnect", "Create code". Messages about signing in are now translated into Slovenian.

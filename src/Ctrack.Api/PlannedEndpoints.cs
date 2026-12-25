@@ -167,8 +167,8 @@ public static class PlannedEndpoints
                 if (plan["project_line_id"] is Guid projectLine && plan["to_account_id"] is null)
                     await Cmd(c, t, """
                         insert into app.project_entries (entry_id, project_id, line_id)
-                        select e.id, l.project_id, l.id from app.project_lines l join app.projects p on p.id = l.project_id, app.entries e
-                        where l.id = @line and e.id = @entry and e.currency = p.currency and app.can_edit_project(l.project_id)
+                        select e.id, l.project_id, l.id from app.project_lines l, app.entries e
+                        where l.id = @line and e.id = @entry and app.can_edit_project(l.project_id)
                         """).P("line", projectLine, NpgsqlDbType.Uuid).P("entry", entryId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
                 var next = await Cmd(c, t, "select app.advance_recurring(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();

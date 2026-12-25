@@ -333,6 +333,52 @@ public class LedgerIntegrityTests
         }
     }
 
+    private sealed class FakeFrankfurter : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        public Func<string, string> Answer { get; set; } = _ => "[]";
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Add(request.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(Asked[^1]), System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
+    [Fact]
+    public async Task Other_banks_rates_fill_what_the_central_bank_leaves_out_and_never_replace_its_own()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        var super = db.ConnectionString("super");
+        await using var worker = NpgsqlDataSource.Create(db.ConnectionString("ctrack_worker"));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var day = today.ToString("yyyy-MM-dd");
+        string Row(string on, string quote, string rate) => $$"""{"date":"{{on}}","base":"EUR","quote":"{{quote}}","rate":{{rate}}}""";
+        var far = new FakeFrankfurter { Answer = url => url.Contains($"to={today:yyyy-MM-dd}", StringComparison.Ordinal)
+            ? $"[{Row(day, "AED", "3.93")},{Row(day, "USD", "9.99")},{Row(day, "RUB", "95.5")},{Row(day, "XAU", "0.0003")},{Row(day, "AMD", "-1")},{Row("2099-01-01", "AED", "1")}]" : $"[{Row(url[(url.IndexOf("from=", StringComparison.Ordinal) + 5)..][..10], "AED", "4.1")}]" };
+        var loader = new MoreRates(worker, new HttpClient(far), "https://rates.example/", NullLogger<MoreRates>.Instance);
+        // Not before the bank's own are there.
+        Assert.Null(await loader.RunOnceAsync(default));
+        Assert.Empty(far.Asked);
+        await Q.Exec(super, null, $"insert into app.exchange_rates (currency, on_date, per_euro) values ('USD', '{day}', 1.07), ('RUB', '2022-03-01', 117.2)");
+
+        // Six calendar years at first, and nothing says which currencies are used here.
+        Assert.Equal(5 + 2, await loader.RunOnceAsync(default));
+        Assert.Equal(6, far.Asked.Count);
+        Assert.All(far.Asked, url => Assert.StartsWith("https://rates.example/v2/rates?base=EUR&from=", url));
+        Assert.Equal("AED 3.93 frankfurter, RUB 95.5 frankfurter, USD 1.07 ecb", await Q.Scalar<string>(super, null,
+            $"select string_agg(currency || ' ' || per_euro || ' ' || source, ', ' order by currency) from app.exchange_rates where on_date = '{day}'"));
+        // Then only the last days, and a corrected one replaces the old one.
+        far.Answer = _ => $"[{Row(day, "AED", "3.95")}]";
+        Assert.Equal(1, await loader.RunOnceAsync(default));
+        Assert.Contains($"from={today.AddDays(-7):yyyy-MM-dd}", far.Asked[^1]);
+        foreach (var broken in new[] { "[]", "<html>", "{}" })
+        {
+            far.Answer = _ => broken;
+            await Assert.ThrowsAnyAsync<Exception>(() => loader.RunOnceAsync(default));
+        }
+    }
+
     [Fact]
     public async Task Rates_are_loaded_once_and_used_for_their_day()
     {

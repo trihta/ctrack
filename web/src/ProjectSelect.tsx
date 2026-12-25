@@ -16,7 +16,7 @@ export async function assign(entryId: string, next: ProjectChoice, before: Proje
 export function ProjectSelect({ value, onChange, currency }: { value: ProjectChoice; onChange: (v: ProjectChoice) => void; currency: string }) {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
   const detail = useQuery({ queryKey: ["projects", value.projectId], queryFn: () => api.get<ProjectDetail>(`/api/projects/${value.projectId}`), enabled: !!value.projectId });
-  const open = (projects.data ?? []).filter((p) => p.id === value.projectId || (p.canEdit && p.status !== "done" && p.currency === currency));
+  const open = (projects.data ?? []).filter((p) => p.id === value.projectId || (p.canEdit && p.status !== "done"));
   const chosen = open.find((p) => p.id === value.projectId);
   if (!open.length) return null;
   return (
@@ -37,6 +37,7 @@ export function ProjectSelect({ value, onChange, currency }: { value: ProjectCho
           </Choose>
         </Field>
       )}
+      {chosen && chosen.currency !== currency && <p className="muted small wide">{t("The project counts it in {0}, at the rate of its date.", chosen.currency)}</p>}
       {chosen?.communityId && <p className="muted small wide">{tx("All members of {0} can view the date and amount of this entry.", chosen.name)}</p>}
     </>
   );
