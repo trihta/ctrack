@@ -43,7 +43,7 @@ cTrack asks `POST /v1/ask` with an `Ask`; the plugin gives back an `Answer` (`sr
 
 ## Its data
 
-`plugin_records`: kind, key and a JSON object of up to 20 KB, of a person or of a community, at most 10,000 each. Members of a community change its records, viewers look, as everywhere. They are in the person's backup, and go with *Reset my data*, *Delete account*, the community, or the plugin. The kind `date` (`{"on", "title"}`) shows in the calendar, if the person allowed it.
+What may be empty needs a default in the plugin's own type: empty fields are left out when a record is written. `plugin_records`: kind, key and a JSON object of up to 20 KB, of a person or of a community, at most 10,000 each. Members of a community change its records, viewers look, as everywhere. They are in the person's backup, and go with *Reset my data*, *Delete account*, the community, or the plugin. The kind `date` (`{"on", "title"}`) shows in the calendar, if the person allowed it.
 
 ## Life of a plugin
 

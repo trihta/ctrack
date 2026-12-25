@@ -12,7 +12,7 @@ namespace Ctrack.Example;
 public sealed class ExamplePlugin : IPlugin
 {
     private const string Kind = "thing";
-    private sealed record Thing(string Name, DateOnly On, long? Minor);
+    private sealed record Thing(string Name, DateOnly On, long? Minor = null);
     public string Id => "example";
 
     public Task<Answer> AnswerAsync(Ask ask, CancellationToken ct) => Task.FromResult(ask.Do switch
