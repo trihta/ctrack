@@ -236,7 +236,7 @@ public sealed class BankPluginTests
         Assert.Contains(Refused, await host.ProblemAsync(a, "back", ("code", "bad"), ("state", bank.State)));
         Assert.Contains(Old, await host.ProblemAsync(a, "back", ("code", "good"), ("state", bank.State)));   // it counted
         await host.PressAsync(a, "start", ("bank", "Test Bank"));
-        Assert.Contains("did not give access", await host.ProblemAsync(a, "back", ("error", "access_denied"), ("state", bank.State)));
+        Assert.Contains("did not grant access", await host.ProblemAsync(a, "back", ("error", "access_denied"), ("state", bank.State)));
         // The browser is sent to the service's own address only.
         foreach (var url in new[] { "http://tilisy.enablebanking.com/x", "https://enablebanking.com.evil.example/x", "https://evilenablebanking.com/x", "https://a@evil.example/", "javascript:alert(1)", "" })
         {
@@ -249,7 +249,7 @@ public sealed class BankPluginTests
         Assert.Contains("redirect address", await host.ProblemAsync(a, "application", ("id", FakeEnableBanking.ApplicationId)));
         (bank.Returns, bank.Active) = ([BankHost.Returns], false);
         Assert.Contains("not active yet", await host.ProblemAsync(a, "application", ("id", FakeEnableBanking.ApplicationId)));
-        Assert.Contains("does not know this application ID", await host.ProblemAsync(a, "application", ("id", Guid.NewGuid().ToString())));
+        Assert.Contains("does not recognise this application ID", await host.ProblemAsync(a, "application", ("id", Guid.NewGuid().ToString())));
         Assert.Contains("not a valid application ID", await host.ProblemAsync(a, "application", ("id", "no")));
         // The right one still signs: otherwise this would be "gone". (The made-up service knows only the accounts of the last approval, b's.)
         Assert.Equal("refused", (await host.ReadAsync(a)).Trouble);

@@ -132,7 +132,7 @@ public class LedgerIntegrityTests
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/entries", new { accountId = euros, kind = "income", occurredOn = "2026-12-01", amountMinor = 100, currency = "USD" })).StatusCode);
         var transfer = await c.PostAsJsonAsync("/api/entries", new { accountId = euros, toAccountId = dollars, kind = "transfer", occurredOn = "2026-12-01", amountMinor = 100 });
         Assert.Equal(HttpStatusCode.BadRequest, transfer.StatusCode);
-        Assert.Contains("how much arrived in USD", await transfer.Content.ReadAsStringAsync());
+        Assert.Contains("the amount received in USD", await transfer.Content.ReadAsStringAsync());
         // Within one currency there is no second amount that could disagree.
         var more = (await c.PostJsonAsync("/api/accounts", new { name = "More euros", currency = "EUR" })).Id();
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/entries", new { accountId = euros, toAccountId = more, kind = "transfer", occurredOn = "2026-12-01", amountMinor = 100, toAmountMinor = 99 })).StatusCode);

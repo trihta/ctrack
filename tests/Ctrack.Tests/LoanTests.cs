@@ -99,7 +99,7 @@ public class LoanTests
         await RefusedAsync("already planned", c.PostAsJsonAsync("/api/planned", new { name = "x", nextDue = Day(0), toAccountId = loan }));
 
         object Pay(long amount = 55_460) => new { dueOn = Day(0), accountId = main, paidOn = Day(0), amountMinor = amount };
-        await RefusedAsync("more than what is owed", c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay(10_100_000)));
+        await RefusedAsync("exceeds the outstanding amount", c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay(10_100_000)));
         // Twice at the same moment: once.
         var answers = await Task.WhenAll(c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay()), c.PostAsJsonAsync($"/api/loans/{loan}/pay", Pay()));
         Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], answers.Select(a => a.StatusCode).Order());
@@ -165,7 +165,7 @@ public class LoanTests
         await c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false));
         var lower = Plan(await LoanAsync(c, second));
         Assert.Equal((12, before[^1].Due, true), (lower.Count, lower[^1].Due, lower[0].Instalment < before[0].Instalment));
-        await RefusedAsync("more than what is owed", c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_001)));
+        await RefusedAsync("exceeds the outstanding amount", c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_001)));
         await c.PostAsJsonAsync($"/api/loans/{second}/repay", Repay(false, 900_000));
         Assert.Empty(Plan(await LoanAsync(c, second)));
         Assert.DoesNotContain((await c.GetJsonAsync("/api/planned")).EnumerateArray(), p => p.Id() == second);
@@ -243,7 +243,7 @@ public class LoanTests
         Assert.Equal(HttpStatusCode.OK, (await l.PutAsJsonAsync($"/api/loans/{loan}", new { nextDue = due, rate = 12, months = 20 })).StatusCode);
         Assert.Equal((own, ring), ((await LoanAsync(a, loan)).GetProperty("loan").GetProperty("payAccountId").GetGuid(), (await LoanAsync(a, loan)).GetProperty("loan").GetProperty("itemId").GetGuid()));
         Assert.Equal(HttpStatusCode.Forbidden, (await l.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = due, accountId = own, paidOn = Day(0), amountMinor = 100 })).StatusCode);
-        await RefusedAsync("Only who entered", l.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 5 }));
+        await RefusedAsync("Only the person who recorded", l.PutAsJsonAsync($"/api/loans/{loan}/payments/{Day(0)}", new { interestMinor = 5 }));
         var lukas = await AccountAsync(l, "Luka's");
         Assert.Equal(HttpStatusCode.NoContent, (await l.PostAsJsonAsync($"/api/loans/{loan}/pay", new { dueOn = due, accountId = lukas, paidOn = Day(0), amountMinor = 5_000 })).StatusCode);
 

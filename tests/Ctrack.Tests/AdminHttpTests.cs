@@ -227,7 +227,7 @@ public partial class AdminHttpTests
         var (broken, other) = await StartAsync(() => new NoAnswer());
         await using var __ = broken;
         await SignInAsync(broken, other);
-        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("The Docker gate does not answer", await PageAsync(other, page));
+        foreach (var page in new[] { "/Services", "/Logs" }) Assert.Contains("The Docker gate does not respond", await PageAsync(other, page));
     }
 
     private sealed class NoAnswer : HttpMessageHandler
@@ -442,7 +442,7 @@ public partial class AdminHttpTests
         Assert.Equal("false from-env", await Q.Scalar<string>(super, null, "select enabled || ' ' || (settings ->> 'clientId') from app.sign_in_methods where kind = 'google'"));
 
         // Invitations: only with passwords switched on; the link is shown once.
-        Assert.Contains("Turn on signing in with a password first", await Post("Invite", new() { ["email"] = "nina@example.com" }));
+        Assert.Contains("Turn on password sign-in first", await Post("Invite", new() { ["email"] = "nina@example.com" }));
         Assert.StartsWith("to ", await Post("Save", new() { ["key"] = "local", ["name"] = "Password", ["on"] = "true", ["f_secondFactor"] = "required" }));
         Assert.Contains("https://budget.example.com/welcome#", await Post("Invite", new() { ["email"] = "nina@example.com", ["name"] = "Nina" }));
         page = await PageAsync(client, "/SignIn");

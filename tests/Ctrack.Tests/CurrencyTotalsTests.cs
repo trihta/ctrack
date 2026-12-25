@@ -113,7 +113,7 @@ public class CurrencyTotalsTests
 
         var pay = await c.PostAsJsonAsync($"/api/planned/{plan}/pay", new { dueOn = Day(0), accountId = eur, paidOn = Day(0), amountMinor = 10_100 });
         Assert.Equal(HttpStatusCode.BadRequest, pay.StatusCode);
-        Assert.Contains("how much arrived in USD", await pay.Content.ReadAsStringAsync());
+        Assert.Contains("the amount received in USD", await pay.Content.ReadAsStringAsync());
         await c.PostJsonAsync($"/api/planned/{plan}/pay", new { dueOn = Day(0), accountId = eur, paidOn = Day(0), amountMinor = 10_100, toAmountMinor = 40_000 });
         var balances = (await c.GetJsonAsync("/api/accounts")).EnumerateArray().ToDictionary(x => x.Id(), x => x.GetProperty("balanceMinor").GetInt64());
         Assert.Equal((-10_100, -60_000, 0), (balances[eur], balances[loan], balances[usd]));
