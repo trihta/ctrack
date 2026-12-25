@@ -65,6 +65,54 @@ test("ledger: create an account, add income and an expense, see it on the dashbo
   await shot(page, "dashboard");
 });
 
+test("cost centres: a part of one payment and all of another, with the money left in its account", async ({ page }) => {
+  await signIn(page, "costs");
+  await page.goto("/accounts");
+  await page.getByRole("button", { name: "New account" }).click();
+  const create = page.getByRole("form", { name: "New account" });
+  await create.getByLabel("Name").fill("Mine");
+  await create.getByRole("button", { name: "Save" }).click();
+  await expect(create).toHaveCount(0);
+
+  await page.goto("/cost-centres");
+  await page.getByRole("button", { name: "New cost centre" }).click();
+  await page.getByRole("form", { name: "New cost centre" }).getByLabel("Name").fill("Household");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Household" })).toBeVisible();
+  const address = page.url();
+
+  const pay = async (amount: string, shop: string, part?: string) => {
+    await page.goto("/ledger?new=1");
+    const entry = page.getByRole("form", { name: "New entry" });
+    await entry.getByLabel("Amount", { exact: true }).fill(amount);
+    await entry.getByLabel("Paid to").fill(shop);
+    if (part) {
+      await entry.getByLabel("Cost centre", { exact: true }).selectOption("split");
+      await entry.getByLabel("Cost centre 1").selectOption({ label: "Household" });
+      await entry.getByLabel("Amount 1").fill("90,00");
+      await entry.getByRole("button", { name: "Save" }).click();
+      await expect(entry.getByRole("alert")).toContainText("more than the amount");
+      await entry.getByLabel("Amount 1").fill(part);
+    }
+    await entry.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(shop) })).toBeVisible();
+  };
+  await pay("50,00", "Supermarket", "30,00");
+  await pay("20,00", "Power company");
+
+  await page.goto(address);
+  await page.getByRole("button", { name: "Add payments" }).click();
+  await page.getByRole("checkbox", { name: /Power company/ }).check();
+  await page.getByRole("button", { name: /^Count .* here$/ }).click();
+  await expect(page.getByRole("row", { name: /Power company/ })).toBeVisible();
+  await expect(page.locator(".stats > div").first()).toContainText(/50[.,]00/); // 30 of the 50, and 20
+  await shot(page, "cost-centre");
+  // Opened again it shows its part.
+  await page.goto("/ledger");
+  await page.getByRole("row", { name: /Supermarket/ }).getByRole("button", { name: /Edit/ }).click();
+  await expect(page.getByRole("form", { name: "Edit entry" }).getByLabel("Amount 1")).toHaveValue(/30/);
+});
+
 test("consumables and shopping list", async ({ page }) => {
   await signIn(page, "bob");
 

@@ -6,7 +6,7 @@ export interface Module { /** As in a plugin's description (src/Ctrack.Plugins/P
 /** The left menu holds the modules; the top menu holds the sections of the open one. */
 export const modules: Module[] = [
   { id: "overview", name: t("Overview"), icon: "overview", sections: [["/", t("Overview")], ["/calendar", t("Calendar")]] },
-  { id: "finance", name: t("Finance"), icon: "money", sections: [["/ledger", t("Ledger")], ["/planned", t("Planned")], ["/forecasts", t("Forecasts")], ["/accounts", t("Accounts")]] },
+  { id: "finance", name: t("Finance"), icon: "money", sections: [["/ledger", t("Ledger")], ["/planned", t("Planned")], ["/forecasts", t("Forecasts")], ["/cost-centres", t("Cost centres")], ["/accounts", t("Accounts")]] },
   { id: "receipts", name: t("Receipts"), icon: "receipts", sections: [["/receipts", t("Receipts")]] },
   { id: "inventory", name: t("Inventory"), icon: "inventory", sections: [["/inventory", t("Assets")], ["/consumables", t("Consumables")], ["/shopping", t("Purchase lists")]] },
   { id: "projects", name: t("Projects"), icon: "projects", sections: [["/projects", t("Projects")]] },
@@ -23,6 +23,7 @@ export const places: Place[] = [
   { path: "/ledger", name: t("Ledger"), short: t("Ledger"), icon: "money" },
   { path: "/planned", name: t("Planned"), short: t("Planned"), icon: "clock" },
   { path: "/forecasts", name: t("Forecasts"), short: t("Forecasts"), icon: "trend" },
+  { path: "/cost-centres", name: t("Cost centres"), short: t("Costs"), icon: "trend" },
   { path: "/accounts", name: t("Accounts"), short: t("Accounts"), icon: "wallet" },
   { path: "/receipts", name: t("Receipts"), short: t("Receipts#short"), icon: "receipts" },
   { path: "/shopping", name: t("Purchase lists"), short: t("Lists"), icon: "list" },

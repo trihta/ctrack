@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Cost centres (Finance > Cost centres): what something costs, such as the household or the car, whoever paid and from whichever account. By month, by category and by who paid. Choose it on an entry or a receipt, split a receipt among several, or add many payments at once. No money moves.
 - Bank, the first real plugin: reads your bank accounts through Enable Banking twice a day and enters what is booked. Each real account is bound to one here, the bank's balance stands beside it, and what you entered yourself is recognised. You choose where the key to your bank is: on your own computer with the small program Agent - Bank, so that nobody else can ever get at it, or in a closed container on the server, which also reads while your computer is off.
 - Settings > Plugins > Remove my data: deletes everything of yours in a plugin. Switching off is only a pause.
 - Plugins: the admin installs, switches off and uninstalls them in the console, and each person switches on what they want under Settings > Plugins, after seeing what it may do. Their pages look like the rest of cTrack, and what they keep is in backups.
