@@ -9,3 +9,5 @@ TestResults/
 deploy/.env
 appsettings.*.local.json
 deploy/secrets/
+live-check.md
+zap/

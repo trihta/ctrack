@@ -246,10 +246,10 @@ jobs:
             && { docker compose exec -T caddy caddy reload --config "$f" --adapter caddyfile || docker compose restart caddy; }'
       - name: Check that the app loads
         env:
-          DOMAIN: ${{ vars.CTRACK_DOMAIN }}
-        if: vars.CTRACK_DOMAIN != ''
+          DOMAIN: ${{ secrets.CTRACK_DOMAIN }}   # a secret, so that the public log doesn't name the server
         # What the live page loads must arrive as script and style, not as the fallback page (a white screen).
         run: |
+          if [ -z "$DOMAIN" ]; then echo "::notice::The secret CTRACK_DOMAIN is not set, so the page was not checked."; exit 0; fi
           page=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "https://$DOMAIN/")
           files=$(grep -oE '/assets/[^"]+\.(js|css)' <<<"$page")
           for f in $files; do

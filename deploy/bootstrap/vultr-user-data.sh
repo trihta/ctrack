@@ -244,7 +244,7 @@ elif [ "$VPN" = "wireguard" ]; then
     read -r -p "Address for this server in the VPN (a free one in the router's WireGuard subnet, e.g. 10.66.66.2): " WGIP
     read -r -p "Router's WireGuard address, to test the tunnel (e.g. 10.66.66.1): " ROUTERIP
     read -r -p "Router's WireGuard public key: " ROUTERKEY
-    read -r -p "Router's public endpoint, host:port (e.g. vpn.labnet.si:13231): " ENDPOINT
+    read -r -p "Router's public endpoint, host:port (e.g. vpn.example.com:13231): " ENDPOINT
     read -r -p "Networks that may reach the admin console, comma-separated (WireGuard subnet, home LAN, e.g. 10.66.66.0/24,192.168.88.0/24): " NETS
     echo "$ROUTERIP" > /opt/ctrack/.vpn-router
     umask 077
@@ -361,8 +361,8 @@ if ask "Create the SSH key GitHub Actions uses to deploy?"; then
   echo "  DEPLOY_SSH_KEY     (the whole block, including the BEGIN and END lines):"
   cat "$tmp/key"
   echo
-  echo "Repository variables (Settings > Secrets and variables > Actions > Variables):"
-  echo "  CTRACK_DOMAIN = $DOMAIN      CTRACK_ALLOWED_PORTS = 22,80,443"
+  echo "One more secret:   CTRACK_DOMAIN = $DOMAIN"
+  echo "And a variable:    CTRACK_ALLOWED_PORTS = 22,80,443"
   read -r -p "Press Enter once the secrets are saved in GitHub (the private key is then deleted here)... "
   rm -rf "$tmp"
 fi

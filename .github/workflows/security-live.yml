@@ -2,13 +2,17 @@ name: security-live
 
 # Outside check of the real server, without signing in: certificate, HTTPS, security headers, what the
 # public can reach, open ports, and an OWASP ZAP baseline (passive) scan. Runs after each successful
-# release, weekly, and by hand. Opens or updates an issue labelled "security" when something fails,
-# and closes it when everything passes again.
+# release, weekly, and by hand. Opens an issue labelled "security" when something fails, and closes it when
+# everything passes again.
 #
-# Setup: Settings > Secrets and variables > Actions > Variables:
-#   CTRACK_DOMAIN         budget.example.com (required; without it this workflow does nothing)
-#   CTRACK_ALLOWED_PORTS  ports that may be open, default 22,80,443,8443 (8443: admin console behind an IP allowlist)
-#   CTRACK_FEDERATION     on | off (default off)
+# The repository is public, and so are its logs, summaries, artifacts and issues. That is why nothing here says
+# which server it is or what is wrong with it: the details are for the person who runs the script at home
+# (docs/operations.md, When the outside check fails).
+#
+# Setup: Settings > Secrets and variables > Actions
+#   secret   CTRACK_DOMAIN         budget.example.com (without it this workflow does nothing)
+#   variable CTRACK_ALLOWED_PORTS  ports that may be open, default 22,80,443,8443 (8443: admin console behind an IP allowlist)
+#   variable CTRACK_FEDERATION     on | off (default off)
 on:
   workflow_run:
     workflows: [release]
@@ -27,62 +31,47 @@ concurrency:
 
 jobs:
   check:
-    if: >-
-      vars.CTRACK_DOMAIN != '' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
-      DOMAIN: ${{ vars.CTRACK_DOMAIN }}
+      DOMAIN: ${{ secrets.CTRACK_DOMAIN }}
       ALLOWED_PORTS: ${{ vars.CTRACK_ALLOWED_PORTS || '22,80,443,8443' }}
       FEDERATION: ${{ vars.CTRACK_FEDERATION || 'off' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
 
+      - name: Is there a server to check?
+        id: server
+        run: |
+          if [ -n "$DOMAIN" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::The secret CTRACK_DOMAIN is not set, so nothing was checked."; fi
+
       - name: Give a fresh deploy a moment
-        if: github.event_name == 'workflow_run'
+        if: steps.server.outputs.set && github.event_name == 'workflow_run'
         run: sleep 60
 
       - name: Outside checks
         id: live
+        if: steps.server.outputs.set
         continue-on-error: true
         run: |
           sudo apt-get install -y -qq nmap > /dev/null
-          REPORT=live-check.md security/live-check.sh "$DOMAIN"
+          REPORT=live-check.md security/live-check.sh "$DOMAIN" > /dev/null 2>&1
 
       - name: OWASP ZAP baseline scan (passive)
         id: zap
+        if: steps.server.outputs.set
         continue-on-error: true
         run: |
           mkdir -p zap && chmod 777 zap
           cp security/zap-rules.tsv zap/
           docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t "https://$DOMAIN" -c zap-rules.tsv -J zap.json -r zap.html -m 3 -I || true
+            zap-baseline.py -t "https://$DOMAIN" -c zap-rules.tsv -J zap.json -r zap.html -m 3 -I > /dev/null 2>&1 || true
           # Fail on Medium or High findings that are not marked IGNORE in security/zap-rules.tsv.
-          jq -r '.site[].alerts[] | select((.riskcode|tonumber) >= 2) | "- \(.riskdesc): \(.name) (rule \(.pluginid), \(.count) URL(s))"' zap/zap.json > zap/findings.md
-          {
-            echo ""
-            echo "### OWASP ZAP baseline"
-            if [ -s zap/findings.md ]; then cat zap/findings.md; else echo "- ✅ no medium or high findings"; fi
-            echo ""
-            echo "Low and informational findings are in the zap report artifact."
-          } >> live-check.md
-          test ! -s zap/findings.md
-
-      - name: Report
-        if: always()
-        run: cat live-check.md >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
-        if: always()
-        with:
-          name: security-live-report
-          path: |
-            live-check.md
-            zap/zap.html
-            zap/zap.json
+          jq -e '[.site[].alerts[] | select((.riskcode|tonumber) >= 2)] | length == 0' zap/zap.json > /dev/null
 
       - name: Open, update or close the issue
-        if: always()
+        if: always() && steps.server.outputs.set
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -90,11 +79,11 @@ jobs:
         run: |
           title="Live security check failed"
           existing=$(gh issue list --state open --label security --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-          { cat live-check.md; echo; echo "Run: $RUN_URL"; } > body.md
+          body="The check of the maintainer's own server from outside did not pass. It says nothing about other installations. The details are not published; docs/operations.md says how to see them. $RUN_URL"
           if [ "$FAILED" = "true" ]; then
             gh label create security --color d93f0b --description "Privacy and security" 2>/dev/null || true
-            if [ -n "$existing" ]; then gh issue comment "$existing" --body-file body.md
-            else gh issue create --title "$title" --label security --body-file body.md; fi
+            if [ -n "$existing" ]; then echo "The issue is still open: #$existing"
+            else gh issue create --title "$title" --label security --body "$body"; fi
             exit 1
           elif [ -n "$existing" ]; then
             gh issue close "$existing" --comment "All checks pass again. $RUN_URL"

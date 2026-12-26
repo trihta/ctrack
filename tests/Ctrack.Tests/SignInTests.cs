@@ -933,10 +933,10 @@ public class SignInTests
         // The console doesn't see such links.
         Assert.DoesNotContain(await f.Console().InvitationsAsync(), i => i.State == "open");
 
-        (code, said) = await Run("invite", "nina@example.com", "Nina");
+        (code, said) = await Run("invite", "vanessa@example.com", "Vanessa");
         Assert.Equal(0, code);
-        Assert.True((await f.Browser().PostAsJsonAsync("/auth/local/link/accept", new { token = Token(said), name = "Nina", password = next })).IsSuccessStatusCode);
-        Assert.Equal(1, (await Run("invite", "nina@example.com")).Code);
+        Assert.True((await f.Browser().PostAsJsonAsync("/auth/local/link/accept", new { token = Token(said), name = "Vanessa", password = next })).IsSuccessStatusCode);
+        Assert.Equal(1, (await Run("invite", "vanessa@example.com")).Code);
     }
 
     // ---------- findings of the independent review ----------
@@ -1093,11 +1093,11 @@ public class SignInTests
         var me = (await bor.GetJsonAsync("/api/me")).Id();
         Assert.Equal("/ledger", (await bor.GetAsync("/auth/login/google?returnUrl=/ledger")).Headers.Location!.OriginalString); // a link somebody sent
         Assert.Equal(HttpStatusCode.Conflict, (await SignInFactory.SignInAsync(bor)).StatusCode);
-        var token = await f.InviteAsync("nina@example.com");
+        var token = await f.InviteAsync("vanessa@example.com");
         Assert.Equal("Ana Novak", (await bor.PostJsonAsync("/auth/local/link", new { token })).GetProperty("signedInAs").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Nina", password = SignInFactory.Password })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Vanessa", password = SignInFactory.Password })).StatusCode);
         Assert.Equal(me, (await bor.GetJsonAsync("/api/me")).Id());
-        Assert.Equal(HttpStatusCode.OK, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Nina", password = SignInFactory.Password, replace = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bor.PostAsJsonAsync("/auth/local/link/accept", new { token, name = "Vanessa", password = SignInFactory.Password, replace = true })).StatusCode);
         Assert.NotEqual(me, (await bor.GetJsonAsync("/api/me")).Id());
     }
 

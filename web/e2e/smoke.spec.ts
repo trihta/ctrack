@@ -472,12 +472,12 @@ test("planned: a monthly cost moves to the next month when paid and shows on the
 });
 
 test("the UPN QR parser refuses anything that is not a whole, unchanged payment slip", () => {
-  const fields = ["UPNQR", "", "", "", "", "Janez", "Ulica 1", "Ljubljana", "00000008642", "", "", "ENRG", "Račun", "31.02.2027", "SI56020360253863406", "SI99", "Žarek", "Cesta 9", "Ljubljana"];
+  const fields = ["UPNQR", "", "", "", "", "Janez", "Ulica 1", "Ljubljana", "00000008642", "", "", "ENRG", "Račun", "31.02.2027", "SI56999991234567893", "SI99", "Žarek", "Cesta 9", "Ljubljana"];
   const latin2 = (s: string) => Uint8Array.from([...s].map((c) => ({ "č": 0xe8, "Ž": 0xae })[c] ?? c.charCodeAt(0)));
   const sum = fields.reduce((n, f) => n + f.length + 1, 0);
   const slip = (f: string[], s: number) => latin2([...f, String(s).padStart(3, "0"), ""].join("\n"));
   const bill = parseUpn(slip(fields, sum));
-  expect(bill).toMatchObject({ recipient: "Žarek", purpose: "Račun", amountMinor: 8642, dueOn: null, iban: "SI56020360253863406" }); // 31 February is no date
+  expect(bill).toMatchObject({ recipient: "Žarek", purpose: "Račun", amountMinor: 8642, dueOn: null, iban: "SI56999991234567893" }); // 31 February is no date
   expect(parseUpn(slip(fields, sum + 1))).toBeNull();
   expect(parseUpn(slip(fields.slice(0, 18), sum))).toBeNull();
   expect(parseUpn(latin2("https://example.test/pay"))).toBeNull();

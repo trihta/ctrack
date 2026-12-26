@@ -18,7 +18,7 @@
 
 Talerino is a self-hosted budget tracker for one person or a whole household. It keeps the ledger, reads your receipts, knows what is in the fridge and what the car really costs, and lets you share all of it, or only parts, with the people you live with.
 
-No bank login, no advertising, no cloud service that reads your receipts. All pictures here show made-up data.
+No advertising and no tracking, and receipts can be read on your own computer. All pictures here show made-up data.
 
 ## What it does
 
@@ -87,14 +87,7 @@ It asks for an address and your e-mail address, and prints a link to sign in. [W
 2. [Harden](docs/server-hardening.md) it, then read [operations](docs/operations.md) for updates and backups.
 3. [Pair the receipt agent](docs/receipt-agent.md) with your account, if you want receipts read at home.
 
-## In the works
-
-- Receipt agent with a window of its own, as a background service, and with PDF receipts
-- Backups to a folder on your own computer
-- Documents and contracts
-- Forecasts: plan income and expenses for a period and compare
-
-More ideas are in the [issues](https://github.com/talerino/talerino-server/issues).
+Ideas and plans are in the [issues](https://github.com/talerino/talerino-server/issues).
 
 ## Develop
 
@@ -105,7 +98,7 @@ dotnet test ctrack.slnx
 cd web && npm ci && npm run build
 ```
 
-[docs/README.md](docs/README.md) is the map of the documentation. Found a security problem? Please don't open a public issue with the details.
+[docs/README.md](docs/README.md) is the map of the documentation. Want to help? [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please report it privately: [SECURITY.md](SECURITY.md).
 
 ## Licence
 

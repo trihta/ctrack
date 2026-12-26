@@ -2,7 +2,7 @@
 Summary: Caddy gets and renews ctrack's HTTPS certificate from Let's Encrypt by itself; there is no certbot and no cron job. This page covers the DNS records to create, how issuance and renewal work, testing with the staging CA, rate limits, and fixing certificate problems.
 Code: deploy/Caddyfile, deploy/docker-compose.yml (service caddy, volume caddy_data), deploy/.env.example (CTRACK_DOMAIN, CTRACK_ACME_CA), security/live-check.sh
 Related: install.md, server-hardening.md, operations.md
-Last updated: 2026-12-21
+Last updated: 2026-12-26
 
 ## How it works
 
@@ -72,7 +72,7 @@ Or run the outside check by hand: `security/live-check.sh budget.example.com` (n
 1. Add DNS records for the new name (A, CAA).
 2. Update the redirect URIs at Google and Entra (auth.md) to the new name.
 3. Set `CTRACK_DOMAIN` in `.env`, `docker compose up -d caddy api`. Caddy gets a certificate for the new name.
-4. Update `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` in GitHub if you used the name there, and the `CTRACK_DOMAIN` Actions variable.
+4. Update `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` in GitHub if you used the name there, and the Actions secret `CTRACK_DOMAIN`.
 5. Users' receipt agents point at the old address: they must re-pair, or keep the old name as an extra site that redirects (add `old.example.com { redir https://budget.example.com{uri} permanent }` to the Caddyfile).
 
 ## Troubleshooting
