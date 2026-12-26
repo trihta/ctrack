@@ -169,6 +169,10 @@ CTRACK_ADMIN_ALLOW=
 
 BACKUP_AGE_RECIPIENT=
 BACKUP_RCLONE_REMOTE=offsite:ctrack-backups/ctrack
+
+# Exchange rates of currencies that the European Central Bank does not publish: the address of your own copy
+# of https://frankfurter.dev, or "off"
+#RATES_ADDRESS=
 EOF
   umask 022
   chown deploy:deploy /opt/ctrack/.env && chmod 600 /opt/ctrack/.env
