@@ -23,6 +23,7 @@ const paths = {
   documents: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
   page: <><path d="M5 3h14v18H5z" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   list: <><path d="M10 6h10M10 12h10M10 18h10" /><path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17" /></>,
+  help: <><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.8v.1" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   calendar: <><path d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7" /></>,
   trend: <path d="M4 19V5M4 19h16M7.5 15l4-4 3 2.5L20 8" />,

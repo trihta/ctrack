@@ -1,0 +1,14 @@
+[
+ { "id": "start", "pages": ["/"], "slug": { "en": "first-steps", "sl": "prvi-koraki" } },
+ { "id": "ledger", "pages": ["/ledger", "/accounts"], "slug": { "en": "accounts-and-ledger", "sl": "racuni-in-vnosi" } },
+ { "id": "receipts", "pages": ["/receipts", "/scan", "/settings/receipts", "/documents/receipts"], "slug": { "en": "scan-receipts", "sl": "skeniranje-racunov" } },
+ { "id": "planned", "pages": ["/planned", "/calendar"], "slug": { "en": "bills-and-loans", "sl": "poloznice-in-posojila" } },
+ { "id": "forecasts", "pages": ["/forecasts", "/analytics", "/cost-centres"], "slug": { "en": "budget-and-analytics", "sl": "proracun-in-analitika" } },
+ { "id": "shopping", "pages": ["/shopping", "/consumables"], "slug": { "en": "purchase-lists-and-stock", "sl": "nakupovalni-seznami-in-zaloge" } },
+ { "id": "assets", "pages": ["/inventory"], "slug": { "en": "assets", "sl": "premozenje" } },
+ { "id": "projects", "pages": ["/projects"], "slug": { "en": "projects", "sl": "projekti" } },
+ { "id": "documents", "pages": ["/documents"], "slug": { "en": "documents", "sl": "dokumenti" } },
+ { "id": "sharing", "pages": ["/communities", "/join"], "slug": { "en": "sharing-with-family", "sl": "skupna-raba" } },
+ { "id": "bank", "pages": ["/settings/plugins", "/p"], "slug": { "en": "connect-a-bank", "sl": "povezava-z-banko" } },
+ { "id": "data", "pages": ["/profile", "/settings/defaults", "/settings/lists", "/settings/ui", "/settings/backups"], "slug": { "en": "settings-and-your-data", "sl": "nastavitve-in-vasi-podatki" } }
+]

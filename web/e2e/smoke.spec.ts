@@ -1085,3 +1085,16 @@ test("an entry changed on another device isn't overwritten by a form that was op
   await expect(edit.getByLabel("Note")).toHaveValue("typed for a while"); // still there to copy
   await expect(page.getByRole("row", { name: /Kiosk/ })).toContainText(/2[.,]00/);
 });
+
+test("every page of the menu has its chapter in the guide", async ({ page }) => {
+  await signIn(page, "navodila");
+  for (const [path, title] of [["/", "First steps"], ["/ledger", "Accounts and the ledger"], ["/planned", "Bills, planned costs and loans"], ["/shopping", "Purchase lists and stock"], ["/settings/backups", "Settings and your data"]]) {
+    await page.goto(path);
+    await page.getByRole("link", { name: "Help for this page" }).click();
+    await expect(page.getByRole("heading", { name: title, level: 2 })).toBeVisible();
+    await expect(page.locator(".guide .markdown li").first()).toBeVisible();
+  }
+  await page.goto("/help/no-such-chapter");
+  await expect(page.getByRole("heading", { name: "First steps" })).toBeVisible();
+  await shot(page, "guide");
+});

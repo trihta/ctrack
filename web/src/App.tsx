@@ -21,6 +21,7 @@ import { Forecasts } from "./pages/Forecasts";
 import { PageEditor } from "./pages/PageEditor";
 import { Join } from "./pages/Join";
 import { Customize } from "./pages/Customize";
+import { Guide } from "./pages/Guide";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
@@ -125,6 +126,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/settings/ui" element={<Customize />} />
         <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/help/:chapter?" element={<Guide />} />
         {/* Addresses from before the new layout. */}
         <Route path="/pantry" element={<Navigate to="/consumables" replace />} />
         <Route path="/agents" element={<Navigate to="/settings/receipts" replace />} />
