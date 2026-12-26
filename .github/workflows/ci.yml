@@ -213,8 +213,9 @@ jobs:
         run: |
           # The runners' own mirror was down to a few KB/s on 2026-12-22; a real server uses Ubuntu's or its provider's.
           { sudo grep -rl 'azure\.archive\.ubuntu\.com' /etc/apt || true; } | sudo xargs -r sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g'
-          # The runner comes with PHP, a server doesn't. Updating it fails now and then, when systemd is updated in the same run.
-          dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'php*' 'libapache2-mod-php*' 2>/dev/null | sed -n 's/^installed //p' | xargs -r sudo apt-mark hold > /dev/null || true
+          # The runner comes with PHP and browsers, a server doesn't. Updating them fails now and then: PHP when systemd is updated in the
+          # same run, Firefox when the snap store doesn't answer.
+          dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'php*' 'libapache2-mod-php*' 'firefox*' 'chromium*' 'google-chrome*' 'microsoft-edge*' 2>/dev/null | sed -n 's/^installed //p' | xargs -r sudo apt-mark hold > /dev/null || true
           mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/ci && sudo mkdir -p /root/.ssh
           sudo cp ~/.ssh/ci.pub /root/.ssh/authorized_keys
           sed -e 's/^CTRACK_DOMAIN="[^"]*"/CTRACK_DOMAIN="ci.example.org"/' -e 's/^CTRACK_VPN="[^"]*"/CTRACK_VPN="${{ matrix.vpn }}"/' \
