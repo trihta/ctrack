@@ -2,7 +2,7 @@ using System.Net.Sockets;
 using Ctrack.DockerGate;
 
 // The only service that can reach Docker, and so the only one that could do anything to the server. It offers the admin
-// console four things and no more: how cTrack's own containers are doing, what they log, restarting some of them, and starting and
+// console four things and no more: how Talerino's own containers are doing, what they log, restarting some of them, and starting and
 // stopping the plugins that the stack file has put there.
 // docs/security-privacy.md ("The Docker gate") says what that is worth to an attacker.
 var builder = WebApplication.CreateBuilder(args);

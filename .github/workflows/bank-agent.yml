@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish: { description: "Publish it. The number comes by itself.", type: boolean, default: false }
-      to_try: { description: "Only to try out (a pre-release). cTrack tells nobody to update to it.", type: boolean, default: false }
+      to_try: { description: "Only to try out (a pre-release). Talerino tells nobody to update to it.", type: boolean, default: false }
   pull_request:
     paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.Plugins/**", "plugins/**", "src/Ctrack.Banking/**", "src/Ctrack.BankAgent/**", "tests/Ctrack.Tests/BankAgentTests.cs",
             "bank-agent/**", "Directory.*.props", "global.json", ".github/workflows/bank-agent.yml"]
@@ -57,7 +57,7 @@ jobs:
           cp bank-agent/README.txt LICENSE out/
           ls -l out
           SAYS=$(out/ctrack-bank --version | tr -d '\r'); echo "$SAYS"
-          [ "$SAYS" = "cTrack Agent - Bank, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
+          [ "$SAYS" = "Talerino Agent - Bank, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
       - name: Tests on Windows
         if: runner.os == 'Windows'   # Linux: in ci, with the database
         run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~BankAgentTests"
@@ -92,4 +92,4 @@ jobs:
           ls -l files; [ "$(find files -type f | wc -l)" = 2 ] || { echo "::error::Expected exactly the two finished files"; exit 1; }
           (cd files && sha256sum ctrack-bank-* > SHA256SUMS)
           gh release create "bank-agent-$BUILD" "${PRE[@]}" --latest=false --verify-tag \
-            --title "cTrack Agent - Bank, build $BUILD" --notes "Keeps the key to your bank on your own computer and reads your accounts there. Setup: README.txt in the download, or docs/bank-plugin.md." files/ctrack-bank-* files/SHA256SUMS
+            --title "Talerino Agent - Bank, build $BUILD" --notes "Keeps the key to your bank on your own computer and reads your accounts there. Setup: README.txt in the download, or docs/bank-plugin.md." files/ctrack-bank-* files/SHA256SUMS

@@ -81,7 +81,7 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
 
     private async Task<int> SaveAsync(List<DayRate> rates, CancellationToken ct)
     {
-        // Currencies that cTrack doesn't offer (the Slovenian tolar, for example) are left out.
+        // Currencies that Talerino doesn't offer (the Slovenian tolar, for example) are left out.
         await using var cmd = data.CreateCommand("""
             insert into app.exchange_rates (currency, on_date, per_euro)
             select x.currency, x.on_date, x.rate from unnest(@c, @d, @r) x(currency, on_date, rate) join app.currencies k on k.code = x.currency

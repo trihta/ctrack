@@ -3,7 +3,7 @@
         xmlns:app="using:Ctrack.ReceiptAgent.Desktop"
         x:Class="Ctrack.ReceiptAgent.Desktop.MainWindow"
         x:DataType="app:ShellViewModel"
-        Title="cTrack receipt agent"
+        Title="Talerino receipt agent"
         Icon="avares://ctrack-agent-gui/Assets/app.ico"
         Width="780" Height="740" MinWidth="600" MinHeight="600"
         WindowStartupLocation="CenterScreen">
@@ -17,7 +17,7 @@
   <DockPanel Margin="24,18,24,20">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,16">
       <Image Source="avares://ctrack-agent-gui/Assets/logo.png" Width="32" Height="32" />
-      <TextBlock Classes="h1" Text="cTrack" FontSize="22" VerticalAlignment="Center" />
+      <TextBlock Classes="h1" Text="Talerino" FontSize="22" VerticalAlignment="Center" />
       <TextBlock Text="receipt agent" FontSize="16" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
     </StackPanel>
     <ContentControl Content="{Binding Page}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />

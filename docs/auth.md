@@ -19,7 +19,7 @@ Google gives a person the same `sub` for every client, Microsoft the same `oid`.
 | Way | Closed by |
 |---|---|
 | An `id_token` or `access_token` posted straight to the callback. ASP.NET takes one although only a code was asked for (found in the review of 2026-12-23) | refused in `OnMessageReceived`; who somebody is comes only from the token endpoint's answer (`OnTokenValidated` checks it) |
-| Changing `response_type` or `response_mode` in the address on the way to the provider | the same: whatever comes back, only a code counts. With `fragment` or `query` the code still goes to cTrack's address, in the victim's browser, where there is no cookie of the attacker's sign-in |
+| Changing `response_type` or `response_mode` in the address on the way to the provider | the same: whatever comes back, only a code counts. With `fragment` or `query` the code still goes to Talerino's address, in the victim's browser, where there is no cookie of the attacker's sign-in |
 | One-tap and telephone tokens, device flow | they are tokens, not codes for this callback: refused as above |
 | A code made for the attacker's client with another callback | the provider refuses it, because the callback, the PKCE proof and the nonce don't fit |
 | A code that Google gives a telephone app for its server (`serverAuthCode`), which may be exchanged with other callbacks | **not certain**: PKCE and nonce should stop it, but only Google's own checks decide |
@@ -71,7 +71,7 @@ The first sign-in through a provider needs open registration, or a confirmed add
 
 ## Local accounts
 
-- **Password**: 12 to 128 characters, not on the list of common ones (`src/Ctrack.Api/Data`), without the person's name, address or "ctrack". HMAC with the server's key, then Argon2id (32 MB, 3 rounds, 1 lane; stored with the hash). Two at once, one of them kept for people who are signed in or known in this browser; 15 wait, more are told to try again: 64 MB at most.
+- **Password**: 12 to 128 characters, not on the list of common ones (`src/Ctrack.Api/Data`), without the person's name, address or the name of the app. HMAC with the server's key, then Argon2id (32 MB, 3 rounds, 1 lane; stored with the hash). Two at once, one of them kept for people who are signed in or known in this browser; 15 wait, more are told to try again: 64 MB at most.
 - **Letters with accents** can be typed in two ways. The server has no Unicode data (`InvariantGlobalization`) and takes the bytes as they come; the browser makes them one (NFKC, `asTyped`). Send passwords only through it.
 - **Second factor**: 6-digit codes (RFC 6238), one step of tolerance, each once. Not offered, optional or required. Whoever has one needs it whatever the console says. It belongs to the password: signing in with Google doesn't ask for it.
 - **Recovery codes**: 10 of 80 bits, stored as keyed hashes, each once. Every local account gets them at the start, also without a second factor, because they are also the way back from a forgotten password. The other side of it: one code and the address are enough for a new password, and with a second factor one more code. The page says so. Setting up the second factor makes new ones.
@@ -86,7 +86,7 @@ The first sign-in through a provider needs open registration, or a confirmed add
 - A sign-in never puts one person in the place of another without asking: while somebody is signed in, `/auth/login/…` only leads back into the app, and a password or a link asks first.
 - **Cookies from before 2026-12-23** have no session id and don't count: everybody signs in once more after that release.
 - Changes to how one signs in need a session proven in the last 5 minutes (password and code, or a visit to a connected provider), end all other sessions, and are in the audit log without details. Google can't be made to ask for its password again; it asks which account.
-- ASP.NET's own log lines about signing in are off (`appsettings.json`): they repeat what the provider wrote. cTrack writes one line with the method and one word.
+- ASP.NET's own log lines about signing in are off (`appsettings.json`): they repeat what the provider wrote. Talerino writes one line with the method and one word.
 - State-changing `/api` and `/auth` calls need the header `X-Ctrack-Csrf`, which other sites can't send.
 - Reasons for a refused sign-in are one word in the address (`?signin_error=closed`); the page has the texts, so a link can't put words into it.
 - Rate limit: 300 requests a minute per user, or per address when signed out.
@@ -101,5 +101,5 @@ They fit in as one more kind, with a table of public keys per person and `user_i
 
 ## Known gaps
 
-- A provider can't tell cTrack that somebody was removed there: their session goes on up to its end. Disable the person in the console.
+- A provider can't tell Talerino that somebody was removed there: their session goes on up to its end. Disable the person in the console.
 - A session taken over within 5 minutes of signing in can change how the person signs in; the others end and the profile shows it.

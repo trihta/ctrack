@@ -33,7 +33,7 @@ export function Receipts() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [lastReader, setLastReader] = useState<string | null>(null);
 
-  // Another app shared files with cTrack (public/sw.js put them aside).
+  // Another app shared files with Talerino (public/sw.js put them aside).
   const shared = params.get("shared");
   useEffect(() => {
     if (!shared) return;

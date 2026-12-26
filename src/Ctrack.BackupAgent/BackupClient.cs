@@ -6,9 +6,9 @@ using Ctrack.Versions;
 
 namespace Ctrack.BackupAgent;
 
-public sealed class TokenRefusedException() : Exception("The server refused this computer's token: it was disconnected in cTrack. Pair it again (ctrack-backup pair …).");
+public sealed class TokenRefusedException() : Exception("The server refused this computer's token: it was disconnected in Talerino. Pair it again (ctrack-backup pair …).");
 
-/// <summary>Talks to /agent/backup on the cTrack server. Only outgoing HTTPS; nothing listens on this computer.</summary>
+/// <summary>Talks to /agent/backup on the Talerino server. Only outgoing HTTPS; nothing listens on this computer.</summary>
 public sealed class BackupClient : IDisposable
 {
     /// <summary>The number of this build, like "106", or "dev" (docs/versions.md).</summary>

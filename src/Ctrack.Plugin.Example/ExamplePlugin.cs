@@ -6,7 +6,7 @@ namespace Ctrack.Example;
 
 /// <summary>
 /// The pattern for a plugin (docs/plugins.md): a small list of things with a day and what they cost. It shows a form, a table, bars, facts,
-/// data that cTrack keeps, and dates in the calendar.
+/// data that Talerino keeps, and dates in the calendar.
 /// </summary>
 public sealed class ExamplePlugin : IPlugin
 {
@@ -44,7 +44,7 @@ public sealed class ExamplePlugin : IPlugin
         var months = things.Where(x => x.Thing.Minor is not null).GroupBy(x => x.Thing.On.ToString("yyyy-MM", CultureInfo.InvariantCulture)).Select(g => new Bar(g.Key, Value.Money(g.Sum(x => x.Thing.Minor!.Value), "EUR"))).TakeLast(12).ToList();
         var blocks = new List<Block>
         {
-            new("text", Text: L(ask, "This page demonstrates the plugin functions of cTrack.", "Ta stran prikazuje možnosti vtičnikov v cTrack."), Tone: "muted"),
+            new("text", Text: L(ask, "This page demonstrates the plugin functions of Talerino.", "Ta stran prikazuje možnosti vtičnikov v aplikaciji Talerino."), Tone: "muted"),
             new("facts", Facts:
             [
                 new(L(ask, "Items", "Postavke"), Value.Of(things.Count)),

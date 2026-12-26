@@ -8,14 +8,14 @@
       <Border Classes="note" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
         <StackPanel Spacing="10">
           <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
-          <Button Content="Open Agent - OCR in cTrack" Command="{Binding OpenAgentsPage}" />
+          <Button Content="Open Agent - OCR in Talerino" Command="{Binding OpenAgentsPage}" />
         </StackPanel>
       </Border>
       <TextBlock Classes="h1" Text="Pair this computer" />
-      <TextBlock Classes="muted" Text="This program reads your receipt photos here, with a local model. Get a pairing code in cTrack under Settings › Agent - OCR; it is valid for 15 minutes." />
+      <TextBlock Classes="muted" Text="This program reads your receipt photos here, with a local model. Get a pairing code in Talerino under Settings › Agent - OCR; it is valid for 15 minutes." />
       <StackPanel Spacing="5">
-        <TextBlock Text="Address of your cTrack server" />
-        <TextBox Text="{Binding ServerUrl}" Watermark="https://budget.example.com" AutomationProperties.Name="Address of your cTrack server" />
+        <TextBlock Text="Address of your Talerino server" />
+        <TextBox Text="{Binding ServerUrl}" Watermark="https://budget.example.com" AutomationProperties.Name="Address of your Talerino server" />
       </StackPanel>
       <StackPanel Spacing="5">
         <TextBlock Text="Pairing code" />

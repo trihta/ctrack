@@ -45,7 +45,7 @@ public class ProviderClient : IDisposable
     public static HttpClient Limit(HttpMessageHandler handler)
     {
         var client = new HttpClient(new HttpsOnly { InnerHandler = handler }) { Timeout = Timeout, MaxResponseContentBufferSize = MostBytes };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("cTrack", null));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Talerino", null));
         return client;
     }
 

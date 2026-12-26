@@ -109,7 +109,7 @@ public static class PasswordRules
         if (password is null || password.Length > 4 * Most || password.EnumerateRunes().Count() is var n && (n < Least || n > Most)) return $"The password must have {Least} to {Most} characters.";
         var small = password.ToLowerInvariant();
         if (Common.Value.Contains(small)) return "This password is too common. Select a different password.";
-        if (small.Contains("ctrack", StringComparison.Ordinal)) return "The password must not contain \"ctrack\".";
+        if (small.Contains("ctrack", StringComparison.Ordinal) || small.Contains("talerino", StringComparison.Ordinal)) return "The password must not contain the name of the app.";
         foreach (var text in own)
             foreach (var word in text.ToLowerInvariant().Split([' ', '@', '.', '-', '_', '+', '\''], StringSplitOptions.RemoveEmptyEntries).Append(text.ToLowerInvariant().Split('@')[0]))
                 if (word.Length >= 4 && small.Contains(word, StringComparison.Ordinal)) return "The password must not contain your name or email address.";

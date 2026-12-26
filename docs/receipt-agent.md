@@ -6,7 +6,7 @@ Last updated: 2026-12-22
 
 ## How it works
 
-1. You upload a receipt photo or PDF in cTrack. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
+1. You upload a receipt photo or PDF in Talerino. If your receipt reader is set to an agent, the scan waits for that agent instead of going to the server's OCR.
 2. The agent, running on your computer, asks the server every 10 seconds for waiting scans (`GET /agent/jobs/next`). It only makes outgoing HTTPS requests; nothing listens on your computer.
 3. It prepares the photo (below), reads it with the bundled model and sends back store, date, total and lines. The scan shows as *read*; you review and apply it as usual.
 4. If your computer is off, scans wait. If the agent stops mid-scan, the scan is handed out again after 10 minutes. If the server is away just when a receipt is finished, the result waits (*Running* below).
@@ -65,8 +65,8 @@ Each holds two programs, `ctrack-agent` (command line and background service) an
 ## Setup
 
 1. Unpack the bundle in a folder of its own where it can stay, e.g. `%LOCALAPPDATA%\ctrack-agent` or `~/ctrack-agent` (not *Downloads*).
-2. In cTrack, open **Settings › Agent - OCR** and get a pairing code. It looks like `ABCD-2345`, is valid for 15 minutes and works once.
-3. Start `ctrack-agent-gui`, type the address of your cTrack server (`https://…`), the code and a name for the computer, and click **Pair**. The app keeps the agent's token in `agent.json` (on Linux readable only by you). Your receipt reader switches to this agent.
+2. In Talerino, open **Settings › Agent - OCR** and get a pairing code. It looks like `ABCD-2345`, is valid for 15 minutes and works once.
+3. Start `ctrack-agent-gui`, type the address of your Talerino server (`https://…`), the code and a name for the computer, and click **Pair**. The app keeps the agent's token in `agent.json` (on Linux readable only by you). Your receipt reader switches to this agent.
 4. Click **Start**, or install the background service.
 
 The programs are not signed: Windows may warn at the first start (SmartScreen: *More info › Run anyway*). Do that only with a bundle from this repository.
@@ -100,7 +100,7 @@ Only one agent runs per folder. Whichever it is, the desktop app shows it.
 
 ## Desktop app (`ctrack-agent-gui`)
 
-A window for what the command line does, in the same folder and with the same `agent.json`. It is built with Avalonia; its window is called *cTrack receipt agent*:
+A window for what the command line does, in the same folder and with the same `agent.json`. It is built with Avalonia; its window is called *Talerino receipt agent*:
 
 - **Pairing** while `agent.json` holds none: server address, code, name of the computer. The address must be `https://…` (or `http://localhost…` for development), checked before anything is sent, as is that `agent.json` can be changed: a code works only once.
 - **Status**, whoever runs the agent (this app, the service or a terminal), from `status.json`:
@@ -112,11 +112,11 @@ A window for what the command line does, in the same folder and with the same `a
   | red | not paired, or the server refused the token |
   | grey | not running; the reason is shown if it ended with an error |
 
-  Also what it is doing, receipts read and failed since the agent started, the time of the last one, the model and the settings in effect (they are changed in cTrack).
+  Also what it is doing, receipts read and failed since the agent started, the time of the last one, the model and the settings in effect (they are changed in Talerino).
 - **Start / Stop:** runs the agent inside the app while you are signed in. Closing the window then leaves it in the tray (Open, Start/Stop, Quit); on a Linux desktop without tray icons (plain GNOME) the window is minimized instead. Quitting stops the agent and the model. If the app is killed, Windows ends the model with it; on Linux `llama-server` can stay behind and has to be ended by hand (it doesn't disturb the next start, but keeps its memory). The app does not start by itself at sign-in.
 - **Install / Remove service:** runs `ctrack-agent service …` (next section) with administrator rights: the Windows prompt, or `pkexec` on Linux. The app itself never has them. Once the service is installed, Start and Stop control the service. The app warns when the folder is in *Downloads*.
 - **Today's log:** the last 500 lines, following new ones.
-- **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in cTrack too.
+- **Unpair** forgets the token, after asking; stop a service first. Then revoke the agent in Talerino too.
 
 One window per folder: starting the program again brings the open window forward. It opens no port: it reads `agent.json`, `status.json` and the log every 2 seconds and asks the operating system about the service every 10.
 
@@ -189,7 +189,7 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 
 | Key | Default | Meaning |
 |---|---|---|
-| `serverUrl`, `token` | set by `pair` | cTrack address and this agent's secret |
+| `serverUrl`, `token` | set by `pair` | Talerino address and this agent's secret |
 | `pollSeconds` | 10 | how often to ask for new scans |
 | `maxImageSide` | 1280 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
 | `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only); if it is in use, the next free one is taken |

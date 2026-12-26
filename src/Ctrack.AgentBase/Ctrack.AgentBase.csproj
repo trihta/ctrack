@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- What cTrack's programs for people's own computers share: background service, one running copy per folder, log. -->
+  <!-- What Talerino's programs for people's own computers share: background service, one running copy per folder, log. -->
   <PropertyGroup>
     <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
   </PropertyGroup>

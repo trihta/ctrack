@@ -1,5 +1,5 @@
 `common-passwords.txt`: passwords of 12 characters and more that many people use, in small letters, one per line. Nobody may choose
-one of them in cTrack; nothing is asked on the internet for it.
+one of them in Talerino; nothing is asked on the internet for it.
 
 Made from `Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt` of [SecLists](https://github.com/danielmiessler/SecLists):
 the lines with 12 characters or more, in small letters, once each, without e-mail addresses.

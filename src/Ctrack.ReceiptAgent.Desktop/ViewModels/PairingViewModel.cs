@@ -6,7 +6,7 @@ namespace Ctrack.ReceiptAgent.Desktop;
 /// <summary>Links this computer to a ctrack account with a one-time code.</summary>
 public sealed class PairingViewModel : Observable
 {
-    private const string NotCtrack = "No cTrack server answers at this address. Check it.";
+    private const string NotCtrack = "No Talerino server answers at this address. Check it.";
     private readonly string _configPath;
     private readonly Func<string, CtrackClient> _client;
     private string _serverUrl = "", _code = "", _computerName = Environment.MachineName;
@@ -44,13 +44,13 @@ public sealed class PairingViewModel : Observable
         ServerUrl = serverUrl;
         Error = null;
         _agentsPage = serverUrl + "/agents";
-        Notice = "This computer is unpaired. Also revoke it in cTrack, so its old token stops working.";
+        Notice = "This computer is unpaired. Also revoke it in Talerino, so its old token stops working.";
     }
 
     public async Task<bool> PairAsync(CancellationToken ct)
     {
         if (Busy) return false;
-        Error = Validate(ServerUrl) ?? (Code.Trim().Length == 0 ? "Enter the pairing code from cTrack." : null);
+        Error = Validate(ServerUrl) ?? (Code.Trim().Length == 0 ? "Enter the pairing code from Talerino." : null);
         if (Error is not null) return false;
         ServerUrl = ServerAddress.Clean(ServerUrl);
         Busy = true;

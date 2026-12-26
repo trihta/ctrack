@@ -107,9 +107,9 @@ public static class CalendarEndpoints
         void Line(string text) => s.Append(Fold(text)).Append("\r\n");
         Line("BEGIN:VCALENDAR");
         Line("VERSION:2.0");
-        Line("PRODID:-//cTrack//Calendar//EN");
+        Line("PRODID:-//Talerino//Calendar//EN");
         Line("METHOD:PUBLISH");
-        Line("X-WR-CALNAME:cTrack");
+        Line("X-WR-CALNAME:Talerino");
         Line("REFRESH-INTERVAL;VALUE=DURATION:PT6H");
         Line("X-PUBLISHED-TTL:PT6H");
         foreach (var e in rows)

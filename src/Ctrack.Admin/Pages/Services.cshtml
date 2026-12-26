@@ -5,7 +5,7 @@
     if (Model.Reconnecting) { ViewData["Refresh"] = $"15;url={Url.Page("/Services", null, null)}"; }
 }
 <h1>Services</h1>
-<p class="muted" style="margin:0 0 24px">The components of cTrack. Restart a service if it does not respond. No data is lost.</p>
+<p class="muted" style="margin:0 0 24px">The components of Talerino. Restart a service if it does not respond. No data is lost.</p>
 @if (Model.Reconnecting)
 {
     <p role="status">The console is restarting. This page reloads automatically in 15 seconds. If it does not, reload it manually. You remain signed in.</p>
@@ -20,8 +20,8 @@ else
             <p style="margin-top:0"><b>Restart @DockerClient.Name(ask.Service)?</b>
             @switch (ask.Service)
             {
-                case "postgres": <text>cTrack is unavailable to all users until the database has restarted, usually within a few seconds. Changes being saved at that moment must be saved again.</text> break;
-                case "api": <text>cTrack is unavailable for a few seconds.</text> break;
+                case "postgres": <text>Talerino is unavailable to all users until the database has restarted, usually within a few seconds. Changes being saved at that moment must be saved again.</text> break;
+                case "api": <text>Talerino is unavailable for a few seconds.</text> break;
                 case "admin": <text>This page is unavailable for about 15 seconds.</text> break;
                 case "backup": <text>A backup in progress is started again.</text> break;
                 default: <text>Interrupted work is resumed later.</text> break;
@@ -53,6 +53,6 @@ else
             }
             </tbody>
         </table></div>
-        <p class="muted">"Automatic restarts" is the number of times a service was restarted after a failure. The web server cannot be restarted here because cTrack would become unavailable.</p>
+        <p class="muted">"Automatic restarts" is the number of times a service was restarted after a failure. The web server cannot be restarted here because Talerino would become unavailable.</p>
     }
 }

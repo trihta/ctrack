@@ -112,7 +112,7 @@ public static class OneTimeCode
     }
 
     public static string Address(byte[] secret, string account, string site) =>
-        $"otpauth://totp/{Uri.EscapeDataString($"cTrack ({site})")}:{Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer={Uri.EscapeDataString($"cTrack ({site})")}&digits=6&period=30";
+        $"otpauth://totp/{Uri.EscapeDataString($"Talerino ({site})")}:{Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer={Uri.EscapeDataString($"Talerino ({site})")}&digits=6&period=30";
 
     public static string At(byte[] secret, long step)
     {

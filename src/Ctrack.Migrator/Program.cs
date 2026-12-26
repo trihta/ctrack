@@ -29,7 +29,7 @@ if (args is ["check-copy"])
 {
     CopyManifest manifest;
     try { manifest = CopyManifest.Parse(await Console.In.ReadToEndAsync()); }
-    catch (JsonException) { Console.Error.WriteLine("That is not the manifest.json of a cTrack copy."); return 2; }
+    catch (JsonException) { Console.Error.WriteLine("That is not the manifest.json of a Talerino copy."); return 2; }
     Console.WriteLine($"The copy was made on {manifest.MadeAt:yyyy-MM-dd HH:mm} UTC by server {Build.Name(manifest.ServerBuild)}. This server is {Build.Name(Build.Text)}.");
     if (manifest.Problem(Schema.Newest, Compatibility.Current.Copies.Format) is { } problem) { Console.WriteLine(problem); return 1; }
     Console.WriteLine("This server can take it.");
@@ -41,6 +41,6 @@ var connectionString = Environment.GetEnvironmentVariable("CTRACK_MIGRATOR_CS")
 if (SignInLinks.Knows(args)) return await SignInLinks.RunAsync(connectionString, Environment.GetEnvironmentVariable("CTRACK_DOMAIN"), args, Console.Out, Console.Error);
 var directory = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "migrations");
 
-Console.WriteLine($"cTrack server, {Build.Name(Build.Text)}");
+Console.WriteLine($"Talerino server, {Build.Name(Build.Text)}");
 await Migrations.ApplyAsync(connectionString, directory, Console.Out);
 return 0;

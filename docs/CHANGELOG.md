@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- cTrack is now called **Talerino** and has a new logo. Addresses, sign-in, data and commands stay the same. An authenticator app goes on showing the old name for codes that were set up before; they keep working. Backups on a computer go on in the folder "cTrack backups" if it is there; a new one is called "Talerino backups".
 - Accounts, assets and cost centres that are no longer used can be deactivated and reactivated; their history is kept. An account without entries and an asset can also be deleted. An asset is retired as sold, or as given away, lost or scrapped.
 - Consumables: one line for each item, also when none is left. *Use* asks how much, and what is used up can go on the purchase list at the same time.
 - Purchase lists: notes, suggestions with the quantity in stock, and an offer to add what you bought to stock. Select a line to change it.

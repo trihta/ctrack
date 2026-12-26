@@ -11,7 +11,7 @@ public sealed record LogLine(DateTimeOffset At, string Text);
 public sealed record LogEntry(DateTimeOffset At, string Service, string Level, string Text);
 
 /// <summary>
-/// Makes entries of log lines, and takes out what nobody should read there. cTrack itself never logs notes, payees or amounts,
+/// Makes entries of log lines, and takes out what nobody should read there. Talerino itself never logs notes, payees or amounts,
 /// but others may quote them: PostgreSQL the statement that failed and the row it was about, .NET the value it could not read,
 /// Caddy the address with a search in it. In doubt a line is hidden. This happens here and not in the console, so that whoever
 /// got into the console still can't see more.

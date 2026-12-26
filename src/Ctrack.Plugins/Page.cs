@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 
 namespace Ctrack.Plugins;
 
-// ---------- what a page can be made of (docs/plugins.md). cTrack draws it: web/src/pages/PluginPage.tsx. Texts are plain, never HTML. ----------
+// ---------- what a page can be made of (docs/plugins.md). Talerino draws it: web/src/pages/PluginPage.tsx. Texts are plain, never HTML. ----------
 
-/// <summary>One value; exactly one of text, money, number, date or moment. cTrack writes it the way the person likes it.</summary>
+/// <summary>One value; exactly one of text, money, number, date or moment. Talerino writes it the way the person likes it.</summary>
 /// <param name="Tone">Null, "muted", "good", "warn" or "bad".</param>
 public sealed record Value(string? Text = null, long? Minor = null, string? Currency = null, decimal? Number = null, string? Unit = null, DateOnly? Date = null, DateTimeOffset? At = null, string? Tone = null)
 {
@@ -24,7 +24,7 @@ public sealed record Act(string Label, string? Do = null, string? Form = null, s
 public sealed record Choice(string Value, string Label);
 /// <param name="Kind">text, long, number, money, date, choice or check. Money arrives in cents, a number with a point, a date as 2027-01-31, a check as "true" or "".</param>
 public sealed record Field(string Name, string Label, string Kind = "text", string? Value = null, bool Required = false, string? Help = null, List<Choice>? Choices = null);
-/// <summary>Opens beside the page (the whole screen on a phone), like every form of cTrack.</summary>
+/// <summary>Opens beside the page (the whole screen on a phone), like every form of Talerino.</summary>
 public sealed record Form(string Id, string Title, string Submit, string Do, List<Field> Fields, string? Text = null);
 public sealed record Fact(string Label, Value Value);
 public sealed record Card(string Title, List<Value>? Lines = null, string? Chip = null, string? ChipTone = null, List<Act>? Actions = null);
@@ -39,7 +39,7 @@ public sealed record PageView(string Title, List<Block> Blocks, Act? Main = null
 
 // ---------- a question and its answer ----------
 
-/// <summary>A piece of the plugin's data, which cTrack keeps.</summary>
+/// <summary>A piece of the plugin's data, which Talerino keeps.</summary>
 public sealed record Record(string Kind, string Key, JsonElement Value)
 {
     /// <summary>Kept for the calendar: {"on": "2027-01-31", "title": "..."}. Needs the right add:dates.</summary>
@@ -49,7 +49,7 @@ public sealed record Record(string Kind, string Key, JsonElement Value)
 }
 public sealed record RecordName(string Kind, string Key);
 
-/// <summary>What cTrack asks. Not who asks: a plugin never learns that.</summary>
+/// <summary>What Talerino asks. Not who asks: a plugin never learns that.</summary>
 /// <param name="Do">Null: only show the page. Otherwise what was pressed.</param>
 /// <param name="Records">Those of the kinds the page names in plugin.json, of the person or of the community that is shown.</param>
 /// <param name="MayEdit">False for somebody who only looks on.</param>
@@ -67,7 +67,7 @@ public sealed record Ask(string Page, string Language, DateOnly Today, bool MayE
 /// <summary>To a question for the page: Page. To something pressed: what to keep and delete, and a word about it; the page is asked for again then.</summary>
 /// <param name="Problem">Nothing was done, and why. Shown where the person typed.</param>
 /// <param name="Go">Send the person to one of the plugin's hosts.</param>
-/// <param name="Sources">Real accounts the plugin can read now. The person binds each to an account here, on a part of the page that cTrack draws. Needs the right add:entries.</param>
+/// <param name="Sources">Real accounts the plugin can read now. The person binds each to an account here, on a part of the page that Talerino draws. Needs the right add:entries.</param>
 /// <param name="Lines">To Read: what the source has booked. Trouble: why it couldn't be read, from <see cref="Check.Troubles"/>.</param>
 public sealed record Answer(PageView? Page = null, string? Say = null, string? Problem = null, List<Record>? Put = null, List<RecordName>? Delete = null, string? Go = null,
     List<Source>? Sources = null, List<Line>? Lines = null, Balance? Balance = null, DateTimeOffset? ValidUntil = null, string? Trouble = null);

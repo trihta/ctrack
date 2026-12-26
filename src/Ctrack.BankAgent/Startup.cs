@@ -17,7 +17,7 @@ public static class Startup
 
     public static string Unit(string exe) => $"""
         [Unit]
-        Description=cTrack Agent - Bank
+        Description=Talerino Agent - Bank
         After=network-online.target
 
         [Service]

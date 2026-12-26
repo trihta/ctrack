@@ -386,7 +386,7 @@ public class LedgerIntegrityTests
         await using var api = new ApiFactory(await TestDatabase.CreateAsync());
         var c = api.As(await api.UserAsync("ana"));
         var super = api.Db.ConnectionString("super");
-        // SIT isn't a currency of cTrack any more; RUB stopped in 2022; the 5th and 6th were a weekend.
+        // SIT isn't a currency of Talerino any more; RUB stopped in 2022; the 5th and 6th were a weekend.
         var ecb = new FakeEcb("Date,USD,SIT,RUB,CHF,\n2026-12-07,1.2500,N/A,N/A,0.9000,\n2026-12-04,1.2000,239.64,N/A,N/A,\n2022-03-01,1.1162,N/A,117.2010,1.0247,\n");
         await using var worker = NpgsqlDataSource.Create(api.Db.ConnectionString("ctrack_worker"));
         var loader = new ExchangeRates(worker, new HttpClient(ecb), NullLogger<ExchangeRates>.Instance);

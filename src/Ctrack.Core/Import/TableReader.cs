@@ -8,7 +8,7 @@ namespace Ctrack.Core.Import;
 public enum FieldType { Text, Date, Money, Number, YesNo, Choice }
 
 /// <param name="Names">Other headings it goes by, in English and Slovenian, apart from the title.</param>
-/// <param name="Choices">For a choice: the value as it is stored, then how it can be written; the first of these is how cTrack writes it.</param>
+/// <param name="Choices">For a choice: the value as it is stored, then how it can be written; the first of these is how Talerino writes it.</param>
 public sealed record Field(string Key, string Title, FieldType Type = FieldType.Text, bool Required = false, string[]? Names = null, (string Value, string[] Words)[]? Choices = null, int Most = 300)
 {
     /// <summary>How a stored value is written in an exported file.</summary>

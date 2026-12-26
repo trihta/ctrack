@@ -198,7 +198,7 @@ public sealed class OidcKind : OpenIdKind
         issuer.Length > 0 && issuer == Authority(settings) && claim("sub") is { Length: > 0 and <= 500 } sub ? ("oidc:" + issuer, sub) : null;
 }
 
-/// <summary>An address and a password, kept by cTrack itself.</summary>
+/// <summary>An address and a password, kept by Talerino itself.</summary>
 public sealed class LocalKind : SignInKind
 {
     public override string Id => "local";

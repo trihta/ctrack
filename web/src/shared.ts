@@ -1,4 +1,4 @@
-// Files another app shared with cTrack: put on a shelf by public/sw.js, taken from there once.
+// Files another app shared with Talerino: put on a shelf by public/sw.js, taken from there once.
 const SHELF = "ctrack-shared";
 
 export function registerWorker(): void {

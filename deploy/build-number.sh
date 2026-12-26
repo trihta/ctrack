@@ -23,7 +23,7 @@ take() {
     highest=$(sed -nE 's#^.*[[:space:]]refs/(builds/|tags/(server|ocr-agent|backup-agent|bank-agent)-)([1-9][0-9]*)$#\3#p' <<< "$refs" | sort -n | tail -n 1)
     n=$(( ${highest:-100} < 100 ? 101 : ${highest:-100} + 1 ))
     # An object of its own for every try: two runs for the same commit must not both believe that they made the ref.
-    lock=$(printf 'object %s\ntype commit\ntag %s-%s\ntagger cTrack <noreply@github.com> %s +0000\n\nBuild %s: %s\n\n%s-%s-%s\n' \
+    lock=$(printf 'object %s\ntype commit\ntag %s-%s\ntagger Talerino <noreply@github.com> %s +0000\n\nBuild %s: %s\n\n%s-%s-%s\n' \
       "$commit" "$1" "$n" "$(date +%s)" "$n" "$1" "${GITHUB_RUN_ID:-local}" "$$" "$RANDOM$RANDOM$RANDOM" | git mktag)
     # The empty value after the colon: only if it doesn't exist.
     if git push --quiet --force-with-lease="refs/builds/$n:" "$remote" "$lock:refs/builds/$n" >&2; then

@@ -58,7 +58,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     public const string WrongBuild = "wrong build";
 
     /// <summary>The last error while the newest settings from the server can't be read.</summary>
-    public const string SettingsNotRead = "The settings from cTrack could not be read; the last ones stay in effect";
+    public const string SettingsNotRead = "The settings from Talerino could not be read; the last ones stay in effect";
 
     /// <summary>The last error when the server calls a result wrong.</summary>
     public const string ResultNotAccepted = "The server did not accept the result";

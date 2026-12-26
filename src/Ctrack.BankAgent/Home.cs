@@ -6,7 +6,7 @@ using Ctrack.Banking;
 
 namespace Ctrack.BankAgent;
 
-/// <param name="Token">This computer's secret for cTrack.</param>
+/// <param name="Token">This computer's secret for Talerino.</param>
 /// <param name="Master">With Part: what opens the box with the key (Vault).</param>
 public sealed record Pairing(string Server, string Token, byte[] Master, byte[] Part, Guid Box);
 

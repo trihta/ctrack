@@ -15,7 +15,7 @@ for i in $(seq 1 20); do curl -fsS localhost:$port/state > /dev/null 2>&1 && bre
 state() { curl -fsS localhost:$port/state | $python -c "import json,sys; s=json.load(sys.stdin); print($1)" | tr -d '\r'; }
 set_() { $python -c 'import json,sys; print(json.dumps({"folder": sys.argv[1], "requestedAt": sys.argv[2]}))' "$(native "$1")" "$2" | curl -fsS -d @- localhost:$port/set > /dev/null; }
 becomes() { local what="$1"; shift; for i in $(seq 1 90); do if "$@"; then echo "ok: $what"; return; fi; sleep 1; done; echo "::error::Not within 90 seconds: $what"; curl -fsS localhost:$port/state || true; echo; exit 1; }
-copies() { [ "$(find "$1/cTrack backups" -name 'ctrack-data-*.zip' 2>/dev/null | wc -l)" -ge "$2" ]; }
+copies() { [ "$(find "$1/Talerino backups" -name 'ctrack-data-*.zip' 2>/dev/null | wc -l)" -ge "$2" ]; }
 is() { "$program" service status | grep -q "Service: $1"; }
 
 "$program" pair http://localhost:$port ABCD-2345 --name CI
@@ -28,10 +28,10 @@ if ! $win; then # from inside the service: only its own folder and the allowed o
   pid=$(systemctl show ctrack-backup -p MainPID --value)
   try() { sudo nsenter -t "$pid" -m -- sudo -u "$USER" touch "$1/probe" 2> /dev/null; }
   for d in "$HOME" "$work" "$work/first" "$work/second"; do if try "$d"; then echo "::error::The service can write to $d"; exit 1; fi; done
-  try "$work/first/cTrack backups" || { echo "::error::The service can't write to its folder"; exit 1; }
-  rm "$work/first/cTrack backups/probe"; echo "ok: the rest of the home folder is closed to it"
+  try "$work/first/Talerino backups" || { echo "::error::The service can't write to its folder"; exit 1; }
+  rm "$work/first/Talerino backups/probe"; echo "ok: the rest of the home folder is closed to it"
 fi
-f=$(find "$work/first/cTrack backups" -name 'ctrack-data-*.zip' | head -1)
+f=$(find "$work/first/Talerino backups" -name 'ctrack-data-*.zip' | head -1)
 grep -aq "made-up copy" "$f"
 $win || [ "$(stat -c '%U %a' "$f")" = "$USER 600" ]
 

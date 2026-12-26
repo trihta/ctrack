@@ -6,7 +6,7 @@ export type Entry = string | { on?: number; zero?: string; one?: string; two?: s
 let entries: Record<string, Entry> = {};
 let current = "en";
 let plural = new Intl.PluralRules("en");
-let appName = "cTrack";
+let appName = "Talerino";
 /** Texts with values in them, for what the server says (see told). */
 let patterns: [RegExp, string][] | null = null;
 
@@ -14,7 +14,7 @@ export const language = () => current;
 export const app = () => appName;
 
 /** Before anything of the app is loaded (main.tsx): some texts are read only once. */
-export function speak(lang: string, texts: Record<string, Entry>, name = "cTrack") {
+export function speak(lang: string, texts: Record<string, Entry>, name = "Talerino") {
   current = lang;
   entries = texts;
   appName = name;

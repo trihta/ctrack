@@ -13,13 +13,13 @@ public sealed class BackupFailedException(string reason, string message) : Excep
 }
 
 /// <summary>
-/// The folder with the copies: "cTrack backups" inside the one chosen in cTrack. The choice comes from the server, so this is
+/// The folder with the copies: "Talerino backups" inside the one chosen in Talerino. The choice comes from the server, so this is
 /// where a server that was taken over is stopped: nothing is written outside this folder, and only files with this program's
 /// own name pattern are ever replaced or deleted.
 /// </summary>
 public sealed partial class CopyStore(string chosen, string mark, Func<string, long>? freeSpace = null)
 {
-    public const string FolderName = "cTrack backups";
+    public const string FolderName = "Talerino backups", OldFolderName = "cTrack backups";
     private const string Stamp = "yyyyMMdd-HHmmss";
     private readonly Func<string, long> _free = freeSpace ?? FreeSpace;
 
@@ -28,7 +28,8 @@ public sealed partial class CopyStore(string chosen, string mark, Func<string, l
         ? long.MaxValue : new DriveInfo(Path.GetFullPath(path)).AvailableFreeSpace;
 
     public string Folder => FolderIn(chosen);
-    public static string FolderIn(string chosen) => Path.Combine(chosen, FolderName);
+    /// <summary>A folder from before the app was renamed goes on being used: its copies count, and a service may write to that one only.</summary>
+    public static string FolderIn(string chosen) => Path.Combine(chosen, Directory.Exists(Path.Combine(chosen, OldFolderName)) ? OldFolderName : FolderName);
 
     [GeneratedRegex(@"^ctrack-(?:data|server)-([0-9a-f]{8})-(\d{8}-\d{6})\.(?:zip|tar)$")]
     private static partial Regex Name();

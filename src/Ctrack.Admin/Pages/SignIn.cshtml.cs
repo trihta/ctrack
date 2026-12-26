@@ -19,7 +19,7 @@ public sealed record MethodCard(string Key, Guid? Id, SignInKind Kind, string Na
 }
 
 /// <summary>
-/// The ways to sign in to cTrack, who may join, and invitations. The cards and fields come from the list of kinds in the code
+/// The ways to sign in to Talerino, who may join, and invitations. The cards and fields come from the list of kinds in the code
 /// (<see cref="SignInKind.All"/>), so a new kind needs nothing here.
 /// </summary>
 public class SignInModel(AdminData data, IConfiguration config) : PageModel

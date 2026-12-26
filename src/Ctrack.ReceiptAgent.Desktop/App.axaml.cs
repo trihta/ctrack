@@ -63,7 +63,7 @@ public sealed partial class App : Application
     {
         var icons = Enum.GetValues<Indicator>().ToDictionary(i => i,
             i => new WindowIcon(AssetLoader.Open(new Uri($"avares://ctrack-agent-gui/Assets/tray-{i.ToString().ToLowerInvariant()}.png"))));
-        var open = new NativeMenuItem("Open cTrack receipt agent");
+        var open = new NativeMenuItem("Open Talerino receipt agent");
         var toggle = new NativeMenuItem("Start");
         var quit = new NativeMenuItem("Quit");
         var tray = new TrayIcon { Menu = new NativeMenu { open, toggle, new NativeMenuItemSeparator(), quit } };
@@ -75,7 +75,7 @@ public sealed partial class App : Application
         void Show()
         {
             tray.Icon = icons[main.Indicator];
-            tray.ToolTipText = $"cTrack receipt agent: {main.IndicatorText}";
+            tray.ToolTipText = $"Talerino receipt agent: {main.IndicatorText}";
             var stops = main.Stop.CanExecute(null);
             toggle.Header = stops ? "Stop" : "Start";
             toggle.IsEnabled = stops || main.Start.CanExecute(null);

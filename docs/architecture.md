@@ -12,7 +12,7 @@ Last updated: 2026-12-23
 | api (`Ctrack.Api`) | User-facing JSON API, Google/Entra sign-in | `ctrack_app` | backend + edge |
 | worker (`Ctrack.Worker`) | Job queue, integrations, imports | `ctrack_worker` | backend + edge (needs outbound internet) |
 | admin (`Ctrack.Admin`) | Admin console, local accounts | `ctrack_admin` + own DB | admindb + adminnet + gatenet, port bound to `ADMIN_BIND` |
-| docker-gate (`Ctrack.DockerGate`) | The console's only way to Docker: state, logs and restarts of cTrack's own containers (security-privacy.md) | none | gatenet (internal, shared only with admin) |
+| docker-gate (`Ctrack.DockerGate`) | The console's only way to Docker: state, logs and restarts of Talerino's own containers (security-privacy.md) | none | gatenet (internal, shared only with admin) |
 | migrator (`Ctrack.Migrator`) | Applies `db/migrations` then exits | `ctrack_owner` | backend |
 | postgres | Two databases: `ctrack` and `ctrack_admin` | — | backend + admindb (internal, no internet) |
 

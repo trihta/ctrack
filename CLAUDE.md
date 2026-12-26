@@ -1,5 +1,7 @@
 # ctrack
 
+The app is called **Talerino** wherever a person sees it; `ctrack` stays the technical name (repository, commands, containers, database).
+
 Self-hosted budget tracker: .NET 10 services + PostgreSQL with row-level security.
 
 - Read `docs/README.md` first, then only the topic files your task touches (use the `project-docs` skill in `.claude/skills/`).

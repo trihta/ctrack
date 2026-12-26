@@ -1,5 +1,5 @@
 # Bank (plugin)
-Summary: Reads people's bank accounts through Enable Banking (PSD2) and enters what the bank has booked. Each person chooses where their key is: on their own computer (`ctrack-bank`), or in a container of its own on the server. Either way cTrack only asks. Everything that isn't about banks (sources, storage, the computer) is the same for every plugin: plugins.md.
+Summary: Reads people's bank accounts through Enable Banking (PSD2) and enters what the bank has booked. Each person chooses where their key is: on their own computer (`ctrack-bank`), or in a container of its own on the server. Either way Talerino only asks. Everything that isn't about banks (sources, storage, the computer) is the same for every plugin: plugins.md.
 Code: plugins/bank/, src/Ctrack.Banking/ (the plugin: keys, reading, its page; used by both), src/Ctrack.Plugin.Bank/ (on the server), src/Ctrack.BankAgent/ (on a computer), bank-agent/, deploy/bank-plugin.test.sh
 Related: plugins.md, integrations.md, security-privacy.md
 Last updated: 2026-12-25
@@ -8,7 +8,7 @@ Last updated: 2026-12-25
 
 Settings › Plugins: switch on *Bank* and choose where it runs. Then Finance › Bank: make the key (or pair the computer, which makes it there); download the certificate; at enablebanking.com add a Production application with that certificate and the redirect address shown; *Activate by linking accounts* there; enter the application ID. Then *Choose a bank*, approve it there, and choose which account here each one belongs to.
 
-Everybody has a key and an Enable Banking account of their own. Its free mode ("restricted production") is for one's own accounts only, so a hosted, paid cTrack would need a contract with them.
+Everybody has a key and an Enable Banking account of their own. Its free mode ("restricted production") is for one's own accounts only, so a hosted, paid Talerino would need a contract with them.
 
 ## On the server: where the key is, and what opens it
 
@@ -39,7 +39,7 @@ For whoever wants that nobody else can get at the key, whoever runs the server i
 - `ctrack-bank pair <server> <code>` makes the key on that computer and pairs. **The server never has it**, nor a part of it. The program runs as the person, not as a service (a service is another account), and starts when they sign in.
 - The key is in the person's profile, in the same sealed box as above. What opens it is encrypted for their Windows account (DPAPI); on Linux it is readable for their user only, so encrypt the disk. Whoever controls that computer as this person has the key: that is the limit.
 - It is the same plugin as on the server, with its own box whatever a question says. It doesn't delete its key because it is asked to, and it sends people back only to `<its server>/p/bank/main`, so a server that was taken over can't have the code of an approval sent elsewhere.
-- What a server that was taken over can do: have the accounts read while the computer is on, which gives it what cTrack shows anyway. Not take the key, not read by itself later, not pay.
+- What a server that was taken over can do: have the accounts read while the computer is on, which gives it what Talerino shows anyway. Not take the key, not read by itself later, not pay.
 - **Only the person deletes the key, on that computer** (`ctrack-bank forget`, which also ends the approvals). When the server says `disconnected`, because of *Remove my data* or because it was restored from an older backup, the program stops and keeps it; `ctrack-bank pair` with a new code goes on with the same key.
 - Pairing that is interrupted leaves a key without a token; pairing again finishes it.
 

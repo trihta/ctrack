@@ -14,7 +14,7 @@ using Ctrack.Versions;
 // Options: --config <path to agent.json>
 
 if (PdfWorker.Run(args) is { } pdfExitCode) return pdfExitCode; // this start only opens a PDF
-if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - OCR, {Build.Name(Build.Text)}"); return 0; }
+if (args is ["--version" or "version"]) { Console.WriteLine($"Talerino Agent - OCR, {Build.Name(Build.Text)}"); return 0; }
 
 var argList = args.ToList();
 string? configPath = null;
@@ -165,7 +165,7 @@ async Task<int> RunAgentAsync(CancellationToken ct)
             return 4;
         }
         log ??= OpenLog();
-        log.WriteLine($"cTrack Agent - OCR, {Build.Name(Build.Text)}, for {config.ServerUrl} (log: {log.LogDirectoryPath})");
+        log.WriteLine($"Talerino Agent - OCR, {Build.Name(Build.Text)}, for {config.ServerUrl} (log: {log.LogDirectoryPath})");
         await using var host = new LlamaModelHost(config, log);
         var runner = new AgentRunner(CtrackClient.For(config.ServerUrl, config.Token), host, config, log, asService ? "service" : "cli");
         await runner.StartAndRunAsync(ct);
