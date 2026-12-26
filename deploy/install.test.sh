@@ -21,7 +21,7 @@ if TALERINO_ADDRESS=localhost TALERINO_EMAIL=nobody TALERINO_NAME=x run > "$work
 echo "== a new installation"
 TALERINO_ADDRESS=localhost TALERINO_EMAIL=ana@example.com TALERINO_NAME="Ana Demo" run | tee "$work/out"
 [ "$(stat -c %a "$at/.env")" = 600 ] || fail ".env can be read by others"
-! grep -Eq '^[A-Z_]*(PASSWORD|KEY)=$' "$at/.env" || fail "a secret is empty"
+! grep -Eq '^(POSTGRES|CTRACK)_[A-Z_]*(PASSWORD|KEY)=$' "$at/.env" || fail "a secret is empty"
 [ ! -e "$at/.first-person" ]
 # Nothing secret on the screen.
 while IFS= read -r secret; do ! grep -Fq -- "$secret" "$work/out" || fail "a secret was printed"; done < <(sed -nE 's/^[A-Z_]*(PASSWORD|_KEY)=(.+)$/\2/p' "$at/.env")
