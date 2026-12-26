@@ -16,7 +16,7 @@
 
 </div>
 
-Talerino is a self-hosted budget tracker for one person or a whole household. It keeps the ledger, reads your receipts, knows what is in the fridge and what the car really costs, and lets you share all of it, or only parts, with the people you live with.
+Talerino is a self-hosted management platform for a household, whether that is one person or a whole family. It keeps the ledger, reads your receipts, knows what is in the fridge and what the car really costs, and lets you share all of it, or only parts, with the people you live with.
 
 No advertising and no tracking, and receipts can be read on your own computer. All pictures here show made-up data.
 
@@ -45,7 +45,7 @@ An entry is visible to everyone on the account, or shows its amount only: the ba
 
 ### Projects, from the estimate to the last payment
 
-<p align="center"><img src="docs/images/project.png" width="860" alt="A kitchen renovation with budget, estimate, spending and forecast"></p>
+<p align="center"><img src="docs/images/project.png" width="860" alt="A bathroom renovation with budget, estimate, spending and forecast"></p>
 
 ### On the phone
 

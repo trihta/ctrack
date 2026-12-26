@@ -16,7 +16,8 @@ public sealed class DemoTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:App"] = db.ConnectionString("ctrack_app"), ["Demo:Minutes"] = minutes }));
+            builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:App"] = db.ConnectionString("ctrack_app"), ["Demo:Minutes"] = minutes,
+                ["Files:Path"] = Path.Combine(Path.GetTempPath(), db.Name), ["Files:KeepFreeMegabytes"] = "0", ["Files:Key"] = Convert.ToBase64String(new byte[32]) }));
         }
 
         public HttpClient Visitor()
@@ -47,21 +48,40 @@ public sealed class DemoTests
         Assert.Contains("Current account", await NamesAsync(one));
         Assert.Contains("Osebni račun", await NamesAsync(two));
         await one.PostJsonAsync("/api/accounts", new { name = "Mine alone", currency = "EUR" });
-        Assert.Equal(7, (await NamesAsync(one)).Length);
-        Assert.Equal(6, (await NamesAsync(two)).Length);
-        foreach (var page in new[] { "/api/items", "/api/projects", "/api/forecasts", "/api/shopping-lists", "/api/cost-centres", "/api/recurring" })
+        Assert.Equal(8, (await NamesAsync(one)).Length);
+        Assert.Equal(7, (await NamesAsync(two)).Length);
+        foreach (var page in new[] { "/api/items", "/api/projects", "/api/forecasts", "/api/shopping-lists", "/api/cost-centres", "/api/recurring", "/api/documents", "/api/communities" })
             Assert.NotEqual(0, (await two.GetJsonAsync(page)).GetArrayLength());
+
+        // The second person of the household: shares, and keeps something to themselves.
+        var super = db.ConnectionString("super");
+        Assert.Equal(4, await Q.Scalar<long>(super, null, "select count(*) from app.users"));
+        var visitor = await Q.Scalar<Guid>(super, null, "select owner_id from app.accounts where name = 'Mine alone'");
+        var app = db.ConnectionString("ctrack_app");
+        Assert.Equal(1, await Q.Scalar<long>(app, visitor, "select count(*) from app.entries e where visibility = 'amount_only' and not app.can_see_details(e.id)"));
+        Assert.Equal(1, await Q.Scalar<long>(app, visitor, "select count(*) from app.shopping_items where text = 'Toilet paper' and added_by <> app.current_user_id()"));
+        Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.entries where occurred_on > current_date"));
+        // Consumables shows what is counted in stock; receipts know the items.
+        Assert.Equal(6, await Q.Scalar<long>(app, visitor, "select count(*) from app.products where track_mode = 'stock'"));
+        Assert.Equal(2, await Q.Scalar<long>(app, visitor, "select count(*) from app.receipt_lines where product_id is not null"));
+        Assert.Equal(1, await Q.Scalar<long>(app, visitor, "select count(*) from app.receipt_scans where status = 'read'"));
+        // Each paper can be opened, and is a PDF.
+        foreach (var paper in (await two.GetJsonAsync("/api/documents")).EnumerateArray())
+            Assert.StartsWith("%PDF-", await two.GetStringAsync($"/api/document-versions/{paper.GetProperty("versionId").GetGuid()}/file"));
+        // Nobody can ask for a third person, and nobody but a visitor for a second.
+        await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<Guid>(app, visitor, "select app.demo_companion('X')"));
+        await Assert.ThrowsAsync<PostgresException>(() => Q.Scalar<Guid>(app, null, "select app.demo_companion('X')"));
 
         // Starting again while signed in keeps what is there.
         Assert.Equal(HttpStatusCode.NoContent, (await one.PostAsJsonAsync("/auth/demo", new { language = "en" })).StatusCode);
         Assert.Contains("Mine alone", await NamesAsync(one));
 
-        var super = db.ConnectionString("super");
-        await Q.Exec(super, null, "update app.user_identities set created_at = now() - interval '3 hours' where user_id = (select owner_id from app.accounts where name = 'Mine alone')");
+        await Q.Exec(super, null, $"update app.user_identities set created_at = now() - interval '3 hours' where user_id = '{visitor}' or subject = 'with:{visitor}'");
         await using var data = NpgsqlDataSource.Create(db.ConnectionString("ctrack_app"));
         Assert.Equal((1, 0, null), await DemoClearing.ClearAsync(data, 120));
-        Assert.Equal(6, (await NamesAsync(two)).Length);
-        Assert.Equal(6, await Q.Scalar<long>(super, null, "select count(*) from app.accounts"));
+        Assert.Equal(7, (await NamesAsync(two)).Length);
+        foreach (var (what, left) in new[] { ("accounts", 7), ("users", 2), ("communities", 1), ("documents", 4), ("receipt_scans", 2) })
+            Assert.Equal((what, left), (what, await Q.Scalar<long>(super, null, $"select count(*) from app.{what}")));
     }
 
     [Fact]

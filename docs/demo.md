@@ -1,6 +1,6 @@
 # Demo server
 Summary: A server that shows Talerino to visitors. One click makes an account with sample data for each of them; it is deleted after a set time. How to run one, what visitors can't do, and the sample data.
-Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, db/migrations/0051_demo.sql, web/src/pages/Login.tsx, web/src/Shell.tsx
+Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, sample-second.sql, db/migrations/0051_demo.sql, 0054_demo_household.sql, web/scripts/pictures.mjs, web/src/pages/Login.tsx, web/src/Shell.tsx
 Related: easy-install.md, security-privacy.md, auth.md
 Last updated: 2026-12-26
 
@@ -22,4 +22,17 @@ Once a minute the API deletes accounts whose time is over, with `app.delete_my_a
 
 ## Sample data
 
-`Data/sample.sql` is thirteen months of a made-up household: accounts, a loan, a card, categories, assets, food, purchase lists, a project with offers, planned costs and a forecast. It runs as the visitor, so the database checks it like anybody's input. `{{English|Slovenian}}` becomes the language of the page. Dates count from today, and the amounts are the same each time, so pictures and videos can be made again. Names of shops are general words, never real ones.
+`SampleData` (DemoEndpoints.cs) fills the household, always as one of its two people, so the database checks it like anybody's input:
+
+- `Data/sample.sql`, as the visitor: two years and the current month of accounts, a loan, a card, categories, assets, food, purchase lists, a project with offers, planned costs and a forecast. Most of it is shared with the community *Our home*.
+- Two receipts: one in the ledger, one that was read and waits for the visitor.
+- `Data/sample-second.sql`, as **Marco**, the second person: his share, his purchases, lines on the purchase list, and one entry with *Amount only*, which the visitor sees as a private entry.
+- Four documents, one of them not shared. They and the receipts are PDFs that `SamplePdf` writes. Without `CTRACK_FILES_KEY` the documents are left out.
+
+`app.demo_companion` makes Marco once for each visitor. He has no session and no way to sign in, and `demo_clear` deletes him together with the visitor; he doesn't count towards the 300.
+
+`{{English|Slovenian}}` becomes the language of the page. Dates count from today, and the amounts are the same each time, so pictures and videos can be made again. Names of shops are general words, never real ones. The roles on a real server may not make temporary tables; the test database has the same rights, so a script that needs more fails there.
+
+## Pictures for the documentation
+
+`node scripts/pictures.mjs <address of a demo server>` in `web/` makes every picture in `docs/images` again. Run it after a change that shows in them.

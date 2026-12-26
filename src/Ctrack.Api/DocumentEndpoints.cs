@@ -65,12 +65,12 @@ public static class DocumentEndpoints
             Results.Ok(await Cmd(c, t, DocumentSql + (bin == true ? " where d.deleted_at is not null order by d.deleted_at desc" : " where d.deleted_at is null order by d.changed_at desc")).RowsAsync())));
 
         // What the app needs to know before it offers an upload.
-        api.MapGet("/documents/status", (HttpContext ctx, Db db, FileVault vault) => Run(ctx, db, async (c, t) =>
+        api.MapGet("/documents/status", (HttpContext ctx, Db db, FileVault vault, IConfiguration config) => Run(ctx, db, async (c, t) =>
         {
             var s = (await Cmd(c, t, """
                 select max_file_mb * 1048576::bigint as "maxFileBytes", max_person_mb * 1048576::bigint as "quotaBytes", app.file_bytes() as "usedBytes", app.files_open() as open from app.file_settings
                 """).RowAsync())!;
-            s["closed"] = !vault.Ready ? "key" : s["open"] is true ? null : "backup";
+            s["closed"] = !vault.Ready ? "key" : s["open"] is true || Demo.Minutes(config) is not null ? null : "backup"; // a demo has nothing to back up
             s.Remove("open");
             return Results.Ok(s);
         }));

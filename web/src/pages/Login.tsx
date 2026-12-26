@@ -40,7 +40,7 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
         <h1 className="brand"><Logo size={36} />{app()}</h1>
         {view.at === "start" && (
           <>
-            {resume && !ways.data?.demoMinutes ? <p role="status">{t("Your session has ended. Sign in again. Your input has been kept.")}</p> : <p className="muted">{t("Personal and household finances on your own server.")}</p>}
+            {resume && !ways.data?.demoMinutes ? <p role="status">{t("Your session has ended. Sign in again. Your input has been kept.")}</p> : <p className="muted">{t("The management platform for your household, on your own server.")}</p>}
             {window.location.pathname === "/join" && <p className="empty" role="status">{t("You have been invited to a community. Sign in to view the invitation. The invitation does not create an account: if you do not have one on this server, contact the person who invited you.")}</p>}
             {note && <p className="empty" role="status">{note}</p>}
             {error && !note && <p className="error" role="alert">{error}</p>}
@@ -77,7 +77,7 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
     return (
       <AskForm button={t("Open the demo")} label={t("Demo")} onSubmit={async () => { await auth.demo(language()); await next("done"); }}>
         <p>{resume ? t("This demo has ended and its data has been deleted. You can start a new one.") : t("You get a household of your own with sample data. No registration is required, and other visitors do not see what you enter.")}</p>
-        <p className="muted small">{t("Everything is deleted after {0} minutes. Do not enter real data.", ways.demoMinutes)}</p>
+        <p className="muted small">{ways.demoMinutes === 60 ? t("Everything is deleted after 1 hour. Do not enter real data.") : ways.demoMinutes % 60 === 0 ? t("Everything is deleted after {0} hours. Do not enter real data.", ways.demoMinutes / 60) : t("Everything is deleted after {0} minutes. Do not enter real data.", ways.demoMinutes)}</p>
       </AskForm>
     );
   }

@@ -1124,7 +1124,7 @@
  "Edit contact": "Uredi stik",
  "Trgovina Lipa": "Trgovina Lipa",
  "Your session has ended. Sign in again. Your input has been kept.": "Vaša seja je potekla. Znova se prijavite. Vaš vnos je ohranjen.",
- "Personal and household finances on your own server.": "Osebne in gospodinjske finance na lastnem strežniku.",
+ "The management platform for your household, on your own server.": "Platforma za upravljanje gospodinjstva na lastnem strežniku.",
  "You have been invited to a community. Sign in to view the invitation. The invitation does not create an account: if you do not have one on this server, contact the person who invited you.": "Povabljeni ste v skupnost. Za ogled povabila se prijavite. Povabilo ne ustvari računa: če ga na tem strežniku nimate, se obrnite na osebo, ki vas je povabila.",
  "Sign in with another account": "Prijava z drugim računom",
  "Set up a second factor": "Nastavite drugi dejavnik",
@@ -2229,6 +2229,13 @@
  "Demo": "Predstavitev",
  "This demo has ended and its data has been deleted. You can start a new one.": "Ta predstavitev je končana, njeni podatki so izbrisani. Začnete lahko novo.",
  "You get a household of your own with sample data. No registration is required, and other visitors do not see what you enter.": "Dobite svoje gospodinjstvo z vzorčnimi podatki. Registracija ni potrebna, drugi obiskovalci pa ne vidijo vaših vnosov.",
+ "Everything is deleted after 1 hour. Do not enter real data.": "Vse se izbriše po 1 uri. Ne vnašajte resničnih podatkov.",
+ "Everything is deleted after {0} hours. Do not enter real data.": {
+  "one": "Vse se izbriše po {0} uri. Ne vnašajte resničnih podatkov.",
+  "two": "Vse se izbriše po {0} urah. Ne vnašajte resničnih podatkov.",
+  "few": "Vse se izbriše po {0} urah. Ne vnašajte resničnih podatkov.",
+  "other": "Vse se izbriše po {0} urah. Ne vnašajte resničnih podatkov."
+ },
  "Everything is deleted after {0} minutes. Do not enter real data.": "Vse se izbriše po {0} minutah. Ne vnašajte resničnih podatkov.",
  "Demo with sample data. It will be deleted at {0}. Do not enter real data.": "Predstavitev z vzorčnimi podatki. Izbrisana bo ob {0}. Ne vnašajte resničnih podatkov.",
  "This function is not available in the demo.": "Ta funkcija v predstavitvi ni na voljo.",
