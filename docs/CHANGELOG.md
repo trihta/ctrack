@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Ledger: an entry, its cost centres and its project are saved together or not at all. If an entry was changed elsewhere while its form was open, saving no longer overwrites the newer values.
 - Projects: totals say when they are incomplete because a payment has no exchange rate, add up converted payments exactly, and no longer stop at a very large amount. Editing a price from a page that was still open from an earlier version no longer changes its currency.
 - Bank: an amount with more than two decimal places is reported instead of being rounded.
 - **To show Talerino to others:** a demo server gives each visitor a household of their own with sample data and deletes it after two hours (docs/demo.md). Off on every other server.

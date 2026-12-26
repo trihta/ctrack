@@ -1,18 +1,18 @@
 import { Choose } from "../Choose";
 import { Attached } from "../documents";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AccountPicker } from "../AccountPicker";
 import { ContactInput } from "../ContactInput";
-import { CostSelect, costsOf, noCosts, readCosts, saveCosts, type CostPart, type Costs } from "../costs";
-import { assign, noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
+import { CostSelect, costsOf, noCosts, readCosts, type CostPart, type Costs } from "../costs";
+import { noProject, ProjectSelect, type ProjectChoice } from "../ProjectSelect";
 import { useSuggestion } from "../rates";
 import { Icon } from "../icons";
 import { Pager, usePaging } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
-import { api, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
+import { api, ApiError, type Account, type Category, type Entry, type Me, type Visibility } from "../api";
 import { amountProblem, date, minorToInput, money, monthYear, parseMoney, shiftMonth, thisMonth, today } from "../format";
 import { Empty, Field, Loading, Money, useAction, useDefaults, VisibilityChip } from "../ui";
 import { t, tx } from "../t";
@@ -243,14 +243,10 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
   const inCosts = useQuery({ queryKey: ["entry-costs", entry.id], queryFn: () => api.get<CostPart[]>(`/api/entries/${entry.id}/cost-centres`), enabled: entry.kind !== "transfer" && entry.createdBy === me.data?.id });
   const [costs, setCosts] = useState<Costs | null>(null);
-  const save = useAction(async ({ parts, ...b }: { parts: CostPart[] | null; amountMinor: number; [key: string]: unknown }) => {
-    // The parts are never more than the entry: when it gets smaller they go first.
-    const smaller = b.amountMinor < (entry.amountMinor ?? 0);
-    if (parts && smaller) await saveCosts(entry.id, parts);
-    await api.put(`/api/entries/${entry.id}`, b);
-    if (parts && !smaller) await saveCosts(entry.id, parts);
-    if (project) await assign(entry.id, project, inProject.data);
-  }, entryKeys);
+  // What was on the screen when the form opened. The list is asked for again now and then, and must not make an old form look new.
+  const [changedAt] = useState(entry.changedAt);
+  const qc = useQueryClient();
+  const save = useAction((b: object) => api.put(`/api/entries/${entry.id}`, b), entryKeys);
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
   return (
     <PanelForm title={t("Edit entry")} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending} after={<Attached kind="entry" id={entry.id} />}
@@ -262,7 +258,8 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
       const parts = costs && readCosts(costs, minor);
       if (typeof parts === "string") return setFormError(parts);
       setFormError("");
-      save.mutate({ parts, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund }, { onSuccess: onClose });
+      save.mutate({ costCentres: parts, project, changedAt, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund },
+        { onSuccess: onClose, onError: (e) => { if (e instanceof ApiError && e.status === 409) void Promise.all(entryKeys.map((queryKey) => qc.invalidateQueries({ queryKey }))); } });
     }}>
       <div className="fields">
         <Field label={arrivedIn ? t("Left in {0}", entry.currency) : t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
@@ -322,14 +319,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const suggestion = useSuggestion(parseMoney(amount), account.currency, other, on);
   const suggested = suggestion.text;
 
-  const save = useAction(
-    async ({ parts, ...body }: { parts: CostPart[]; [key: string]: unknown }) => {
-      await api.post("/api/entries", body);
-      if (kind !== "transfer") await assign(id, project);
-      if (parts.length) await saveCosts(id, parts);
-    },
-    entryKeys,
-  );
+  const save = useAction((body: object) => api.post("/api/entries", body), entryKeys);
 
   const submit = () => {
     const minor = parseMoney(amount);
@@ -342,7 +332,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     setFormError("");
     save.mutate(
       {
-        parts, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
+        costCentres: parts, project: kind === "transfer" ? null : project, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null, refund,

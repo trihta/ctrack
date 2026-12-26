@@ -201,6 +201,7 @@
  "This email address is already used for password sign-in by another account.",
  "This entry already has a receipt",
  "This entry has already been saved with different values. Reload the page and edit the saved entry.",
+ "This entry has been changed in the meantime, for example on another device. Your changes were not saved. Close the entry and open it again to see its current values.",
  "This entry is already assigned to a project.",
  "This file contains no rows below the headings.",
  "This file does not contain a statement.",

@@ -94,6 +94,7 @@ export interface Entry {
   toAmountMinor: number | null;
   /** Income that lowers the spending. */ refund: boolean;
   /** Half of a loan's instalment: deleting it deletes the other half too. */ loanPart: boolean;
+  /** Which state this is; an edit says it. Null: somebody else's. */ changedAt: string | null;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;

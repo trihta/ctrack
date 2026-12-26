@@ -42,6 +42,47 @@ public sealed class CostCentreTests
     private static async Task<long> TotalAsync(HttpClient c, Guid centre, string more = "") => (await LookAsync(c, centre, more)).GetProperty("totalMinor").GetInt64();
 
     [Fact]
+    public async Task An_entry_and_what_it_was_for_are_saved_together_and_an_old_form_changes_nothing()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var h = await SetUpAsync();
+        var hobby = (await h.A.PostJsonAsync("/api/cost-centres", new { name = "Hobby", currency = "EUR" })).Id();
+        var project = (await h.A.PostJsonAsync("/api/projects", new { name = "Garden", currency = "EUR" })).Id();
+        async Task<JsonElement> NowAsync(Guid e) => (await h.A.GetJsonAsync($"/api/accounts/{h.Anas}/entries")).EnumerateArray().Single(x => x.Id() == e);
+        async Task<string> PartsOfAsync(Guid e) => string.Join(", ", (await h.A.GetJsonAsync($"/api/entries/{e}/cost-centres")).EnumerateArray().Select(p => p.GetProperty("amountMinor").ToString()));
+
+        // A new one, sent twice after a lost answer.
+        var id = Guid.NewGuid();
+        object New(long part) => new { id, accountId = h.Anas, kind = "expense", occurredOn = $"{Today:yyyy-MM-dd}", amountMinor = 101, payee = "Shop", visibility = "account", costCentres = new[] { new { centreId = hobby, amountMinor = part } }, project = new { projectId = project } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.A.PostAsJsonAsync("/api/entries", New(102))).StatusCode); // the parts are too much: no entry either
+        Assert.DoesNotContain((await h.A.GetJsonAsync($"/api/accounts/{h.Anas}/entries")).EnumerateArray(), x => x.Id() == id);
+        for (var i = 0; i < 2; i++) await h.A.PostJsonAsync("/api/entries", New(100));
+        Assert.Equal("100", await PartsOfAsync(id));
+        Assert.Equal(101, (await h.A.GetJsonAsync($"/api/projects/{project}")).GetProperty("project").GetProperty("spentMinor").GetInt64());
+
+        // Two forms opened on the same state; the second one is refused as a whole.
+        var seen = (await NowAsync(id)).GetProperty("changedAt").GetString();
+        Task<HttpResponseMessage> SaveAsync(long amount, string? note, object? costCentres, string? changedAt) => h.A.PutAsJsonAsync($"/api/entries/{id}",
+            new { occurredOn = $"{Today:yyyy-MM-dd}", amountMinor = amount, payee = "Shop", note, costCentres, changedAt });
+        Assert.Equal(HttpStatusCode.NoContent, (await SaveAsync(50, null, new[] { new { centreId = hobby, amountMinor = 50 } }, seen)).StatusCode); // both smaller, in one step
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync(101, "old", Array.Empty<object>(), seen)).StatusCode);
+        Assert.Equal((50L, "50", JsonValueKind.Null), ((await NowAsync(id)).GetProperty("amountMinor").GetInt64(), await PartsOfAsync(id), (await NowAsync(id)).GetProperty("details").GetProperty("note").ValueKind));
+
+        // Another payee or note alone makes a new state too. Parts that don't fit leave the amount as it was.
+        seen = (await NowAsync(id)).GetProperty("changedAt").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await SaveAsync(40, null, null, seen)).StatusCode);
+        Assert.Equal(50, (await NowAsync(id)).GetProperty("amountMinor").GetInt64());
+        Assert.Equal(HttpStatusCode.NoContent, (await SaveAsync(50, "note", null, seen)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync(50, "other", null, seen)).StatusCode);
+        Assert.Equal("50", await PartsOfAsync(id)); // not said, so not touched
+        Assert.Equal(HttpStatusCode.NoContent, (await SaveAsync(60, "a page from before", null, null)).StatusCode);
+
+        // Somebody else on the account isn't told when; an entry that isn't one's own is not found, as before.
+        var bors = await PayAsync(h.B, h.Bors, 100);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.A.PutAsJsonAsync($"/api/entries/{bors}", new { occurredOn = $"{Today:yyyy-MM-dd}", amountMinor = 1, changedAt = seen })).StatusCode);
+    }
+
+    [Fact]
     public async Task What_something_costs_is_counted_once_whoever_paid_and_no_money_moves()
     {
         if (TestDatabase.SuperConnectionString is null) return;

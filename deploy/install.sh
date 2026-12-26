@@ -73,7 +73,8 @@ for f in docker-compose.yml Caddyfile .env.example backup.sh ensure-settings.sh 
   # Bash reads this very script while it runs, so that one is replaced, not written over.
   if [ "$f" = install.sh ]; then cp "$files/$f" "$f.new" && mv "$f.new" "$f"; else cat "$files/$f" > "$f"; fi
 done
-bash unpack-web.sh "$files/web.tgz" web
+# A new installation has nothing to show without it; an update gets it after the server (release.yml says why).
+if $new; then bash unpack-web.sh "$files/web.tgz" web; fi
 
 # ---------- settings ----------
 if $new; then
@@ -105,6 +106,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 $ready || stop "Talerino was started but doesn't answer. What it says: cd $folder && docker compose logs api migrator"
+$new || bash unpack-web.sh "$files/web.tgz" web
 
 if [ -s .first-person ]; then
   say "Talerino is running"

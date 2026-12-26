@@ -260,11 +260,8 @@ public static class ProjectEndpoints
         // Assigns an entry to a project, moves it to another, or takes it out (no project).
         api.MapPut("/entries/{id:guid}/project", (Guid id, EntryProjectBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var removed = await Cmd(c, t, "delete from app.project_entries where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            if (b.ProjectId is null) return removed > 0 ? Results.NoContent() : Results.NotFound();
-            await Cmd(c, t, "insert into app.project_entries (entry_id, project_id, line_id) values (@id, @project, @line)")
-                .P("id", id, NpgsqlDbType.Uuid).P("project", b.ProjectId, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            return Results.NoContent();
+            var removed = await AssignAsync(c, t, id, b);
+            return b.ProjectId is null && removed == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
         // ---------- offers ----------
@@ -318,6 +315,16 @@ public static class ProjectEndpoints
                 """).P("line", line, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return Changed(n);
         }));
+    }
+
+    /// <summary>Takes an entry out of the project it is in, and puts it into this one, if there is one. Returns how many it was taken out of.</summary>
+    internal static async Task<int> AssignAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, EntryProjectBody b)
+    {
+        var removed = await Cmd(c, t, "delete from app.project_entries where entry_id = @id").P("id", entry, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+        if (b.ProjectId is not null)
+            await Cmd(c, t, "insert into app.project_entries (entry_id, project_id, line_id) values (@id, @project, @line)")
+                .P("id", entry, NpgsqlDbType.Uuid).P("project", b.ProjectId, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+        return removed;
     }
 
     /// <summary>The line of an offer, held until the end, so that two people choosing or deleting at once take turns. Null: not there, or not theirs to change.</summary>

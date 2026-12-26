@@ -12,7 +12,10 @@ public sealed record CategoryBody(string Name, string? Kind, string? Group, stri
 public sealed record CategoryEditBody(string Name, string? Group, Guid? CommunityId, bool Archived = false);
 
 /// <summary>What can change on an entry. Its kind and accounts can't: delete it and add a new one.</summary>
-public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null, bool? Refund = null);
+/// <param name="ChangedAt">The state the person was looking at. When the entry has changed since, nothing is saved. Null: a page from before this was asked.</param>
+/// <param name="CostCentres">Null: they stay as they are. The same with Project.</param>
+public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null, bool? Refund = null,
+    DateTime? ChangedAt = null, CostPart[]? CostCentres = null, EntryProjectBody? Project = null);
 
 /// <summary>Endpoints the web app needs besides the ledger basics: categories, recent entries, cash flow, sign-in options.</summary>
 public static class LedgerExtras
@@ -81,14 +84,19 @@ public static class LedgerExtras
             if (b.AmountMinor <= 0) return Task.FromResult(Results.BadRequest("Amount must be greater than zero"));
             if (b.OccurredOn.Year < 1970) return Task.FromResult(Results.BadRequest("Date is required"));
             if (b.Visibility is not null && !Visibility.All.Contains(b.Visibility)) return Task.FromResult(Results.BadRequest("Unknown visibility"));
+            if (b.CostCentres is not null && CostCentreEndpoints.Wrong(b.CostCentres) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
             return Run(ctx, db, async (c, t) =>
             {
                 var n = await Cmd(c, t, """
-                    update app.entries set occurred_on = @on, amount_minor = @amount, to_amount_minor = @arrived, visibility = coalesce(@vis, visibility), refund = coalesce(@refund, refund and kind = 'income') where id = @id
+                    update app.entries set occurred_on = @on, amount_minor = @amount, to_amount_minor = @arrived, visibility = coalesce(@vis, visibility), refund = coalesce(@refund, refund and kind = 'income')
+                    where id = @id and (@seen::timestamptz is null or updated_at = @seen)
                     """)
                     .P("on", b.OccurredOn, NpgsqlDbType.Date).P("amount", b.AmountMinor, NpgsqlDbType.Bigint).P("arrived", b.ToAmountMinor, NpgsqlDbType.Bigint)
-                    .P("vis", b.Visibility, NpgsqlDbType.Text).P("refund", b.Refund, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-                if (n == 0) return Results.NotFound();
+                    .P("vis", b.Visibility, NpgsqlDbType.Text).P("refund", b.Refund, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid)
+                    .P("seen", b.ChangedAt?.ToUniversalTime(), NpgsqlDbType.TimestampTz).ExecuteNonQueryAsync();
+                if (n == 0)
+                    return b.ChangedAt is not null && await Cmd(c, t, "select 1 from app.entries where id = @id and created_by = app.current_user_id()").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is not null
+                        ? Results.Conflict("This entry has been changed in the meantime, for example on another device. Your changes were not saved. Close the entry and open it again to see its current values.") : Results.NotFound();
                 await Cmd(c, t, """
                     update app.entry_details set
                       note = @note,
@@ -103,6 +111,7 @@ public static class LedgerExtras
                 // A receipt behind the entry follows its date, so price history gets the right day too.
                 await Cmd(c, t, "update app.receipts set purchased_on = @on where entry_id = @id")
                     .P("on", b.OccurredOn, NpgsqlDbType.Date).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                await Endpoints.BelongsAsync(c, t, id, b.CostCentres, b.Project);
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.update", id.ToString());
                 return Results.NoContent();
             });
