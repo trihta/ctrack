@@ -79,18 +79,20 @@ export function Accounts() {
 
 /** An account that is no longer used: put away with its history, or deleted if nothing was ever entered. */
 function Stop({ account: a, onClose }: { account: Account; onClose: () => void }) {
-  const stop = useAction(() => api.put(`/api/accounts/${a.id}/archived`, { archived: true }), balanceKeys);
-  const remove = useAction(() => api.del(`/api/accounts/${a.id}`), balanceKeys);
+  // Closed before the lists are asked for again: the account leaves them, this form goes with it, and nobody would close the panel any
+  // more. It would come back by itself as soon as the account does.
+  const stop = useAction(async () => { await api.put(`/api/accounts/${a.id}/archived`, { archived: true }); onClose(); }, balanceKeys);
+  const remove = useAction(async () => { await api.del(`/api/accounts/${a.id}`); onClose(); }, balanceKeys);
   const busy = stop.isPending || remove.isPending;
   return (
     <PanelCard title={a.name} label={t("Deactivate or delete")} onClose={onClose}>
       <h3>{t("Deactivate")}</h3>
       <p>{t("The account and all its entries are kept, and you can still view them in the ledger. It is no longer offered for new entries. You can reactivate it at any time.")}</p>
       {a.balanceMinor !== 0 && <p className="warn">{tx("The balance is {0}. An inactive account is not included in your net worth. If the money has moved, record a transfer first.", money(a.balanceMinor, a.currency))}</p>}
-      <div className="row"><button type="button" className="primary" disabled={busy} onClick={() => stop.mutate(undefined, { onSuccess: onClose })}>{t("Deactivate")}</button></div>
+      <div className="row"><button type="button" className="primary" disabled={busy} onClick={() => stop.mutate(undefined)}>{t("Deactivate")}</button></div>
       <h3>{t("Delete")}</h3>
       <p>{t("Only an account without entries can be deleted.")}</p>
-      <div className="row"><button type="button" className="danger" disabled={busy} onClick={() => window.confirm(t("Delete {0}? This action cannot be undone.", a.name)) && remove.mutate(undefined, { onSuccess: onClose })}>{t("Delete")}</button></div>
+      <div className="row"><button type="button" className="danger" disabled={busy} onClick={() => window.confirm(t("Delete {0}? This action cannot be undone.", a.name)) && remove.mutate(undefined)}>{t("Delete")}</button></div>
       <ErrorText error={stop.error ?? remove.error} />
     </PanelCard>
   );
