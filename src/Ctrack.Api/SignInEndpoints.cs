@@ -44,6 +44,7 @@ public static class SignInEndpoints
             methods = methods.Now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name, host = m.Host }),
             password = methods.Local?.Name,
             dev = LedgerExtras.DevSignInEnabled(config, env),
+            demoMinutes = Demo.Minutes(config),
         }));
 
         // How the app looks before anybody has signed in. Without a database the app shows English.

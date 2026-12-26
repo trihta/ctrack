@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **To show Talerino to others:** a demo server gives each visitor a household of their own with sample data and deletes it after two hours (docs/demo.md). Off on every other server.
 - **To run your own:** one script installs Talerino on a Linux computer with Docker and updates it later (docs/easy-install.md).
 - Resetting your data and deleting your account also work when a loan has an account it is paid from.
 - The repository is now `talerino/talerino-server`; old links lead there. **If you run a server:** the images come from `ghcr.io/talerino`, and the release changes `GITHUB_OWNER` itself (docs/operations.md, Moving to another owner).

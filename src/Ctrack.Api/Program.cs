@@ -42,6 +42,7 @@ builder.Services
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
     });
 OpenIdSignIn.Add(builder.Services);
+builder.Services.AddHostedService<DemoClearing>();
 builder.Services.AddSingleton<Sessions>();
 builder.Services.AddSingleton<Passwords>();
 builder.Services.AddSingleton<SignInTries>();
@@ -75,6 +76,10 @@ builder.Services.AddRateLimiter(o =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.User.FindFirstValue(SignIn.UserIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(5) }));
+    o.AddPolicy(DemoEndpoints.StartPolicy, ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromHours(1) }));
     // An export reads everything a user has, photos included.
     // A backup program is known by its token: several computers behind one router must not share the ten.
     o.AddPolicy(ExportEndpoints.RatePolicy, ctx =>
@@ -113,6 +118,7 @@ app.UseMiddleware<ActiveUserMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseMiddleware<DemoMiddleware>();
 app.UseMiddleware<BodyLimitMiddleware>();
 app.UseMiddleware<TimeZoneMiddleware>();
 

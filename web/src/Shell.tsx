@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
+import { time } from "./format";
 import { Icon, Logo } from "./icons";
 import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
 import { useModules } from "./plugins";
@@ -61,6 +62,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
           ) : <span className="spacer" />}
           <AccountMenu me={me} bar={bar} />
         </header>
+        {me?.demoEndsAt && <p className="demo" role="note">{t("Demo with sample data. It will be deleted at {0}. Do not enter real data.", time(me.demoEndsAt))}</p>}
         {children}
         {pathname.startsWith("/settings") && <ServerBuild />}
       </div>

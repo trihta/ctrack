@@ -550,6 +550,8 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
 .costpart select, .costpart input { width: 100%; min-width: 0; }
 .plugbars .linklike[aria-pressed="true"] { font-weight: 600; color: var(--green); }
 .notice { border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; padding: 10px 12px; }
+.demo { margin: 0; padding: 8px 28px; background: var(--amber-soft); border-bottom: 1px solid var(--line); color: var(--ink); font-size: 13px; }
+@media (max-width: 800px) { .demo { padding: 8px 14px; } }
 .caldates.review li { display: grid; gap: 6px; align-items: stretch; padding: 14px 0; }
 
 /* Analytics (docs/analytics.md) */

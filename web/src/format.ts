@@ -84,6 +84,11 @@ export function dateTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString(worded(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+/** The time of day alone. */
+export function time(iso: string): string {
+  return new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+
 export function ago(iso: string | null | undefined): string {
   if (!iso) return t("never");
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);

@@ -2,7 +2,7 @@
 import { api } from "./api";
 import { t } from "./t";
 
-export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean }
+export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean; /** A server for looking around: how long a visitor's account lasts. */ demoMinutes: number | null }
 export type Step = "done" | "code" | "set-up";
 export interface Factor { secret: string; address: string }
 export interface MyMethod { id: string; kind: string; name: string; provider: string; connected: boolean; label: string | null; /** Off: switched off on this server at present. */ on: boolean; /** Whose server it is, when the console's user typed its address. */ host: string | null }
@@ -21,6 +21,7 @@ export const asTyped = (password: string) => password.normalize("NFKC");
 
 export const auth = {
   ways: () => api.get<SignInWays>("/auth/methods"),
+  demo: (language: string) => api.post("/auth/demo", { language }),
   signIn: (email: string, password: string, replace = false) => api.post<{ next: Step }>("/auth/local/sign-in", { email, password: asTyped(password), replace }),
   code: (code: string) => api.post("/auth/local/code", { code }),
   setUp: () => api.post<Factor>("/auth/local/set-up"),

@@ -78,7 +78,7 @@ export const api = {
 // ---------- types (as the API returns them) ----------
 export type Visibility = "account" | "amount_only" | "custom";
 
-export interface Me { id: string; name: string; email: string }
+export interface Me { id: string; name: string; email: string; /** On a demo server: when this account is deleted. */ demoEndsAt: string | null }
 export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
   role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
