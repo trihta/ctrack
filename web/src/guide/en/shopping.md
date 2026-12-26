@@ -1,26 +1,26 @@
 # Purchase lists and stock
 
-One list for the whole family, and an answer to "do we still have coffee?"
+Keep one shared purchase list for the household, and see what you have in stock.
 
 ## Purchase lists
 
-- Type a line and press Enter. You can add a quantity and a note, such as the brand.
-- Several lists are possible: weekly shopping, hardware store, pharmacy.
-- In a shared community everyone sees the same list. Tick a line in the shop, and it is ticked for the others too.
-- When you add a scanned receipt, the lines you bought are ticked off by themselves. Others see that it was bought, not where or for how much.
+- Enter an item and press Enter. You can add a quantity and a note, such as the brand.
+- You can create several lists, for example for groceries, the hardware store and the pharmacy.
+- In a community, all members see the same list. When you tick an item in the shop, it is ticked for the others as well.
+- When you add a scanned receipt, the items you bought are ticked off automatically. Other members see that an item was bought, but not where or at what price.
 
-To have the lists one tap away on the phone, put them into the bottom bar: **Settings**, **UI customization**.
+For quick access on the phone, add the lists to the bottom bar: **Settings**, **UI customization**.
 
 ## Consumables
 
-Under **Consumables** you see what is at home and until when it is good.
+Under **Consumables** you see what you have at home and its best-before date.
 
-- **Add stock**: what you bought, with the best-before date if there is one.
-- **Use**: asks how much. If it is used up, it can go on the purchase list at once.
-- **Throw away**: {app} adds up what was wasted this month.
+- **Add stock**: records what you bought, with a best-before date if there is one.
+- **Use**: records the quantity you used. An item that is used up can be added to the purchase list at the same time.
+- **Throw away**: records waste. {app} shows the total for the current month.
 
-If you give an item a minimum, it goes on the purchase list by itself as soon as there is less.
+If you set a minimum quantity for an item, it is added to the purchase list automatically when the stock falls below it.
 
-## Start small
+## Recommendation
 
-Don't enter the whole kitchen. Begin with five things that you often run out of or often throw away.
+You do not need to enter everything you have at home. Begin with a few items that you often run out of or often throw away.

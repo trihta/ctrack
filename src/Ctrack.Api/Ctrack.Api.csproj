@@ -11,5 +11,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Data/common-passwords.txt" LogicalName="common-passwords.txt" />
     <EmbeddedResource Include="Data/sample.sql" LogicalName="sample.sql" />
+    <EmbeddedResource Include="Data/sample-second.sql" LogicalName="sample-second.sql" />
   </ItemGroup>
 </Project>

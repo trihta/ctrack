@@ -38,6 +38,9 @@ public sealed class TestDatabase
             // CREATE DATABASE cannot share a batch (implicit transaction) with other statements.
             await using var create = new NpgsqlCommand($"create database {name}", conn);
             await create.ExecuteNonQueryAsync();
+            // As deploy/postgres/init-roles.sh leaves it: a role may connect, and nothing else, not even make a temporary table.
+            await using var rights = new NpgsqlCommand($"revoke all on database {name} from public; grant connect on database {name} to ctrack_app, ctrack_worker, ctrack_admin", conn);
+            await rights.ExecuteNonQueryAsync();
         }
 
         var db = new TestDatabase { Name = name, Super = super };

@@ -16,6 +16,7 @@ import { PageHead, PanelCard, Split } from "../panel";
 import { takeShared } from "../shared";
 import { sendReceipts, type Upload } from "../scans";
 import { Empty, ErrorText, Field, FileButton, Loading, Section, useAction, useDefaults } from "../ui";
+import { Preview } from "../Preview";
 import { t, told, tx } from "../t";
 import { word } from "../words";
 
@@ -291,7 +292,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
       {s.imagePurgedAt
         ? <p className="muted">{tx("The photo was deleted {0} after the receipt had been added. By default, photos are kept for 30 days.", date(s.imagePurgedAt))}</p>
         : s.contentType === "application/pdf"
-          ? <p><a href={`/api/receipts/scans/${id}/image`} target="_blank" rel="noopener">{t("Open the PDF")}</a></p> // the browser's own viewer, not inside this page
+          ? <><Preview file={{ versionId: id, contentType: s.contentType, title: t("Receipt photo"), url: `/api/receipts/scans/${id}/image` }} /><p><a href={`/api/receipts/scans/${id}/image`} target="_blank" rel="noopener">{t("Open the PDF")}</a></p></>
           : <img className="receipt-img" src={`/api/receipts/scans/${id}/image`} alt={t("Receipt photo")} />}
     </PanelCard>
   );

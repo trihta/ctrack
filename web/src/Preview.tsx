@@ -9,14 +9,15 @@ import { t, tx } from "./t";
 
 const Markdown = lazy(() => import("./Markdown"));
 
-export interface Previewed { versionId: string; contentType: string; title: string }
+/** url: where the file is when it isn't a document's version, such as the photo of a receipt. */
+export interface Previewed { versionId: string; contentType: string; title: string; url?: string }
 export const isPage = (contentType: string) => contentType === "text/markdown";
 const isPicture = (t: string) => ["image/jpeg", "image/png", "image/gif", "image/webp"].includes(t);
 /** What the app can show itself. The rest is a download. */
 export const canPreview = (t: string) => t === "application/pdf" || isPicture(t) || t.startsWith("text/");
 
-async function load(versionId: string): Promise<ArrayBuffer> {
-  const r = await fetch(fileUrl(versionId), { credentials: "same-origin" });
+async function load(file: Previewed): Promise<ArrayBuffer> {
+  const r = await fetch(file.url ?? fileUrl(file.versionId), { credentials: "same-origin" });
   if (!r.ok) throw new Error(t("The file could not be loaded."));
   return r.arrayBuffer();
 }
@@ -34,7 +35,7 @@ function useFile<T>(file: Previewed, read: (data: ArrayBuffer) => Promise<T>, do
     let gone = false;
     let made: T | undefined;
     setState({});
-    load(file.versionId).then(read).then((value) => { made = value; if (gone) done?.(value); else setState({ value }); })
+    load(file).then(read).then((value) => { made = value; if (gone) done?.(value); else setState({ value }); })
       .catch((e: unknown) => { if (!gone) setState({ error: e instanceof Error && /password/i.test(e.message) ? t("This PDF is password-protected. Download it to open it.") : t("A preview is not available for this file. Download it to open it.") }); });
     return () => { gone = true; if (made !== undefined) done?.(made); };
   }, [file.versionId]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,29 +1,29 @@
 # Documents
 
-Contracts, invoices, warranties and manuals, in one place and found again.
+Store contracts, invoices, warranties and manuals in one place and find them easily.
 
 ## Add a file
 
-Select **Add files** under **Documents**, or **Add file** wherever you are: on an account, an asset, a project or an entry. The file is then attached to what it belongs to.
+Select **Add files** under **Documents**, or **Add file** on an account, an asset, a project or an entry. The file is then linked to that record.
 
 Files are stored encrypted on your server.
 
-## Find it again
+## Search
 
-Search looks at the title, the tags and the text inside PDF files.
+The search covers titles, tags and the text of PDF files.
 
 ## Contracts that end
 
-Enter **Valid until** and, if there is one, the notice period in days. {app} reminds you on the overview and in the calendar before it is too late to cancel. Everything with an end date is also under **Expiring**.
+Enter **Valid until** and, if there is one, the notice period in days. {app} reminds you on the overview and in the calendar in time to cancel. All documents with an end date are also listed under **Expiring**.
 
 ## Versions
 
-If you have a new version of the same document, open it and select **New version**. The earlier ones stay available.
+To replace a document with a newer version, open it and select **New version**. Earlier versions remain available.
 
 ## Who sees a document
 
-It is yours alone unless you share it with a community. When you attach a file to something shared, the page says who will see it before you add it.
+A document is visible only to you unless you share it with a community. If you attach a file to a shared record, the page shows who will see it before you add it.
 
-## Deleted by mistake?
+## Restore a deleted document
 
-Deleted documents stay in the **Bin** for 30 days. Select **Restore** there.
+Deleted documents remain in the **Bin** for 30 days. Select **Restore** there to recover one.

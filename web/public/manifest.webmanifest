@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Talerino",
   "short_name": "Talerino",
-  "description": "Your money, your household, your server.",
+  "description": "The management platform for your household, on your own server.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
