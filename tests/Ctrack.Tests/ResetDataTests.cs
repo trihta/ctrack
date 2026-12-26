@@ -7,6 +7,24 @@ namespace Ctrack.Tests;
 public sealed class ResetDataTests
 {
     [Fact]
+    public async Task A_loan_that_is_paid_from_an_account_goes_too()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        var (app, super) = (db.ConnectionString("ctrack_app"), db.ConnectionString("super"));
+        foreach (var (name, call) in new[] { ("ana", "reset_my_data"), ("bor", "delete_my_account") })
+        {
+            var me = await Q.Scalar<Guid>(app, null, $"select app.resolve_user('google', '{name}', '{name}@example.com', '{name}', true)");
+            var pay = await Q.Scalar<Guid>(app, me, $"insert into app.accounts (owner_id, name) values ('{me}', 'Current') returning id");
+            var loan = await Q.Scalar<Guid>(app, me, $"insert into app.accounts (owner_id, name, type, opening_minor) values ('{me}', 'Loan', 'loan', -500000) returning id");
+            await Q.Exec(app, me, $"select app.loan_set_terms('{loan}', 'annuity', current_date + 10, 3, 24, null, null, null, '{pay}')");
+            await Q.Exec(app, me, $"select app.{call}()");
+            Assert.Equal(0, await Q.Scalar<long>(super, null, $"select count(*) from app.accounts where owner_id = '{me}'"));
+        }
+        Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.loan_terms"));
+    }
+
+    [Fact]
     public async Task Everything_of_ones_own_goes_and_others_keep_theirs()
     {
         if (TestDatabase.SuperConnectionString is null) return;

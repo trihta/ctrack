@@ -7,7 +7,8 @@ using static Ctrack.Api.Sql;
 
 namespace Ctrack.Api;
 
-public sealed record MeDto(Guid Id, string Name, string Email);
+/// <param name="DemoEndsAt">On a demo server: when this account and everything in it is deleted.</param>
+public sealed record MeDto(Guid Id, string Name, string Email, DateTimeOffset? DemoEndsAt = null);
 /// <param name="BalanceMinor">Today.</param>
 /// <param name="LaterMinor">With the entries dated ahead; null when there are none.</param>
 /// <param name="Source">Its payments come by themselves, such as from a bank: "mine" through one's own connection, "other" through somebody else's; null: entered by hand.</param>
@@ -44,6 +45,7 @@ public static class Endpoints
         app.MapCommunityEndpoints();
         app.MapAgentEndpoints();
         app.MapSignInEndpoints();
+        app.MapDemoEndpoints();
         app.MapVersionEndpoints();
         app.MapLedgerExtras();
         app.MapExportEndpoints();
@@ -73,8 +75,8 @@ public static class Endpoints
             return Results.NoContent();
         });
 
-        api.MapGet("/me", (HttpContext ctx) =>
-            Results.Ok(new MeDto(ctx.User.UserId(), ctx.User.FindFirst("name")?.Value ?? "", ctx.User.FindFirst("email")?.Value ?? "")));
+        api.MapGet("/me", async (HttpContext ctx, Db db, IConfiguration config) =>
+            Results.Ok(new MeDto(ctx.User.UserId(), ctx.User.FindFirst("name")?.Value ?? "", ctx.User.FindFirst("email")?.Value ?? "", await Demo.EndsAsync(db, config, ctx.User.UserId()))));
 
         // The ones in use; ?archived=true gives the inactive ones instead, which forms must not offer.
         api.MapGet("/accounts", (bool? archived, HttpContext ctx, Db db) => Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>

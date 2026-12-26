@@ -72,7 +72,16 @@ flowchart LR
 
 ## Run your own
 
-You need a small server with **Ubuntu 26.04 LTS** (1 GB of memory is enough to start), a domain name, and about an hour.
+**At home or to try it**, on a Linux computer with Docker (64-bit Intel or AMD), in about ten minutes:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh
+bash install.sh
+```
+
+It asks for an address and your e-mail address, and prints a link to sign in. [What it does and what comes next](docs/easy-install.md).
+
+**On a server on the internet** you need **Ubuntu 26.04 LTS** (1 GB of memory is enough to start), a domain name, and about an hour.
 
 1. [Install](docs/install.md): a script prepares the server; the guide explains every step.
 2. [Harden](docs/server-hardening.md) it, then read [operations](docs/operations.md) for updates and backups.

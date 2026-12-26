@@ -136,6 +136,30 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with: { name: web, path: web.tgz, retention-days: 7, if-no-files-found: error }
 
+  # What deploy/install.sh fetches on other people's computers. After the images, so that "latest" never names a version that isn't there yet.
+  setup:
+    needs: [number, images, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, packages: write }
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ctrack-setup
+      BUILD: ${{ needs.number.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with: { name: web, path: built }
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9   # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          bash deploy/make-setup.sh built/web.tgz "$BUILD" "$RUNNER_TEMP/setup"
+          docker build -f deploy/setup.Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$BUILD" -t "$IMAGE:latest" "$RUNNER_TEMP/setup"
+          docker push "$IMAGE:$BUILD"; docker push "$IMAGE:latest"
+
   # The only job with the key of the server. It runs nothing that was downloaded: it copies files and gives commands.
   deploy:
     runs-on: ubuntu-latest

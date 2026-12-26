@@ -68,6 +68,7 @@ services:
       Auth__PasswordKey: ${CTRACK_PASSWORD_KEY:-}
       Auth__PrivateHosts: ${CTRACK_SIGNIN_PRIVATE_HOSTS:-}
       Auth__Domain: ${CTRACK_DOMAIN:-}
+      Demo__Minutes: ${CTRACK_DEMO_MINUTES:-}   # docs/demo.md
       DataProtection__KeysPath: /data/keys
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
@@ -195,6 +196,7 @@ services:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
       CTRACK_ADMIN_HOST: ${CTRACK_ADMIN_HOST:-${CTRACK_DOMAIN}}
       CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      CTRACK_CADDY_OPTION: ${CTRACK_CADDY_OPTION:-}
       CTRACK_ADMIN_ALLOW: ${CTRACK_ADMIN_ALLOW:-127.0.0.1/32}
     ports:
       - "80:80"

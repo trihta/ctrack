@@ -2224,5 +2224,14 @@
  "Suggested using the reference rate ({0}).": "Predlagano po referenčnem tečaju ({0}).",
  "The password must not contain the name of the app.": "Geslo ne sme vsebovati imena aplikacije.",
  "No user has this email address. The person must sign in once before you can add them.": "Uporabnika s tem e-poštnim naslovom ni. Oseba se mora pred dodajanjem enkrat prijaviti.",
- "Account in {app}": "Račun v aplikaciji {app}"
+ "Account in {app}": "Račun v aplikaciji {app}",
+ "Open the demo": "Odpri predstavitev",
+ "Demo": "Predstavitev",
+ "This demo has ended and its data has been deleted. You can start a new one.": "Ta predstavitev je končana, njeni podatki so izbrisani. Začnete lahko novo.",
+ "You get a household of your own with sample data. No registration is required, and other visitors do not see what you enter.": "Dobite svoje gospodinjstvo z vzorčnimi podatki. Registracija ni potrebna, drugi obiskovalci pa ne vidijo vaših vnosov.",
+ "Everything is deleted after {0} minutes. Do not enter real data.": "Vse se izbriše po {0} minutah. Ne vnašajte resničnih podatkov.",
+ "Demo with sample data. It will be deleted at {0}. Do not enter real data.": "Predstavitev z vzorčnimi podatki. Izbrisana bo ob {0}. Ne vnašajte resničnih podatkov.",
+ "This function is not available in the demo.": "Ta funkcija v predstavitvi ni na voljo.",
+ "The demo is not available on this server because other accounts exist.": "Predstavitev na tem strežniku ni na voljo, ker na njem obstajajo drugi uporabniški računi.",
+ "The demo is in use by many visitors. Try again later.": "Predstavitev trenutno uporablja veliko obiskovalcev. Poskusite znova pozneje."
 }
