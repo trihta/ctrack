@@ -44,10 +44,12 @@ p { margin: 0; }
 .side nav a[aria-current="page"] { background: var(--green-soft); color: var(--green); font-weight: 600; }
 .side nav a:last-child { margin-top: auto; }
 .body { flex: 1; }
-.topbar { position: sticky; top: 0; z-index: 10; background: var(--white); border-bottom: 1px solid var(--line); padding: 0 28px; display: flex; align-items: center; gap: 12px; }
+.topbar { min-height: 57px; position: sticky; top: 0; z-index: 10; background: var(--white); border-bottom: 1px solid var(--line); padding: 0 28px; display: flex; align-items: center; gap: 12px; }
 .topbar nav { flex: 1; display: flex; margin-left: -12px; overflow-x: auto; }
 .topbar nav a { display: inline-flex; align-items: center; min-height: 56px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
 .topbar nav a.active { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--green); }
+.help { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.help:hover { background: var(--hover); color: var(--ink); }
 .account { position: relative; }
 button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--white); font-size: 14px; }
 .menu { position: absolute; right: 0; top: 52px; width: 272px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(23, 33, 29, 0.16); padding: 8px; }
@@ -486,6 +488,18 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin: 0; }
 .pdf-page { width: 100%; background: var(--white); border-bottom: 1px solid var(--edge); }
 .pdf-page canvas { display: block; width: 100%; height: 100%; }
+.guide { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.guide .pick { display: none; }
+.guide nav { display: grid; gap: 4px; position: sticky; top: 84px; }
+.guide nav a { padding: 8px 12px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.guide nav a:hover { background: var(--hover); }
+.guide nav a.active { background: var(--green-soft); color: var(--green-dark); font-weight: 600; }
+.guide article { max-width: 680px; }
+.guide article > h2 { font-size: 20px; margin: 0; }
+.guide .markdown h2 { font-size: 16px; margin: 24px 0 6px; }
+.guide .markdown li { margin: 4px 0; }
+.guide .next { display: grid; gap: 4px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 800px) { .guide { grid-template-columns: minmax(0, 1fr); gap: 16px; } .guide nav { display: none; } .guide .pick { display: block; } }
 .markdown { overflow-wrap: anywhere; line-height: 1.6; }
 .markdown h1 { font-size: 24px; } .markdown h2 { font-size: 20px; } .markdown h3 { font-size: 16px; }
 .markdown ul, .markdown ol { padding-left: 24px; }

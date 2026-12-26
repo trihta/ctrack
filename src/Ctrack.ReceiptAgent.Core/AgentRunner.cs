@@ -371,7 +371,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                         log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the result could not be sent ({why}) and is given up. The server hands the scan out again.");
                         throw new ResultNotSentException(ex);
                     }
-                    if (pause > left) pause = left; // one last try when the time is up
+                    // One last try when the time is up. A wait is cut to whole milliseconds and may end a little early: without the extra it became several.
+                    if (pause > left) pause = left + TimeSpan.FromMilliseconds(20);
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the result could not be sent ({why}); trying again in {pause.TotalSeconds:0}s");
                     Update(() =>
                     {

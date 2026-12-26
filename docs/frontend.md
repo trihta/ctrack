@@ -69,3 +69,10 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - Content Security Policy (in `deploy/Caddyfile`, also applied by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; WebAssembly is allowed for the QR reader (`wasm-unsafe-eval`, which does not allow `eval`); fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
 - How it looks and what a page is made of: design.md. Every input has a label, which the tests find it by.
 - Never put notes, payees or amounts in URLs or in anything logged.
+
+## User guide
+
+- `web/src/guide/<language>/<chapter>.md`, one text for the app (`/help`) and the website (repository talerino/website, which takes the texts from here). `chapters.json` has the order, the pages each chapter belongs to (the question mark at the top opens it) and its address on the website.
+- `scripts/guide.mjs` runs with every build: every name in bold must be one that the app shows in that language, every language has the same parts, and every page of the menu has a chapter. So a button that gets another name stops the build until the guide says it too.
+- What a chapter is: what the page is for in a sentence, then the few things one does there. No list of all fields. `{app}` is the name of the app.
+- **A change that somebody would notice changes the guide in the same pull request.**
