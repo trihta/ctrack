@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
@@ -304,10 +305,10 @@ function PayeeForm({ payee, categories, onClose }: { payee: Payee | null; catego
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Trgovina Lipa")} /></Field>
       <Field label={t("Usual category")}>
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+        <Choose value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">{t("None")}</option>
           {categories.filter((c) => !c.archived || c.id === category).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        </Choose>
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={payee} />
       </div>

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Ctrack.Admin;
@@ -28,7 +29,17 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
     .AddDefaultTokenProviders();
 
 // A changed password or a removed admin ends the sessions there are within a minute, not after half an hour.
-builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.Configure<SecurityStampValidatorOptions>(o =>
+{
+    o.ValidationInterval = TimeSpan.FromMinutes(1);
+    // The check makes the session anew from the account, which doesn't know that the authenticator's code was given. Without this,
+    // everyone would be signed out after that minute.
+    o.OnRefreshingPrincipal = c =>
+    {
+        if (c.NewPrincipal?.Identity is ClaimsIdentity renewed && c.CurrentPrincipal is { } before) renewed.AddClaims(before.FindAll("amr").Select(x => new Claim(x.Type, x.Value)));
+        return Task.CompletedTask;
+    };
+});
 
 builder.Services.ConfigureApplicationCookie(o =>
 {

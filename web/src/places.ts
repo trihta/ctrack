@@ -12,7 +12,7 @@ export const modules: Module[] = [
   { id: "projects", name: t("Projects"), icon: "projects", sections: [["/projects", t("Projects")]] },
   { id: "documents", name: t("Documents"), icon: "documents", sections: [["/documents", t("All documents")], ["/documents/expiring", t("Expiring")], ["/documents/receipts", t("Receipts")], ["/documents/bin", t("Bin")]] },
   { id: "communities", name: t("Communities"), icon: "communities", sections: [["/communities", t("Communities")]] },
-  { id: "settings", name: t("Settings"), icon: "settings", sections: [["/settings/defaults", t("Defaults")], ["/settings/lists", t("Lists")], ["/settings/plugins", t("Plugins")], ["/settings/ui", t("UI customization")], ["/settings/receipts", t("Agent - OCR")], ["/settings/backups", t("Agent - Backup")]] },
+  { id: "settings", name: t("Settings"), icon: "settings", sections: [["/settings/defaults", t("Defaults")], ["/settings/lists", t("Lists")], ["/settings/plugins", t("Plugins")], ["/settings/ui", t("UI customization")], ["/settings/receipts", t("Agent - OCR")], ["/settings/backups", t("Agent - Backup")], ["/profile", t("Profile and data")]] },
 ];
 
 /** The pages one can put into the bar at the bottom on a phone, with a name that fits there. A page left out here can't be chosen. */

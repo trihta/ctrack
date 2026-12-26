@@ -80,6 +80,8 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .combo { position: relative; }
 .options { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 6px; list-style: none; max-height: 264px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(23, 33, 29, 0.16); }
 .options li { font-size: 15px; color: var(--ink); padding: 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.options li.group { color: var(--muted); font-size: 13px; font-weight: 600; padding: 8px 10px 2px; cursor: default; background: none; }
+.combo.choose > input { padding-right: 34px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2317211d' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center; }
 .options li.muted { color: var(--muted); cursor: default; }
 .options li:hover, .options li.on { background: var(--paper); }
 /* purchase lists: the lists on the left (a row on phones), the lines of the open one beside them */
@@ -94,10 +96,14 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .lines { list-style: none; margin: 0; padding: 0; }
 .lines li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); background: #fff; }
 .addline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; background: #fff; border-bottom: 1px solid var(--line); position: sticky; bottom: 0; z-index: 5; }
-.addline > input:first-child { flex: 1 1 0; min-width: 0; }
+.addline > .combo { flex: 1 1 0; min-width: 0; }
+.addline > .combo > input { width: 100%; }
+/* the line sits at the bottom of the screen, so its suggestions open upwards */
+.addline > .combo > .options { top: auto; bottom: calc(100% + 4px); }
+.addline .whose { flex: 0 1 220px; min-width: 0; }
+.addline .whose label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .addline .qty { width: 76px; flex: none; text-align: right; }
 .addline > button { flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
-.addline > :nth-child(n+5) { flex: 1 1 100%; }
 .lines li.dragged { box-shadow: 0 6px 18px rgba(23, 33, 29, 0.18); position: relative; z-index: 2; border-radius: 6px; }
 .lines .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lines .what > .small { display: block; }
@@ -105,10 +111,13 @@ a.card:hover { border-color: var(--edge); background: var(--paper); }
 .lines input[type="checkbox"] { flex: none; }
 .lines .qty { width: 76px; flex: none; text-align: right; }
 .lines select { width: 150px; flex: none; }
+.lines .what .note { color: var(--ink); }
+.lines li:has(> .intostock) { flex-wrap: wrap; }
+.lines .intostock { order: 9; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: var(--green-soft); border-radius: 6px; }
 .lines button.icon { flex: none; }
 .lines button.grip { cursor: grab; touch-action: none; width: 36px; }
 .lines span.grip { width: 0; }
-@media (max-width: 640px) { .listnav { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; } .listnav button { flex: none; } .lines .qty, .addline .qty { width: 58px; } }
+@media (max-width: 640px) { .listnav { flex: 1 1 100%; max-width: none; flex-direction: row; overflow-x: auto; } .listnav button { flex: none; } .lines .qty, .addline .qty { width: 58px; } .addline .whose { order: 9; flex: 1 1 100%; } .addline .whose.idle { display: none; } }
 /* a page's content with the panel beside it (panel.tsx): as wide as the screen suggests, or as it was dragged */
 .split { display: flex; gap: 24px; align-items: flex-start; }
 .split > .main { flex: 1 1 0; gap: 24px; }
@@ -477,12 +486,7 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 @media (max-width: 800px) { .addline { bottom: calc(57px + env(safe-area-inset-bottom)); } }
 
 /* Calendar */
-.calfilter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.calfilter select { width: auto; max-width: 100%; }
-.calkind { display: inline-flex; align-items: center; gap: 6px; }
-.calkind::before, .caldates .dot { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
-.calkind[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
-.calkind[aria-pressed="false"]::before { background: var(--edge); }
+.caldot, .caldates .dot { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
 .payments { --dot: var(--green); --tint: var(--green-soft); }
 .documents { --dot: #2f5fb3; --tint: #e9effa; }
 .warranties { --dot: #7a4fb0; --tint: #f1ebf9; }
@@ -570,3 +574,15 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
   .breakdown button { grid-template-columns: 1fr auto 44px; gap: 4px 12px; padding: 8px 4px; }
   .breakdown button > i { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* The files of a record: a part of its own, wherever it stands */
+.attached { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 6px; }
+.list .chip, .attached .chip { margin-left: 8px; }
+.attached > .row > b { display: inline-flex; align-items: center; gap: 8px; }
+.attached .file { background: var(--paper); border-radius: 6px; padding: 6px 6px 6px 12px; flex-wrap: nowrap; }
+.attached .file > a:first-child { min-width: 0; overflow-wrap: anywhere; }
+.split > .main > .attached { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 0; }
+.row.manage { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 6px; }
+.amount { display: flex; gap: 8px; }
+.amount input { flex: 1 1 60px; min-width: 0; text-align: center; }
+.amount button { flex: none; min-width: 44px; }

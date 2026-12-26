@@ -7,6 +7,7 @@ import { Icon } from "../icons";
 import { PageHead, PanelCard, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
 import { usePlugins } from "../plugins";
+import { Picker } from "../Picker";
 import { language, t, tx } from "../t";
 
 type Kind = "planned" | "loan" | "source" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
@@ -68,16 +69,15 @@ export function Calendar() {
           {on(panel).length ? <Dates days={on(panel)} /> : <p className="muted">{t("No dates on this day.")}</p>}
         </PanelCard>
       )}>
-        <div className="calfilter">
-          <div className="row" role="group" aria-label={t("Content")}>
-            {shown.map(([id, name]) => (
-              <button key={id} type="button" className={`small calkind ${id}`} aria-pressed={!off.includes(id)} onClick={() => setOff(off.includes(id) ? off.filter((g) => g !== id) : [...off, id])}>{name}</button>
-            ))}
-          </div>
-          {!!communities.data?.length && <select aria-label={t("Belongs to")} value={whose} onChange={(e) => setWhose(e.target.value)}>
+        <div className="fields">
+          <Field label={t("Content")}>
+            <Picker options={shown.map(([id, name]) => ({ id, name, mark: <span className={`caldot ${id}`} aria-hidden="true" /> }))} chosen={shown.map(([id]) => id).filter((id) => !off.includes(id))}
+              onChange={(ids) => setOff(shown.map(([id]) => id).filter((id) => !ids.includes(id)))} all={t("All dates")} label={t("Content to show")} />
+          </Field>
+          {!!communities.data?.length && <Field label={t("Belongs to")}><select value={whose} onChange={(e) => setWhose(e.target.value)}>
             <option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>
             {communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>}
+          </select></Field>}
         </div>
         <ErrorText error={days.error} />
         {days.isLoading ? <Loading /> : <>

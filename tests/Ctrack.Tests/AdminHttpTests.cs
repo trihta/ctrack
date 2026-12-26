@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Ctrack.Tests;
@@ -211,6 +212,18 @@ public partial class AdminHttpTests
 
     private static Task<long> AuditedAsync(AdminFactory factory, string action, string target) => Q.Scalar<long>(factory.Db.ConnectionString("super"), null,
         $"select count(*) from app.audit_log where action = '{action}' and target = '{target}' and actor = 'root' and actor_kind = 'admin'");
+
+    [Fact]
+    public async Task The_regular_check_of_a_session_keeps_the_second_factor()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, client) = await StartAsync();
+        await using var _ = factory;
+        // As if a minute had passed before every page.
+        factory.Services.GetRequiredService<IOptions<SecurityStampValidatorOptions>>().Value.ValidationInterval = TimeSpan.Zero;
+        await SignInAsync(factory, client);
+        foreach (var page in new[] { "/", "/Database", "/Versions", "/" }) await PageAsync(client, page);
+    }
 
     [Fact]
     public async Task Without_the_gate_the_console_says_so_and_works()

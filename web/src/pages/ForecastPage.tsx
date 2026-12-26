@@ -6,7 +6,7 @@ import { byPart, changes, dueBy, partNames, passed, sum, totals } from "../forec
 import { amountProblem, minorToInput, money, monthName, parseMoney, shiftMonth, today } from "../format";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
-import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName } from "../ui";
+import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName, useRemoval } from "../ui";
 import { EditForecast, periodOf, type Skipped } from "./Forecasts";
 import { t, tx } from "../t";
 
@@ -22,7 +22,7 @@ export function ForecastPage() {
   const home = useHomeName();
   const detail = useQuery({ queryKey: ["forecasts", id], queryFn: () => api.get<ForecastDetail>(`/api/forecasts/${id}`) });
   const [open, setOpen] = useState<Open>(null);
-  const remove = useAction(() => api.del(`/api/forecasts/${id}`), []);
+  const remove = useRemoval(() => api.del(`/api/forecasts/${id}`), "forecasts");
   const importExport = useImportExport();
 
   if (detail.isLoading) return <main className="page"><Loading /></main>;

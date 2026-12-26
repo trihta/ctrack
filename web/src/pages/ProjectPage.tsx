@@ -9,7 +9,7 @@ import { Icon } from "../icons";
 import { Pager, usePages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { PageHead, Split } from "../panel";
-import { ErrorText, Field, Loading, useAction } from "../ui";
+import { ErrorText, Field, Loading, useAction, useRemoval } from "../ui";
 import { BuyForm, LineForm, seenHint, useAssign } from "./ProjectForms";
 import { SectionCard, type Section } from "./ProjectLines";
 import { ProjectForm, statusChips, statusNames } from "./Projects";
@@ -26,7 +26,7 @@ export function ProjectPage() {
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
   const status = useAction((state: Project["status"]) => api.put(`/api/projects/${id}/status`, { state }), keys);
-  const remove = useAction(() => api.del(`/api/projects/${id}`), []);
+  const remove = useRemoval(() => api.del(`/api/projects/${id}`), "projects", [["entries"], ["planned"], ["shopping"]]);
   const order = useAction((ids: string[]) => api.put(`/api/projects/${id}/sections/order`, { ids }), keys);
   const importExport = useImportExport();
 

@@ -7,7 +7,7 @@ import { date, minorToInput, money, monthYear, shiftMonth, thisMonth, today } fr
 import { Icon } from "../icons";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Pager, usePages } from "../paging";
-import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
+import { Empty, ErrorText, Field, Loading, Section, useAction, useRemoval } from "../ui";
 import { t, tx } from "../t";
 import { CentreForm } from "./CostCentres";
 
@@ -28,7 +28,7 @@ export function CostCentrePage() {
   const detail = useQuery({ queryKey: ["cost-centres", id, month, year], queryFn: () => api.get<Detail>(`/api/cost-centres/${id}?month=${month}-01&months=${year ? 12 : 1}`), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<"edit" | "add" | null>(null);
   const archive = useAction((archived: boolean) => api.put(`/api/cost-centres/${id}/archived`, { archived }), keys);
-  const remove = useAction(() => api.del(`/api/cost-centres/${id}`), []);
+  const remove = useRemoval(() => api.del(`/api/cost-centres/${id}`), "cost-centres", [["entries"]]);
   const all = useCostCentres();
   const close = () => setOpen(null);
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
@@ -45,17 +45,19 @@ export function CostCentrePage() {
   return (
     <main className="page">
       <p className="small"><Link to="/cost-centres">{t("Cost centres")}</Link></p>
-      <PageHead title={<>{c.name}{c.archived && <> <span className="chip">{t("Archived")}</span></>}</>}>
+      <PageHead title={<>{c.name}{c.archived && <> <span className="chip">{t("Inactive")}</span></>}</>}>
         <div className="stepper">
           <button type="button" aria-label={t("Previous month")} onClick={() => set("month", shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
           <input type="month" aria-label={t("Month")} value={month} onChange={(e) => set("month", e.target.value)} />
           <button type="button" aria-label={t("Next month")} onClick={() => set("month", shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
         {c.canEdit && <button type="button" onClick={() => setOpen("edit")}>{t("Edit")}</button>}
+        {c.canEdit && <button type="button" disabled={archive.isPending} onClick={() => archive.mutate(!c.archived)}>{c.archived ? t("Reactivate") : t("Deactivate")}</button>}
         {c.canEdit && !c.archived && <NewButton onClick={() => setOpen("add")}>{t("Add payments")}</NewButton>}
       </PageHead>
       <Split id={open ?? ""} onClose={close} panel={open === "edit" ? <CentreForm centre={all.data?.find((x) => x.id === c.id) ?? c} onClose={close} onSaved={close} /> : open === "add" && <AddPayments centre={c} onClose={close} />}>
         <p className="muted">{t("Tracks what something costs you. A cost centre does not hold money.")}{c.note && ` ${c.note}`}</p>
+        {c.archived && <p className="muted">{t("This cost centre is inactive. Its history is kept, and new payments cannot be assigned to it.")}</p>}
         <ErrorText error={archive.error ?? remove.error} />
         <div className="seg" role="group" aria-label={t("Period")}>
           <button type="button" aria-pressed={!year} onClick={() => set("show", "")}>{t("One month")}</button>
@@ -76,7 +78,6 @@ export function CostCentrePage() {
         </div>}
         <Payments centre={c} entries={entries} period={period} more={more} />
         <div className="row">
-          {c.canEdit && <button type="button" className="small" disabled={archive.isPending} onClick={() => archive.mutate(!c.archived)}>{c.archived ? t("Reactivate") : t("Archive")}</button>}
           {c.canDelete && <button type="button" className="small danger" disabled={remove.isPending} onClick={() => window.confirm(t("Delete {0}? The payments are kept in their accounts. This action cannot be undone.", c.name)) && remove.mutate(undefined, { onSuccess: () => go("/cost-centres") })}>{t("Delete")}</button>}
         </div>
       </Split>

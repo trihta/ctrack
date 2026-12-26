@@ -28,7 +28,7 @@ export function CostCentres() {
           <div className="cards tiles">
             {shown.map((c) => (
               <Link key={c.id} to={`/cost-centres/${c.id}`} className={`card${c.archived ? " finished" : ""}`} aria-label={t("Open {0}", c.name)}>
-                <span className="head"><b>{c.name}</b>{c.archived && <span className="chip">{t("Archived")}</span>}</span>
+                <span className="head"><b>{c.name}</b>{c.archived && <span className="chip">{t("Inactive")}</span>}</span>
                 <span className="muted small">{home(c)}</span>
                 <span className="facts">
                   <span><span className="muted">{t("This month")}</span><b className="num">{money(c.monthMinor, c.currency)}</b></span>

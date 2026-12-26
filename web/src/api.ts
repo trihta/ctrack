@@ -83,7 +83,7 @@ export interface Account extends Home {
   id: string; name: string; kind: string; type: string; currency: string; parentId: string | null;
   role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
   /** balanceMinor is today's; this one is with the entries dated ahead, null when there are none. */ laterMinor: number | null;
-  /** Its payments come by themselves, such as from a bank, through one's own connection or somebody else's. */ source: "mine" | "other" | null;
+  /** Its payments come by themselves, such as from a bank, through one's own connection or somebody else's. */ source: "mine" | "other" | null; archived: boolean;
 }
 export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
 export interface Entry {
@@ -120,7 +120,7 @@ export interface Item extends Home {
 }
 export interface ItemDetail {
   item: Item & { valuation: string; usefulLifeMonths: number | null; serial: string | null; notes: string | null; residualMinor: number; yearlyChange: number | null; currentValueMinor: number | null; valueAsOf: string | null;
-    sharedAccountId: string | null; locationId: string | null; purchaseEntryId: string | null; loanAccountId: string | null; canEdit: boolean };
+    sharedAccountId: string | null; locationId: string | null; purchaseEntryId: string | null; loanAccountId: string | null; canEdit: boolean; canDelete: boolean; soldOn: string | null; soldMinor: number | null };
   costs: { purchaseMinor: number; attachedMinor: number; attached12mMinor: number; monthlyMinor: number; soldMinor: number; totalCostMinor: number; valueMinor: number | null; leftOut: string[]; oldRates: string[];
     /** monthlyMinor is these two together. */ lostMonthlyMinor: number; otherMonthlyMinor: number; gainedMinor: number };
   children: { id: string; name: string; status: string }[];
@@ -183,7 +183,7 @@ export interface ProjectSpending {
 }
 export interface ShoppingList extends Home { id: string; name: string; canEdit: boolean; canDelete: boolean }
 export interface ShoppingItem extends Home {
-  id: string; listId: string | null; done: boolean; canEdit: boolean; text: string; qty: number | null; source: string; productId: string | null; addedBy: string | null;
+  id: string; listId: string | null; done: boolean; canEdit: boolean; text: string; note: string | null; qty: number | null; source: string; productId: string | null; addedBy: string | null;
   unit: string | null; cheapestStore: string | null; cheapestPricePerBaseMinor: number | null;
 }
 export interface ScanLine { text: string; qty: number; totalMinor: number }

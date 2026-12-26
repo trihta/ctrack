@@ -4,18 +4,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type Account } from "../api";
-import { amountProblem, minorToInput, parseMoney, today } from "../format";
+import { amountProblem, minorToInput, money, parseMoney, today } from "../format";
 import { useSuggestion } from "../rates";
 import { AssetSelect, emptyLoan, LoanCard, LoanInputs, loanKeys, LoanPanel, loanTerms, type LoanAction } from "../loans";
 import { Pager, usePages } from "../paging";
 import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { CurrencySelect } from "../CurrencySelect";
 import { communityOf, createIn, settle, startHome } from "../home";
-import { Empty, ErrorText, Field, Loading, Money, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
+import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 import { t, tx } from "../t";
 import { word } from "../words";
 
-type Open = { kind: "new" } | { kind: "sharing" | "opening" | LoanAction; id: string };
+type Open = { kind: "new" } | { kind: "sharing" | "opening" | "stop" | LoanAction; id: string };
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
@@ -34,6 +34,7 @@ export function Accounts() {
           : !chosen || !open ? null
           : open.kind === "sharing" ? <Sharing account={chosen} onClose={close} />
           : open.kind === "opening" ? <Opening account={chosen} onClose={close} />
+          : open.kind === "stop" ? <Stop account={chosen} onClose={close} />
           : <LoanPanel account={chosen} what={open.kind} onClose={close} onReplaced={(names) => setReplaced({ id: chosen.id, names })} />
       }>
         {accounts.isLoading ? <Loading /> : shown.length ? (
@@ -57,9 +58,10 @@ export function Accounts() {
                   <Attached kind="account" id={a.id} community={a.communityId} />
                   {a.role === "owner" && a.type === "loan" && a.openingMinor > 0 && <Owed account={a} />}
                   {(a.role === "owner" || a.role === "manager") && (
-                    <div className="row">
+                    <div className="row manage">
                       <button type="button" className="small" aria-label={t("Sharing of {0}", a.name)} onClick={() => setOpen({ kind: "sharing", id: a.id })}>{t("Sharing")}</button>
                       {a.role === "owner" && <button type="button" className="small" aria-label={t("{0} of {1}", openingName(a), a.name)} onClick={() => setOpen({ kind: "opening", id: a.id })}>{openingName(a)}</button>}
+                      {a.role === "owner" && <button type="button" className="small" aria-label={t("Deactivate or delete {0}", a.name)} onClick={() => setOpen({ kind: "stop", id: a.id })}>{t("Deactivate or delete")}</button>}
                     </div>
                   )}
                 </div>
@@ -69,8 +71,47 @@ export function Accounts() {
           </>
         ) : <Empty>{t("No accounts yet. Add your first account, e.g. a current account.")}</Empty>}
         <ErrorText error={accounts.error} />
+        <Inactive />
       </Split>
     </main>
+  );
+}
+
+/** An account that is no longer used: put away with its history, or deleted if nothing was ever entered. */
+function Stop({ account: a, onClose }: { account: Account; onClose: () => void }) {
+  // Closed before the lists are asked for again: the account leaves them, this form goes with it, and nobody would close the panel any
+  // more. It would come back by itself as soon as the account does.
+  const stop = useAction(async () => { await api.put(`/api/accounts/${a.id}/archived`, { archived: true }); onClose(); }, balanceKeys);
+  const remove = useAction(async () => { await api.del(`/api/accounts/${a.id}`); onClose(); }, balanceKeys);
+  const busy = stop.isPending || remove.isPending;
+  return (
+    <PanelCard title={a.name} label={t("Deactivate or delete")} onClose={onClose}>
+      <h3>{t("Deactivate")}</h3>
+      <p>{t("The account and all its entries are kept, and you can still view them in the ledger. It is no longer offered for new entries. You can reactivate it at any time.")}</p>
+      {a.balanceMinor !== 0 && <p className="warn">{tx("The balance is {0}. An inactive account is not included in your net worth. If the money has moved, record a transfer first.", money(a.balanceMinor, a.currency))}</p>}
+      <div className="row"><button type="button" className="primary" disabled={busy} onClick={() => stop.mutate(undefined)}>{t("Deactivate")}</button></div>
+      <h3>{t("Delete")}</h3>
+      <p>{t("Only an account without entries can be deleted.")}</p>
+      <div className="row"><button type="button" className="danger" disabled={busy} onClick={() => window.confirm(t("Delete {0}? This action cannot be undone.", a.name)) && remove.mutate(undefined)}>{t("Delete")}</button></div>
+      <ErrorText error={stop.error ?? remove.error} />
+    </PanelCard>
+  );
+}
+
+function Inactive() {
+  const { data } = useQuery({ queryKey: ["accounts", "inactive"], queryFn: () => api.get<Account[]>("/api/accounts?archived=true") });
+  const start = useAction((id: string) => api.put(`/api/accounts/${id}/archived`, { archived: false }), balanceKeys);
+  if (!data?.length) return null;
+  return (
+    <Section title={t("Inactive accounts")}>
+      <div className="list">
+        {data.map((a) => (
+          <div key={a.id}><span><Link to={`/ledger?account=${a.id}`}><b>{a.name}</b></Link> <span className="muted">{word(a.type)} · {a.currency}</span></span>
+            <span className="row"><Money minor={a.balanceMinor} currency={a.currency} />{a.role === "owner" && <button type="button" className="small" aria-label={t("Reactivate {0}", a.name)} disabled={start.isPending} onClick={() => start.mutate(a.id)}>{t("Reactivate")}</button>}</span></div>
+        ))}
+      </div>
+      <ErrorText error={start.error} />
+    </Section>
   );
 }
 

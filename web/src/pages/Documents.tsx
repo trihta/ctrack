@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -272,13 +273,13 @@ function LinkTo({ doc }: { doc: Doc }) {
   return (
     <>
       <Field label={t("Attach to")}>
-        <select value="" disabled={link.isPending} onChange={(e) => e.target.value && link.mutate(e.target.value.split(":"))}>
+        <Choose value="" disabled={link.isPending} onChange={(e) => e.target.value && link.mutate(e.target.value.split(":"))}>
           <option value="">{t("Select…")}</option>
           {groups.map(([kind, rows]) => {
             const free = (rows ?? []).filter((r) => !doc.links.some((l) => l.recordId === r.id));
             return free.length > 0 && <optgroup key={kind} label={kinds[kind]}>{free.map((r) => <option key={r.id} value={`${kind}:${r.id}`}>{r.name}</option>)}</optgroup>;
           })}
-        </select>
+        </Choose>
       </Field>
       <ErrorText error={link.error} />
     </>

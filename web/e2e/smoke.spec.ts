@@ -136,14 +136,16 @@ test("consumables and shopping list", async ({ page }) => {
   const add = page.getByRole("form", { name: "Add stock" });
   await add.getByLabel("Item").selectOption({ label: "Milk 1 l" });
   await add.getByRole("button", { name: "Add", exact: true }).click();
-  const stock = page.locator("section", { has: page.getByRole("heading", { name: "In stock" }) });
+  const stock = page.getByRole("row", { name: /Milk 1 l/ });
   await expect(add).toHaveCount(0);
-  await expect(stock.getByText("Milk 1 l")).toBeVisible();
+  await expect(stock).toContainText("1 pcs");
   await shot(page, "consumables");
 
   // Using it up drops it below the minimum of two, so it goes on the shopping list by itself.
-  await stock.getByRole("button", { name: "Used" }).click();
-  await expect(stock.getByText("Milk 1 l")).toHaveCount(0);
+  await stock.getByRole("button", { name: "Use Milk 1 l" }).click();
+  await page.getByRole("form", { name: "Milk 1 l" }).getByRole("button", { name: "Use", exact: true }).click();
+  await expect(stock).toContainText("None left");
+  await expect(stock).toContainText("On purchase list");
   await page.goto("/shopping");
   await expect(page.getByText("Milk 1 l")).toBeVisible();
   // A list of one's own: lines with quantities, ticked ones crossed out, any order, deleted one by one.
@@ -518,8 +520,9 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await page.getByLabel("Default account").selectOption({ label: "Wallet" });
   await page.getByLabel("Ledger view").selectOption("all");
   await page.getByLabel("Visibility of entry details").selectOption("amount_only");
-  await expect(page.getByLabel("Default currency").locator("option:checked")).toHaveText("System default (EUR)");
-  await page.getByLabel("Default currency").selectOption("USD");
+  await expect(page.getByLabel("Default currency")).toHaveValue("System default (EUR)");
+  await page.getByLabel("Default currency").click();
+  await page.getByRole("option", { name: /^USD/ }).click();
   await page.getByLabel("Regional format").selectOption("de-DE");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("The settings have been saved.")).toBeVisible();
@@ -534,7 +537,7 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await expect(form.getByLabel("Visibility of details")).toHaveValue("amount_only");
   await page.goto("/accounts");
   await page.getByRole("button", { name: "New account" }).click();
-  await expect(page.getByLabel("Currency")).toHaveValue("USD");
+  await expect(page.getByLabel("Currency")).toHaveValue(/^USD/);
 });
 
 test("lists are filled from suggestions; location types are the user's own", async ({ page }) => {
@@ -988,4 +991,57 @@ test("analytics: figures, a filter by typing and by clicking, and a saved view",
   // An entry opens in the ledger.
   await page.getByRole("link", { name: "Market" }).click();
   await expect(page.getByRole("form", { name: "Edit entry" })).toBeVisible();
+});
+
+test("what is out of use: an account and an asset put away and brought back, and a deleted forecast is gone at once", async ({ page }) => {
+  await signIn(page, "rok");
+  for (const name of ["Old account", "New account"]) await ok(page, "POST", "/api/accounts", { name });
+  await page.goto("/accounts");
+  await page.getByRole("button", { name: "Deactivate or delete Old account" }).click();
+  await page.getByRole("group", { name: "Deactivate or delete" }).getByRole("button", { name: "Deactivate", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Inactive accounts" })).toBeVisible();
+  await page.getByRole("button", { name: "Reactivate Old account" }).click();
+  await expect(page.getByRole("heading", { name: "Inactive accounts" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sharing of Old account" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Deactivate or delete" })).toHaveCount(0); // the panel doesn't come back with it
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Deactivate or delete Old account" }).click();
+  await page.getByRole("group", { name: "Deactivate or delete" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Old account")).toHaveCount(0);
+
+  await ok(page, "POST", "/api/items", { name: "Old bicycle", category: "Vehicles", currency: "EUR", purchaseMinor: 30000, valuation: "manual", currentValueMinor: 10000 });
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "Old bicycle" }).click();
+  await page.getByRole("button", { name: "Retire", exact: true }).click();
+  const retire = page.getByRole("form", { name: "Retire" });
+  await retire.getByLabel(/Sale price/).fill("80");
+  await retire.getByRole("button", { name: "Retire" }).click();
+  await expect(page.getByText(/^Sold on/)).toBeVisible();
+  await page.getByRole("button", { name: "Reactivate" }).click();
+  await expect(page.getByRole("button", { name: "Retire", exact: true })).toBeVisible();
+
+  // The list was loaded before; the deleted one must not be in it any more.
+  const forecast = (await ok(page, "POST", "/api/forecasts", { name: "Plan to delete", from: "empty", start: "2027-01", months: 12, parts: 12, currency: "EUR", accountIds: [] }) as { id: string }).id;
+  await page.goto("/forecasts");
+  await expect(page.getByText("Plan to delete")).toBeVisible();
+  await page.locator(`a[href="/forecasts/${forecast}"]`).first().click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL(/\/forecasts$/);
+  await expect(page.getByText("Plan to delete")).toHaveCount(0);
+
+  // A note on a purchase list, and buying puts the item into stock.
+  await ok(page, "POST", "/api/products", { name: "Coffee", unit: "pcs", trackMode: "stock" });
+  await page.goto("/shopping");
+  await page.getByLabel("Item", { exact: true }).fill("cof");
+  await page.getByRole("option", { name: /Coffee/ }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Coffee" }).click();
+  await page.getByRole("form", { name: "Edit line" }).getByLabel("Note").fill("Whole beans");
+  await page.getByRole("form", { name: "Edit line" }).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Whole beans")).toBeVisible();
+  await page.getByLabel("Bought Coffee").check();
+  await page.getByRole("button", { name: "Add to stock" }).click();
+  await page.goto("/consumables");
+  await expect(page.getByRole("row", { name: /Coffee/ })).toContainText("1 pcs");
 });

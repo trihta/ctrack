@@ -28,7 +28,9 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/Suggestions.tsx` with `src/suggestionLists.ts`: ready-made list entries in English and Slovenian; keep both languages in step.
 - `src/pages/Scan.tsx`: the live camera (`/scan`, whole screen): `src/paper.ts` finds the sheet several times a second on a small copy, the photo is taken when it lies still, cut out with a margin and sent as JPEG; a payment slip's QR code opens the bill at once. Straightening stays with the receipt agent.
 - Installable app: `public/manifest.webmanifest`, icons drawn from `favicon.svg`, and `public/sw.js`, which only takes files shared from other apps (`src/shared.ts` picks them up and empties the shelf). The service worker must never cache pages or API answers.
-- `src/ContactInput.tsx`: searchable drop-down of contacts that also accepts a new name (entries, receipts, stock). `src/CurrencySelect.tsx`: the server's currency list. `src/CommunityCards.tsx`: the community tiles.
+- `src/Choose.tsx`: a drop-down written like a `<select>`; with more than eight options it becomes searchable. Use it for lists that grow. `src/Picker.tsx`: several of a few things (accounts, what the calendar shows). `src/FreeInput.tsx`: free text with suggestions; `src/ContactInput.tsx` is that for contacts.
+- Deleting the record whose page is open goes through `useRemoval` (`ui.tsx`), which refreshes the list and not the page that is gone.
+- `src/CurrencySelect.tsx`: the server's currency list. `src/CommunityCards.tsx`: the community tiles.
 - `src/sortable.ts`: rearranging rows by a handle, with mouse, finger or arrow keys.
 - Words in the app: *contact* is what the code and the API call a payee (whoever money goes to or comes from), *merchant* is the contact on a receipt, *purchase list* is the code's shopping list.
 - Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
