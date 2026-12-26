@@ -47,7 +47,7 @@ public class CommunityLinkTests
         Assert.Equal(3L, await Q.Scalar<long>(h.Super, null, $"select count(*) from app.community_members where community_id = '{h.Id}'"));
         Assert.Equal("viewer", await h.RoleAsync(h.EveId) ?? await h.RoleAsync(luka));
         // Used up, also for whoever wasn't quick enough and for looking.
-        foreach (var who in new[] { h.Api.As(await h.Api.UserAsync("maja")), h.Eve }) Assert.Equal(HttpStatusCode.BadRequest, (await h.LookAsync(who, token)).StatusCode);
+        foreach (var who in new[] { h.Api.As(await h.Api.UserAsync("vanessa")), h.Eve }) Assert.Equal(HttpStatusCode.BadRequest, (await h.LookAsync(who, token)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.JoinAsync(h.Api.As(await h.Api.UserAsync("tina")), token)).StatusCode);
     }
 
@@ -100,7 +100,7 @@ public class CommunityLinkTests
         var admin = await h.LinkAsync(h.Ana, "admin");
         Assert.Equal(HttpStatusCode.OK, (await h.JoinAsync(h.Eve, admin)).StatusCode);
         Assert.Equal("member", await h.RoleAsync(h.EveId));
-        Assert.Equal(HttpStatusCode.OK, (await h.LookAsync(h.Api.As(await h.Api.UserAsync("maja")), admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await h.LookAsync(h.Api.As(await h.Api.UserAsync("vanessa")), admin)).StatusCode);
         // Ten open ones at most, also when all are asked for at once.
         await Task.WhenAll(Enumerable.Range(0, 15).Select(_ => h.Ana.PostAsJsonAsync($"/api/communities/{h.Id}/links", new { role = "viewer" })));
         Assert.Equal(10, (await h.Ana.GetJsonAsync($"/api/communities/{h.Id}/links")).GetArrayLength());

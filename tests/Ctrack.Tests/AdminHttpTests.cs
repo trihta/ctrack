@@ -455,12 +455,12 @@ public partial class AdminHttpTests
         Assert.Equal("false from-env", await Q.Scalar<string>(super, null, "select enabled || ' ' || (settings ->> 'clientId') from app.sign_in_methods where kind = 'google'"));
 
         // Invitations: only with passwords switched on; the link is shown once.
-        Assert.Contains("Turn on password sign-in first", await Post("Invite", new() { ["email"] = "maja@example.com" }));
+        Assert.Contains("Turn on password sign-in first", await Post("Invite", new() { ["email"] = "vanessa@example.com" }));
         Assert.StartsWith("to ", await Post("Save", new() { ["key"] = "local", ["name"] = "Password", ["on"] = "true", ["f_secondFactor"] = "required" }));
-        Assert.Contains("https://budget.example.com/welcome#", await Post("Invite", new() { ["email"] = "maja@example.com", ["name"] = "Maja" }));
+        Assert.Contains("https://budget.example.com/welcome#", await Post("Invite", new() { ["email"] = "vanessa@example.com", ["name"] = "Vanessa" }));
         page = await PageAsync(client, "/SignIn");
         Assert.DoesNotContain("/welcome#", page);
-        Assert.Contains("maja@example.com", page);
+        Assert.Contains("vanessa@example.com", page);
         Assert.Equal(0L, await Q.Scalar<long>(super, null, "select count(*) from app.audit_log where action like 'sign_in.%' and (meta::text <> '{}' or target like '%@%' or target like '%secret%')"));
     }
 }
