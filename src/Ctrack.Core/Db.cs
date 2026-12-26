@@ -12,7 +12,7 @@ public sealed class Db(NpgsqlDataSource dataSource)
 
     /// <summary>
     /// The time zone of the person the current request is from, already checked to be one PostgreSQL knows. It becomes the transaction's
-    /// time zone, so current_date is their day. Null: the database's own, UTC.
+    /// time zone, so current_date is their day. Null: UTC, whatever the database is set to.
     /// </summary>
     public static string? TimeZone { get => Zone.Value; set => Zone.Value = value; }
 
@@ -24,7 +24,7 @@ public sealed class Db(NpgsqlDataSource dataSource)
     {
         await using var conn = await dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(isolation, ct);
-        await using (var set = new NpgsqlCommand("select set_config('app.user_id', @u, true), set_config('TimeZone', coalesce(@z, current_setting('TimeZone')), true)", conn, tx))
+        await using (var set = new NpgsqlCommand("select set_config('app.user_id', @u, true), set_config('TimeZone', coalesce(@z, 'UTC'), true)", conn, tx))
         {
             set.Parameters.AddWithValue("u", userId.ToString());
             set.Parameters.Add(new NpgsqlParameter("z", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)TimeZone ?? DBNull.Value });

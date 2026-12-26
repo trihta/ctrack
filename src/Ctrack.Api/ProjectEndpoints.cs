@@ -38,7 +38,7 @@ public static class ProjectEndpoints
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
                t.with_reserve_minor as "withReserveMinor", t.committed_minor as "committedMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced, t.unrated
-        from app.projects p join app.project_totals t on t.project_id = p.id
+        from app.projects p join app.project_figures t on t.project_id = p.id
         """;
 
     public static void MapProjectEndpoints(this WebApplication app)
@@ -63,12 +63,12 @@ public static class ProjectEndpoints
                        coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'unitPriceMinor', o.unit_price_minor, 'currency', coalesce(o.currency, p.currency),
                                    'inProjectMinor', app.convert(o.unit_price_minor, coalesce(o.currency, p.currency)::text, p.currency::text, current_date), 'link', o.link, 'note', o.note, 'chosen', o.chosen) order by o.position)
                                  from app.project_offers o where o.line_id = l.id), '[]') as offers
-                from app.project_lines l join app.projects p on p.id = l.project_id join app.project_line_totals t on t.id = l.id where l.project_id = @id order by l.position
+                from app.project_lines l join app.projects p on p.id = l.project_id join app.project_line_figures t on t.id = l.id where l.project_id = @id order by l.position
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var spending = await Cmd(c, t, """
                 select entry_id as "entryId", line_id as "lineId", occurred_on as "occurredOn", minor, recorded_by as "recordedBy", mine, contact, category, account, details_hidden as "detailsHidden",
                        original_minor as "originalMinor", currency
-                from app.project_spending(@id) order by occurred_on desc, entry_id
+                from app.project_payments(@id) order by occurred_on desc, entry_id
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             // The list that was used last for this project: the next line goes there without asking.
             var lastList = await Cmd(c, t, """

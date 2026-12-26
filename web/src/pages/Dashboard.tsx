@@ -6,7 +6,7 @@ import { CommunityCards } from "../CommunityCards";
 import { PageHead } from "../panel";
 import { addDays, date, money, monthName, shiftMonth, thisMonth, today } from "../format";
 import { dueUntil, in30Days, sumDue, sumOwn } from "../planned";
-import { Empty, Loading, Money, Section, useCommunities, VisibilityChip } from "../ui";
+import { Empty, Loading, Money, Section, useCommunities, VisibilityChip, useDefaults } from "../ui";
 import { t, tx } from "../t";
 import { word } from "../words";
 
@@ -30,16 +30,20 @@ export function Dashboard() {
   const shopping = useQuery({ queryKey: ["shopping"], queryFn: () => api.get<ShoppingItem[]>("/api/shopping") });
   const plans = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
 
+  const own = useDefaults().defaultCurrency;
+
   const month = flow.data?.at(-1);
   const due = plans.data && dueUntil(plans.data, addDays(`${shiftMonth(thisMonth(), 1)}-01`, -1));
-  const rest = due && sumOwn(due.filter((d) => !d.plan.toAccountId));
+  const rest = due && sumOwn(due.filter((d) => !d.plan.toAccountId), own);
   // Paying off a loan is no expense: it moves money, and the debt gets smaller.
-  const loans = due?.some((d) => d.plan.toAccountId) ? sumOwn(due.filter((d) => d.plan.toAccountId)) : null;
+  const loans = due?.some((d) => d.plan.toAccountId) ? sumOwn(due.filter((d) => d.plan.toAccountId), own) : null;
   const both = [rest, loans].filter((x) => !!x);
-  const names = (of: "converted" | "leftOut") => [...new Set(both.flatMap((x) => x[of]))].join(", ");
+  const names = (of: "converted" | "old" | "leftOut") => [...new Set(both.flatMap((x) => x[of]))].join(", ");
   const unpriced = both.reduce((t, x) => t + x.unpriced, 0);
   const rate = month && month.incomeMinor > 0 ? Math.round(((month.incomeMinor - month.expenseMinor) / month.incomeMinor) * 100) : null;
-  const max = Math.max(1, ...(flow.data ?? []).flatMap((m) => [m.incomeMinor, m.expenseMinor]));
+  // A month in which more came back than was spent goes below the line.
+  const amounts = (flow.data ?? []).flatMap((m) => [m.incomeMinor, m.expenseMinor]);
+  const [max, min] = [Math.max(1, ...amounts), Math.min(0, ...amounts)];
 
   return (
     <main className="page">
@@ -60,6 +64,7 @@ export function Dashboard() {
         <p className="muted small">{tx("Not included because no exchange rate is available: {0}.", worth.data.others.map((o) => (o.netWorthMinor ? money(o.netWorthMinor, o.currency) : t("{0} and an equal debt", money(o.assetsMinor || o.liquidMinor, o.currency)))).join(", "))}</p>
       )}
       {names("converted") && <p className="muted small">{tx("Planned payments in {0} are converted at the latest rate.", names("converted"))}</p>}
+      {names("old") && <p className="muted small">{tx("{0} is converted at an older rate because no newer rate has been published.", names("old"))}</p>}
       {(unpriced > 0 || names("leftOut")) && (
         <p className="muted small">{tx("Not in the planned payments: {0}.", [unpriced > 0 && t("{0} without an amount", unpriced), names("leftOut") && t("amounts in {0}, for which no exchange rate is available", names("leftOut"))].filter(Boolean).join(", "))}</p>
       )}
@@ -74,17 +79,22 @@ export function Dashboard() {
           <Section title={t("Cash flow")}>
             {flow.isLoading ? <Loading /> : (
               <>
-                <div className="bars" role="img" aria-label={t("Income and spending for the last six months")}>
+                <div className="bars" aria-hidden="true">
                   {flow.data?.map((m) => (
                     <div className="m" key={m.month}>
                       <div className="pair">
-                        <i style={{ height: `${(Math.max(m.incomeMinor, 0) / max) * 100}%`, background: "var(--green)" }} title={t("Income {0}", money(m.incomeMinor))} />
-                        <i style={{ height: `${(Math.max(m.expenseMinor, 0) / max) * 100}%`, background: "var(--ink)" }} title={t("Spending {0}", money(m.expenseMinor))} />
+                        <Bar minor={m.incomeMinor} max={max} min={min} color="var(--green)" title={t("Income {0}", money(m.incomeMinor))} />
+                        <Bar minor={m.expenseMinor} max={max} min={min} color="var(--ink)" title={t("Spending {0}", money(m.expenseMinor))} />
                       </div>
                       <span className="muted small">{monthName(m.month)}</span>
                     </div>
                   ))}
                 </div>
+                <table className="unseen">
+                  <caption>{t("Income and spending for the last six months")}</caption>
+                  <thead><tr><th>{t("Month")}</th><th>{t("Income")}</th><th>{t("Spending")}</th></tr></thead>
+                  <tbody>{flow.data?.map((m) => <tr key={m.month}><th scope="row">{monthName(m.month)}</th><td>{money(m.incomeMinor)}</td><td>{money(m.expenseMinor)}</td></tr>)}</tbody>
+                </table>
                 <div className="legend"><span><i style={{ background: "var(--green)" }} />{t("Income")}</span><span><i style={{ background: "var(--ink)" }} />{t("Spending")}</span></div>
                 {flow.data?.some((m) => m.leftOut.length > 0) && <p className="muted small">{tx("Excluding {0}: no exchange rate is available.", [...new Set(flow.data.flatMap((m) => m.leftOut))].join(", "))}</p>}
                 {flow.data?.some((m) => m.oldRates.length > 0) && <p className="muted small">{tx("{0} is converted at an older rate because no newer rate has been published.", [...new Set(flow.data.flatMap((m) => m.oldRates))].join(", "))}</p>}
@@ -140,6 +150,12 @@ export function Dashboard() {
         </div>
     </main>
   );
+}
+
+/** One bar, up from the zero line or down. */
+function Bar({ minor, max, min, color, title }: { minor: number; max: number; min: number; color: string; title: string }) {
+  const part = (x: number) => `${(x / (max - min)) * 100}%`;
+  return <span className="slot" title={title}><i className={minor < 0 ? "below" : undefined} style={{ height: part(Math.abs(minor)), bottom: part(minor < 0 ? -min + minor : -min), background: color }} />{min < 0 && <u style={{ bottom: part(-min) }} />}</span>;
 }
 
 /** The next payments, overdue ones first. */

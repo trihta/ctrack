@@ -56,6 +56,7 @@ public sealed class AnalyticsTests
         Assert.Equal(7_000, await FilteredAsync(new { field = "shop", values = new[] { "lipa" } }));
         Assert.Equal(2_000, await FilteredAsync(new { field = "shop", values = new[] { "Lipa" }, not = true }));
         Assert.Equal(9_000, await FilteredAsync(new { field = "category", values = new[] { "živila" }, none = true }));
+        Assert.Equal(7_000, await FilteredAsync(new { field = "text", values = new[] { "ŽIVILA" } }));
         Assert.Equal(2_000, await FilteredAsync(new { field = "category", none = true }));
         Assert.Equal(5_000, await FilteredAsync(new { field = "amount", op = ">", minor = 3_000 }));
         Assert.Equal(8_000, await FilteredAsync(new { field = "amount", op = ">=", minor = 3_000 }));
@@ -170,8 +171,10 @@ public sealed class AnalyticsTests
     [InlineData("2026-10-01", "2026-12-31", "previous", "2026-07-01", "2026-09-30")]
     [InlineData("2026-03-01", "2026-03-31", "previous", "2026-02-01", "2026-02-28")]
     [InlineData("2026-03-10", "2026-03-16", "previous", "2026-03-03", "2026-03-09")]
+    [InlineData("2026-03-01", "2026-03-10", "previous", "2026-02-19", "2026-02-28")] // over, and not whole months: ten days before ten days
+    [InlineData("2026-03-01", "2026-03-30", "previous", "2026-01-30", "2026-02-28")]
     [InlineData("2024-02-01", "2024-02-29", "year", "2023-02-01", "2023-02-28")]
     [InlineData("2025-02-01", "2025-02-28", "year", "2024-02-01", "2024-02-29")]
     public void The_period_before_is_as_long(string from, string to, string compare, string wasFrom, string wasTo) =>
-        Assert.Equal((DateOnly.Parse(wasFrom), DateOnly.Parse(wasTo)), AnalyticsEndpoints.Before(DateOnly.Parse(from), DateOnly.Parse(to), compare));
+        Assert.Equal((DateOnly.Parse(wasFrom), DateOnly.Parse(wasTo)), AnalyticsEndpoints.Before(DateOnly.Parse(from), DateOnly.Parse(to), compare, new(2026, 12, 25)));
 }

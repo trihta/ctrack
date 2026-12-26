@@ -1,12 +1,9 @@
 -- Totals of projects (docs/projects.md, docs/exchange-rates.md): payments are converted, added up and only then rounded; a total has no
 -- ceiling that it silently stops at; and payments without a rate are counted, so that the page can say that a total is incomplete.
-
-drop view app.project_totals;
-drop view app.project_line_totals;
-drop function app.project_spending(uuid);
+-- The function and the two views of 0049 stay for one release, because going back to the version before needs them. Nothing here uses them.
 
 -- minor is for showing one payment; exact is for adding up. Both are null without a rate.
-create function app.project_spending(p_project uuid)
+create function app.project_payments(p_project uuid)
 returns table (entry_id uuid, line_id uuid, occurred_on date, minor bigint, recorded_by text, mine boolean, contact text, category text, account text, details_hidden boolean,
                original_minor bigint, currency text, exact numeric)
 language sql stable security definer set search_path = app, pg_temp as $$
@@ -26,8 +23,8 @@ language sql stable security definer set search_path = app, pg_temp as $$
   left join app.categories c on c.id = d.category_id
   where x.project_id = p_project and app.can_view_project(p_project)
 $$;
-revoke execute on function app.project_spending(uuid) from public;
-grant execute on function app.project_spending(uuid) to ctrack_app;
+revoke execute on function app.project_payments(uuid) from public;
+grant execute on function app.project_payments(uuid) to ctrack_app;
 
 -- What a line would cost is an amount, to the cent; what was paid for it stays exact here. Only for the two views below.
 create view app.project_line_sums with (security_invoker = true) as
@@ -50,16 +47,16 @@ create view app.project_line_sums with (security_invoker = true) as
                               from app.project_offers f where f.line_id = l.id) y) o
     left join (select p.id as project_id, g.line_id, sum(g.exact) filter (where g.occurred_on <= current_date) as spent, sum(g.exact) filter (where g.occurred_on > current_date) as ahead,
                       count(*) filter (where g.exact is null) as unrated
-               from app.projects p cross join lateral app.project_spending(p.id) g group by 1, 2) s
+               from app.projects p cross join lateral app.project_payments(p.id) g group by 1, 2) s
       on s.project_id = l.project_id and s.line_id = l.id) x;
 
-create view app.project_line_totals with (security_invoker = true) as
+create view app.project_line_figures with (security_invoker = true) as
   select id, project_id, section_id, state, chosen_minor, low_minor, high_minor, round(spent) as spent_minor, round(forecast) as forecast_minor, round(open) as open_minor,
          round(ahead) as ahead_minor, round(committed) as committed_minor, no_rate, unrated::int as unrated
   from app.project_line_sums;
 
 -- unrated: payments, for a line or for none, that no total contains because their currency has no rate on that day.
-create view app.project_totals with (security_invoker = true) as
+create view app.project_figures with (security_invoker = true) as
   select p.id as project_id, t.chosen_minor, t.low_minor, t.high_minor, t.decided_minor, t.bought_minor, t.lines, t.unpriced, round(g.spent) as spent_minor,
          round(t.forecast + g.loose) as forecast_minor, round(t.forecast + g.loose + t.open * p.reserve_percent / 100) as with_reserve_minor,
          round(g.ahead) as ahead_minor, round(t.committed + g.loose) as committed_minor, g.unrated
@@ -72,8 +69,8 @@ create view app.project_totals with (security_invoker = true) as
     from app.project_line_sums where project_id = p.id) t
   cross join lateral (
     select coalesce(sum(exact) filter (where occurred_on <= current_date), 0) as spent, coalesce(sum(exact) filter (where occurred_on > current_date), 0) as ahead,
-           coalesce(sum(exact) filter (where line_id is null), 0) as loose, count(*) filter (where exact is null)::int as unrated from app.project_spending(p.id)) g;
-grant select on app.project_line_sums, app.project_line_totals, app.project_totals to ctrack_app;
+           coalesce(sum(exact) filter (where line_id is null), 0) as loose, count(*) filter (where exact is null)::int as unrated from app.project_payments(p.id)) g;
+grant select on app.project_line_sums, app.project_line_figures, app.project_figures to ctrack_app;
 
 -- Without a ceiling for the total, the quantity has one: beyond it is a mistake in typing.
 alter table app.project_lines add constraint project_lines_qty_most check (qty <= 1000000000) not valid;

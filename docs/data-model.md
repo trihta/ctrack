@@ -15,7 +15,7 @@ Last updated: 2026-12-22
   - Held by triggers (0018): an entry has its account's currency, a transfer between currencies carries what arrived in `to_amount_minor` (0021; null within one currency), and an account with entries keeps its currency.
   - The app chooses the id of a new entry, so sending it again after a lost connection finds the first one (`POST /api/entries`).
 - `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates (`exchange_rates`, exchange-rates.md). Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
-- Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_totals`, `project_totals`): projects.md.
+- Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_figures`, `project_figures`): projects.md.
 - Imports (`imports`, `import_rows`, `bank_refs`, `import_memory`): import-export.md.
 - Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
 - Loans (`loan_terms`, `loan_rates`, `loan_payments`): loans.md.

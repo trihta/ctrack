@@ -64,6 +64,9 @@ public static class AnalyticsEndpoints
         where abs(w.minor) > x.minor
         """;
 
+    /// <summary>Names are the same whether written large or small, Ž and ž included, also where the database's own locale knows only a to z.</summary>
+    private static string Lower(string sql) => $"lower({sql} collate \"und-x-icu\")";
+
     /// <summary>The rows the question is about, as "rows". One conversion per day and currency.</summary>
     private static string Rows(AnalyticsBody b, bool parts)
     {
@@ -76,8 +79,8 @@ public static class AnalyticsEndpoints
                 "amount" => $"abs(r.value) {f.Op} @minor{i}", // Op is one of Ops
                 "kind" => $"r.kind = any (@values{i})",
                 "details" => $"(case when r.hidden then 'hidden' else 'visible' end) = any (@values{i})",
-                "text" => $"not exists (select 1 from unnest(@values{i}) w where strpos(lower(concat_ws(' ', r.shop, r.note, r.category, r.account)), lower(w)) = 0)",
-                _ => $"(lower(trim(r.{Columns[f.Field]})) in (select lower(trim(v)) from unnest(@values{i}) v) or (@none{i} and r.{Columns[f.Field]} is null and not r.hidden))",
+                "text" => $"not exists (select 1 from unnest(@values{i}) w where strpos({Lower("concat_ws(' ', r.shop, r.note, r.category, r.account)")}, {Lower("w")}) = 0)",
+                _ => $"({Lower($"trim(r.{Columns[f.Field]})")} in (select {Lower("trim(v)")} from unnest(@values{i}) v) or (@none{i} and r.{Columns[f.Field]} is null and not r.hidden))",
             };
             where.Append(f.Not ? $" and ({fits}) is not true" : $" and ({fits})");
         }
@@ -119,12 +122,16 @@ public static class AnalyticsEndpoints
         return null;
     }
 
-    /// <summary>As long as the period and right before it, or the same days a year earlier. Whole months stay whole months.</summary>
-    public static (DateOnly From, DateOnly To) Before(DateOnly from, DateOnly to, string compare)
+    /// <summary>
+    /// The same days a year earlier, or the time right before. Whole months are compared with whole months, and one that is still running with the
+    /// same days of the ones before; any other time with as many days.
+    /// </summary>
+    public static (DateOnly From, DateOnly To) Before(DateOnly from, DateOnly to, string compare, DateOnly today)
     {
-        DateOnly Back(DateOnly day, int months) => day.AddDays(1).Day == 1 ? day.AddDays(1).AddMonths(-months).AddDays(-1) : day.AddMonths(-months);
+        static bool Ends(DateOnly day) => day.AddDays(1).Day == 1;
+        DateOnly Back(DateOnly day, int months) => Ends(day) ? day.AddDays(1).AddMonths(-months).AddDays(-1) : day.AddMonths(-months);
         if (compare == "year") return (from.AddYears(-1), Back(to, 12));
-        if (from.Day == 1) { var months = (to.Year - from.Year) * 12 + to.Month - from.Month + 1; return (from.AddMonths(-months), Back(to, months)); }
+        if (from.Day == 1 && (Ends(to) || to == today)) { var months = (to.Year - from.Year) * 12 + to.Month - from.Month + 1; return (from.AddMonths(-months), Back(to, months)); }
         var days = to.DayNumber - from.DayNumber + 1;
         return (from.AddDays(-days), from.AddDays(-1));
     }
@@ -149,11 +156,11 @@ public static class AnalyticsEndpoints
 
                 select grouping(period) = 0 as "byPeriod", grouping(grp) = 0 as "byGroup", period, grp as key, min(name) as name, hid as hidden, kind, round(coalesce(sum(value), 0))::bigint as minor, count(distinct id)::int as count,
                        coalesce(array_agg(distinct currency) filter (where value is null), array[]::text[]) as "leftOut", coalesce(array_agg(distinct currency) filter (where old and value is not null), array[]::text[]) as "oldRates"
-                from (select *, date_trunc(@step, occurred_on)::date as period, lower(trim({by})) as grp, {by} as name, '{by}' in ('category', 'shop') and hidden as hid from rows) x
+                from (select *, date_trunc(@step, occurred_on)::date as period, {Lower($"trim({by})")} as grp, {by} as name, '{by}' in ('category', 'shop') and hidden as hid from rows) x
                 group by grouping sets ((period, kind), (grp, hid, kind), (kind))
                 """).P("step", b.Step, NpgsqlDbType.Text).RowsAsync();
             var now = await SumsAsync(b.From, to);
-            (DateOnly From, DateOnly To)? before = b.Compare is null || to < b.From ? null : Before(b.From, to, b.Compare);
+            (DateOnly From, DateOnly To)? before = b.Compare is null || to < b.From ? null : Before(b.From, to, b.Compare, today);
             var then = before is { } p ? await SumsAsync(p.From, p.To) : null;
 
             static bool Is(Dictionary<string, object?> r, string what) => r[what] is true;

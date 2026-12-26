@@ -148,7 +148,7 @@ export interface Planned extends Home {
   id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string; forProject: boolean;
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null;
   /** The day of the month it returns to after a shorter one. */ dueDay: number;
-  /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null;
+  /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null; /** That rate is more than ten days old. */ oldRate: boolean;
   /** Only on a loan's instalment, whose amounts are not all the same: the next year's. */ series?: { on: string; minor: number }[]; interestMinor?: number;
   accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;

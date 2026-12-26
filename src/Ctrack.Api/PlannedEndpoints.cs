@@ -35,7 +35,7 @@ public static class PlannedEndpoints
             var plans = await Cmd(c, t, """
                 select r.id, r.name, r.next_due as "nextDue", (r.next_due - current_date) as "daysLeft", r.expected_minor as "expectedMinor",
                        r.currency, (r.project_line_id is not null) as "forProject", r.interval_unit as "intervalUnit", r.interval_count as "intervalCount", r.due_day as "dueDay",
-                       round(app.convert(1, r.currency::text, app.my_currency(), current_date), 12) as rate, r.category_id as "categoryId",
+                       round(app.convert(1, r.currency::text, app.my_currency(), current_date), 12) as rate, app.rate_is_old(r.currency::text, app.my_currency(), current_date) as "oldRate", r.category_id as "categoryId",
                        r.account_id as "accountId", r.to_account_id as "toAccountId", r.note, r.iban, r.reference,
                        r.item_id as "itemId", i.name as "itemName", r.community_id as "communityId", (r.owner_id is null) as "communityOwned", (r.owner_id = app.current_user_id()) is true as mine,
                        app.can_edit_shared(r.owner_id, r.shared_account_id, r.community_id) as "canEdit"
@@ -49,7 +49,7 @@ public static class PlannedEndpoints
             plans.AddRange(await Cmd(c, t, """
                 select a.id, a.name, s.due as "nextDue", (s.due - current_date) as "daysLeft", s.minor as "expectedMinor", s.interest as "interestMinor",
                        a.currency, false as "forProject", 'month' as "intervalUnit", 1 as "intervalCount", t.due_day as "dueDay",
-                       round(app.convert(1, a.currency::text, app.my_currency(), current_date), 12) as rate, null::uuid as "categoryId",
+                       round(app.convert(1, a.currency::text, app.my_currency(), current_date), 12) as rate, app.rate_is_old(a.currency::text, app.my_currency(), current_date) as "oldRate", null::uuid as "categoryId",
                        case when app.member_role(t.pay_account_id) is not null then t.pay_account_id end as "accountId", a.id as "toAccountId", null::text as note, null::text as iban, null::text as reference,
                        i.id as "itemId", i.name as "itemName", a.community_id as "communityId", (a.owner_id is null) as "communityOwned", (a.owner_id = app.current_user_id()) is true as mine,
                        app.member_role(a.id) in ('owner', 'manager', 'contributor') as "canEdit", s.series

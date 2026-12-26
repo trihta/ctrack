@@ -18,6 +18,10 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="${BACKUP_DIR:-/var/backups/ctrack}"
 mkdir -p "$out"
 
+# From here on no stored file is deleted, so that the documents packed below are those the dump knows. It ends by itself if this script doesn't.
+keep() { docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d ctrack -c "update app.file_settings set kept_until = $1" < /dev/null > /dev/null; }
+keep "now() + interval '6 hours'"
+
 for db in ctrack ctrack_admin; do
   # Without what is on its way between the server and a plugin, as in SystemBackup.cs. The table itself is in it.
   docker compose exec -T postgres pg_dump -U postgres -Fc --exclude-table-data=app.plugin_questions "$db" \
@@ -28,6 +32,7 @@ done
 # The documents, each encrypted already; their keys are in the dump above, and the key to those is in files.key.age.
 docker compose exec -T api sh -c 'tar -C /data/files --exclude="*.part" -cf - . || [ $? = 1 ]' | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.tar.age.new"
 mv "$out/files-$stamp.tar.age.new" "$out/files-$stamp.tar.age"
+keep null
 if key=$(setting CTRACK_FILES_KEY 2>/dev/null); then
   printf '%s\n' "$key" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.key.age.new"
   mv "$out/files-$stamp.key.age.new" "$out/files-$stamp.key.age"
