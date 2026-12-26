@@ -5,7 +5,7 @@ using Ctrack.Plugins;
 using Ctrack.ReceiptAgent;
 using Ctrack.Versions;
 
-// cTrack bank: keeps the key to your bank on this computer. cTrack asks, this program reads the bank and answers. The server never gets the key.
+// Talerino bank: keeps the key to your bank on this computer. Talerino asks, this program reads the bank and answers. The server never gets the key.
 //   ctrack-bank pair <server-url> <code> [--name "Home PC"]   make a key and link this computer to your account
 //   ctrack-bank run                                           answer while this runs (default)
 //   ctrack-bank start on|off                                  start by itself when you sign in to this computer
@@ -13,7 +13,7 @@ using Ctrack.Versions;
 //   ctrack-bank forget                                        end the approvals at the bank and delete the key
 //   ctrack-bank --version                                     the number of this build
 
-if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - Bank, {Build.Name(Build.Text)}"); return 0; }
+if (args is ["--version" or "version"]) { Console.WriteLine($"Talerino Agent - Bank, {Build.Name(Build.Text)}"); return 0; }
 
 var argList = args.ToList();
 string? name = null;
@@ -59,7 +59,7 @@ async Task<int> PairAsync()
     Console.WriteLine("Paired. The key is on this computer only, for your account only.");
     if (Startup.Install(Environment.ProcessPath!) is { } wrong) Console.WriteLine($"{wrong}\nAutomatic start is not set up. To start the program manually: ctrack-bank run");
     else Console.WriteLine("The program is running and starts automatically when you sign in to this computer (to turn this off: ctrack-bank start off).");
-    Console.WriteLine("Go on in cTrack, Finance, Bank.");
+    Console.WriteLine("Go on in Talerino, Finance, Bank.");
     return 0;
 }
 
@@ -75,24 +75,24 @@ int Start(string? how)
 async Task<int> ForgetAsync()
 {
     using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
-    if (held is null) { Console.Error.WriteLine("The program is running. Remove your data of the plugin Bank in cTrack, or stop the program, then try again."); return 4; }
+    if (held is null) { Console.Error.WriteLine("The program is running. Remove your data of the plugin Bank in Talerino, or stop the program, then try again."); return 4; }
     Pairing? p = null;
     try { p = home.Load(); } catch (InvalidOperationException) { /* it cannot be opened: then it can only be deleted */ }
     if (p is not null && await Runner.PluginOf(home, p, EnableBanking.Way(), _ => { }).EndAsync(new Storage(p.Box, p.Part)) is false)
         Console.WriteLine("The end of the approval could not be confirmed. It ends on its expiry date. To end it now, delete the application in your Enable Banking account.");
     home.Forget();
     Startup.Uninstall();
-    Console.WriteLine("The key is deleted. Your entries in cTrack stay.");
+    Console.WriteLine("The key is deleted. Your entries in Talerino stay.");
     return 0;
 }
 
 async Task<int> RunAsync()
 {
-    if (home.Load() is not { Token.Length: > 0 } p) { Console.Error.WriteLine("This computer is not paired yet. Turn on the Bank plugin in cTrack, select your own computer and create a code."); return 2; }
+    if (home.Load() is not { Token.Length: > 0 } p) { Console.Error.WriteLine("This computer is not paired yet. Turn on the Bank plugin in Talerino, select your own computer and create a code."); return 2; }
     using var log = new AgentLog(Console.Out, Path.Combine(home.Folder, "logs"));
     using var held = InstanceLock.TryAcquire(home.Folder, "bank.lock");
     if (held is null) { Console.Error.WriteLine("It runs already."); return 4; }
-    log.WriteLine($"cTrack Agent - Bank, {Build.Name(Build.Text)}, for {p.Server}");
+    log.WriteLine($"Talerino Agent - Bank, {Build.Name(Build.Text)}, for {p.Server}");
     using var client = BankClient.For(p.Server, p.Token);
     try { await new Runner(client, Runner.PluginOf(home, p, EnableBanking.Way(), log.WriteLine), log).RunAsync(cts.Token); return 0; }
     catch (Exception e) when (e is not (OperationCanceledException or DisconnectedException)) { log.WriteLine($"Stopped: {e.GetType().Name}"); throw; }

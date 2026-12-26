@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish: { description: "Publish it. The number comes by itself.", type: boolean, default: false }
-      to_try: { description: "Only to try out (a pre-release). cTrack tells nobody to update to it.", type: boolean, default: false }
+      to_try: { description: "Only to try out (a pre-release). Talerino tells nobody to update to it.", type: boolean, default: false }
   pull_request:
     paths: ["src/Ctrack.AgentBase/**", "src/Ctrack.Versions/**", "src/Ctrack.BackupAgent/**", "src/Ctrack.ReceiptAgent/WindowsServiceHost.cs", "tests/backup-service/**",
             "tests/Ctrack.Tests/BackupAgentTests.cs", "backup-agent/**", "Directory.*.props", "global.json", ".github/workflows/backup-agent.yml"]
@@ -57,7 +57,7 @@ jobs:
           cp backup-agent/README.txt LICENSE out/
           ls -l out
           SAYS=$(out/ctrack-backup --version | tr -d '\r'); echo "$SAYS"
-          [ "$SAYS" = "cTrack Agent - Backup, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
+          [ "$SAYS" = "Talerino Agent - Backup, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
       - name: Tests on Windows
         if: runner.os == 'Windows'   # Linux: in ci, with the database
         run: dotnet test tests/Ctrack.Tests -c Release --filter "FullyQualifiedName~BackupAgentTests"
@@ -88,4 +88,4 @@ jobs:
           ls -l files; [ "$(find files -type f | wc -l)" = 2 ] || { echo "::error::Expected exactly the two finished files"; exit 1; }
           (cd files && sha256sum ctrack-backup-* > SHA256SUMS)
           gh release create "backup-agent-$BUILD" "${PRE[@]}" --latest=false --verify-tag \
-            --title "cTrack Agent - Backup, build $BUILD" --notes "Saves copies of your cTrack data on your own computer. Setup: README.txt in the download, or docs/backups.md." files/ctrack-backup-* files/SHA256SUMS
+            --title "Talerino Agent - Backup, build $BUILD" --notes "Saves copies of your Talerino data on your own computer. Setup: README.txt in the download, or docs/backups.md." files/ctrack-backup-* files/SHA256SUMS

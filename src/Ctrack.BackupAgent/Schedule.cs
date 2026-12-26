@@ -1,6 +1,6 @@
 namespace Ctrack.BackupAgent;
 
-/// <summary>What is set in cTrack for this computer. Weekday: 1 = Monday. At: this computer's own time.</summary>
+/// <summary>What is set in Talerino for this computer. Weekday: 1 = Monday. At: this computer's own time.</summary>
 public sealed record BackupSettings(bool System, string? Folder, string Every, int Weekday, int MonthDay, string At, int KeepLast, int KeepMonths,
     bool Paused, DateTimeOffset? RequestedAt);
 

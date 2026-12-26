@@ -65,7 +65,7 @@ export function Dashboard() {
       )}
       {worth.data && worth.data.converted.length > 0 && (
         <p className="muted small">
-          {tx("Converted with the European Central Bank's rates: {0}.", worth.data.converted.map((o) => t("{0} (rate of {1}{2})", money(o.netWorthMinor, o.currency), date(o.rateOn), o.old ? t(", no newer rate available") : "")).join(", "))}
+          {tx("Converted at reference rates: {0}.", worth.data.converted.map((o) => t("{0} (rate of {1}{2})", money(o.netWorthMinor, o.currency), date(o.rateOn), o.old ? t(", no newer rate available") : "")).join(", "))}
         </p>
       )}
       <ComingUp />

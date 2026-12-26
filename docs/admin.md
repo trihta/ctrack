@@ -13,7 +13,7 @@ Last updated: 2026-12-23
 | Disable and re-enable users | Sign in as a user |
 | See job queue and integration health (never credentials) | Read bank tokens or receipt photos |
 | Set the system defaults (currency, visibility of details, ledger view, regional format) that users start with | See or change a user's own settings |
-| See how cTrack's own services are doing, read their logs and restart most of them | Reach Docker itself, other programs on the server, or anyone's data in a log |
+| See how Talerino's own services are doing, read their logs and restart most of them | Reach Docker itself, other programs on the server, or anyone's data in a log |
 | See how big the database is and what it is doing, stop a stuck query, and look into six technical tables | Look into any other table, or write SQL |
 | See which build the server is and how many computers run which build of the agents | See whose computers those are |
 | Run server operations over SSH (backups, updates) | Decrypt backups on the server (the private key is offline) |

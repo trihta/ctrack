@@ -13,7 +13,7 @@ namespace Ctrack.Banking;
 /// out or could start a payment. docs/bank-plugin.md
 /// </summary>
 /// <param name="seat">The person's box and part: from the question on the server, from its own folder on a person's computer.</param>
-/// <param name="returnsHere">Whether people may be sent back to this address after the approval; null: cTrack is trusted with it.</param>
+/// <param name="returnsHere">Whether people may be sent back to this address after the approval; null: Talerino is trusted with it.</param>
 public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clock, Func<Ask, Storage?> seat, Func<string, bool>? returnsHere = null) : IPlugin
 {
     private const string Setup = "setup", CountryKey = "country";
@@ -95,7 +95,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
                 "Ustvarite račun pri Enable Banking in pod API applications dodajte aplikacijo. Izberite okolje Production in naložite potrdilo; novega ključa tam ne ustvarjajte.")),
              new("actions", Actions: [new(L(ask, "Open Enable Banking", "Odpri Enable Banking"), Link: "https://enablebanking.com/sign-in/")])],
             [new("text", Text: L(ask, "Enter this redirect address:", "Vnesite ta naslov za preusmeritev (redirect):")), new("copy", Text: ask.Address ?? "")],
-            [new("text", Text: L(ask, "Then select Activate by linking accounts and link the bank accounts that you want to connect to cTrack.", "Nato izberite Activate by linking accounts in povežite bančne račune, ki jih želite povezati s cTrack."))],
+            [new("text", Text: L(ask, "Then select Activate by linking accounts and link the bank accounts that you want to connect to Talerino.", "Nato izberite Activate by linking accounts in povežite bančne račune, ki jih želite povezati z aplikacijo Talerino."))],
             [new("text", Text: L(ask, "Copy the application ID and enter it here.", "Kopirajte ID aplikacije in ga vnesite tukaj.")), new("actions", Actions: [new(L(ask, "Enter the application ID", "Vnesi ID aplikacije"), Form: "application", Tone: "main")])],
         ]),
     ], Forms: [new("application", L(ask, "Application ID", "ID aplikacije"), L(ask, "Check and save", "Preveri in shrani"), "application",
@@ -139,7 +139,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
     {
         using var rsa = RSA.Create(4096);
         var now = clock.GetUtcNow();
-        using var certificate = new CertificateRequest("CN=cTrack bank connection", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
+        using var certificate = new CertificateRequest("CN=Talerino bank connection", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(10));
         var contents = new Contents { PrivateKey = rsa.ExportPkcs8PrivateKey(), Certificate = certificate.ExportCertificatePem() + "\n" };
         try { await vault.CreateAsync(at.Box, at.Part, contents); }
         finally { CryptographicOperations.ZeroMemory(contents.PrivateKey); }
@@ -203,7 +203,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
             c.Accounts.AddRange(got);
             foreach (var session in before.Except(c.Accounts.Select(x => x.Session))) await bank.EndAsync(c, session);
             return (new Answer(Say: renewed ? L(ask, "Access approved. The import of your payments continues.", "Dostop je odobren. Uvoz vaših plačil se nadaljuje.")
-                : L(ask, "Access approved. Select the matching cTrack account for each bank account.", "Dostop je odobren. Za vsak bančni račun izberite ustrezni račun v cTrack."), Sources: [.. got.Select(Shown)]), true);
+                : L(ask, "Access approved. Select the matching Talerino account for each bank account.", "Dostop je odobren. Za vsak bančni račun izberite ustrezni račun v aplikaciji Talerino."), Sources: [.. got.Select(Shown)]), true);
         });
     }
 

@@ -21,7 +21,7 @@ for i in sorted(on_server):
     must(s.get("read_only") is True and s.get("cap_drop") == ["ALL"] and "no-new-privileges:true" in s.get("security_opt", []), "is locked in")
     must(s.get("pids_limit") and s.get("mem_limit") and s.get("mem_limit") == s.get("memswap_limit"), "has limits and no swap")
     must(not s.get("ports") and not s.get("privileged") and not s.get("user") and not s.get("cap_add") and not s.get("devices") and s.get("network_mode") is None, "has no way in and no rights")
-    must(not s.get("depends_on"), "waits for nothing of cTrack")
+    must(not s.get("depends_on"), "waits for nothing of Talerino")
     inside, out = f"plug-{i}", f"plug-{i}-out"
     must(nets[name] == ({inside, out} if p["hosts"] else {inside}), "is on its own networks, with a way out only when it names whom it talks to")
     must(stack["networks"][inside].get("internal") is True, "its inner network has no way out")

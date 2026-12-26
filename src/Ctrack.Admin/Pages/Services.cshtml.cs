@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Ctrack.Admin.Pages;
 
-/// <summary>cTrack's own containers: how they are doing, and restarting one.</summary>
+/// <summary>Talerino's own containers: how they are doing, and restarting one.</summary>
 public class ServicesModel(AdminData data, DockerClient docker) : PageModel
 {
     public List<ServiceRow> Services { get; private set; } = [];

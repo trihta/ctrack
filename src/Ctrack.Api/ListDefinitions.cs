@@ -202,7 +202,7 @@ public sealed record ListDefinition(string Key, string Name, Field[] Fields, str
         new("otherAmount", "Amount there", FieldType.Money, Names: ["Arrived"]),
     ];
 
-    /// <summary>What cTrack writes; the other headings are for the files of others.</summary>
+    /// <summary>What Talerino writes; the other headings are for the files of others.</summary>
     public static readonly string[] LedgerWritten = ["on", "account", "kind", "amount", "currency", "payee", "category", "note", "tags", "refund", "other", "otherAmount"];
 
     /// <summary>

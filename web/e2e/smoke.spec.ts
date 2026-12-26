@@ -701,7 +701,7 @@ test("the account menu holds the profile and sign out", async ({ page }) => {
 
 test("signed out users see the sign-in page and cannot reach the API", async ({ page, request }) => {
   await page.goto("/ledger");
-  await expect(page.getByRole("heading", { name: "cTrack" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Talerino" })).toBeVisible();
   const r = await request.get("/api/accounts");
   expect(r.status()).toBe(401);
 });
@@ -848,7 +848,7 @@ test("export and import: a bank statement once, a list there and back", async ({
   const choose = async (name: string, text: string) => side.locator("input[type=file]").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
   await page.getByRole("button", { name: "Export / Import" }).click();
   await choose("statement.xml", statement);
-  await expect(side.getByText("After the import, the balance in cTrack matches")).toBeVisible();
+  await expect(side.getByText("After the import, the balance in Talerino matches")).toBeVisible();
   await shot(page, "import-bank");
   await side.getByRole("button", { name: "Import 1 entry" }).click();
   await expect(side.getByText("1 added.")).toBeVisible();

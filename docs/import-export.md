@@ -24,7 +24,7 @@ The full copy of a person's data (Profile) is something else: ExportEndpoints.cs
 - `BankMatch` decides, for files and for bank connections: imported before; deleted here; **the same** as an entry (same amount, up to 5 days apart; proposed up to 3 days when no other could be meant and the names don't contradict each other); the **other half of a transfer** (the opposite amount on another own account; proposed only when the account number is known to be one's own); or new. What isn't clear is left out until the person decides: at the row of a file, or under *Payments to review* for a bank connection. An entry that stands for one line of a source never stands for a later one of the same source, so equal payments stay two.
 - "The same" only links the reference; the entry stays as it is. The other half turns the payment into a transfer.
 - The number of an own account is remembered with the first statement (`import_memory`), privately.
-- The balance in the statement is compared with cTrack's on that day after the import. A difference is shown, never corrected.
+- The balance in the statement is compared with Talerino's on that day after the import. A difference is shown, never corrected.
 - The contact is found by the beginning of the bank's text; the category is the contact's usual one, else that of the last entry with this name.
 
 ## Saving and undoing

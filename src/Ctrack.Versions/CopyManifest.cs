@@ -21,7 +21,7 @@ public sealed record CopyManifest(int Format, string Kind, string ServerBuild, s
 
     /// <summary>Throws a <see cref="JsonException"/> for anything else.</summary>
     public static CopyManifest Parse(string text) =>
-        JsonSerializer.Deserialize<CopyManifest>(text, Json) is { Format: > 0 } m ? m : throw new JsonException("Not a cTrack manifest");
+        JsonSerializer.Deserialize<CopyManifest>(text, Json) is { Format: > 0 } m ? m : throw new JsonException("Not a Talerino manifest");
 
     /// <summary>Why this server can't take the copy, or null when it can.</summary>
     /// <param name="newestKnown">The newest migration this server has.</param>

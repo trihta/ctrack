@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Ctrack.Admin;
 
-/// <summary>One of cTrack's own containers, as the gate describes it.</summary>
+/// <summary>One of Talerino's own containers, as the gate describes it.</summary>
 public sealed record ServiceRow(string Service, string State, string? Health, DateTimeOffset? Since, int ExitCode, int Restarts, string Image, bool CanRestart);
 public sealed record LogRow(DateTimeOffset At, string Service, string Level, string Text);
 public sealed record LogRows(List<LogRow> Entries, bool Cut);

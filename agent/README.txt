@@ -1,8 +1,8 @@
-cTrack receipt agent
+Talerino receipt agent
 ====================
 
-Reads your receipt photos and PDFs for cTrack on this computer, with a local model. They never go to a
-cloud service; the agent only talks to your own cTrack server.
+Reads your receipt photos and PDFs for Talerino on this computer, with a local model. They never go to a
+cloud service; the agent only talks to your own Talerino server.
 
 What is in this folder
   ctrack-agent-gui(.exe)  the desktop app: start this one
@@ -18,11 +18,11 @@ Put this folder where it can stay (not in Downloads), for example %LOCALAPPDATA%
 or ~/ctrack-agent on Linux.
 
 With the desktop app
-  1. In cTrack, open Settings > Agent - OCR and get a pairing code. It looks like ABCD-2345.
-  2. Start ctrack-agent-gui. Type the address of your cTrack server and the code, and click Pair.
+  1. In Talerino, open Settings > Agent - OCR and get a pairing code. It looks like ABCD-2345.
+  2. Start ctrack-agent-gui. Type the address of your Talerino server and the code, and click Pair.
      Windows may warn because the program is not signed: More info > Run anyway.
      Your receipts are now sent to this agent. You can switch back, or share the agent with a
-     community, in cTrack's settings.
+     community, in Talerino's settings.
   3. Click Start. Closing the window leaves the agent in the tray; Quit there stops it.
      Or click Install service: it then runs whenever the computer is on, without anyone signed in.
 

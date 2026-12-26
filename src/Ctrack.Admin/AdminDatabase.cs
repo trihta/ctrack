@@ -39,7 +39,7 @@ public sealed partial class AdminData
             [("Requested (UTC)", Time("requested_at")), ("Ready (UTC)", Time("created_at")), ("Finished (UTC)", Time("finished_at")), ("Bytes", Text("bytes")), ("With documents", YesNo("with_files")), ("Missing documents", Text("missing_files")), ("Error", "error")]),
         new("settings", "System defaults", "Default settings for new users.", "app.system_settings", "only_row",
             [("Currency", Text("default_currency")), ("Visibility", "default_visibility"), ("Ledger shows all accounts", YesNo("ledger_shows_all")), ("Format", "locale"), ("Changed (UTC)", Time("updated_at"))]),
-        new("currencies", "Currencies", "Currencies supported by cTrack.", "app.currencies", "code",
+        new("currencies", "Currencies", "Currencies supported by Talerino.", "app.currencies", "code",
             [("Code", Text("code")), ("Name", "name"), ("Type", "type"), ("Decimals", Text("decimals")), ("In use", YesNo("active"))]),
         new("rates", "Exchange rates", "Reference rates for one euro: from the European Central Bank, and from Frankfurter for currencies that it does not publish.", "app.exchange_rates", "on_date desc, currency",
             [("Day", Text("on_date")), ("Currency", Text("currency")), ("Per euro", Text("per_euro")), ("Source", "source")]),

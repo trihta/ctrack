@@ -13,17 +13,17 @@ public sealed record OwnStorage(Words Why);
 /// <summary>A page of the plugin, at one of the places there are.</summary>
 /// <param name="Place">The part of the menu it stands under, from <see cref="Plugin.Places"/>. "settings": opened from the page Plugins, so that the menu stays short.</param>
 /// <param name="Kinds">The records it gets with every question, and may write.</param>
-/// <param name="Shared">A community can have it too: cTrack shows the choice, and keeps the data apart.</param>
+/// <param name="Shared">A community can have it too: Talerino shows the choice, and keeps the data apart.</param>
 public sealed record PluginPage(string Id, Words Title, string Place, string[] Kinds, bool Shared = false);
 
 /// <summary>
 /// plugin.json: what a plugin is and the limit of what it may do. docs/plugins.md
 /// </summary>
-/// <param name="Contract">The version of the interface between cTrack and the plugin.</param>
+/// <param name="Contract">The version of the interface between Talerino and the plugin.</param>
 /// <param name="RunsOn">"server", "computer" (a person's own), or both: then each person chooses.</param>
 /// <param name="May">What it may read of a person and add for them, from <see cref="Plugin.Rights"/>.</param>
 /// <param name="Hosts">Whom it talks to outside. Empty: nobody, and it gets no way out.</param>
-/// <param name="Storage">Null, as it should be: cTrack keeps its data. Else a reason for storage of its own.</param>
+/// <param name="Storage">Null, as it should be: Talerino keeps its data. Else a reason for storage of its own.</param>
 /// <param name="ToTry">Shown as something to try out, not for daily use.</param>
 public sealed record Plugin(int Contract, string Id, Words Name, Words About, string[] RunsOn, string[] May, string[] Hosts, PluginPage[] Pages, OwnStorage? Storage = null, bool ToTry = false)
 {

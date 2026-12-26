@@ -1,4 +1,4 @@
-"""A stand-in for the cTrack server: hands out one pairing, settings, and a small copy. For service-test.sh only."""
+"""A stand-in for the Talerino server: hands out one pairing, settings, and a small copy. For service-test.sh only."""
 import hashlib, io, json, sys, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

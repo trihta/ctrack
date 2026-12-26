@@ -29,7 +29,7 @@ interface Done { say: string | null; go: string | null }
 const colour: Record<Tone, string> = { muted: "muted", good: "pos", warn: "warn", bad: "neg" };
 const chips: Record<Tone, string> = { muted: "", good: "green", warn: "amber", bad: "red" };
 
-/** A page of a plugin, drawn with cTrack's own parts: the plugin only describes it. docs/plugins.md */
+/** A page of a plugin, drawn with Talerino's own parts: the plugin only describes it. docs/plugins.md */
 export function PluginPage() {
   const { plugin = "", page = "" } = useParams();
   const plugins = usePlugins();
@@ -41,7 +41,7 @@ export function PluginPage() {
   return <Drawn key={`${plugin}/${page}`} about={about} page={page} name={say(at.title)} shared={at.shared} />;
 }
 
-/** Its program on one's own computer asks cTrack, because nothing listens at home; so it is paired with a code. */
+/** Its program on one's own computer asks Talerino, because nothing listens at home; so it is paired with a code. */
 function Pair({ plugin: p }: { plugin: Plugin }) {
   const pair = useAction(() => api.post<{ code: string; expiresAt: string }>(`/api/plugins/${p.id}/computer`), []);
   const program = `ctrack-${p.id}`;

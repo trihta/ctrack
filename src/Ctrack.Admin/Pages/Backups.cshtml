@@ -25,7 +25,7 @@
     <form method="post" asp-page-handler="Save" asp-route-id="@a.Id" class="settings" aria-label="Settings of @a.Name">
         <label for="name-@a.Id"><b>Name</b></label>
         <input id="name-@a.Id" name="Name" value="@a.Name" maxlength="100" required />
-        <label for="folder-@a.Id"><b>Folder on the computer</b><span>Backups are stored in a subfolder named "cTrack backups".</span></label>
+        <label for="folder-@a.Id"><b>Folder on the computer</b><span>Backups are stored in a subfolder named "Talerino backups".</span></label>
         <input id="folder-@a.Id" name="Folder" value="@a.Folder" maxlength="400" placeholder="/srv/backups or D:\Backups" />
         <label for="every-@a.Id"><b>Frequency</b></label>
         <select id="every-@a.Id" name="Every">

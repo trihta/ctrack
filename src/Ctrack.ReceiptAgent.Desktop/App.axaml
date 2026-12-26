@@ -1,7 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Ctrack.ReceiptAgent.Desktop.App"
-             Name="cTrack receipt agent"
+             Name="Talerino receipt agent"
              RequestedThemeVariant="Light">
   <!-- The colours and fonts of the web app (web/src/styles.css). -->
   <Application.Resources>

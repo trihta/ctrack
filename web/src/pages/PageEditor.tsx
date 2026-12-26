@@ -14,7 +14,7 @@ const Markdown = lazy(() => import("../Markdown"));
 // Text that was typed but not saved when the person went to another page. Only in memory: nothing stays behind in the browser.
 const unsaved = new Map<string, { text: string; title: string; base: string | null }>();
 
-/** A page written in cTrack: a document whose content is text. Every save is a version, so nothing is lost. */
+/** A page written in Talerino: a document whose content is text. Every save is a version, so nothing is lost. */
 export function PageEditor() {
   const { id } = useParams();
   const detail = useQuery({ queryKey: ["documents", "one", id], queryFn: () => api.get<{ document: Doc }>(`/api/documents/${id}`), enabled: !!id });

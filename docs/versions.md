@@ -25,7 +25,7 @@ GitHub › Actions › Run workflow:
 | Agent - Backup | `backup-agent`, tick *Publish it* | download it from Releases |
 | Agent - Bank | `bank-agent`, tick *Publish it* | download it from Releases |
 
-*Only to try out* makes a pre-release: cTrack tells nobody to update to it. If it is good, untick "pre-release" on its page under Releases; it needs no new build.
+*Only to try out* makes a pre-release: Talerino tells nobody to update to it. If it is good, untick "pre-release" on its page under Releases; it needs no new build.
 
 People are told about a new agent only after the next server release, because the server never looks on the internet: which agents there are is written into it when it is built. So publish agents first, then the server.
 
@@ -51,7 +51,7 @@ What happens:
 |---|---|---|
 | older than the oldest that works | gets no work: the server answers 426 and says which build to get. Receipts wait, no backup is made. A receipt it had already read is still taken. | "Update needed" in red, with the link. For a backup also that the newest copy is too old |
 | older than recommended | works | "Update available", why, and the link. Only when there is a published one to get |
-| newer than the server | works, unless it needs a newer server. Then it says so in its log and window, and tries again by itself | nothing in cTrack |
+| newer than the server | works, unless it needs a newer server. Then it says so in its log and window, and tries again by itself | nothing in Talerino |
 | from an unknown text | works | the text |
 
 Where to look: user app › Settings, on each agent's card, and at the bottom the server's build. Admin console › Versions: the server, the database, how many computers run which build (sums only, security-privacy.md) and the table. On a computer: `ctrack-agent --version`, `ctrack-backup --version`, or the bottom of the agent's window. `/health` doesn't say the build, because it is open to everyone; paired programs get it in the header `X-Ctrack-Build`.

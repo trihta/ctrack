@@ -121,8 +121,8 @@ public sealed class DesktopAppTests : IDisposable
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, "", "The pairing code is invalid or has expired.")]
     [InlineData(HttpStatusCode.InternalServerError, "", "The server answered with an error (500). Try again later.")]
-    [InlineData(HttpStatusCode.NotFound, "", "No cTrack server answers at this address. Check it.")]
-    [InlineData(HttpStatusCode.OK, "<!doctype html>", "No cTrack server answers at this address. Check it.")]
+    [InlineData(HttpStatusCode.NotFound, "", "No Talerino server answers at this address. Check it.")]
+    [InlineData(HttpStatusCode.OK, "<!doctype html>", "No Talerino server answers at this address. Check it.")]
     [InlineData(null, "", "The server could not be reached. Check the address and your connection.")]
     public async Task Pairing_errors_are_in_plain_words(HttpStatusCode? answer, string body, string shown)
     {
@@ -597,7 +597,7 @@ public sealed class DesktopAppTests : IDisposable
     {
         File.WriteAllText(ConfigPath, "{}");
         var (window, shell) = Open();
-        Assert.Equal("cTrack receipt agent", window.Title);
+        Assert.Equal("Talerino receipt agent", window.Title);
         await shell.RefreshAsync();
         Assert.True(Shows<PairingView>(window));
         Assert.False(Shows<MainView>(window));

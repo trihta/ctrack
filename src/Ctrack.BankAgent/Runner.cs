@@ -11,11 +11,11 @@ namespace Ctrack.BankAgent;
 
 /// <summary>The server doesn't know this computer (any more). It stops asking, and keeps the key: a server that was restored from an old backup, or taken
 /// over, must not be able to delete it. Only `ctrack-bank forget` does.</summary>
-public sealed class DisconnectedException() : Exception("This computer is no longer connected to cTrack.");
+public sealed class DisconnectedException() : Exception("This computer is no longer connected to Talerino.");
 
 public sealed record Question(Guid Id, Ask Ask);
 
-/// <summary>Talks to /agent/plugin on the cTrack server. Only outgoing HTTPS; nothing listens on this computer.</summary>
+/// <summary>Talks to /agent/plugin on the Talerino server. Only outgoing HTTPS; nothing listens on this computer.</summary>
 public sealed class BankClient : IDisposable
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -68,7 +68,7 @@ public sealed class BankClient : IDisposable
     }
 }
 
-/// <summary>Fetches cTrack's questions and answers them with the key that is here. Never logs what a bank said.</summary>
+/// <summary>Fetches Talerino's questions and answers them with the key that is here. Never logs what a bank said.</summary>
 public sealed class Runner(BankClient client, BankPlugin plugin, TextWriter log)
 {
     public TimeSpan Pause { get; init; } = TimeSpan.FromSeconds(5);
@@ -89,19 +89,19 @@ public sealed class Runner(BankClient client, BankPlugin plugin, TextWriter log)
             try
             {
                 var question = await client.NextAsync(ct);
-                if (said is not null) log.WriteLine("cTrack can be reached again.");
+                if (said is not null) log.WriteLine("Talerino can be reached again.");
                 (said, failures) = (null, 0);
                 if (question is not null) await AnswerAsync(question, ct);
                 continue;
             }
             catch (DisconnectedException)
             {
-                log.WriteLine("This computer is no longer connected to cTrack. The key was kept. To connect again: ctrack-bank pair, with a new code. To delete the key: ctrack-bank forget.");
+                log.WriteLine("This computer is no longer connected to Talerino. The key was kept. To connect again: ctrack-bank pair, with a new code. To delete the key: ctrack-bank forget.");
                 throw;
             }
             catch (Exception e) when (e is HttpRequestException or IOException or JsonException or WrongBuildException || e is OperationCanceledException && !ct.IsCancellationRequested)
             {
-                var now = e is WrongBuildException ? e.Message : $"cTrack cannot be reached now ({((e as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : e.GetType().Name)}). Trying again.";
+                var now = e is WrongBuildException ? e.Message : $"Talerino cannot be reached now ({((e as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : e.GetType().Name)}). Trying again.";
                 if (now != said) log.WriteLine(now);
                 said = now;
             }

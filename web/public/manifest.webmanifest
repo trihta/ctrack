@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "cTrack",
-  "short_name": "cTrack",
+  "name": "Talerino",
+  "short_name": "Talerino",
   "description": "Your money, your household, your server.",
   "start_url": "/",
   "scope": "/",

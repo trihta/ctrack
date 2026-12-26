@@ -29,6 +29,19 @@ public sealed class BackupAgentTests : IDisposable
         Assert.Equal(At(planned), Schedule.LatestPlanned(Settings(every: every), At(now)));
 
     [Fact]
+    public void A_folder_from_before_the_new_name_goes_on_being_used()
+    {
+        var chosen = Directory.CreateTempSubdirectory("ctrack-folder-").FullName;
+        try
+        {
+            Assert.Equal(Path.Combine(chosen, "Talerino backups"), CopyStore.FolderIn(chosen));
+            Directory.CreateDirectory(Path.Combine(chosen, "cTrack backups"));
+            Assert.Equal(Path.Combine(chosen, "cTrack backups"), CopyStore.FolderIn(chosen));
+        }
+        finally { Directory.Delete(chosen, recursive: true); }
+    }
+
+    [Fact]
     public void A_copy_is_due_when_one_was_missed_or_asked_for()
     {
         var now = At("2026-12-22 21:00");
@@ -253,19 +266,19 @@ public sealed class BackupAgentTests : IDisposable
     [Fact]
     public void Service_may_write_to_the_backup_folder_and_not_to_its_settings()
     {
-        var windows = new WindowsServiceManager(systemDirectory: @"C:\Windows\System32", spec: ServiceSpec.Backup, alsoWritable: @"D:\Safe č\cTrack backups");
+        var windows = new WindowsServiceManager(systemDirectory: @"C:\Windows\System32", spec: ServiceSpec.Backup, alsoWritable: @"D:\Safe č\Talerino backups");
         var lines = windows.InstallCommands(@"C:\p\ctrack-backup.exe", @"C:\p").Select(c => string.Join(' ', c.Arguments)).ToList();
-        Assert.Contains(@"D:\Safe č\cTrack backups /grant NT SERVICE\ctrack-backup:(OI)(CI)M", lines);
+        Assert.Contains(@"D:\Safe č\Talerino backups /grant NT SERVICE\ctrack-backup:(OI)(CI)M", lines);
         Assert.DoesNotContain(lines, l => l.Contains("backup.json") || l.Contains("agent"));
         Assert.All(windows.AllowCommands("", ""), c => Assert.StartsWith(@"D:\Safe č\", c.Arguments[0]));
 
-        var linux = new SystemdServiceManager("ana", spec: ServiceSpec.Backup, alsoWritable: "/mnt/usb/cTrack backups");
+        var linux = new SystemdServiceManager("ana", spec: ServiceSpec.Backup, alsoWritable: "/mnt/usb/Talerino backups");
         var commands = linux.InstallCommands("/home/ana/b/ctrack-backup", "/home/ana/b");
         Assert.Equal(["-u", "ana", "--"], commands[0].Arguments.Take(3)); // not as root, which would follow a link
-        Assert.Equal(["-p", "-m", "700", "--", "/mnt/usb/cTrack backups"], commands[0].Arguments.Skip(4));
+        Assert.Equal(["-p", "-m", "700", "--", "/mnt/usb/Talerino backups"], commands[0].Arguments.Skip(4));
         var unit = commands.Single(c => c.FileContents is not null);
         Assert.Equal("/etc/systemd/system/ctrack-backup.service", unit.WriteFile);
-        Assert.Contains("ReadWritePaths=\"-/mnt/usb/cTrack backups\"\n", unit.FileContents);
+        Assert.Contains("ReadWritePaths=\"-/mnt/usb/Talerino backups\"\n", unit.FileContents);
         Assert.Contains("\"-/home/ana/b/backup.json\"", unit.FileContents);
         Assert.Contains("User=ana\n", unit.FileContents);
     }

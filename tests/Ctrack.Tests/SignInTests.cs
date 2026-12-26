@@ -249,6 +249,7 @@ public class SignInTests
     [InlineData("qwertyuiop123", false)]
     [InlineData("QwertyUiop123", false)]
     [InlineData("i like ctrack a lot", false)]
+    [InlineData("i like Talerino a lot", false)]
     [InlineData("my name is novak ok", false)]
     [InlineData("marmelada 9 luna", true)]
     [InlineData("čebela gre v čopič", true)]

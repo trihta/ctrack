@@ -152,7 +152,7 @@ public sealed partial class DockerApi : IDisposable
 
     /// <summary>
     /// Starts or stops a plugin's container, which the stack file has made. The gate can't make one: that would be the right to everything on
-    /// the server. Only services called plugin-… count, so nothing else of cTrack can be stopped this way.
+    /// the server. Only services called plugin-… count, so nothing else of Talerino can be stopped this way.
     /// </summary>
     public async Task<RestartResult> SwitchPluginAsync(string id, bool on)
     {

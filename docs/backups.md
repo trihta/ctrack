@@ -12,15 +12,15 @@ Last updated: 2026-12-23
 
 ## The program (`ctrack-backup`)
 
-`src/Ctrack.BackupAgent`, one file for Windows and Linux, with `src/Ctrack.AgentBase` in common with the receipt agent (service, one running copy per folder, log). Setup for people: `backup-agent/README.txt`. It has no window: folder and schedule are set in cTrack.
+`src/Ctrack.BackupAgent`, one file for Windows and Linux, with `src/Ctrack.AgentBase` in common with the receipt agent (service, one running copy per folder, log). Setup for people: `backup-agent/README.txt`. It has no window: folder and schedule are set in Talerino.
 
 - It asks for the settings every minute. A copy is due when none was made since the latest planned time, so one that was missed while the computer was off is made up for, or when someone pressed "Back up now". After a failure it tries again in 15 minutes, then less and less often, at least every 6 hours.
 - A copy is written under another name, its size and SHA-256 are checked, and only then it gets its own: `ctrack-data-<mark>-<time>.zip` or `ctrack-server-…tar`. The mark is this program's, so several can share a folder.
-- **Not trusting the server blindly:** it writes only into "cTrack backups" inside the chosen folder, never makes the chosen folder itself (a missing one is usually a drive that isn't connected), refuses a link in its place, deletes only files with its own mark, and decides itself what is always kept: the newest three, one for each of the past seven days and for each of the past three months. So a flood of worthless copies can't push out the good ones. A copy must also look like one: a ZIP with the data, or a tar with encrypted parts.
+- **Not trusting the server blindly:** it writes only into "Talerino backups" (or "cTrack backups", if that is there from before the app was renamed) inside the chosen folder, never makes the chosen folder itself (a missing one is usually a drive that isn't connected), refuses a link in its place, deletes only files with its own mark, and decides itself what is always kept: the newest three, one for each of the past seven days and for each of the past three months. So a flood of worthless copies can't push out the good ones. A copy must also look like one: a ZIP with the data, or a tar with encrypted parts.
 - **Folders on other computers** (`\\nas\backup`) are opened only after `ctrack-backup allow-share` on this computer, because opening one signs the computer in there.
 - Pairing again starts a new mark: copies of the earlier pairing stay until someone deletes them.
 - When the server refuses the token it asks again every hour, so a disabled account that is enabled again gets its backups back.
-- **As a service** it may write only to the folder it was installed with, held by the operating system. After choosing another one in cTrack, `service allow <folder>` is needed once on the computer. On Windows the service's account can't reach network shares.
+- **As a service** it may write only to the folder it was installed with, held by the operating system. After choosing another one in Talerino, `service allow <folder>` is needed once on the computer. On Windows the service's account can't reach network shares.
 - The log and `state.json` never hold anything from a copy.
 
 Tested by `BackupAgentTests` (also on Windows) and by `tests/backup-service/service-test.sh`, which installs the published program as a real service on Windows and Linux.
@@ -49,7 +49,7 @@ A document the server can't read is listed in `documents/MISSING.txt`, told on t
 
 `manifest.json` says which server made the copy and which one it needs (versions.md).
 
-Loading a copy back into cTrack is not possible yet.
+Loading a copy back into Talerino is not possible yet.
 
 ## The server's backup
 

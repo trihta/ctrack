@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
-/** The logo: a letter c drawn as a track, with the current position on it. Same drawing as public/favicon.svg. */
+/** The logo: a coin that is a C, with a T lying in it. Same drawing as public/favicon.svg; the pictures are made from it by scripts/logo.py. */
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 32 32">
       <rect width="32" height="32" rx="7" fill="#007a47" />
-      <path d="M22.6 11.2a9 9 0 1 0 0 9.6" stroke="#fff" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+      <path d="M22.6 11.2a9 9 0 1 0 0 9.6M6 16h7.8" stroke="#fff" strokeWidth="3.6" fill="none" strokeLinecap="round" />
       <circle cx="23.4" cy="16" r="2.2" fill="#fff" />
     </svg>
   );

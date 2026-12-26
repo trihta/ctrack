@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Ctrack.Core;
 
-/// <summary>One-time codes that connect a program to cTrack, like ABCD-2345. Only their hash is stored.</summary>
+/// <summary>One-time codes that connect a program to Talerino, like ABCD-2345. Only their hash is stored.</summary>
 public static class PairingCode
 {
     private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I

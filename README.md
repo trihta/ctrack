@@ -2,7 +2,7 @@
 
 <img src="web/public/favicon.svg" width="72" alt="">
 
-# cTrack
+# Talerino
 
 **The household's money, things and plans in one place, on your own server.**
 
@@ -16,7 +16,7 @@
 
 </div>
 
-cTrack is a self-hosted budget tracker for one person or a whole household. It keeps the ledger, reads your receipts, knows what is in the fridge and what the car really costs, and lets you share all of it, or only parts, with the people you live with.
+Talerino is a self-hosted budget tracker for one person or a whole household. It keeps the ledger, reads your receipts, knows what is in the fridge and what the car really costs, and lets you share all of it, or only parts, with the people you live with.
 
 No bank login, no advertising, no cloud service that reads your receipts. All pictures here show made-up data.
 
@@ -33,7 +33,7 @@ No bank login, no advertising, no cloud service that reads your receipts. All pi
 
 ### Receipts, read at home
 
-The receipt agent runs on your own computer with a local vision model ([Qwen3-VL](https://github.com/QwenLM/Qwen3-VL) on [llama.cpp](https://github.com/ggml-org/llama.cpp)). The photo goes from your cTrack server to your PC and nowhere else.
+The receipt agent runs on your own computer with a local vision model ([Qwen3-VL](https://github.com/QwenLM/Qwen3-VL) on [llama.cpp](https://github.com/ggml-org/llama.cpp)). The photo goes from your Talerino server to your PC and nowhere else.
 
 <p align="center"><img src="docs/images/receipts.png" width="760" alt="A receipt and what was read from it: merchant, date, total and four items"></p>
 

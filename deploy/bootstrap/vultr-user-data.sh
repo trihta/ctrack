@@ -18,7 +18,7 @@ CTRACK_VPN="tailscale"                      # tailscale, wireguard (to a router 
 set -euo pipefail
 exec > >(tee -a /var/log/ctrack-bootstrap.log) 2>&1
 if [ "$(. /etc/os-release && echo "$ID $VERSION_ID")" != "ubuntu 26.04" ]; then
-  echo "cTrack supports Ubuntu 26.04 LTS only; nothing was changed."; exit 1
+  echo "Talerino supports Ubuntu 26.04 LTS only; nothing was changed."; exit 1
 fi
 if [[ "$CTRACK_DOMAIN" == *example.com ]]; then
   echo "WARNING: CTRACK_DOMAIN is still the example; set it in /opt/ctrack/.env before the first deploy."

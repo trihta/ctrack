@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       to_try:
-        description: Only to try out (a pre-release). cTrack tells nobody to update to it.
+        description: Only to try out (a pre-release). Talerino tells nobody to update to it.
         type: boolean
         default: false
   pull_request:
@@ -88,7 +88,7 @@ jobs:
         if: matrix.rid == 'linux-x64'
         run: |
           SAYS=$(bundle/ctrack-agent --version); echo "$SAYS"
-          [ "$SAYS" = "cTrack Agent - OCR, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
+          [ "$SAYS" = "Talerino Agent - OCR, $([ "$BUILD" = dev ] && echo "development build" || echo "build $BUILD")" ]
 
       - name: Smoke test (the real model reads the sample receipt)
         if: matrix.rid == 'linux-x64'
@@ -120,7 +120,7 @@ jobs:
           Xvfb :7 -screen 0 1100x900x24 & SCREEN=$!
           sleep 2
           "$APP/ctrack-agent-gui" & P=$!
-          for i in $(seq 60); do W=$(xdotool search --name "cTrack receipt agent" | tail -1) && break; sleep 1; done
+          for i in $(seq 60); do W=$(xdotool search --name "Talerino receipt agent" | tail -1) && break; sleep 1; done
           [ -n "$W" ] || { echo "No window"; exit 1; }
           # Start. It does nothing until the app has looked at the service, and once the agent runs.
           for i in $(seq 30); do xdotool mousemove --window "$W" 630 102 click 1; sleep 2; [ ! -e "$APP/status.json" ] || break; done
@@ -228,6 +228,6 @@ jobs:
           LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
           # To try out: GitHub marks it and keeps the last full one as the latest.
           PRE=(); [ "$TO_TRY" != true ] || PRE=(--prerelease)
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --verify-tag --title "cTrack Agent - OCR, build $BUILD" \
-            --notes "Local receipt reader for cTrack, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --verify-tag --title "Talerino Agent - OCR, build $BUILD" \
+            --notes "Local receipt reader for Talerino, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
           gh release upload "$TAG" bundles/* --clobber

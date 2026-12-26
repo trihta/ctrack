@@ -144,7 +144,7 @@ public sealed class PluginRules
 
     /// <summary>The real API and the real program of the example, one asking the other.</summary>
     [Fact]
-    public async Task A_page_from_end_to_end_with_data_that_cTrack_keeps()
+    public async Task A_page_from_end_to_end_with_data_that_Talerino_keeps()
     {
         if (TestDatabase.SuperConnectionString is null) return;
         await using var program = new WebApplicationFactory<ExamplePlugin>();

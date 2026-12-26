@@ -43,7 +43,7 @@ The panel shows the beginning, Open shows it all over the page. PDFs are drawn b
 
 ## Pages
 
-Written in cTrack in Markdown and stored as a document `Title.md`, with sharing, links, bin and versions like any other. Every save is a version. A save names the version it was based on (`X-Base-Version`); if there is a newer one, it is refused and the person decides. HTML in a page is shown as text, and pictures from other servers become links, because loading them would tell that server who reads the page.
+Written in Talerino in Markdown and stored as a document `Title.md`, with sharing, links, bin and versions like any other. Every save is a version. A save names the version it was based on (`X-Base-Version`); if there is a newer one, it is refused and the person decides. HTML in a page is shown as text, and pictures from other servers become links, because loading them would tell that server who reads the page.
 
 ## Receipts
 

@@ -4,8 +4,8 @@ using Ctrack.BackupAgent;
 using Ctrack.ReceiptAgent;
 using Ctrack.Versions;
 
-// cTrack backup: saves copies of your cTrack data in a folder of this computer. Folder, schedule and how many copies are kept
-// are set in cTrack.
+// Talerino backup: saves copies of your Talerino data in a folder of this computer. Folder, schedule and how many copies are kept
+// are set in Talerino.
 //   ctrack-backup pair <server-url> <code> [--name "Home PC"]   link this computer to your account
 //   ctrack-backup run                                           make the copies while this runs (default)
 //   ctrack-backup allow-share \\nas\backup                     Windows: confirm a folder on another computer
@@ -16,7 +16,7 @@ using Ctrack.Versions;
 //   ctrack-backup --version                                     the number of this build
 // "run --service" is how the installed service starts the program.
 
-if (args is ["--version" or "version"]) { Console.WriteLine($"cTrack Agent - Backup, {Build.Name(Build.Text)}"); return 0; }
+if (args is ["--version" or "version"]) { Console.WriteLine($"Talerino Agent - Backup, {Build.Name(Build.Text)}"); return 0; }
 
 var argList = args.ToList();
 string? name = null;
@@ -86,7 +86,7 @@ async Task<int> PairAsync()
     (config.ServerUrl, config.Token, config.Mark) = (ServerAddress.Clean(argList[1]), token, BackupConfig.NewMark());
     config.Save(directory);
     new BackupState().Save(directory);
-    Console.WriteLine("Paired. Now choose the folder and schedule in cTrack, Backups.");
+    Console.WriteLine("Paired. Now choose the folder and schedule in Talerino, Backups.");
     Console.WriteLine($"Then start it with `ctrack-backup run`, or keep it in the background: {ServiceManager.Hint("install", program: ServiceSpec.Backup.Name)}.");
     return 0;
 }
@@ -157,7 +157,7 @@ async Task<int> ServiceAsync(string action, string? folder)
             using var client = BackupClient.For(config.ServerUrl, config.Token);
             folder = (await client.HeartbeatAsync(new { state = "installing" }, cts.Token)).Folder;
         }
-        if (folder is null) { Console.Error.WriteLine("Select the folder in cTrack first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
+        if (folder is null) { Console.Error.WriteLine("Select the folder in Talerino first (Backups), or name it: ctrack-backup service install <folder>"); return 2; }
         // Before anything looks at it: the name may be the server's, and opening a share signs this computer in there.
         if (config.FolderProblem(argList.ElementAtOrDefault(2) is null ? folder : Path.GetFullPath(folder)) is { } wrong) { Console.Error.WriteLine(wrong); return 1; }
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -181,7 +181,7 @@ async Task<int> ServiceAsync(string action, string? folder)
     if (error is not null) { Console.Error.WriteLine(error); return 1; }
     Console.WriteLine(action switch
     {
-        "install" => $"Service installed and started. It may write to {CopyStore.FolderIn(folder!)} only; after choosing another folder in cTrack, run `service allow <folder>`.",
+        "install" => $"Service installed and started. It may write to {CopyStore.FolderIn(folder!)} only; after choosing another folder in Talerino, run `service allow <folder>`.",
         "allow" => $"The service may write to {CopyStore.FolderIn(folder!)}.",
         "uninstall" => "Service removed. The copies stay.",
         "start" => "Service started.",
@@ -196,10 +196,10 @@ async Task<int> RunAsync(CancellationToken ct)
     using var log = new AgentLog(Console.Out, Path.Combine(directory, "logs"));
     try
     {
-        if (!config.Paired) { log.WriteLine("This computer is not paired yet. Get a code in cTrack, Backups, then: ctrack-backup pair https://your-ctrack-server <code>"); return 2; }
+        if (!config.Paired) { log.WriteLine("This computer is not paired yet. Get a code in Talerino, Backups, then: ctrack-backup pair https://your-ctrack-server <code>"); return 2; }
         using var instance = InstanceLock.TryAcquire(directory, "backup.lock");
         if (instance is null) { log.WriteLine("The backup program is already running in this folder."); return 4; }
-        log.WriteLine($"cTrack Agent - Backup, {Build.Name(Build.Text)}, for {config.ServerUrl}");
+        log.WriteLine($"Talerino Agent - Backup, {Build.Name(Build.Text)}, for {config.ServerUrl}");
         using var client = BackupClient.For(config.ServerUrl, config.Token);
         await new BackupRunner(client, config, directory, log).RunAsync(ct);
         return 0;

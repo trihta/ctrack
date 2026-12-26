@@ -1,5 +1,5 @@
 # Design
-Summary: How cTrack looks and what every page is made of: layout, colours, sizes, components and how they behave, on a computer and on a phone. New screens are put together from these parts; nothing is designed again.
+Summary: How Talerino looks and what every page is made of: layout, colours, sizes, components and how they behave, on a computer and on a phone. New screens are put together from these parts; nothing is designed again.
 Code: web/src/styles.css, web/src/ui.tsx, panel.tsx, paging.tsx, Choose.tsx, Picker.tsx, FreeInput.tsx, icons.tsx, web/scripts/design.mjs
 Related: frontend.md (code, wording), admin.md
 Last updated: 2026-12-26
@@ -39,6 +39,11 @@ Everything below the head is inside `Split`.
 
 ![Cards with documents and settings divided by lines](images/design-cards.png)
 
+## Name and logo
+
+- The app is called **Talerino**, everywhere a person sees it. `ctrack` is its technical name: the repository, commands (`ctrack-backup`), containers, database, files and settings.
+- The logo is a coin in the shape of a C with a T lying in it: white on green, corners of 7/32. The drawing is `web/public/favicon.svg`; `web/scripts/logo.py` makes the other pictures. It is not turned, coloured otherwise or given effects. Exception: the receipt agent's icon beside the clock has the colour of its state.
+
 ## Colours
 
 All have a name at the top of `styles.css`. The code uses the names only.
@@ -61,7 +66,7 @@ All have a name at the top of `styles.css`. The code uses the names only.
 
 ## Text
 
-- Inter for everything, Space Grotesk for the logo only. Figures in columns have equal widths (`.num`) and stand on the right.
+- Inter for everything, Space Grotesk for the name beside the logo only. Figures in columns have equal widths (`.num`) and stand on the right.
 - Sizes: 24 page title, 20 main figures, 16 section titles (semibold), 15 text and fields, 14 small buttons, 13 labels and hints, 12 marks, 11 the bar on a phone. No others.
 - Names and figures are semibold; whole sentences never. No capitals for emphasis, no italics except for what is hidden ("Private entry").
 

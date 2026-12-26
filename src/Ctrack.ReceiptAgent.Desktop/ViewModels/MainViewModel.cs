@@ -79,7 +79,7 @@ public sealed class MainViewModel : Observable
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public string? FolderWarning { get; }
     /// <summary>Which build this is, small, at the bottom.</summary>
-    public string About { get; } = $"cTrack Agent - OCR, {Build.Name(Build.Text)}";
+    public string About { get; } = $"Talerino Agent - OCR, {Build.Name(Build.Text)}";
     /// <summary>The installed service runs from another folder: neither it nor its state is this folder's.</summary>
     public string? ServiceElsewhere { get => _serviceElsewhere; private set => Set(ref _serviceElsewhere, value); }
     public bool AskingToUnpair { get => _askingToUnpair; private set => Set(ref _askingToUnpair, value); }
@@ -142,14 +142,14 @@ public sealed class MainViewModel : Observable
     {
         Status = status;
         (Indicator, IndicatorText) = Judge(status);
-        StateText = !_live ? _host.IsRunning ? "Starting the agent" : "The agent is not running. New receipts wait in cTrack."
+        StateText = !_live ? _host.IsRunning ? "Starting the agent" : "The agent is not running. New receipts wait in Talerino."
             : status!.State switch
             {
-                AgentRunner.NoModel => "Receipts wait in cTrack until the local model runs again",
-                AgentRunner.WrongBuild => "Receipts wait in cTrack until this is solved. The agent keeps trying.",
+                AgentRunner.NoModel => "Receipts wait in Talerino until the local model runs again",
+                AgentRunner.WrongBuild => "Receipts wait in Talerino until this is solved. The agent keeps trying.",
                 "starting" => "Loading the local model, this takes about a minute",
                 "reading" => "Reading a receipt",
-                "paused" => "Paused in cTrack",
+                "paused" => "Paused in Talerino",
                 _ when status.Connection != "connected" => "The server cannot be reached. The agent keeps trying.",
                 _ => "Waiting for receipts",
             };

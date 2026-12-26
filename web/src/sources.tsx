@@ -70,7 +70,7 @@ function Difference({ account, source: s }: { account: Account; source: Source }
   );
 }
 
-/** The part of a plugin's page that cTrack draws itself: which real account belongs to which one here. */
+/** The part of a plugin's page that Talerino draws itself: which real account belongs to which one here. */
 export function Sources({ plugin, selected, onBind, onApprove, onReview }: { plugin: string; selected: string; onBind: (id: string) => void; onApprove?: () => void; onReview: () => void }) {
   const sources = useSources();
   const accounts = useAccounts();
@@ -132,7 +132,7 @@ export function BindSource({ id, onClose }: { id: string; onClose: () => void })
     <PanelForm title={t("Connect {0}", source.name)} label={t("Select account")} submit={t("Connect")} onClose={onClose} pending={bind.isPending} error={bind.error} onSubmit={() => bind.mutate(undefined, { onSuccess: onClose })}>
       <p className="muted">{nameOf(source)}</p>
       <div className="fields">
-        <Field label={t("Account in cTrack")} wide><Choose value={account} onChange={(e) => setAccount(e.target.value)} required>
+        <Field label={t("Account in {app}")} wide><Choose value={account} onChange={(e) => setAccount(e.target.value)} required>
           <option value="">{t("Select")}</option><option value="new">{t("Create a new account")}</option>{fits.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </Choose></Field>
         <Field label={t("Import payments from")} wide><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} required /></Field>

@@ -1,4 +1,4 @@
-// The service worker does one thing: it takes the files that another app shares with cTrack ("Share > cTrack")
+// The service worker does one thing: it takes the files that another app shares with Talerino ("Share > Talerino")
 // and keeps them on the device until the app picks them up (src/shared.ts, same names there).
 // It never stores pages or answers from the server: financial data must not stay behind in a browser cache.
 const SHELF = "ctrack-shared";

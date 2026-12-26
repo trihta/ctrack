@@ -38,13 +38,13 @@ public sealed class BackupRunner(BackupClient client, BackupConfig config, strin
                 if (!unreachable) log.WriteLine($"The server cannot be reached now ({((ex as HttpRequestException)?.StatusCode is { } s ? ((int)s).ToString() : ex.GetType().Name)}). Trying again every minute.");
                 unreachable = true;
             }
-            // This program or the server is too old for the other. No copy is made, so cTrack says after a while that the newest is too old.
+            // This program or the server is too old for the other. No copy is made, so Talerino says after a while that the newest is too old.
             catch (WrongBuildException ex)
             {
                 if (wrong != ex.Message) log.WriteLine($"{ex.Message} No copies are made until then.");
                 wrong = ex.Message;
             }
-            // Disconnected in cTrack, or the account is disabled, which can end again: a program that gave up would stay silent for good.
+            // Disconnected in Talerino, or the account is disabled, which can end again: a program that gave up would stay silent for good.
             catch (TokenRefusedException ex)
             {
                 if (!refused) log.WriteLine(ex.Message);

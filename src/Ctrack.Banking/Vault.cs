@@ -44,8 +44,8 @@ public sealed class BoxThereException() : Exception("There is such a box already
 
 /// <summary>
 /// The keys to people's banks, one sealed file per person. A file opens only with two things together: the server's bank key, a file that
-/// only this container gets, and the person's part, 32 random bytes that only cTrack's database has. So neither a copy of this disk, nor
-/// of the database, nor a backup opens anything, and once cTrack deletes the part the file is noise.
+/// only this container gets, and the person's part, 32 random bytes that only Talerino's database has. So neither a copy of this disk, nor
+/// of the database, nor a backup opens anything, and once Talerino deletes the part the file is noise.
 /// AES-256-GCM; the key is derived anew for every write (HKDF-SHA256 with a new salt). The file's name is authenticated with it, so one
 /// person's file can't be put in the place of another's. docs/bank-plugin.md
 /// </summary>
@@ -71,7 +71,7 @@ public sealed class Vault
         catch (FormatException) { throw new InvalidOperationException("The bank key is not 32 bytes in base64"); }
     }
 
-    /// <summary>A new box. The number comes from cTrack; one that is taken already is not written over.</summary>
+    /// <summary>A new box. The number comes from Talerino; one that is taken already is not written over.</summary>
     public async Task CreateAsync(Guid id, byte[] part, Contents contents)
     {
         var gate = GateOf(id);

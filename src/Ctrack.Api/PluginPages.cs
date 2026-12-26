@@ -10,7 +10,7 @@ namespace Ctrack.Api;
 /// <param name="Whose">Null: one's own. Otherwise the community whose data the page shows.</param>
 public sealed record PluginDoBody(Dictionary<string, string>? Values, Guid? Whose);
 
-/// <summary>Pages of plugins: cTrack asks for a description, checks it, and the app draws it. docs/plugins.md</summary>
+/// <summary>Pages of plugins: Talerino asks for a description, checks it, and the app draws it. docs/plugins.md</summary>
 public static class PluginPages
 {
     private const int MostRecords = 10_000;
