@@ -53,8 +53,8 @@ public static class ExportEndpoints
             """),
         ("projects", """
             select p.name as project, p.status, p.currency::text as currency, p.budget_minor * 0.01 as budget, p.reserve_percent as "reservePercent", p.ends_on as "endsOn",
-                   s.name as section, l.text as line, l.state, l.qty as quantity, l.unit, l.unit_price_minor * 0.01 as "unitPrice", t.chosen_minor * 0.01 as total, l.contact, l.link, l.note,
-                   (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || case when o.chosen then ' (chosen)' else '' end || coalesce(' - ' || o.note, ''), '; ' order by o.position)
+                   s.name as section, l.text as line, l.state, l.qty as quantity, l.unit, l.unit_price_minor * 0.01 as "unitPrice", coalesce(l.currency, p.currency)::text as "unitPriceCurrency", t.chosen_minor * 0.01 as total, l.contact, l.link, l.note,
+                   (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || ' ' || coalesce(o.currency, p.currency) || case when o.chosen then ' (chosen)' else '' end || coalesce(' - ' || o.note, ''), '; ' order by o.position)
                     from app.project_offers o where o.line_id = l.id) as offers
             from app.projects p left join app.project_sections s on s.project_id = p.id left join app.project_lines l on l.section_id = s.id
             left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position

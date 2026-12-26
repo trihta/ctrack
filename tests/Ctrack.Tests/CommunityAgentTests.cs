@@ -313,10 +313,10 @@ public class CommunityAgentTests
         Assert.Equal(HttpStatusCode.NotFound, (await Put(e, deposit, null)).StatusCode);
         Assert.DoesNotContain((await l.GetJsonAsync($"/api/projects/{id}/candidates")).EnumerateArray(), c => c.Id() == another);
 
-        // Not in another currency, not a transfer.
-        var dollars = (await a.PostJsonAsync("/api/accounts", new { name = "Dollars", currency = "USD" })).Id();
-        var inDollars = (await a.PostJsonAsync("/api/entries", new { accountId = dollars, kind = "expense", occurredOn = "2026-12-01", amountMinor = 100 })).Id();
-        Assert.Equal(HttpStatusCode.Forbidden, (await Put(a, inDollars, id)).StatusCode);
+        // Not a transfer: it isn't spent.
+        var savings = (await a.PostJsonAsync("/api/accounts", new { name = "Savings" })).Id();
+        var moved = (await a.PostJsonAsync("/api/entries", new { accountId = account, toAccountId = savings, kind = "transfer", occurredOn = "2026-12-01", amountMinor = 100 })).Id();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Put(a, moved, id)).StatusCode);
 
         // Planned from the line, with the project's home; Luka pays it, and it counts.
         Assert.Equal(HttpStatusCode.NotFound, (await e.PostAsJsonAsync($"/api/project-lines/{line}/plan", new { dueOn = "2027-01-15", amountMinor = 6000 })).StatusCode);

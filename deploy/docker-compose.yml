@@ -91,6 +91,7 @@ services:
       Receipts__Azure__Key: ${RECEIPTS_AZURE_KEY:-}
       Receipts__KeepAppliedPhotosDays: ${RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS:-30}
       Receipts__KeepUnappliedScansDays: ${RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS:-90}
+      Rates__Address: ${RATES_ADDRESS:-}
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge, plug-example, plug-bank]

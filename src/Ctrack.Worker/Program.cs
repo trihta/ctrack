@@ -44,5 +44,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceiptRetention>(
 
 builder.Services.AddSingleton<ExchangeRates>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ExchangeRates>());
+// The address of a copy of one's own, or "off"; empty means the usual one.
+builder.Services.AddHostedService(sp => new MoreRates(sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetRequiredService<HttpClient>(),
+    builder.Configuration["Rates:Address"] is { Length: > 0 } address ? address : MoreRates.Usual, sp.GetRequiredService<ILogger<MoreRates>>()));
 
 await builder.Build().RunAsync();

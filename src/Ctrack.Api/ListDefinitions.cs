@@ -143,14 +143,17 @@ public sealed record ListDefinition(string Key, string Name, Field[] Fields, str
             new("qty", "Quantity", FieldType.Number, Names: ["Qty", "Količina"]),
             new("unit", "Unit", Names: ["Enota", "EM"], Most: 20),
             new("price", "Price each", FieldType.Money, Names: ["Unit price", "Price", "Cena", "Cena na enoto"]),
+            Currency,
             new("contact", "Contact", Names: ["Supplier", "Dobavitelj", "Izvajalec"], Most: 1000),
             new("state", "State", FieldType.Choice, Names: ["Status", "Stanje"], Choices: [("idea", ["Idea", "Ideja"]), ("decided", ["Decided", "Odločeno"]), ("bought", ["Bought", "Kupljeno"])]),
             new("link", "Link", Names: ["URL", "Povezava"], Most: 2000),
             Note(),
         ], """
-            select s.name as section, l.text as what, l.qty, l.unit, coalesce((select o.unit_price_minor from app.project_offers o where o.line_id = l.id and o.chosen), l.unit_price_minor) as price, l.contact, l.state, l.link, l.note,
+            select s.name as section, l.text as what, l.qty, l.unit, coalesce((select o.unit_price_minor from app.project_offers o where o.line_id = l.id and o.chosen), l.unit_price_minor) as price,
+                   case when exists (select 1 from app.project_offers o where o.line_id = l.id) then (select coalesce(o.currency, p.currency) from app.project_offers o where o.line_id = l.id and o.chosen)
+                        else coalesce(l.currency, p.currency) end::text as currency, l.contact, l.state, l.link, l.note,
                    t.chosen_minor as total, t.spent_minor as paid, (select string_agg(o.name || case when o.chosen then ' (chosen)' else '' end, ', ' order by o.position) from app.project_offers o where o.line_id = l.id) as offers
-            from app.project_lines l join app.project_sections s on s.id = l.section_id join app.project_line_totals t on t.id = l.id
+            from app.project_lines l join app.projects p on p.id = l.project_id join app.project_sections s on s.id = l.section_id join app.project_line_totals t on t.id = l.id
             where l.project_id = @into and (@ids::uuid[] is null or l.id = any (@ids)) order by s.position, l.position, l.id
             """, [new("total", "Total", FieldType.Money), new("paid", "Paid so far", FieldType.Money), new("offers", "Offers")], Into: true),
 

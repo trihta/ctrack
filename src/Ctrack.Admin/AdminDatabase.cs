@@ -41,7 +41,7 @@ public sealed partial class AdminData
             [("Currency", Text("default_currency")), ("Visibility", "default_visibility"), ("Ledger shows all accounts", YesNo("ledger_shows_all")), ("Format", "locale"), ("Changed (UTC)", Time("updated_at"))]),
         new("currencies", "Currencies", "Currencies supported by cTrack.", "app.currencies", "code",
             [("Code", Text("code")), ("Name", "name"), ("Type", "type"), ("Decimals", Text("decimals")), ("In use", YesNo("active"))]),
-        new("rates", "Exchange rates", "Reference rates for one euro, published by the European Central Bank.", "app.exchange_rates", "on_date desc, currency",
+        new("rates", "Exchange rates", "Reference rates for one euro: from the European Central Bank, and from Frankfurter for currencies that it does not publish.", "app.exchange_rates", "on_date desc, currency",
             [("Day", Text("on_date")), ("Currency", Text("currency")), ("Per euro", Text("per_euro")), ("Source", "source")]),
     ];
 

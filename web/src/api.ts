@@ -168,9 +168,9 @@ export interface Project extends Home {
   status: "planning" | "active" | "done"; canEdit: boolean; canDelete: boolean;
   chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; /** Spent already, or decided on. */ committedMinor: number; /** Up to today; aheadMinor is dated ahead. */ spentMinor: number; aheadMinor: number; forecastMinor: number; lines: number; unpriced: number;
 }
-export interface Offer { id: string; name: string; unitPriceMinor: number; link: string | null; note: string | null; chosen: boolean }
+export interface Offer { id: string; name: string; unitPriceMinor: number; currency: string; /** One unit in the project's currency, not rounded; null: no exchange rate. */ inProjectMinor: number | null; link: string | null; note: string | null; chosen: boolean }
 export interface ProjectLine {
-  id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; contact: string | null; link: string | null; note: string | null;
+  id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; /** Of its own price. */ currency: string; /** It has a price that can't be converted. */ noRate: boolean; contact: string | null; link: string | null; note: string | null;
   state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; aheadMinor: number; offers: Offer[];
   planned: { id: string; nextDue: string; minor: number | null }[]; toBuy: { list: string; done: boolean }[];
 }
@@ -178,7 +178,7 @@ export interface ProjectDetail { project: Project; sections: { id: string; name:
   /** The purchase list a line of this project went to last. */ lastList: { id: string | null; name: string } | null }
 /** Money spent on a project; what came back is negative. Others' details may be hidden. */
 export interface ProjectSpending {
-  entryId: string; lineId: string | null; occurredOn: string; minor: number; recordedBy: string; mine: boolean;
+  entryId: string; lineId: string | null; occurredOn: string; /** In the project's currency; null: no exchange rate. */ minor: number | null; originalMinor: number; currency: string; recordedBy: string; mine: boolean;
   contact: string | null; category: string | null; account: string | null; detailsHidden: boolean;
 }
 export interface ShoppingList extends Home { id: string; name: string; canEdit: boolean; canDelete: boolean }

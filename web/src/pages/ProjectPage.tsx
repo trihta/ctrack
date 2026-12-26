@@ -11,7 +11,7 @@ import { useImportExport } from "../ImportExport";
 import { PageHead, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useRemoval } from "../ui";
 import { BuyForm, LineForm, seenHint, useAssign } from "./ProjectForms";
-import { SectionCard, type Section } from "./ProjectLines";
+import { SectionCard, type Section, unitPrice } from "./ProjectLines";
 import { ProjectForm, statusChips, statusNames } from "./Projects";
 import { t, tx } from "../t";
 
@@ -58,7 +58,7 @@ export function ProjectPage() {
       <Split {...io.split({ id: open ? `${open.form} ${chosen?.id ?? ""}` : "", onClose: close, panel: panel() })}>
         {(p.startsOn || p.endsOn || p.note) && <p className="muted">{[p.startsOn && t("From {0}", date(p.startsOn)), p.endsOn && t("by {0}", date(p.endsOn))].filter(Boolean).join(", ")}{(p.startsOn || p.endsOn) && p.note ? ". " : ""}{p.note}</p>}
         <ErrorText error={status.error ?? remove.error ?? order.error} />
-        <Figures project={p} onBudget={canEdit ? () => setOpen({ form: "project" }) : undefined} />
+        <Figures project={p} mixed={lines.some((l) => unitPrice(l).minor !== null && unitPrice(l).currency !== p.currency) || spending.some((s) => s.currency !== p.currency)} onBudget={canEdit ? () => setOpen({ form: "project" }) : undefined} />
         <div className="sections">
           {sections.map((s, i) => (
             <SectionCard key={s.id} project={p} section={s} lines={lines.filter((l) => l.sectionId === s.id)} spending={spending} lastList={lastList} canEdit={canEdit} open={chosen?.id ?? null}
@@ -75,7 +75,7 @@ export function ProjectPage() {
 }
 
 /** Few figures at first sight, how the budget stands, and the rest for who wants to know. */
-function Figures({ project: p, onBudget }: { project: Project; onBudget?: () => void }) {
+function Figures({ project: p, mixed, onBudget }: { project: Project; /** Something in it is in another currency. */ mixed: boolean; onBudget?: () => void }) {
   const left = p.budgetMinor === null ? null : p.budgetMinor - p.withReserveMinor;
   const m = (minor: number) => money(minor, p.currency);
   return (
@@ -88,6 +88,7 @@ function Figures({ project: p, onBudget }: { project: Project; onBudget?: () => 
         {left !== null && <div><span>{left < 0 ? t("Over budget") : t("Remaining")}</span><b className={left < 0 ? "neg" : undefined}>{m(Math.abs(left))}</b></div>}
       </div>
       <BudgetBar project={p} />
+      {mixed && <p className="muted small">{t("Amounts in other currencies are converted to {0}: planned amounts at the latest reference rate, payments at the rate of their date.", p.currency)}</p>}
       {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? t("One line has no price yet. The actual cost will be higher.") : t("{0} lines have no price yet. The actual cost will be higher.", p.unpriced)}</p>}
       <details>
         <summary className="muted">{t("More details")}</summary>
@@ -143,7 +144,7 @@ function Spending({ project: p, lines, spending, canEdit, onAdd }: { project: Pr
                     </select>
                   ) : name(s.lineId) ?? <span className="muted">{t("Not in the estimate")}</span>}</td>
                   <td className="hide-sm">{s.account ?? "—"}</td>
-                  <td className="num">{money(s.minor, p.currency)}</td>
+                  <td className="num">{s.minor === null ? <span className="warn">{t("No exchange rate")}</span> : money(s.minor, p.currency)}{s.currency !== p.currency && <div className="muted small">{money(s.originalMinor, s.currency)}</div>}</td>
                   <td>{(canEdit || s.mine) && <button type="button" className="icon" aria-label={t("Remove {0} of {1} from the project", s.contact ?? t("the entry"), date(s.occurredOn))} title={t("Remove from the project. The entry is kept in the ledger.")} onClick={() => put.mutate({ id: s.entryId, out: true })}><Icon name="close" size={16} /></button>}</td>
                 </tr>
               ))}

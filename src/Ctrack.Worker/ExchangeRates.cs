@@ -85,7 +85,7 @@ public sealed class ExchangeRates(NpgsqlDataSource data, HttpClient http, ILogge
         await using var cmd = data.CreateCommand("""
             insert into app.exchange_rates (currency, on_date, per_euro)
             select x.currency, x.on_date, x.rate from unnest(@c, @d, @r) x(currency, on_date, rate) join app.currencies k on k.code = x.currency
-            on conflict (currency, on_date) do update set per_euro = excluded.per_euro where exchange_rates.per_euro <> excluded.per_euro
+            on conflict (currency, on_date) do update set per_euro = excluded.per_euro, source = 'ecb' where exchange_rates.per_euro <> excluded.per_euro or exchange_rates.source <> 'ecb'
             """);
         cmd.CommandTimeout = 300;
         cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = rates.Select(r => r.Currency).ToArray() });

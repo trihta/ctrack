@@ -233,7 +233,7 @@ function PayForm({ plan, accounts, categories, onClose }: { plan: Plan; accounts
         {!plan.toAccountId && <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />}
         <VisibilitySelect value={visibility} onChange={setVisibility} />
       </div>
-      {suggestion.needed && <p className="muted small">{tx("Planned as {0}. {1} Enter the amount actually debited.{2}", money(plan.expectedMinor, plan.currency), suggestion.hint, plan.forProject && t(" The project uses another currency, so this payment is not included in its spending."))}</p>}
+      {suggestion.needed && <p className="muted small">{tx("Planned as {0}. {1} Enter the amount actually debited.", money(plan.expectedMinor, plan.currency), suggestion.hint)}</p>}
     </PanelForm>
   );
 }

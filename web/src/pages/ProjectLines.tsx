@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { CurrencySelect } from "../CurrencySelect";
 import { Link } from "react-router";
 import { api, type Offer, type Project, type ProjectDetail, type ProjectLine, type ProjectSpending, type ShoppingList } from "../api";
 import { Attached } from "../documents";
@@ -17,7 +18,8 @@ const keys = [["projects"]];
 const listKeys = [["projects"], ["shopping"]];
 
 /** What a line costs with its chosen offer, one of it. */
-export const unitPrice = (l: ProjectLine) => l.offers.find((o) => o.chosen)?.unitPriceMinor ?? l.unitPriceMinor;
+/** The price that counts, in the currency it was given in. */
+export const unitPrice = (l: ProjectLine) => { const o = l.offers.find((x) => x.chosen); return { minor: o?.unitPriceMinor ?? l.unitPriceMinor, currency: o?.currency ?? l.currency }; };
 
 export function SectionCard({ project: p, section, lines, spending, lastList, canEdit, open, onEdit, onBuy, only, up, down }: {
   project: Project; section: Section; lines: ProjectLine[]; spending: ProjectSpending[]; lastList: ProjectDetail["lastList"]; canEdit: boolean; /** The line in the panel. */ open: string | null;
@@ -26,6 +28,7 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
   const [text, setText] = useState("");
   const [qty, setQty] = useState("");
   const [price, setPrice] = useState("");
+  const [currency, setCurrency] = useState(p.currency); // stays for the next line: several in a row are often in the same one
   const [wrong, setWrong] = useState("");
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const add = useAction((b: object) => api.post(`/api/projects/${p.id}/lines`, b), keys);
@@ -65,7 +68,7 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
                 ) : <span className="fold" />}
                 <LineText line={l} project={p} />
                 <span className="num total">
-                  <b>{l.totalMinor === null ? <span className="warn">{t("No price")}</span> : money(l.totalMinor, p.currency)}</b>
+                  <b>{l.totalMinor === null ? <span className="warn">{l.noRate ? t("No exchange rate") : t("No price")}</span> : money(l.totalMinor, p.currency)}</b>
                   {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>{tx("Paid {0}", money(l.spentMinor, p.currency))}</span>}
                   {l.aheadMinor !== 0 && <span className="small muted">{tx("{0} dated ahead", money(l.aheadMinor, p.currency))}</span>}
                 </span>
@@ -83,11 +86,12 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
           if (price.trim() && unitPriceMinor === null) return setWrong(amountProblem(price, t("Enter the price as an amount, e.g. 12,50")));
           if (qty.trim() && quantity(qty) === null) return setWrong(t("Enter a quantity greater than zero"));
           setWrong("");
-          add.mutate({ sectionId: section.id, text, qty: quantity(qty) ?? 1, unitPriceMinor }, { onSuccess: () => { setText(""); setQty(""); setPrice(""); } });
+          add.mutate({ sectionId: section.id, text, qty: quantity(qty) ?? 1, unitPriceMinor, currency }, { onSuccess: () => { setText(""); setQty(""); setPrice(""); } });
         }}>
           <Field label={t("Description")} wide><input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required placeholder={t("Windows")} /></Field>
           <Field label={t("Quantity")}><input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="1" /></Field>
           <Field label={t("Unit price")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("Not known")} /></Field>
+          <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
           <button disabled={add.isPending}>{t("Add")}</button>
         </form>
       )}
@@ -103,7 +107,7 @@ function LineText({ line: l, project: p }: { line: ProjectLine; project: Project
     <span className="what">
       <b>{l.text}</b>
       <span className="muted small">
-        {[`${decimal(l.qty)}${l.unit ? ` ${l.unit}` : ""} × ${money(unitPrice(l), p.currency)}`,
+        {[`${decimal(l.qty)}${l.unit ? ` ${l.unit}` : ""} × ${money(unitPrice(l).minor, unitPrice(l).currency)}`,
           chosen && `${chosen.name}, ${l.offers.length === 1 ? t("1 offer") : t("{0} offers", l.offers.length)}`, l.contact].filter(Boolean).join(" · ")}
         {l.planned.map((x) => t(" · Planned {0}: {1}", date(x.nextDue), money(x.minor, p.currency))).join("")}
         {l.link && <> · <a href={l.link} target="_blank" rel="noopener noreferrer">{t("Link")}</a></>}
@@ -180,9 +184,9 @@ function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: 
   const [editing, setEditing] = useState<string | null>(null); // an offer's id, or "new"
   const [picked, setPicked] = useState<string | null>(null); // answers the click at once; the server follows
   const choose = useAction((id: string) => api.put(`/api/project-offers/${id}/chosen`, {}), keys);
-  const total = (o: Offer) => Math.round(l.qty * o.unitPriceMinor);
-  const cheapest = Math.min(...l.offers.map(total));
-  const more = (o: Offer) => (total(o) === cheapest ? t("Lowest price") : `+${money(total(o) - cheapest, p.currency)}`);
+  const total = (o: Offer) => (o.inProjectMinor === null ? null : Math.round(l.qty * o.inProjectMinor));
+  const cheapest = Math.min(...l.offers.map(total).filter((x) => x !== null));
+  const more = (o: Offer) => { const x = total(o); return x === null ? "" : x === cheapest ? t("Lowest price") : `+${money(x - cheapest, p.currency)}`; };
   return (
     <div className="unfolded" role="group" aria-label={t("Offers for {0}", l.text)}>
       {l.offers.length > 0 && (
@@ -197,8 +201,8 @@ function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: 
                   {o.note && <div className="muted small note">{o.note}</div>}
                   <Attached brief kind="offer" id={o.id} community={p.communityId} />
                 </td>
-                <td className="num hide-sm">{money(o.unitPriceMinor, p.currency)}</td>
-                <td className="num">{money(total(o), p.currency)}{l.offers.length > 1 && <div className="muted small show-sm">{more(o)}</div>}</td>
+                <td className="num hide-sm">{money(o.unitPriceMinor, o.currency)}</td>
+                <td className="num">{total(o) === null ? <span className="warn">{t("No exchange rate")}</span> : money(total(o), p.currency)}{l.offers.length > 1 && <div className="muted small show-sm">{more(o)}</div>}</td>
                 {l.offers.length > 1 && <td className="num hide-sm muted">{more(o)}</td>}
                 {canEdit && <td className="end"><button type="button" className="icon" aria-label={t("Edit offer {0}", o.name)} title={t("Edit")} onClick={() => setEditing(editing === o.id ? null : o.id)}><Icon name="edit" size={16} /></button></td>}
               </tr>
@@ -208,15 +212,16 @@ function Offers({ line: l, project: p, canEdit }: { line: ProjectLine; project: 
       )}
       {l.offers.length === 0 && editing === null && <p className="muted small">{t("No offers yet. Add two or more to compare them. The selected offer is included in the estimate.")}</p>}
       {canEdit && (editing
-        ? <OfferForm key={editing} line={l} project={p} offer={l.offers.find((o) => o.id === editing) ?? null} onClose={() => setEditing(null)} />
+        ? <OfferForm key={editing} line={l} offer={l.offers.find((o) => o.id === editing) ?? null} onClose={() => setEditing(null)} />
         : <button type="button" className="small start" aria-label={t("Add offer for {0}", l.text)} onClick={() => setEditing("new")}><Icon name="plus" size={16} />{t("Add offer")}</button>)}
       <ErrorText error={choose.error} />
     </div>
   );
 }
 
-function OfferForm({ line, project: p, offer, onClose }: { line: ProjectLine; project: Project; offer: Offer | null; onClose: () => void }) {
+function OfferForm({ line, offer, onClose }: { line: ProjectLine; offer: Offer | null; onClose: () => void }) {
   const [name, setName] = useState(offer?.name ?? "");
+  const [currency, setCurrency] = useState(offer?.currency ?? line.offers.at(-1)?.currency ?? line.currency);
   const [price, setPrice] = useState(minorToInput(offer ? offer.unitPriceMinor : line.offers.length === 0 ? line.unitPriceMinor : null));
   const [link, setLink] = useState(offer?.link ?? "");
   const [note, setNote] = useState(offer?.note ?? "");
@@ -229,10 +234,11 @@ function OfferForm({ line, project: p, offer, onClose }: { line: ProjectLine; pr
       const unitPriceMinor = parseMoney(price);
       if (unitPriceMinor === null || unitPriceMinor < 0) return setWrong(amountProblem(price, t("Enter the unit price, e.g. 12,50")));
       setWrong("");
-      save.mutate({ name, unitPriceMinor, link: link.trim() || null, note: note || null }, { onSuccess: onClose });
+      save.mutate({ name, unitPriceMinor, currency, link: link.trim() || null, note: note || null }, { onSuccess: onClose });
     }}>
       <Field label={t("Supplier or product")}><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required autoFocus /></Field>
-      <Field label={t("Unit price, {0}", p.currency)}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required placeholder="0,00" /></Field>
+      <Field label={t("Unit price")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required placeholder="0,00" /></Field>
+      <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
       <Field label={t("Link")}><input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("https://")} /></Field>
       <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Delivery, warranty, what is included")} /></Field>
       <span className="row">
