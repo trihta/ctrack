@@ -2250,7 +2250,7 @@
  },
  "Payment without an exchange rate": "Plačilo brez menjalnega tečaja",
  "Within budget, as far as known": "V okviru proračuna, kolikor je znano",
- "The bank sent an amount with more than two decimal places, which cannot be recorded exactly. No payments were imported.": "Banka je poslala znesek z več kot dvema decimalnima mestoma, ki ga ni mogoče natančno zabeležiti. Plačila niso bila uvožena.",
+ "The bank sent an amount that cannot be recorded exactly, such as one with more than two decimal places. No payments were imported.": "Banka je poslala znesek, ki ga ni mogoče natančno zabeležiti, na primer z več kot dvema decimalnima mestoma. Plačila niso bila uvožena.",
  "The quantity is too large": "Količina je prevelika",
  "This entry has been changed in the meantime, for example on another device. Your changes were not saved. Close the entry and open it again to see its current values.": "Ta vnos je bil medtem spremenjen, na primer na drugi napravi. Vaše spremembe niso bile shranjene. Zaprite vnos in ga znova odprite, da si ogledate trenutne vrednosti."
 }

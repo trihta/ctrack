@@ -286,7 +286,7 @@ public class CalculationFixTests
         foreach (var line in new object[] { new { sectionId = section, text = "a", qty = 1 }, new { sectionId = section, text = "b", qty = 999_999_999, unitPriceMinor = 99_000_000_000_000 } })
             await a.PostJsonAsync($"/api/projects/{project}/lines", line);
         var p = (await a.GetJsonAsync("/api/projects")).EnumerateArray().Single();
-        Assert.Equal((100_000_000_000_000, 1), (p.GetProperty("chosenMinor").GetInt64(), p.GetProperty("unpriced").GetInt32()));
+        Assert.Equal((999_999_999m * 99_000_000_000_000m, 1), (p.GetProperty("chosenMinor").GetDecimal(), p.GetProperty("unpriced").GetInt32()));
     }
 
     [Fact]
