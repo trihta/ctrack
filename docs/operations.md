@@ -11,7 +11,7 @@ All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 | When | What |
 |---|---|
 | After every deploy | GitHub › Actions: `release` green, then `security-live` green. Open the app, sign in. |
-| Weekly (automatic) | `security-live` runs Monday morning; a failure opens an issue labelled `security`. |
+| Weekly (automatic) | `security-live` runs Monday morning; a failure opens an issue labelled `security`, without details (see When the outside check fails). |
 | Weekly | `tail -n 7 backup.log`: seven `backup … done` lines. Merge Dependabot pull requests that pass CI. |
 | Monthly | Release (picks up base image updates). `df -h`, `free -h`. Skim `docker compose logs --since 720h api \| grep -c ' fail'`. |
 | Every 3 months | Restore test (below). Review admins in the console and devices in the VPN. |
@@ -42,9 +42,21 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 ## Monitoring
 
 - **Uptime:** point a free external monitor (UptimeRobot, Better Stack, Healthchecks) at `https://<domain>/health` every 5 minutes. It answers 200 only when the API can reach the database.
-- **Certificate and exposure:** the `security-live` workflow (after deploys and weekly): certificate days left, HTTPS redirect, headers, open ports, public endpoints, OWASP ZAP baseline. Set the repository variable `CTRACK_DOMAIN` to enable it.
+- **Certificate and exposure:** the `security-live` workflow (after deploys and weekly): certificate days left, HTTPS redirect, headers, open ports, public endpoints, OWASP ZAP baseline. Set the repository secret `CTRACK_DOMAIN` to enable it.
 - **Backups:** make the cron job ping a dead-man's switch so silence is noticed: create a check at healthchecks.io (free) and change the cron line to `0 3 * * * /opt/ctrack/backup.sh >> /opt/ctrack/backup.log 2>&1 && curl -fsS -m 10 --retry 3 https://hc-ping.com/<uuid>`. You get an email when a night is missed.
 - **Disk:** the backup cron output and Docker logs are the usual growers (server-hardening.md sets log limits). Alert yourself if `/` passes 80%: Healthchecks can also receive `df` output, or Vultr's monitoring can alert on disk.
+
+### When the outside check fails
+
+The repository is public, so `security-live` publishes only that something failed. To see what, run the same check from a computer outside the server's network:
+
+```bash
+security/live-check.sh budget.example.com
+mkdir -p zap && chmod 777 zap && cp security/zap-rules.tsv zap/
+docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://budget.example.com -c zap-rules.tsv -r zap.html -m 3 -I
+```
+
+The first needs curl and openssl, and nmap for the open ports. The second writes `zap/zap.html`. Don't put either report into an issue.
 
 ## Deploying and updating
 

@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything here is public.** Please leave out real names, amounts, account numbers, receipts, passwords, keys and the address of your server, in pictures and logs as well.
+        Is it a security problem? Please [report it privately](https://github.com/talerino/talerino-server/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open Ledger
+        2. Select …
+    validations: { required: true }
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where?
+      options: [The app, The admin console, Installing or updating, Reading receipts, Bank connection, Backups, Something else]
+    validations: { required: true }
+  - type: input
+    id: build
+    attributes:
+      label: Build number
+      description: It is under Settings and in the admin console.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Android 16, Chrome
+  - type: textarea
+    id: more
+    attributes:
+      label: Messages, pictures or logs
+      description: With made-up data only.
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no real personal or financial data in this report.
+          required: true

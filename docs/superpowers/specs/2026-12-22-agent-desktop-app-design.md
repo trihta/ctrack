@@ -13,7 +13,7 @@ Running the receipt agent should not need a terminal. A small desktop app pairs 
 
 ## What the person sees
 
-- **First start (not paired):** server address field (`https://ctrack.labnet.si`), pairing code field, computer name, **Pair** button. Errors in plain words ("code expired", "server not reachable").
+- **First start (not paired):** server address field (`https://budget.example.com`), pairing code field, computer name, **Pair** button. Errors in plain words ("code expired", "server not reachable").
 - **Main window:**
   - Connection indicator: green *connected*, amber *reconnecting* (with next retry time), red *revoked / not paired / stopped*.
   - State: idle, reading, paused (set in the ctrack app); receipts read and failed today; last reading time; model; settings in effect (from the server, read-only here).

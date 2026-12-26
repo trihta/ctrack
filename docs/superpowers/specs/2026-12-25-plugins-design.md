@@ -1,5 +1,5 @@
 # Plugins: design
-Agreed with Tilen on 2026-12-25: cTrack draws the pages; only our own plugins for now; a plugin that guards something critical may have storage of its own.
+Agreed on 2026-12-25: cTrack draws the pages; only our own plugins for now; a plugin that guards something critical may have storage of its own.
 
 ## Why
 Without a foundation every new connection brings its own page, tables and rules, and cTrack becomes inconsistent. The core stays complete without any plugin.

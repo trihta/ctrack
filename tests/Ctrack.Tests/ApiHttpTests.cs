@@ -157,7 +157,7 @@ public class ApiHttpTests
         Assert.Equal(HttpStatusCode.NoContent, (await a.DeleteAsync($"/api/planned/{instalment}")).StatusCode);
 
         // A one-off bill leaves the list; the same bill again is recognised, also after it was paid.
-        var bill = new { name = "Elektro", nextDue = "2027-01-15", expectedMinor = 8642, iban = "SI56 0203 6025 3863 406", reference = "SI12 1234567890", note = "November" };
+        var bill = new { name = "Elektro", nextDue = "2027-01-15", expectedMinor = 8642, iban = "SI56 9999 9123 4567 893", reference = "SI12 1234567890", note = "November" };
         var id = (await a.PostJsonAsync("/api/planned", bill)).Id();
         Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync("/api/planned", bill)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync($"/api/planned/{id}/pay", new { dueOn = "2027-01-15", accountId = card, paidOn = "2027-01-10", amountMinor = 8642 })).StatusCode);

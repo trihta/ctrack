@@ -14,7 +14,7 @@
 
 - Branch `feature/agent-desktop` from `main`. Agent version 0.3.0 (`-p:Version` in agent.yml; `<Version>` in the csproj files).
 - No network listener anywhere in the agent or the app.
-- Windows service name `ctrack-agent`, account `NT SERVICE\ctrack-agent` (never LocalSystem). Linux: systemd unit `ctrack-agent.service` running as the installing user. macOS: LaunchAgent `si.labnet.ctrack-agent` in `~/Library/LaunchAgents`.
+- Windows service name `ctrack-agent`, account `NT SERVICE\ctrack-agent` (never LocalSystem). Linux: systemd unit `ctrack-agent.service` running as the installing user. macOS: LaunchAgent `org.talerino.ctrack-agent` in `~/Library/LaunchAgents`.
 - Logs and status never contain stores, items or amounts (0.2.0 rule).
 - New packages go in `Directory.Packages.props`; the NuGet audit must pass (no new suppressions).
 - Single-file, self-contained publish for both executables, per RID `win-x64`, `linux-x64`, `osx-arm64`; macOS binaries ad-hoc signed as today.
@@ -87,7 +87,7 @@
   - `public static IServiceManager ServiceManager.ForCurrentOs(string user)`
   - Windows install: `sc.exe create ctrack-agent binPath= "\"<exe>\" run --service" start= auto obj= "NT SERVICE\ctrack-agent" DisplayName= "ctrack receipt agent"`, `sc.exe description …`, `sc.exe failure ctrack-agent reset= 86400 actions= restart/60000/restart/60000/restart/300000`, then `icacls "<dir>" /grant "NT SERVICE\ctrack-agent:(OI)(CI)RX"` and `(OI)(CI)M` on `logs`, plus `M` on `agent.json` and `status.json`.
   - systemd: unit at `/etc/systemd/system/ctrack-agent.service` with `ExecStart="<exe>" run --service`, `User=<user>`, `Restart=always`, `RestartSec=60`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `ReadWritePaths=<dir>`; then `systemctl daemon-reload`, `systemctl enable --now ctrack-agent`.
-  - launchd: plist at `~/Library/LaunchAgents/si.labnet.ctrack-agent.plist` with `ProgramArguments` `[<exe>, run, --service]`, `RunAtLoad`, `KeepAlive`; `launchctl bootstrap gui/<uid> <plist>`.
+  - launchd: plist at `~/Library/LaunchAgents/org.talerino.ctrack-agent.plist` with `ProgramArguments` `[<exe>, run, --service]`, `RunAtLoad`, `KeepAlive`; `launchctl bootstrap gui/<uid> <plist>`.
 
 - [ ] **Step 1: Write the failing tests** (command data only; nothing is executed)
   - `Windows_service_uses_a_virtual_account_and_quotes_paths`: with exe `C:\Users\Ana\My Files\ctrack agent\ctrack-agent.exe`, the create command's arguments contain `obj=` followed by `NT SERVICE\ctrack-agent` and a `binPath=` value of `"C:\Users\Ana\My Files\ctrack agent\ctrack-agent.exe" run --service`; no command mentions `LocalSystem`.
@@ -116,7 +116,7 @@
   - Closing the window while `AgentHost.IsRunning` hides it to the tray; the tray menu has Open, Start/Stop, Quit.
 
 - [ ] **Step 1: Write the failing tests** (`[AvaloniaFact]` for UI ones)
-  - `Pairing_address_is_validated_like_the_cli`: `Validate("https://ctrack.labnet.si/")` → null and the stored value has no trailing slash; `Validate("http://ctrack.labnet.si")` and `Validate("ctrack.labnet.si")` → `Use the https:// address of your ctrack server.`; `Validate("http://localhost:5080")` → null.
+  - `Pairing_address_is_validated_like_the_cli`: `Validate("https://budget.example.com/")` → null and the stored value has no trailing slash; `Validate("http://budget.example.com")` and `Validate("budget.example.com")` → `Use the https:// address of your ctrack server.`; `Validate("http://localhost:5080")` → null.
   - `Indicator_follows_the_status_file`: write status files for connected/offline/stale/missing+unpaired → Green, Amber (text contains the retry time `HH:mm`), Grey, Red.
   - `Start_refuses_when_another_agent_holds_the_lock`: hold an `InstanceLock` on the folder; `AgentHost.StartAsync` leaves `IsRunning` false and the view model shows the service message.
   - `Main_window_shows_pairing_until_paired` (headless): with an empty `agent.json` the window's content is the pairing form; after setting a token and server URL it is the main view.

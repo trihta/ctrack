@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/talerino/talerino-server/security/policy
+    about: Please report it privately, never as an issue.
+  - name: Documentation
+    url: https://github.com/talerino/talerino-server/blob/main/docs/README.md
+    about: Installing, updating, backups and how everything works.

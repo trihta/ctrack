@@ -224,12 +224,12 @@ GitHub › repository › **Settings › Environments › New environment** `pro
 | `DEPLOY_SSH_KEY` | contents of `ctrack-deploy` (the private key) |
 | `DEPLOY_KNOWN_HOSTS` | contents of `known_hosts` |
 
-Then **Settings › Secrets and variables › Actions › Variables** (for the security checks, step 12):
+Then **Settings › Secrets and variables › Actions** (for the security checks, step 12). The address is a secret, because anybody can read the logs of a public repository:
 
-| Variable | Value |
-|---|---|
-| `CTRACK_DOMAIN` | `budget.example.com` |
-| `CTRACK_ALLOWED_PORTS` | `22,80,443`, or `80,443` if SSH is VPN-only |
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `CTRACK_DOMAIN` | `budget.example.com` |
+| Variable | `CTRACK_ALLOWED_PORTS` | `22,80,443`, or `80,443` if SSH is VPN-only |
 
 Delete `ctrack-deploy` and `ctrack-deploy.pub` from your computer.
 
@@ -282,7 +282,7 @@ Choose a password of at least 14 characters (with a digit), add the shown secret
 2. An uptime monitor on `https://budget.example.com/health` (operations.md, Monitoring).
 3. Go through the checklist at the end of server-hardening.md.
 
-**Check:** the `security-live` run is green; its summary lists every check.
+**Check:** the `security-live` run is green. If not, operations.md (When the outside check fails) says how to see why.
 
 ## 13. Raise the DNS TTL
 
