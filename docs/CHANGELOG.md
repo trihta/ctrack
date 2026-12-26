@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **To run your own:** one script installs Talerino on a Linux computer with Docker and updates it later (docs/easy-install.md).
+- Resetting your data and deleting your account also work when a loan has an account it is paid from.
 - The repository is now `talerino/talerino-server`; old links lead there. **If you run a server:** the images come from `ghcr.io/talerino`, and the release changes `GITHUB_OWNER` itself (docs/operations.md, Moving to another owner).
 - cTrack is now called **Talerino** and has a new logo. Addresses, sign-in, data and commands stay the same. An authenticator app goes on showing the old name for codes that were set up before; they keep working. Backups on a computer go on in the folder "cTrack backups" if it is there; a new one is called "Talerino backups".
 - Accounts, assets and cost centres that are no longer used can be deactivated and reactivated; their history is kept. An account without entries and an asset can also be deleted. An asset is retired as sold, or as given away, lost or scrapped.
