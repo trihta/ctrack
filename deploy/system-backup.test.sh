@@ -50,7 +50,7 @@ bash restore-check.sh "$work/open" "$work/key.txt" | tee "$work/said"
 grep -q "^GOOD" "$work/said" && grep -q "People: 1, accounts: 0" "$work/said"
 bad() { if bash restore-check.sh "$1" "$work/key.txt" > "$work/said" 2>&1; then cat "$work/said"; echo "A broken copy passed: $2"; exit 1; fi; grep -q "$3" "$work/said" || { cat "$work/said"; echo "Not for the right reason: $2"; exit 1; }; }
 recipient=$(age-keygen -y "$work/key.txt")
-cp -r "$work/open" "$work/cut"; age -d -i "$work/key.txt" "$work/open/ctrack.dump.age" | head -c 60000 | age -r "$recipient" > "$work/cut/ctrack.dump.age"
+cp -r "$work/open" "$work/cut"; age -d -i "$work/key.txt" "$work/open/ctrack.dump.age" > "$work/whole"; head -c $(($(stat -c %s "$work/whole") / 2)) "$work/whole" | age -r "$recipient" > "$work/cut/ctrack.dump.age"
 bad "$work/cut" "half a dump" "cannot be restored completely"
 cp -r "$work/open" "$work/less"; rm "$work/less/files.tar.age"
 bad "$work/less" "no documents" "is missing"
