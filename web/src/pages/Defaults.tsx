@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Account } from "../api";
@@ -55,28 +56,28 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
         });
       }}>
         <Row id="d-account" title={t("Default account")} text={t("Preselected when recording entries, receipts and bills.")}>
-          <select id="d-account" value={account} onChange={(e) => change(setAccount)(e.target.value)}>
+          <Choose id="d-account" value={account} onChange={(e) => change(setAccount)(e.target.value)}>
             <option value="">{t("First available account")}</option>
             {accounts.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          </Choose>
         </Row>
         <Row id="d-ledger" title={t("Ledger view")} text={t("Accounts displayed when the ledger is opened.")}>
-          <select id="d-ledger" value={ledger} onChange={(e) => change(setLedger)(e.target.value)}>
+          <Choose id="d-ledger" value={ledger} onChange={(e) => change(setLedger)(e.target.value)}>
             <option value="">{follow(ledgers[system.ledgerShowsAll ? "all" : "one"])}</option>
             {Object.entries(ledgers).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </Choose>
         </Row>
         <Row id="d-visibility" title={t("Visibility of entry details")} text={t("Who can view the contact, category and note of new entries in shared accounts.")}>
-          <select id="d-visibility" value={visibility} onChange={(e) => change(setVisibility)(e.target.value)}>
+          <Choose id="d-visibility" value={visibility} onChange={(e) => change(setVisibility)(e.target.value)}>
             <option value="">{follow(visibilities[system.defaultVisibility ?? "by_account"])}</option>
             {Object.entries(visibilities).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </Choose>
         </Row>
         <Row id="d-community" title={t("Default ownership")} text={t("Applied to new accounts, planned costs, lists and assets.")}>
-          <select id="d-community" value={community} onChange={(e) => change(setCommunity)(e.target.value)}>
+          <Choose id="d-community" value={community} onChange={(e) => change(setCommunity)(e.target.value)}>
             <option value="">{t("Private")}</option>
             {communities.map((c) => <option key={c.id} value={c.id}>{t("Shared with {0}", c.name)}</option>)}
-          </select>
+          </Choose>
         </Row>
         <Row id="d-keep" title={t("Receipt photos")} text={t("Photos of receipts are deleted 30 days after they were added to the ledger, unless they are kept as documents.")}>
           <select id="d-keep" value={keep ? "keep" : ""} onChange={(e) => { save.reset(); setKeep(e.target.value === "keep"); }}>
@@ -88,18 +89,18 @@ function DefaultsForm({ accounts, communities }: { accounts: Account[]; communit
           <CurrencySelect id="d-currency" value={currency} onChange={change(setCurrency)} follow={follow(system.defaultCurrency)} />
         </Row>
         <Row id="d-language" title={t("Language")} text={system.languageForced ? t("The administrator has set one language for all users.") : t("Application language.")}>
-          <select id="d-language" value={system.languageForced ? "" : lang} disabled={system.languageForced} onChange={(e) => change(setLang)(e.target.value)}>
+          <Choose id="d-language" value={system.languageForced ? "" : lang} disabled={system.languageForced} onChange={(e) => change(setLang)(e.target.value)}>
             <option value="">{follow(languageName(system.language ?? "en"))}</option>
             <option value="browser">{t("Browser setting")}</option>
             {Object.entries(languages).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          </Choose>
         </Row>
         <Row id="d-format" title={t("Regional format")} text={t("Format of numbers, amounts and dates. Example: {0}", sample(!effective || effective === "browser" ? undefined : effective))}>
-          <select id="d-format" value={locale} onChange={(e) => change(setLocale)(e.target.value)}>
+          <Choose id="d-format" value={locale} onChange={(e) => change(setLocale)(e.target.value)}>
             <option value="">{follow(formatName(system.locale ?? "browser"))}</option>
             <option value="browser">{t("Browser setting")}</option>
             {formats.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          </Choose>
         </Row>
         <div className="row">
           <button className="primary" disabled={save.isPending}>{t("Save")}</button>

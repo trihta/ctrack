@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BuildLine } from "../versions";
@@ -34,14 +35,14 @@ export function Agents() {
           {prefs.data && (
             <div className="fields">
               <Field label={t("Reader")} wide>
-                <select
+                <Choose
                   value={prefs.data.receiptReader === "agent" ? prefs.data.receiptAgentId ?? "" : "server"}
                   onChange={(e) => setPrefs.mutate(e.target.value === "server" ? { receiptReader: "server" } : { receiptReader: "agent", receiptAgentId: e.target.value })}
                 >
                   {prefs.data.receiptReader === "agent" && !usable.some((a) => a.id === prefs.data.receiptAgentId) && <option value={prefs.data.receiptAgentId ?? ""} disabled>{prefs.data.receiptAgentId ? t("Paused agent") : t("Select a reader")}</option>}
                   <option value="server">{t("The server (if configured)")}</option>
                   {usable.map((a) => <option key={a.id} value={a.id}>{t("Agent: {0}{1}", a.name, a.mine ? "" : ` (${a.owner})`)}</option>)}
-                </select>
+                </Choose>
               </Field>
             </div>
           )}
@@ -152,10 +153,10 @@ function SettingsForm({ agent, onClose }: { agent: Agent; onClose: () => void })
       onSubmit={() => save.mutate({ pollSeconds: num(poll), maxImageSide: num(side), threads: num(threads), contextSize: num(ctx), paused }, { onSuccess: onClose })}>
       <div className="fields">
         <Field label={t("Share with")} wide>
-          <select value={community} onChange={(e) => setCommunity(e.target.value)}>
+          <Choose value={community} onChange={(e) => setCommunity(e.target.value)}>
             <option value="">{t("Not shared")}</option>
             {communities.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          </Choose>
         </Field>
         {community && <p className="muted small">{t("Members of that community can send their receipt photos to this computer.")}</p>}
         <Field label={t("Check every (s)")}><input inputMode="numeric" value={poll} onChange={(e) => setPoll(e.target.value)} placeholder="10" /></Field>

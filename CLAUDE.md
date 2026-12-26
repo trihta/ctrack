@@ -9,3 +9,4 @@ Self-hosted budget tracker: .NET 10 services + PostgreSQL with row-level securit
 - Changing what the server and an agent say to each other, or how backups are made: follow the checklist in `docs/versions.md`. Never type a version number.
 - Never give `ctrack_admin` a grant on financial tables. Never log notes, payees or amounts.
 - Update the affected doc in the same commit as the code.
+- Any change to a screen follows `docs/design.md`; `npm run build` in `web/` checks part of it.

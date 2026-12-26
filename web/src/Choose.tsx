@@ -2,13 +2,13 @@ import { Children, Fragment, isValidElement, useId, useMemo, useRef, useState, t
 import { t } from "./t";
 
 interface Option { value: string; text: string; group?: string }
-type Props = { value?: string; label?: string; children?: ReactNode };
+type Props = { value?: string | number; label?: string; children?: ReactNode };
 
 const textOf = (node: ReactNode): string => Children.toArray(node).map((x) => (typeof x === "string" || typeof x === "number" ? x : "")).join("");
 function optionsOf(children: ReactNode, group?: string): Option[] {
   return Children.toArray(children).flatMap((x): Option[] => {
     if (!isValidElement<Props>(x)) return [];
-    if (x.type === "option") return [{ value: x.props.value ?? textOf(x.props.children), text: textOf(x.props.children), group }];
+    if (x.type === "option") return [{ value: String(x.props.value ?? textOf(x.props.children)), text: textOf(x.props.children), group }];
     if (x.type === "optgroup") return optionsOf(x.props.children, x.props.label);
     if (x.type === Fragment) return optionsOf(x.props.children, group);
     throw new Error("Choose takes only options and groups of options");
@@ -22,13 +22,14 @@ const few = 8;
  * A drop-down for lists that grow. Written like a <select>, with the same options inside, and it is one while the list is short;
  * a longer list can be searched by typing.
  */
-export function Choose(props: { id?: string; value: string; onChange: (e: { target: { value: string } }) => void; required?: boolean; disabled?: boolean; "aria-label"?: string; children: ReactNode }) {
+export function Choose(props: { id?: string; value: string | number | undefined; className?: string; onChange: (e: { target: { value: string } }) => void; required?: boolean; disabled?: boolean; "aria-label"?: string; children: ReactNode }) {
   const options = useMemo(() => optionsOf(props.children), [props.children]);
   if (options.length > few) return <Search {...props} options={options} />;
   return <select {...props} />;
 }
 
-function Search({ id, value, onChange, required, disabled, options, "aria-label": label }: Parameters<typeof Choose>[0] & { options: Option[] }) {
+function Search({ id, value: given, className = "", onChange, required, disabled, options, "aria-label": label }: Parameters<typeof Choose>[0] & { options: Option[] }) {
+  const value = String(given ?? "");
   const [typed, setTyped] = useState<string | null>(null); // null: nothing typed, everything is listed
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(-1);
@@ -53,7 +54,7 @@ function Search({ id, value, onChange, required, disabled, options, "aria-label"
   };
 
   return (
-    <div className="combo choose" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
+    <div className={`combo choose ${className}`} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
       <input ref={input} id={id} role="combobox" aria-label={label} aria-expanded={open} aria-controls={list} aria-autocomplete="list" aria-activedescendant={open && found[at] ? `${list}-${at}` : undefined}
         autoComplete="off" required={required} disabled={disabled} value={typed ?? chosen} placeholder={open && !chosen ? t("Type to search") : options.find((o) => o.value === "")?.text ?? t("Select…")}
         onFocus={show} onClick={show} onKeyDown={key} onChange={(e) => { setTyped(e.target.value); setOpen(true); setAt(e.target.value.trim() ? 0 : -1); }} />

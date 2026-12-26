@@ -213,7 +213,7 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
           {s.status === "read" && receiptDateWarning(s.result?.purchasedOn, on) && <p className="warn">{receiptDateWarning(s.result?.purchasedOn, on)}</p>}
           <div className="scroll">
             <table>
-              <thead><tr><th>{t("Item")}</th><th style={{ width: 80 }}>{t("Qty")}</th><th style={{ width: 110 }} className="num">{t("Amount")}</th><th /></tr></thead>
+              <thead><tr><th>{t("Item")}</th><th className="w80">{t("Qty")}</th><th className="num w110">{t("Amount")}</th><th /></tr></thead>
               <tbody>
                 {lines.map((l, i) => (
                   <tr key={i}>
@@ -237,10 +237,10 @@ function Review({ id, onClose }: { id: string; onClose: () => void }) {
               {suggestion.needed && <p className="muted small">{tx("The receipt is in {0}, {1} in {2}. {3} Enter the amount actually debited.", currency, paying?.name, paying?.currency, suggestion.hint)}</p>}
               <div className="fields">
                 <Field label={t("Pay from account")}>
-                  <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); setCosts(noCosts); }}>
+                  <Choose value={accountId} onChange={(e) => { setAccountId(e.target.value); setTyped(null); setCosts(noCosts); }}>
                     <option value="">{t("Select…")}</option>
                     {accounts.data?.filter((a) => a.role !== "viewer").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
+                  </Choose>
                 </Field>
                 {suggestion.needed && <Field label={t("Amount debited in {0}", paying?.currency)}><input inputMode="decimal" value={left} onChange={(e) => setTyped(e.target.value)} /></Field>}
                 <Field label={t("Category")}>
@@ -330,12 +330,12 @@ function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }
                 setWrong("");
                 save(l.id, asked.productId, size);
               }}>
-                <label className="row small">{tx("One unit on the receipt is {0} {1}", <input inputMode="decimal" value={asked.size} onChange={(e) => setAsked({ ...asked, size: e.target.value })} style={{ width: 80 }} autoFocus required />, asked.unit)}</label>
+                <label className="row small">{tx("One unit on the receipt is {0} {1}", <input className="w80" inputMode="decimal" value={asked.size} onChange={(e) => setAsked({ ...asked, size: e.target.value })} autoFocus required />, asked.unit)}</label>
                 <button className="small primary" disabled={match.isPending}>{t("Save")}</button>
                 <button type="button" className="small" onClick={() => setAsked(null)}>{t("Cancel")}</button>
               </form>
             ) : (
-              <select aria-label={t("Product for {0}", l.text)} defaultValue="" style={{ width: "auto" }}
+              <Choose aria-label={t("Product for {0}", l.text)} value="" className="fit"
                 onChange={(e) => {
                   const productId = e.target.value;
                   if (!productId) return;
@@ -345,7 +345,7 @@ function Matched({ lines, currency }: { lines: AppliedLine[]; currency: string }
                 }}>
                 <option value="">{t("Match to item…")}</option>
                 {products.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              </Choose>
             )}
           </div>
         ))}

@@ -363,7 +363,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         <Field label={t("Amount")}><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
         <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
         <Field label={kind === "income" ? t("Target account") : t("From account")}>
-          <select value={account.id} onChange={(e) => {
+          <Choose value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
             setArrived(null);
             setProject(noProject); // it may have another currency
@@ -371,14 +371,14 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             setVisibility(defaults.defaultVisibility ?? writable.find((a) => a.id === e.target.value)?.defaultVisibility ?? "account");
           }}>
             {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          </Choose>
         </Field>
         {kind === "transfer" ? (
           <Field label={t("To account")}>
-            <select value={toAccount} onChange={(e) => { setToAccount(e.target.value); setArrived(null); }}>
+            <Choose value={toAccount} onChange={(e) => { setToAccount(e.target.value); setArrived(null); }}>
               <option value="">{t("Select…")}</option>
               {targets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.currency !== account.currency && ` (${a.currency})`}</option>)}
-            </select>
+            </Choose>
           </Field>
         ) : (
           <>

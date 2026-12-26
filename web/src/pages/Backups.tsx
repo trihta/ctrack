@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BuildLine } from "../versions";
@@ -123,7 +124,7 @@ function SettingsForm({ backup: b, onClose }: { backup: Backup; onClose: () => v
           </select>
         </Field>
         {form.every === "week" && (
-          <Field label={t("On")}><select value={form.weekday} onChange={(e) => set({ weekday: Number(e.target.value) })}>{days.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></Field>
+          <Field label={t("On")}><Choose value={form.weekday} onChange={(e) => set({ weekday: Number(e.target.value) })}>{days.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</Choose></Field>
         )}
         {form.every === "month" && (
           <Field label={t("Day of the month")}><input type="number" min={1} max={28} value={form.monthDay} onChange={(e) => set({ monthDay: Number(e.target.value) })} required /></Field>

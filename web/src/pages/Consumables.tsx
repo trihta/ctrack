@@ -202,10 +202,10 @@ function AddStock({ locations, onClose }: { locations: Location[]; onClose: () =
         <Field label={t("Paid")}><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0,00" /></Field>
         <Field label={t("Best before")}><input type="date" value={best} onChange={(e) => setBest(e.target.value)} /></Field>
         <Field label={t("Location")}>
-          <select value={loc} onChange={(e) => setLoc(e.target.value)}>
+          <Choose value={loc} onChange={(e) => setLoc(e.target.value)}>
             <option value="">{t("Default")}</option>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          </Choose>
         </Field>
         <Field label={t("Merchant")} wide><ContactInput value={store} onChange={setStore} /></Field>
       </div>

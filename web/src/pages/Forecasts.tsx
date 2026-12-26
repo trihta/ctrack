@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -114,19 +115,19 @@ function NewForecast({ existing, onClose, onSaved }: { existing: Forecast[]; onC
       <div className="fields">
         <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus /></Field>
         <Field label={t("Start with")} wide>
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+          <Choose value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="actual">{t("Actual income and expenses of the preceding period")}</option>
             {budgets && <option value="budgets">{t("The monthly budgets of your categories")}</option>}
             <option value="empty">{t("Empty table")}</option>
             {existing.map((f) => <option key={f.id} value={`copy:${f.id}`}>{t("Copy of {0}", f.name)}</option>)}
-          </select>
+          </Choose>
         </Field>
         <Field label={t("First month")}><input type="month" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
         {!copyOf && (
           <>
             <Field label={t("Months")}><input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} required /></Field>
             <Field label={t("Amount per")}>
-              <select value={eachChoices.includes(Number(each)) ? each : "1"} onChange={(e) => setEach(e.target.value)}>{(eachChoices.length ? eachChoices : [1]).map((m) => <option key={m} value={m}>{partName(m)}</option>)}</select>
+              <Choose value={eachChoices.includes(Number(each)) ? each : "1"} onChange={(e) => setEach(e.target.value)}>{(eachChoices.length ? eachChoices : [1]).map((m) => <option key={m} value={m}>{partName(m)}</option>)}</Choose>
             </Field>
             <Field label={t("Currency")}><CurrencySelect value={currency} onChange={setCurrency} /></Field>
           </>

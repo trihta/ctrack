@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { Fragment, cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 import { api, type Community, type Home, type Preferences } from "./api";
@@ -98,7 +99,7 @@ export function ShareSelect({ value, onChange, record, label = t("Belongs to") }
   if (fixed) return <Field label={label} wide><select disabled value=""><option value="">{fixed}</option></select></Field>;
   return (
     <Field label={label} wide>
-      <select value={value} onChange={(e) => {
+      <Choose value={value} onChange={(e) => {
         const next = e.target.value;
         if (record && isOwn(next) && !window.confirm(giveWarning(name(communityOf(next))))) return;
         onChange(next);
@@ -110,7 +111,7 @@ export function ShareSelect({ value, onChange, record, label = t("Belongs to") }
             <option value={own(c.id)}>{c.name}</option>
           </Fragment>
         ))}
-      </select>
+      </Choose>
     </Field>
   );
 }
@@ -124,13 +125,13 @@ export function GiveTo({ kind, id, record, invalidate }: { kind: RecordKind; id:
   return (
     <div className="fields">
       <Field label={t("Transfer to a community")}>
-        <select value="" disabled={give.isPending} onChange={(e) => {
+        <Choose value="" disabled={give.isPending} onChange={(e) => {
           const c = mayGet.find((x) => x.id === e.target.value);
           if (c && window.confirm(giveWarning(c.name))) give.mutate(own(c.id));
         }}>
           <option value="">{t("Select…")}</option>
           {mayGet.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        </Choose>
       </Field>
       <ErrorText error={give.error} />
     </div>

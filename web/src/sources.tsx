@@ -1,3 +1,4 @@
+import { Choose } from "./Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -131,9 +132,9 @@ export function BindSource({ id, onClose }: { id: string; onClose: () => void })
     <PanelForm title={t("Connect {0}", source.name)} label={t("Select account")} submit={t("Connect")} onClose={onClose} pending={bind.isPending} error={bind.error} onSubmit={() => bind.mutate(undefined, { onSuccess: onClose })}>
       <p className="muted">{nameOf(source)}</p>
       <div className="fields">
-        <Field label={t("Account in cTrack")} wide><select value={account} onChange={(e) => setAccount(e.target.value)} required>
+        <Field label={t("Account in cTrack")} wide><Choose value={account} onChange={(e) => setAccount(e.target.value)} required>
           <option value="">{t("Select")}</option><option value="new">{t("Create a new account")}</option>{fits.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select></Field>
+        </Choose></Field>
         <Field label={t("Import payments from")} wide><input type="date" value={from} max={today()} onChange={(e) => setFrom(e.target.value)} required /></Field>
       </div>
       {own && <label className="check"><input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} /> {t("Adjust the opening balance after the first import so that both balances match")}</label>}

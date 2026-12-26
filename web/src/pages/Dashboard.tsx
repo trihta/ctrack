@@ -95,7 +95,7 @@ export function Dashboard() {
             {accounts.isLoading ? <Loading /> : accounts.data?.length ? (
               <div className="list">
                 {accounts.data.map((a) => (
-                  <Link key={a.id} to={`/ledger?account=${a.id}`} style={{ color: "inherit", textDecoration: "none" }}>
+                  <Link className="plainlink" key={a.id} to={`/ledger?account=${a.id}`}>
                     <span><b>{a.name}</b><br /><span className="muted">{word(a.type)}{a.role !== "owner" ? ` · ${word(a.role)}` : ""}{a.communityId ? t(" · shared") : ""}</span></span>
                     <span className="num"><Money minor={a.balanceMinor} currency={a.currency} /></span>
                   </Link>
@@ -123,15 +123,15 @@ export function Dashboard() {
           </Section>
           <Section title={t("Inventory")}>
             <div className="list">
-              <Link to="/consumables" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link className="plainlink" to="/consumables">
                 <span><b>{t("Expiring soon")}</b><br /><span className="muted">{t("expires within 3 days")}</span></span>
                 <span className={expiring.data?.length ? "chip red" : "chip"}>{expiring.data?.length ?? 0}</span>
               </Link>
-              <Link to="/shopping" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link className="plainlink" to="/shopping">
                 <span><b>{t("Purchase lists")}</b><br /><span className="muted">{tx("{0} running low", shopping.data?.filter((s) => !s.done && s.source === "low_stock").length ?? 0)}</span></span>
                 <span className="chip green">{shopping.data?.filter((s) => !s.done).length ?? 0}</span>
               </Link>
-              <Link to="/receipts" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link className="plainlink" to="/receipts">
                 <span><b>{t("Scan a receipt")}</b><br /><span className="muted">{t("adds the expense, items and stock")}</span></span>
                 <span aria-hidden>›</span>
               </Link>

@@ -179,15 +179,15 @@ function ItemForm({ product, onClose }: { product: Product | null; onClose: () =
     >
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Milk 3.5%, 1 l")} /></Field>
-      <Field label={t("Unit")}><select value={unit} onChange={(e) => setUnit(e.target.value)}>{["pcs", "g", "kg", "ml", "l"].map((u) => <option key={u} value={u}>{word(u)}</option>)}</select></Field>
+      <Field label={t("Unit")}><Choose value={unit} onChange={(e) => setUnit(e.target.value)}>{["pcs", "g", "kg", "ml", "l"].map((u) => <option key={u} value={u}>{word(u)}</option>)}</Choose></Field>
       <Field label={t("Track")}><select value={mode} onChange={(e) => setMode(e.target.value)}><option value="stock">{t("Track stock")}</option><option value="spending">{t("Prices only")}</option></select></Field>
       <Field label={t("Minimum")}><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder={t("adds to shopping")} /></Field>
       <Field label={t("Shelf life after opening (days)")}><input inputMode="numeric" value={keeps} onChange={(e) => setKeeps(e.target.value)} /></Field>
       <Field label={t("Usual location")}>
-        <select value={place} onChange={(e) => setPlace(e.target.value)}>
+        <Choose value={place} onChange={(e) => setPlace(e.target.value)}>
           <option value="">—</option>
           {locations.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        </Choose>
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={product} />
       <label className="check"><input type="checkbox" checked={food} onChange={(e) => setFood(e.target.checked)} />{" "}{t("Food")}</label>
@@ -227,10 +227,10 @@ function LocationForm({ location, onClose }: { location: Location | null; onClos
       <div className="fields">
       <Field label={t("Name")} wide><input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("Kitchen fridge")} /></Field>
       <Field label={t("Type")}>
-        <select value={type} onChange={(e) => setType(e.target.value)}>
+        <Choose value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">{t("None")}</option>
           {types.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        </Choose>
       </Field>
       <ShareSelect value={community} onChange={setCommunity} record={location} />
       {types.data?.length === 0 && <p className="muted small">{t("Add types such as Fridge or Garage under Location types.")}</p>}

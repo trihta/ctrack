@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -74,10 +75,10 @@ export function Calendar() {
             <Picker options={shown.map(([id, name]) => ({ id, name, mark: <span className={`caldot ${id}`} aria-hidden="true" /> }))} chosen={shown.map(([id]) => id).filter((id) => !off.includes(id))}
               onChange={(ids) => setOff(shown.map(([id]) => id).filter((id) => !ids.includes(id)))} all={t("All dates")} label={t("Content to show")} />
           </Field>
-          {!!communities.data?.length && <Field label={t("Belongs to")}><select value={whose} onChange={(e) => setWhose(e.target.value)}>
+          {!!communities.data?.length && <Field label={t("Belongs to")}><Choose value={whose} onChange={(e) => setWhose(e.target.value)}>
             <option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>
             {communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select></Field>}
+          </Choose></Field>}
         </div>
         <ErrorText error={days.error} />
         {days.isLoading ? <Loading /> : <>

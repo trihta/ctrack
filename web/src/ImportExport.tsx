@@ -142,10 +142,10 @@ function AboutTable({ p, onChoice }: { p: ImportPreview<unknown>; onChoice: (c: 
         <div className="fields">
           {p.fields.map((f) => (
             <Field key={f.key} label={f.title}>
-              <select value={choice.columns[f.key]} onChange={(e) => onChoice({ ...choice, columns: { ...choice.columns, [f.key]: Number(e.target.value) } })}>
+              <Choose value={choice.columns[f.key]} onChange={(e) => onChoice({ ...choice, columns: { ...choice.columns, [f.key]: Number(e.target.value) } })}>
                 <option value={-1}>{t("Not in the file")}</option>
                 {p.headings!.map(([name, example], i) => <option key={i} value={i}>{name}{example && ` (${example})`}</option>)}
-              </select>
+              </Choose>
             </Field>
           ))}
         </div>
@@ -201,7 +201,7 @@ function ImportList({ file, list, into, onBack, onSaved }: List & { file: File; 
     <PanelForm title={t("Import {0}", file.name)} label={t("Import")} onClose={onBack} submit={taken.length ? taken.length === 1 ? t("Import 1 row") : t("Import {0} rows", taken.length) : t("Import")} pending={save.isPending || preview.isFetching} disabled={!taken.length}
       error={preview.error ?? save.error} onSubmit={() => save.mutate({ format: p.format, rows: taken.map((r) => ({ n: r.n, values: r.values })), community: into ? null : community || null, into, layout: p.layout, table: p.choice }, { onSuccess: (r) => onSaved(`${made(r)}.`) })}>
       <AboutTable p={p} onChoice={setTable} />
-      {!into && mayShare.length > 0 && <Field label={t("Belongs to")}><select value={community} onChange={(e) => setCommunity(e.target.value)}><option value="">{t("Only me")}</option>{mayShare.map((c) => <option key={c.id} value={c.id}>{t("Me, shared with {0}", c.name)}</option>)}</select></Field>}
+      {!into && mayShare.length > 0 && <Field label={t("Belongs to")}><Choose value={community} onChange={(e) => setCommunity(e.target.value)}><option value="">{t("Only me")}</option>{mayShare.map((c) => <option key={c.id} value={c.id}>{t("Me, shared with {0}", c.name)}</option>)}</Choose></Field>}
       <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["there", t("Already exists"), count("there")], ["problem", t("Not readable"), count("problem")]]} />
       {count("there") > 0 && <p className="muted small">{t("Existing records are skipped. An import only adds records and does not change existing ones.")}</p>}
       <ul className="lines rows">
@@ -270,8 +270,8 @@ function ImportLedger({ file, writable, first, onBack, onSaved }: { file: File; 
         }),
       }, { onSuccess: (r) => onSaved(`${made(r)}.`) })}>
       <div className="fields">
-        <Field label={p.fields ? t("Target account when the file does not specify one") : t("Target account")} wide><select value={p.account} onChange={(e) => read({ account: e.target.value, sure: true })}>{writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-        {(p.statements?.length ?? 0) > 1 && <Field label={t("Account in the file")} wide><select value={p.statement ?? ""} onChange={(e) => read({ statement: e.target.value })}>{p.statements!.map((s) => <option key={s.account} value={s.account}>{s.account || t("Without a number")} ({s.rows})</option>)}</select></Field>}
+        <Field label={p.fields ? t("Target account when the file does not specify one") : t("Target account")} wide><Choose value={p.account} onChange={(e) => read({ account: e.target.value, sure: true })}>{writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Choose></Field>
+        {(p.statements?.length ?? 0) > 1 && <Field label={t("Account in the file")} wide><Choose value={p.statement ?? ""} onChange={(e) => read({ statement: e.target.value })}>{p.statements!.map((s) => <option key={s.account} value={s.account}>{s.account || t("Without a number")} ({s.rows})</option>)}</Choose></Field>}
       </div>
       <AboutTable p={p} onChoice={(table) => read({ table })} />
       <Kinds on={only} onChange={setOnly} kinds={[["new", t("New"), count("new")], ["check", t("To review"), count("check")], ["same", t("Matches an entry"), count("same")], ["there", t("Previously imported"), count("there")], ["deleted", t("Previously deleted"), count("deleted")], ["problem", t("Skipped"), count("problem")]]} />

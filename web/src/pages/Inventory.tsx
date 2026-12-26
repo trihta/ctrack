@@ -154,7 +154,7 @@ function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "sh
       <h3>{t("Recurring")}</h3>
       {recurring.length === 0 && <p className="muted">{t("No recurring costs for this asset yet.")}</p>}
       {recurring.map((r) => (
-        <div className="row" key={r.id} style={{ justifyContent: "space-between" }}>
+        <div className="row between" key={r.id}>
           <span>{r.name} <span className="muted">{t("{0} · next {1}", repeat(r.intervalCount, r.intervalUnit), date(r.nextDue))}</span></span>
           <span className="row">{r.expectedMinor ? money(r.expectedMinor, r.currency) : ""}<button className="small" disabled={done.isPending} onClick={() => done.mutate(r)}>{t("Done")}</button></span>
         </div>

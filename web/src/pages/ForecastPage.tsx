@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
@@ -194,14 +195,14 @@ function RowForm({ d, open, onKind, onClose }: { d: ForecastDetail; open: Exclud
         </div>
       )}
       {!row && (kind === "saving" ? (
-        <Field label={t("Account")}><select value={what} onChange={(e) => setWhat(e.target.value)}><option value="">{t("Select…")}</option>{savings.map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}</option>)}</select></Field>
+        <Field label={t("Account")}><Choose value={what} onChange={(e) => setWhat(e.target.value)}><option value="">{t("Select…")}</option>{savings.map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}</option>)}</Choose></Field>
       ) : (
         <Field label={t("Category or group")}>
-          <select value={what} onChange={(e) => setWhat(e.target.value)}>
+          <Choose value={what} onChange={(e) => setWhat(e.target.value)}>
             <option value="">{t("Select…")}</option>
             <optgroup label={t("Categories")}>{free.map((c) => <option key={c.id} value={`c:${c.id}`}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}</optgroup>
             {groups.length > 0 && <optgroup label={t("Whole groups")}>{groups.map((g) => <option key={g} value={`g:${g}`}>{g}</option>)}</optgroup>}
-          </select>
+          </Choose>
         </Field>
       ))}
       {kind === "saving" && <p className="muted small">{t("The amount to save in each period. It is compared with the actual change in the account balance.")}</p>}
@@ -236,10 +237,10 @@ function Months({ d, show }: { d: ForecastDetail; show: (m: number) => string })
   const max = Math.max(1, ...months.flatMap((m) => [m.planned, m.actual]));
   return (
     <Section title={t("Month by month")} actions={
-      <select aria-label={t("Show")} value={row ? what : ["income", "expense", "saving"].includes(what) ? what : "expense"} onChange={(e) => setWhat(e.target.value)} style={{ width: "auto" }}>
+      <Choose className="fit" aria-label={t("Show")} value={row ? what : ["income", "expense", "saving"].includes(what) ? what : "expense"} onChange={(e) => setWhat(e.target.value)}>
         <option value="expense">{t("All expenses")}</option><option value="income">{t("All income")}</option>{d.rows.some((r) => r.kind === "saving") && <option value="saving">{t("All savings")}</option>}
         {d.rows.filter((r) => r.name && (r.actual || r.balances)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-      </select>
+      </Choose>
     }>
       <div className="scroll plain">
         <div className="bars" role="img" aria-label={t("Planned and actual amounts per month; the same figures are shown in the table above")} style={{ minWidth: f.months * 34 }}>

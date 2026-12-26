@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, type Preferences } from "../api";
 import { Icon } from "../icons";
@@ -32,9 +33,9 @@ export function Customize() {
       <div className="barform">
         {bar.map((path, i) => (
           <Field key={i} label={t("Position {0}", i + 1)}>
-            <select value={path} disabled={save.isPending} onChange={(e) => choose(i, e.target.value)}>
+            <Choose value={path} disabled={save.isPending} onChange={(e) => choose(i, e.target.value)}>
               {places.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
-            </select>
+            </Choose>
           </Field>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { Choose } from "../Choose";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -111,9 +112,9 @@ function Drawn({ about, page, name, shared }: { about: Plugin; page: string; nam
   return (
     <main className="page">
       <PageHead title={view.data?.title ?? name}>
-        {shared && !!communities.data?.length && <select aria-label={t("Belongs to")} value={whose} onChange={(e) => { close(); setWhose(e.target.value); }}>
+        {shared && !!communities.data?.length && <Choose aria-label={t("Belongs to")} value={whose} onChange={(e) => { close(); setWhose(e.target.value); }}>
           <option value="">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>}
+        </Choose>}
         {view.data?.main && button(view.data.main, false)}
       </PageHead>
       <Split id={binding || (open ? `${open.form.id}:${open.values.key ?? ""}` : "")} onClose={close} panel={binding === "review" ? <ReviewPayments onClose={close} /> : binding ? <BindSource key={binding} id={binding} onClose={close} /> : open && (
@@ -211,7 +212,7 @@ function PluginForm({ form, start, pending, error, onSubmit, onClose }: { form: 
   };
   const input = (f: FormField) => {
     const p = { value: values[f.name], required: f.required, onChange: (e: { target: { value: string } }) => set(f.name, e.target.value) };
-    return f.kind === "choice" ? <select {...p}>{!f.choices!.some((c) => c.value === "") && <option value="">{t("Select")}</option>}{f.choices!.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+    return f.kind === "choice" ? <Choose {...p}>{!f.choices!.some((c) => c.value === "") && <option value="">{t("Select")}</option>}{f.choices!.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</Choose>
       : f.kind === "long" ? <textarea rows={4} maxLength={10_000} {...p} /> : f.kind === "date" ? <input type="date" {...p} />
         : f.kind === "money" || f.kind === "number" ? <input inputMode="decimal" {...p} /> : <input maxLength={2000} autoComplete="off" {...p} />;
   };

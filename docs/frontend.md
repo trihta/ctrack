@@ -1,8 +1,8 @@
 # Frontend
 Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
-Related: auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-25
+Related: design.md, auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
+Last updated: 2026-12-26
 
 ## Running it
 
@@ -57,18 +57,6 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - The language is chosen before the app is loaded (`src/languages.ts`), because some texts are read once: another language takes a fresh page. What counts: the server's, when the admin allows only that one; else the person's own (Settings > Defaults); else the server's default. Before signing in: `GET /auth/look` and what this browser showed last.
 - A new language: its file, its name in `src/languages.ts` and in the admin console's Settings page (`Settings.cshtml.cs`).
 
-## Every page the same way
-
-New pages follow this; the parts are in `src/panel.tsx` and `src/paging.tsx`.
-
-- **Head**: `PageHead` with the title on the left and the buttons on the right, the main one last, in the corner. For adding it is `NewButton` ("New account"). Other buttons stand left of it.
-- **Content**: everything else is inside `Split`, directly below the head. Its `panel` is the one form or the details that are open, beside the content; on phones it is the whole screen. No form stands on a page by itself or above a list. Exception: one line that is typed again and again, like a line on a purchase list.
-- **Panel**: `PanelForm` for forms, `PanelCard` for details. Buttons: the main one ("Save", or what it does: "Mark as paid"), Cancel, others, and Delete last, which asks first. The first field has the focus, Escape closes (and asks when something was typed), then the focus goes back to where it was. A form closes when it has saved.
-- **Width**: as wide as the screen suggests (320 to 640 px), or as dragged by its left edge, arrow keys on the edge, double-click for the usual one. One width for all pages, in `localStorage` (`ctrack.panelWidth`), nothing else about it. Fields in it (`.fields`) have one or two columns; `wide` takes the whole row.
-- **Between 801 and 1080 px** the panel lies over the right side. Beside an open panel tables leave out the columns marked `hide-sm` when room gets short; `show-sm` marks the line that then says it instead.
-- **Lists**: rows of the same kind are a table; things with several figures or buttons of their own (accounts, projects, agents) are cards. An empty list says what belongs there, in `Empty`.
-- **Pages of a list**: `usePages(rows, reset)` for lists that are loaded as a whole: filter, sort and add up first, page last. `reset` is everything that starts again at page 1. `useServerPages` for those that can get too long; the endpoint answers with `Sql.PageAsync` (`offset`, `limit` up to 100, total in `X-Total-Count`) and needs an order without ties. `Pager` stands below the list and is not there when everything fits. The number of rows is one choice for all lists (`ctrack.pageSize`).
-
 ## Deploying
 
 `release.yml` builds `web/dist` and copies it to `/opt/ctrack/web` on the server, which Caddy serves at `/` (falling back to `index.html` for app routes). Files are unpacked over the old build and stale files removed afterwards, so open pages keep working during a deploy.
@@ -79,9 +67,5 @@ New pages follow this; the parts are in `src/panel.tsx` and `src/paging.tsx`.
 - Money is integer minor units from the API; format with `money()` and the account currency; parse input with `parseMoney()` (accepts `12,34`, `12.34`, `1.234,56`, `1,234.56`; null for what it can't read and for `1.234`, which can mean two things). Never treat null as zero or empty: show `amountProblem()`.
 - An entry with `details: null` is "amount only": show "Private entry" and the amount.
 - Content Security Policy (in `deploy/Caddyfile`, also applied by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; WebAssembly is allowed for the QR reader (`wasm-unsafe-eval`, which does not allow `eval`); fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
-- Must work at phone width; touch targets ≥ 44 px; every input has a visible label (tests find fields by label).
+- How it looks and what a page is made of: design.md. Every input has a label, which the tests find it by.
 - Never put notes, payees or amounts in URLs or in anything logged.
-
-## Mockups
-
-Design canvas "ctrack UI mockups" (claude.ai artifact): the look the app follows (green #007a47, Inter text with tabular figures, Space Grotesk for the logo only). Spending is shown in ink, income in green; red is for problems and deleting.

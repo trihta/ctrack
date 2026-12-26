@@ -55,10 +55,10 @@ export function LoanInputs({ value: f, onChange, owedMinor, currency, loanId, as
         : <p className="wide-line">{tx("{0} per month until {1}, total interest {2}{3}", <b>{money(p.instalmentMinor, currency)}</b>, monthYear(p.lastDue!.slice(0, 7)), money(p.interestMinor, currency), f.kind === "principal" ? t(". The instalment decreases every month.") : ".")}</p>)}
       <details className="wide-line">
         <summary className="muted">{t("More")}</summary>
-        <div className="fields" style={{ marginTop: 10 }}>
-          <Field label={t("Paid from")}><select value={f.payAccountId} onChange={(e) => set({ payAccountId: e.target.value })}>
+        <div className="fields more">
+          <Field label={t("Paid from")}><Choose value={f.payAccountId} onChange={(e) => set({ payAccountId: e.target.value })}>
             <option value="">{t("Select when paying")}</option>{accounts.data?.filter((a) => canWrite(a) && a.type !== "loan" && a.id !== loanId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select></Field>
+          </Choose></Field>
           <Field label={t("Category of the interest")}><Choose value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
             <option value="">{t("None")}</option>{categories.data?.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.group ? `${c.group} · ` : ""}{c.name}</option>)}
           </Choose></Field>
@@ -184,7 +184,7 @@ export function LoanPay({ loanId, name, currency, dueOn, instalmentMinor, intere
     }}>
       <div className="fields">
         <Field label={suggestion.needed ? t("Instalment in {0}", currency) : t("Instalment")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-        <Field label={t("From account")}><select value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">{t("Select…")}</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+        <Field label={t("From account")}><Choose value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">{t("Select…")}</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Choose></Field>
         {suggestion.needed && <Field label={t("Amount debited in {0}", paying?.currency)}><input inputMode="decimal" value={left ?? suggestion.text} onChange={(e) => setLeft(e.target.value)} required /></Field>}
         <Field label={t("Paid on")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
       </div>
@@ -192,7 +192,7 @@ export function LoanPay({ loanId, name, currency, dueOn, instalmentMinor, intere
       {suggestion.needed && <p className="muted small">{tx("{0} Enter the amount actually debited.", suggestion.hint)}</p>}
       <details>
         <summary className="muted">{t("More")}</summary>
-        <div className="fields" style={{ marginTop: 10 }}>
+        <div className="fields more">
           <Field label={t("Interest, if different according to the bank")}><input inputMode="decimal" value={interest ?? minorToInput(interestMinor)} onChange={(e) => setInterest(e.target.value)} /></Field>
           <Field label={t("Visibility of details")}><select value={visibility} onChange={(e) => setVisibility(e.target.value)}><option value="">{t("As set for the account")}</option><option value="account">{t("Everyone on the account")}</option><option value="amount_only">{t("Amount only")}</option></select></Field>
         </div>
@@ -230,7 +230,7 @@ function RepayForm({ detail: { loan }, onClose }: { detail: LoanDetail; onClose:
     }}>
       <div className="fields">
         <Field label={t("Amount in {0}", loan.currency)}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" required /></Field>
-        <Field label={t("From account")}><select value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">{t("Select…")}</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+        <Field label={t("From account")}><Choose value={accountId} onChange={(e) => { setAccount(e.target.value); setLeft(null); }} required><option value="">{t("Select…")}</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Choose></Field>
         {suggestion.needed && <Field label={t("Amount debited in {0}", paying?.currency)}><input inputMode="decimal" value={left ?? suggestion.text} onChange={(e) => setLeft(e.target.value)} required /></Field>}
         <Field label={t("Paid on")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
         <Field label={t("Effect")} wide><select value={shorter ? "s" : "l"} onChange={(e) => setShorter(e.target.value === "s")}><option value="s">{t("Shorter term, same instalment")}</option><option value="l">{t("Lower instalment, same term")}</option></select></Field>
@@ -286,7 +286,7 @@ function PlanTable({ detail: { loan, plan, payments } }: { detail: LoanDetail })
                     setWrong("");
                     split.mutate({ due: p.dueOn, interestMinor }, { onSuccess: () => setFixing(null) });
                   }}>
-                    <label className="row small">{tx("Interest in {0}", p.paidCurrency)}{" "}<input inputMode="decimal" value={interest} onChange={(e) => setInterest(e.target.value)} style={{ width: 110 }} autoFocus /></label>
+                    <label className="row small">{tx("Interest in {0}", p.paidCurrency)}{" "}<input className="w110" inputMode="decimal" value={interest} onChange={(e) => setInterest(e.target.value)} autoFocus /></label>
                     <button className="small primary" disabled={split.isPending}>{t("Save")}</button><button type="button" className="small" onClick={() => setFixing(null)}>{t("Cancel")}</button>
                   </form>
                 ) : <>

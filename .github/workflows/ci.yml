@@ -309,6 +309,9 @@ jobs:
           npm run build
           npx playwright install --with-deps chromium
           npm run e2e
+      - name: What the page showed where a test stopped
+        if: failure()
+        run: find web/test-results -name error-context.md -exec sh -c 'echo "=== $1"; head -c 20000 "$1"' _ {} \;
       - name: API log
         if: failure()
         run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/plugin.log"
