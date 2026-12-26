@@ -17,4 +17,5 @@ if [ -n "$known" ]; then
     if grep -qx "$one" <<< "$known"; then docker compose --profile plugins start "$one"; fi
   done
 fi
-docker image prune -f
+# On a computer that runs other things too, what is unused is not ours to delete (install.sh).
+[ -n "${CTRACK_KEEP_IMAGES:-}" ] || docker image prune -f

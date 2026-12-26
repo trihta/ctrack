@@ -113,9 +113,12 @@ jobs:
         run: |
           docker run --rm -e CTRACK_DOMAIN=budget.example.com -e CTRACK_ADMIN_HOST=admin.example.com -e "CTRACK_ADMIN_ALLOW=203.0.113.7 198.51.100.0/24" -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          # At home, without a public certificate (deploy/install.sh).
+          docker run --rm -e CTRACK_DOMAIN=192.168.1.10 -e CTRACK_ADMIN_HOST=192.168.1.10 -e "CTRACK_CADDY_OPTION=default_sni 192.168.1.10" -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/ensure-settings.sh deploy/bank-plugin.test.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/unpack-web.sh deploy/install.sh deploy/make-setup.sh deploy/ensure-settings.sh deploy/bank-plugin.test.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: database updates that were released stay as they are
         run: |
           git fetch -q --depth=1 origin 'refs/tags/server-*:refs/tags/server-*'
@@ -170,6 +173,30 @@ jobs:
           tags: ghcr.io/talerino/ctrack-docker-gate:ci
           cache-from: type=gha,scope=Ctrack.DockerGate
       - run: bash deploy/docker-gate.test.sh
+
+  # What a stranger does: one script, and Talerino runs; the same script again updates it. With this branch's images.
+  easy-install:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: [build-test, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web app
+        run: cd web && npm ci && npm run build && tar -C dist -czf ../web.tgz .
+      - name: Build the images
+        run: |
+          for p in Api:api Admin:admin DockerGate:docker-gate Plugin.Example:plugin-example Plugin.Bank:plugin-bank Worker:worker Migrator:migrator; do
+            docker build -q --build-arg "PROJECT=Ctrack.${p%%:*}" -t "ghcr.io/talerino/ctrack-${p##*:}:ci" .
+          done
+          bash deploy/make-setup.sh web.tgz ci "$RUNNER_TEMP/setup"
+          docker build -q -f deploy/setup.Dockerfile -t ghcr.io/talerino/ctrack-setup:ci "$RUNNER_TEMP/setup"
+      - run: bash deploy/install.test.sh
 
   # The bank plugin with the real stack file and image: starts only with its key, keeps nothing readable, and reaches no database.
   bank-plugin:

@@ -195,6 +195,7 @@ services:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
       CTRACK_ADMIN_HOST: ${CTRACK_ADMIN_HOST:-${CTRACK_DOMAIN}}
       CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      CTRACK_CADDY_OPTION: ${CTRACK_CADDY_OPTION:-}
       CTRACK_ADMIN_ALLOW: ${CTRACK_ADMIN_ALLOW:-127.0.0.1/32}
     ports:
       - "80:80"

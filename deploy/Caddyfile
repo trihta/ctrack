@@ -2,6 +2,8 @@
 # CTRACK_ACME_CA switches to Let's Encrypt's staging CA for first tests; leave it empty in production.
 {
 	acme_ca {$CTRACK_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	# For an address without a public certificate, set by install.sh: "local_certs", or "default_sni" with the IP address. Otherwise empty.
+	{$CTRACK_CADDY_OPTION}
 }
 
 {$CTRACK_DOMAIN} {

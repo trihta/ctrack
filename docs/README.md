@@ -13,6 +13,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 
 | File | Summary | Read it when… | Main code |
 |---|---|---|---|
+| [easy-install.md](easy-install.md) | One script for any Linux computer with Docker: addresses, updating, removing | Installing at home; changing the installer | `deploy/install.sh` |
 | [install.md](install.md) | Step-by-step installation on a Vultr VM: accounts, server, DNS, hardening, VPN, sign-in, deploys, certificate, first admin, backups, security checks | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
 | [tls-and-dns.md](tls-and-dns.md) | Let's Encrypt certificates through Caddy, DNS and CAA records, staging CA, rate limits, certificate troubleshooting | Anything about HTTPS, certificates, DNS or the domain | `deploy/Caddyfile` |
 | [server-hardening.md](server-hardening.md) | What is exposed and why; SSH, firewalls (and Docker bypassing UFW), VPN, updates, secrets; checklist | Changing ports, firewall, SSH or where secrets live | `deploy/docker-compose.yml` |

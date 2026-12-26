@@ -132,6 +132,7 @@ if [ ! -f /opt/ctrack/.env ]; then
 CTRACK_DOMAIN=${CTRACK_DOMAIN}
 CTRACK_VERSION=latest
 GITHUB_OWNER=${GITHUB_OWNER}
+#CTRACK_CADDY_OPTION=
 #CTRACK_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory
 
 POSTGRES_PASSWORD=$(pw)

@@ -2,7 +2,9 @@
 Summary: Step by step from an empty Vultr VM to a running ctrack with HTTPS from Let's Encrypt, Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, encrypted offsite backups and the security checks. About 1–2 hours the first time. Each step ends with a check.
 Code: deploy/ (incl. deploy/bootstrap/vultr-user-data.sh), .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
 Related: tls-and-dns.md (certificates, DNS), server-hardening.md (why each lock-down step), operations.md (after installation), deployment.md (how deploys work), admin.md, receipt-agent.md
-Last updated: 2026-12-21
+Last updated: 2026-12-26
+
+At home, or just to try Talerino, one script is enough: easy-install.md. This guide is for a server on the internet that this repository deploys to.
 
 **You need:** a domain you control (with access to its DNS), a GitHub account with access to this repository, a Vultr account, a password manager, and for sign-in a Google account and/or a Microsoft Entra tenant. Commands marked **server** run on the VM over SSH; **your computer** means your own machine (Linux, macOS or Windows with WSL).
 
