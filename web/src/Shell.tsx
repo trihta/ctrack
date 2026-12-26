@@ -4,6 +4,7 @@ import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { api, type Me } from "./api";
 import { time } from "./format";
+import { chapterOf } from "./guide";
 import { Icon, Logo } from "./icons";
 import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
 import { useModules } from "./plugins";
@@ -60,6 +61,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
               {current.sections.map(([path, label]) => <NavLink key={path} to={path} end={path === "/" || path === "/documents"}>{label}</NavLink>)}
             </nav>
           ) : <span className="spacer" />}
+          {!pathname.startsWith("/help") && <Link to={`/help/${chapterOf(pathname)}`} className="help" aria-label={t("Help for this page")} title={t("Help for this page")}><Icon name="help" size={22} /></Link>}
           <AccountMenu me={me} bar={bar} />
         </header>
         {me?.demoEndsAt && <p className="demo" role="note">{t("Demo with sample data. It will be deleted at {0}. Do not enter real data.", time(me.demoEndsAt))}</p>}
@@ -108,6 +110,7 @@ function AccountMenu({ me, bar }: { me?: Me; bar: string[] }) {
         <div className="menu">
           <div className="who"><b>{me?.name || me?.email}</b>{me?.name && <span className="muted">{me.email}</span>}</div>
           <Link to="/profile"><Icon name="user" size={18} />{t("Profile")}</Link>
+          <Link to="/help"><Icon name="help" size={18} />{t("User guide")}</Link>
           {others.map((m) => <Link key={m.name} to={m.sections[0][0]} className="only-sm"><Icon name={m.icon} size={18} />{m.name}</Link>)}
           <Link to="/settings/ui" className="only-sm"><Icon name="edit" size={18} />{t("Change the bottom bar")}</Link>
           <button type="button" onClick={signOut}><Icon name="out" size={18} />{t("Sign out")}</button>
