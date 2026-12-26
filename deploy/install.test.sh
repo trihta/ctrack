@@ -33,6 +33,8 @@ get https://localhost/ | grep -q '/assets/'
 token=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' "$work/out" | head -n 1); token=${token#*#}; [ -n "$token" ] || fail "no link"
 jar="$work/jar"
 send() { curl -kfsS -b "$jar" -c "$jar" -H 'X-Ctrack-Csrf: 1' -H 'Content-Type: application/json' -d "$2" "https://localhost$1"; }
+# The invitation has just turned on signing in with a password; the app looks for that every five seconds.
+for _ in $(seq 1 15); do get https://localhost/auth/methods | grep -q '"password":null' || break; sleep 1; done
 send /auth/local/link "{\"token\":\"$token\"}" | grep -q ana@example.com
 send /auth/local/link/accept "{\"token\":\"$token\",\"name\":\"Ana Demo\",\"password\":\"green-Kettle-41-window\"}" > /dev/null
 curl -kfsS -b "$jar" https://localhost/api/accounts > /dev/null || fail "not signed in"
