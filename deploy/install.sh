@@ -52,7 +52,8 @@ if $new; then
   ask TALERINO_NAME "Your name" "${TALERINO_EMAIL%%@*}"
   if command -v ss > /dev/null; then
     for port in 80 443 8443; do
-      [ -z "$(ss -Hltn "sport = :$port")" ] || stop "Something on this computer already uses port $port. Talerino needs 80, 443 and 8443." "Nothing was installed."
+      busy=$(ss -Hltnp "sport = :$port")
+      [ -z "$busy" ] || stop "Something on this computer already uses port $port. Talerino needs 80, 443 and 8443." "$busy" "Nothing was installed."
     done
   fi
 fi

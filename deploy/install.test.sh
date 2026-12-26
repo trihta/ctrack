@@ -12,6 +12,7 @@ printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != pull ] || exit 0; done\nexec %s "
 export PATH="$work/bin:$PATH" TALERINO_VERSION=ci
 run() { bash "$script" "$at" < /dev/null; }
 
+echo "== what listens here before"; sudo ss -Hltnp || true
 echo "== refuses what can't work, and leaves nothing"
 if TALERINO_ADDRESS=https://x.example TALERINO_EMAIL=a@example.com run > "$work/out" 2>&1; then fail "an address with https://"; fi
 grep -q "without https" "$work/out"; [ ! -e "$at/.env" ]
