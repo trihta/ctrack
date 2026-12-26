@@ -84,7 +84,7 @@ Then on the server:
 2. `docker compose stop caddy api worker admin backup`. From here on nobody can change anything.
 3. `for d in ctrack ctrack_admin; do docker compose exec -T postgres pg_dump -U postgres -Fc $d > $d.dump; done; ls -l *.dump`
 4. Run the release. It starts with the empty new volume: roles from `.env`, empty databases. Stop everything but Postgres again (step 2).
-5. Put both dumps in, as under Real restore below, from "drop database" on. The documents stay where they are.
+5. Put both dumps in, as under Real restore below, from "alter database" on (they are empty; drop the `_before` ones afterwards). The documents stay where they are.
 6. `docker compose up -d`, check `/health`, sign in, compare a balance you know. Then delete the dumps.
 7. Going back: undo the pull request and release; the old volume `ctrack_pgdata` still has everything up to step 2. Delete it (`docker volume rm ctrack_pgdata`) only after some good days and a restore test of a new backup.
 
@@ -99,22 +99,19 @@ Not in the backups, on purpose: Docker volumes with cookie keys (users just sign
 ### Restore test (every 3 months, on your computer)
 
 ```bash
-rclone copy <remote>:<bucket>/ctrack ./restore --include "ctrack-<stamp>.dump.age"
-age -d -i ctrack-backup-key.txt restore/ctrack-<stamp>.dump.age > ctrack.dump
-docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17
-sleep 5
-docker exec -i restore-test createdb -U postgres ctrack_restore
-docker exec -i restore-test pg_restore -U postgres -d ctrack_restore --no-owner < ctrack.dump
-docker exec -it restore-test psql -U postgres -d ctrack_restore \
-  -c "select (select count(*) from app.users) users, (select count(*) from app.entries) entries, (select max(created_at) from app.entries) newest"
-docker rm -f restore-test && rm ctrack.dump
+rclone copy <remote>:<bucket>/ctrack ./restore --include "*-<stamp>.*.age"
+bash deploy/restore-check.sh ./restore ctrack-backup-key.txt
 ```
 
-The newest entry should be from the day before the backup. Write the date of the test in issue #13 or your notes.
+From a copy of the repository, with Docker and `age`. For a copy of the backup program unpack its `.tar` into a folder and name that one. The script restores both databases into a throw-away PostgreSQL with the real roles, ends at the first error, looks at the data as the app does, and checks that every document the database knows is in the backup. Only **GOOD** at the end counts. The newest entry should be from the day before the backup. Write the date of the test in issue #13 or your notes.
+
+It doesn't open a document or sign anybody in. Once a year put a backup on a second machine with your `.env` (Real restore below, or easy-install.md), sign in, compare a balance you know and open a document.
 
 ### Real restore
 
-First ask the server whether it is new enough for the copy. The manifest is `manifest.json.age` in the backup program's copy, `manifest-<stamp>.json.age` from `deploy/backup.sh`; decrypt it on your computer like the dump. Copies from before the build numbers have none; skip this for them.
+Run `deploy/restore-check.sh` with this backup first (above). Only go on when it says GOOD.
+
+Then ask the server whether it is new enough for the copy. The manifest is `manifest.json.age` in the backup program's copy, `manifest-<stamp>.json.age` from `deploy/backup.sh`; decrypt it on your computer like the dump. Copies from before the build numbers have none; skip this for them.
 
 ```bash
 docker compose run --rm --no-deps -T migrator check-copy < manifest.json
@@ -127,8 +124,9 @@ On the same server (data loss, bad manual change):
 ```bash
 docker compose stop api worker admin backup   # backup too: it must not replace the last copy while half is restored
 age -d -i key.txt ctrack-<stamp>.dump.age > ctrack.dump        # decrypt on your computer, then scp the .dump over
-docker compose exec -T postgres psql -U postgres -c "drop database ctrack" -c "create database ctrack owner ctrack_owner"
-docker compose exec -T postgres pg_restore -U postgres -d ctrack < ctrack.dump
+# the database of before stays, under another name, until you are sure
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -c "alter database ctrack rename to ctrack_before" -c "create database ctrack owner ctrack_owner"
+docker compose exec -T postgres pg_restore --exit-on-error -U postgres -d ctrack < ctrack.dump   # an error here: stop, see below
 # who may connect isn't in a dump
 docker compose exec -T postgres psql -U postgres -c "revoke all on database ctrack from public" -c "grant connect on database ctrack to ctrack_app, ctrack_worker, ctrack_admin"
 # the copy was made while it was being asked for; nobody waits for that any more
@@ -138,8 +136,8 @@ docker compose exec -T postgres psql -U postgres -d ctrack -c "update app.system
 The console's admin accounts are in a database of their own. Restore it too on a new server, or when they are what was lost:
 
 ```bash
-docker compose exec -T postgres psql -U postgres -c "drop database ctrack_admin" -c "create database ctrack_admin owner ctrack_admin_identity"
-docker compose exec -T postgres pg_restore -U postgres -d ctrack_admin < ctrack_admin.dump
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -c "alter database ctrack_admin rename to ctrack_admin_before" -c "create database ctrack_admin owner ctrack_admin_identity"
+docker compose exec -T postgres pg_restore --exit-on-error -U postgres -d ctrack_admin < ctrack_admin.dump
 docker compose exec -T postgres psql -U postgres -c "revoke all on database ctrack_admin from public"
 ```
 
@@ -163,7 +161,7 @@ You need: the saved `.env`, the recovery key, and a copy (from the backup progra
 3. Log in to the registry (install.md, end of step 7) and give GitHub access to the new server (step 8): a new deploy key, and the new `DEPLOY_KNOWN_HOSTS`; the old values don't fit this machine.
 4. Run the release once. It creates the roles and an empty schema.
 5. At once: `docker compose stop caddy api worker admin backup`, so that nobody signs in to the empty one.
-6. Restore as above, from "drop database" on: `ctrack`, `ctrack_admin`, and the documents. Then `docker compose up -d`.
+6. Restore as above, from "alter database" on (they are empty; drop the `_before` ones afterwards): `ctrack`, `ctrack_admin`, and the documents. Then `docker compose up -d`.
 7. Check: sign in, open a document, sign in to the console. People sign in again once; receipt agents and backup programs go on by themselves.
 8. The nightly backup is not in `.env`: set it up again (install.md, step 11) and run it once.
 

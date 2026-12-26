@@ -139,13 +139,21 @@ public static class CostCentreEndpoints
         // All parts at once. The database checks at the end that they aren't more than the payment.
         api.MapPut("/entries/{id:guid}/cost-centres", (Guid id, CostPartsBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            if (b.Parts is not { Length: <= 20 } || b.Parts.Any(p => p.AmountMinor is <= 0) || b.Parts.DistinctBy(p => p.CentreId).Count() != b.Parts.Length) return Results.BadRequest("Each cost centre requires one amount greater than zero");
+            if (Wrong(b.Parts) is { } wrong) return Results.BadRequest(wrong);
             if (await Cmd(c, t, "select 1 from app.entries where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null) return Results.NotFound();
-            await Cmd(c, t, "delete from app.cost_centre_entries where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            foreach (var p in b.Parts)
-                await Cmd(c, t, "insert into app.cost_centre_entries (entry_id, centre_id, amount_minor) values (@id, @centre, @minor)")
-                    .P("id", id, NpgsqlDbType.Uuid).P("centre", p.CentreId, NpgsqlDbType.Uuid).P("minor", p.AmountMinor, NpgsqlDbType.Bigint).ExecuteNonQueryAsync();
+            await SetPartsAsync(c, t, id, b.Parts);
             return Results.NoContent();
         }));
+    }
+
+    internal static string? Wrong(CostPart[]? parts) =>
+        parts is not { Length: <= 20 } || parts.Any(p => p.AmountMinor is <= 0) || parts.DistinctBy(p => p.CentreId).Count() != parts.Length ? "Each cost centre requires one amount greater than zero" : null;
+
+    internal static async Task SetPartsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, CostPart[] parts)
+    {
+        await Cmd(c, t, "delete from app.cost_centre_entries where entry_id = @id").P("id", entry, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+        foreach (var p in parts)
+            await Cmd(c, t, "insert into app.cost_centre_entries (entry_id, centre_id, amount_minor) values (@id, @centre, @minor)")
+                .P("id", entry, NpgsqlDbType.Uuid).P("centre", p.CentreId, NpgsqlDbType.Uuid).P("minor", p.AmountMinor, NpgsqlDbType.Bigint).ExecuteNonQueryAsync();
     }
 }

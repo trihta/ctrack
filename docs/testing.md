@@ -2,7 +2,7 @@
 Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
 Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, AgentDesktopTests, ModelHostTests, DesktopAppTests, ReceiptReadingTests, PdfReceiptTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
 Related: security-privacy.md
-Last updated: 2026-12-23
+Last updated: 2026-12-26
 
 ## Running
 
@@ -10,13 +10,14 @@ Last updated: 2026-12-23
 export CTRACK_TEST_PG="Host=localhost;Username=postgres;Password=postgres;Database=postgres"
 dotnet test ctrack.slnx
 ```
-Each test creates a fresh database with the production roles and all migrations. Without `CTRACK_TEST_PG` the database tests return early (they always run in CI).
+Each test creates a fresh database with the production roles and all migrations. Without `CTRACK_TEST_PG` the database tests return early, and `DatabaseThereTests` fails so that nobody takes that for a pass. `CTRACK_TEST_PG=none` runs only the others, on purpose.
 
 ## HTTP tests
 
 - `ApiHttpTests` host the real API with `WebApplicationFactory`. Google/Entra sign-in is replaced by `TestAuthHandler`, which trusts an `X-Test-User` header with a ctrack user id; CSRF, rate limiting and row-level security are the production code paths. `api.As(userId)` gives a signed-in client that sends the CSRF header.
 - `deploy/migrations.test.sh`: no database update that was released has changed since. The tests start from an empty database, so they can't notice that a server has an older form of one; on 25 December a release stopped because of that (0027).
 - `LedgerIntegrityTests`: the figures themselves. Hundreds of random entries, transfers, edits and deletions, then every balance, month end, total and report compared with a separate calculation; the same change sent several times or by two people at once; a connection that dies halfway; repeated bank imports; currencies; bills at the end of a month. A new figure in the app gets its check here.
+- `deploy/restore-check.sh` is what people run to test a backup; `deploy/system-backup.test.sh` runs it with a good copy and with broken ones.
 - Receipt scanning runs `ReceiptScanJob` in the test with a fake `IReceiptReader`; the Azure response parser has its own test with a sample payload.
 - `CommunityAgentTests`: communities over HTTP (invitations, shared accounts and products, leaving), the receipt agent end to end (pairing, routing per user, sharing with a community, a fake local model, failures, revocation), model-answer parsing; agent settings pulled at heartbeat, status and metrics on `/api/agents`, pausing; agent status errors never quoting receipt content.
 - `ReceiptReadingTests`: from a photo to a result, with drawn receipts and a fake model: fiscal codes (the tax office's own examples), finding and straightening the paper, lighting, size limits, the doubt check.

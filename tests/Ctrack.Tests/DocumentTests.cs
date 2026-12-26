@@ -221,6 +221,10 @@ public sealed class DocumentTests : IDisposable
         await Q.Exec(super, null, "insert into app.system_backups default values");
         Assert.Equal((0, 0, 0), await tidying.RunOnceAsync(DateTime.UtcNow.AddDays(2), default));
         await Q.Exec(super, null, "delete from app.system_backups");
+        // The nightly one says so itself (deploy/backup.sh).
+        await Q.Exec(super, null, "update app.file_settings set kept_until = now() + interval '1 hour'");
+        Assert.Equal((0, 0, 0), await tidying.RunOnceAsync(DateTime.UtcNow.AddDays(2), default));
+        await Q.Exec(super, null, "update app.file_settings set kept_until = now() - interval '1 second'");
         Assert.Equal((0, 1, 0), await tidying.RunOnceAsync(DateTime.UtcNow.AddDays(2), default));
         // Stored with another key than the server has now: they can't be opened, so they count as missing.
         var other = new FileTidying(data, new FileVault(new DiskFileStore(_dir), Convert.ToBase64String(new byte[32])), NullLogger<FileTidying>.Instance);

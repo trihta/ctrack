@@ -72,11 +72,10 @@ public static class ForecastEndpoints
                 }
                 sums[x.Month - 1] += x.Minor!.Value;
             }
-            foreach (var r in rows)
-            {
-                r["actual"] = r["kind"] is "saving" ? null : Exact(byRow[(Guid)r["id"]!]);
-                if (r["kind"] is "saving" && r["accountId"] is not null && r["name"] is not null) r["balances"] = await BalancesAsync(c, t, (Guid)r["accountId"]!, start, months);
-            }
+            var saving = rows.Where(r => r["kind"] is "saving" && r["accountId"] is not null && r["name"] is not null).ToList();
+            Dictionary<Guid, long[]> balances = saving.Count == 0 ? new() : await BalancesAsync(c, t, [.. saving.Select(r => (Guid)r["accountId"]!).Distinct()], start, months);
+            foreach (var r in rows) r["actual"] = r["kind"] is "saving" ? null : Exact(byRow[(Guid)r["id"]!]);
+            foreach (var r in saving) r["balances"] = balances[(Guid)r["accountId"]!];
             var accounts = await Cmd(c, t, """
                 select fa.account_id as id, a.name from app.forecast_accounts fa left join app.accounts a on a.id = fa.account_id where fa.forecast_id = @id order by a.name
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
@@ -234,12 +233,29 @@ public static class ForecastEndpoints
         return skipped is { IncomeMinor: 0, ExpenseMinor: 0, Currencies.Length: 0 } ? null : skipped;
     }
 
-    /// <summary>The account's balance before the period and after each of its months that has begun; the running month's is today's.</summary>
-    private static async Task<long[]> BalancesAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid account, DateOnly start, int months) =>
-        (long[])(await Cmd(c, t, """
-            select array_agg(app.balance_before(@account, least((@start::date + make_interval(months => m))::date, current_date + 1)) order by m)
-            from generate_series(0, @months) m where m = 0 or @start::date + make_interval(months => m - 1) <= current_date
-            """).P("account", account, NpgsqlDbType.Uuid).P("start", start, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
+    /// <summary>
+    /// Each account's balance before the period and after each of its months that has begun; the running month's is today's. What app.balance_before
+    /// says for every one of these days, but with every entry read once.
+    /// </summary>
+    private static async Task<Dictionary<Guid, long[]>> BalancesAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid[] accounts, DateOnly start, int months) =>
+        (await Cmd(c, t, """
+            with cuts as materialized (
+              select m, least((@start::date + make_interval(months => m))::date, current_date + 1) as day
+              from generate_series(0, @months) m where m = 0 or @start::date + make_interval(months => m - 1) <= current_date),
+            days as (
+              select id, occurred_on, sum(minor) as minor from (
+                select e.account_id as id, e.occurred_on, case e.kind when 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e where e.account_id = any (@accounts)
+                union all
+                select e.to_account_id, e.occurred_on, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e where e.to_account_id = any (@accounts)) x
+              group by 1, 2),
+            -- An entry counts from the first of these days that is after it.
+            steps as (select id, (select count(*) from cuts where cuts.day <= days.occurred_on) as m, sum(minor) as minor from days group by 1, 2)
+            select id, array_agg(minor order by m) as balances from (
+              select a.id, k.m, (a.opening_minor + coalesce(sum(s.minor) over (partition by a.id order by k.m), 0))::bigint as minor
+              from app.accounts a cross join cuts k left join steps s on s.id = a.id and s.m = k.m where a.id = any (@accounts)) y
+            group by id
+            """).P("accounts", accounts, NpgsqlDbType.Array | NpgsqlDbType.Uuid).P("start", start, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).RowsAsync())
+        .ToDictionary(r => (Guid)r["id"]!, r => (long[])r["balances"]!);
 
     private static async Task AddAccountsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id, Guid[] accounts)
     {

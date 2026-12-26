@@ -2233,5 +2233,24 @@
  "Demo with sample data. It will be deleted at {0}. Do not enter real data.": "Predstavitev z vzorčnimi podatki. Izbrisana bo ob {0}. Ne vnašajte resničnih podatkov.",
  "This function is not available in the demo.": "Ta funkcija v predstavitvi ni na voljo.",
  "The demo is not available on this server because other accounts exist.": "Predstavitev na tem strežniku ni na voljo, ker na njem obstajajo drugi uporabniški računi.",
- "The demo is in use by many visitors. Try again later.": "Predstavitev trenutno uporablja veliko obiskovalcev. Poskusite znova pozneje."
+ "The demo is in use by many visitors. Try again later.": "Predstavitev trenutno uporablja veliko obiskovalcev. Poskusite znova pozneje.",
+ "Totals are incomplete: one payment has no exchange rate and is not included.": "Skupni zneski so nepopolni: eno plačilo nima menjalnega tečaja in ni upoštevano.",
+ "Totals are incomplete: {0} payments have no exchange rate and are not included.": {
+  "one": "Skupni zneski so nepopolni: {0} plačilo nima menjalnega tečaja in ni upoštevano.",
+  "two": "Skupni zneski so nepopolni: {0} plačili nimata menjalnega tečaja in nista upoštevani.",
+  "few": "Skupni zneski so nepopolni: {0} plačila nimajo menjalnega tečaja in niso upoštevana.",
+  "other": "Skupni zneski so nepopolni: {0} plačil nima menjalnega tečaja in ni upoštevanih."
+ },
+ "One line has no price yet.": "Ena postavka še nima cene.",
+ "{0} lines have no price yet.": {
+  "one": "{0} postavka še nima cene.",
+  "two": "{0} postavki še nimata cene.",
+  "few": "{0} postavke še nimajo cene.",
+  "other": "{0} postavk še nima cene."
+ },
+ "Payment without an exchange rate": "Plačilo brez menjalnega tečaja",
+ "Within budget, as far as known": "V okviru proračuna, kolikor je znano",
+ "The bank sent an amount that cannot be recorded exactly, such as one with more than two decimal places. No payments were imported.": "Banka je poslala znesek, ki ga ni mogoče natančno zabeležiti, na primer z več kot dvema decimalnima mestoma. Plačila niso bila uvožena.",
+ "The quantity is too large": "Količina je prevelika",
+ "This entry has been changed in the meantime, for example on another device. Your changes were not saved. Close the entry and open it again to see its current values.": "Ta vnos je bil medtem spremenjen, na primer na drugi napravi. Vaše spremembe niso bile shranjene. Zaprite vnos in ga znova odprite, da si ogledate trenutne vrednosti."
 }

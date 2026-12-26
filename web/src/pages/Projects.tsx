@@ -16,6 +16,9 @@ import { t } from "../t";
 export const statusNames = { planning: t("Planning"), active: t("In progress"), done: t("Finished") };
 export const statusChips = { planning: "chip amber", active: "chip green", done: "chip" };
 
+/** Payments that couldn't be converted are in no total, so every place with a total says so. */
+export const unratedText = (n: number) => (n === 1 ? t("Totals are incomplete: one payment has no exchange rate and is not included.") : t("Totals are incomplete: {0} payments have no exchange rate and are not included.", n));
+
 /** Something bigger to plan: a renovation, a wedding, a holiday. One tile each. */
 export function Projects() {
   const go = useNavigate();
@@ -44,6 +47,8 @@ export function Projects() {
                 <Left project={p} />
               </span>
               <BudgetBar project={p} />
+              {p.unrated > 0 && <span className="warn small">{unratedText(p.unrated)}</span>}
+              {p.unpriced > 0 && <span className="muted small">{p.unpriced === 1 ? t("One line has no price yet.") : t("{0} lines have no price yet.", p.unpriced)}</span>}
             </Link>
           ))}
         </div>

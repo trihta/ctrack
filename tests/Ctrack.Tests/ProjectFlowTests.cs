@@ -245,4 +245,60 @@ public sealed class ProjectFlowTests : IDisposable
         Assert.Equal((JsonValueKind.Null, true), (line.GetProperty("totalMinor").ValueKind, line.GetProperty("noRate").GetBoolean()));
         Assert.Equal(1, (await a.GetJsonAsync($"/api/projects/{p.Project}")).GetProperty("project").GetProperty("unpriced").GetInt32());
     }
+
+    [Fact]
+    public async Task Totals_say_what_they_leave_out_add_up_exactly_and_have_no_ceiling()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        await Q.Exec(api.Db.ConnectionString("super"), null, "insert into app.exchange_rates (currency, on_date, per_euro, source) values ('USD', current_date - 5, 2, 'ecb')");
+        var dollars = (await a.PostJsonAsync("/api/accounts", new { name = "Dollars", currency = "USD" })).Id();
+        var p = await ProjectAsync(a);
+        async Task PayAsync(Guid? line, long minor, int daysAgo) => await a.PostJsonAsync($"/api/projects/{p.Project}/purchases",
+            new { entryId = Guid.NewGuid(), lineId = line, bought = false, accountId = dollars, amountMinor = minor, paidOn = $"{DateTime.UtcNow.AddDays(-daysAgo):yyyy-MM-dd}" });
+        async Task<JsonElement> HeadAsync(string from = "one") => from == "list" ? (await a.GetJsonAsync("/api/projects")).EnumerateArray().Single(x => x.Id() == p.Project) : (await a.GetJsonAsync($"/api/projects/{p.Project}")).GetProperty("project");
+
+        // Two payments of 1.01 dollars are 50.5 cents each: together 1.01 euros, not 1.02.
+        await PayAsync(null, 101, 1);
+        await PayAsync(null, 101, 1);
+        Assert.Equal((101L, 0), ((await HeadAsync()).GetProperty("spentMinor").GetInt64(), (await HeadAsync()).GetProperty("unrated").GetInt32()));
+
+        // From before the first rate: in no total, and both pages say so. So does the line it belongs to.
+        await PayAsync(null, 10_000, 9);
+        var lamp = await LineAsync(a, p, "Lamp", 5_000);
+        await PayAsync(lamp, 2_000, 9);
+        foreach (var from in new[] { "one", "list" })
+            Assert.Equal((101L, 2), ((await HeadAsync(from)).GetProperty("spentMinor").GetInt64(), (await HeadAsync(from)).GetProperty("unrated").GetInt32()));
+        Assert.Equal(1, (await LineOfAsync(a, p.Project, lamp)).GetProperty("unrated").GetInt32());
+        // Once the rate is there, nothing is missing.
+        await Q.Exec(api.Db.ConnectionString("super"), null, "insert into app.exchange_rates (currency, on_date, per_euro, source) values ('USD', current_date - 20, 2, 'ecb')");
+        Assert.Equal((101L + 5_000 + 1_000, 0), ((await HeadAsync()).GetProperty("spentMinor").GetInt64(), (await HeadAsync()).GetProperty("unrated").GetInt32()));
+
+        // Large, but right.
+        var tower = (await a.PostJsonAsync($"/api/projects/{p.Project}/lines", new { sectionId = p.Section, text = "Tower", qty = 2, unitPriceMinor = 60_000_000_000_000 })).Id();
+        Assert.Equal(120_000_000_000_000, (await LineOfAsync(a, p.Project, tower)).GetProperty("totalMinor").GetInt64());
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync($"/api/projects/{p.Project}/lines", new { sectionId = p.Section, text = "x", qty = 2_000_000_000, unitPriceMinor = 1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_page_from_before_prices_had_a_currency_keeps_the_one_that_is_there()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var a = api.As(await api.UserAsync("ana"));
+        await Q.Exec(api.Db.ConnectionString("super"), null, "insert into app.exchange_rates (currency, on_date, per_euro, source) values ('USD', current_date - 1, 2, 'ecb')");
+        var p = await ProjectAsync(a);
+        var line = (await a.PostJsonAsync($"/api/projects/{p.Project}/lines", new { sectionId = p.Section, text = "Hotel", qty = 1, unitPriceMinor = 10_000, currency = "USD" })).Id();
+        async Task<(string?, long)> NowAsync() => await LineOfAsync(a, p.Project, line) is var l ? (l.GetProperty("currency").GetString(), l.GetProperty("totalMinor").GetInt64()) : default;
+
+        await (await a.PutAsJsonAsync($"/api/project-lines/{line}", new { sectionId = p.Section, text = "Hotel by the sea", qty = 1, unitPriceMinor = 10_000, state = "idea" })).JsonAsync();
+        Assert.Equal(("USD", 5_000), await NowAsync());
+        await (await a.PutAsJsonAsync($"/api/project-lines/{line}", new { sectionId = p.Section, text = "Hotel", qty = 1, unitPriceMinor = 10_000, currency = "EUR", state = "idea" })).JsonAsync();
+        Assert.Equal(("EUR", 10_000), await NowAsync());
+
+        var offer = (await a.PostJsonAsync($"/api/project-lines/{line}/offers", new { name = "Palm", unitPriceMinor = 8_000, currency = "USD" })).Id();
+        await (await a.PutAsJsonAsync($"/api/project-offers/{offer}", new { name = "Palm Beach", unitPriceMinor = 8_000 })).JsonAsync();
+        Assert.Equal(4_000, (await NowAsync()).Item2);
+    }
 }

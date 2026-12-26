@@ -57,7 +57,7 @@ public static class ExportEndpoints
                    (select string_agg(o.name || ': ' || (o.unit_price_minor * 0.01)::text || ' ' || coalesce(o.currency, p.currency) || case when o.chosen then ' (chosen)' else '' end || coalesce(' - ' || o.note, ''), '; ' order by o.position)
                     from app.project_offers o where o.line_id = l.id) as offers
             from app.projects p left join app.project_sections s on s.project_id = p.id left join app.project_lines l on l.section_id = s.id
-            left join app.project_line_totals t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
+            left join app.project_line_figures t on t.id = l.id where own(p) order by p.created_at, s.position, l.position
             """),
         ("forecasts", """
             select f.name as forecast, f.currency::text as currency, r.kind, coalesce(k.name, r.grp, a.name, r.label) as row, r.grp is not null as "wholeGroup",

@@ -168,9 +168,6 @@ public class CalculationFixTests
         Assert.Equal([(2m, 90L)], await PricesAsync(c, milk));
         var stock = (await c.GetJsonAsync("/api/products")).EnumerateArray().ToDictionary(p => p.Id(), p => p.GetProperty("onHand").GetDecimal());
         Assert.Equal((750m, 2m), (stock[butter], stock[milk]));
-        // The discount is taken off what it was given for, and only once.
-        var food = (await c.GetJsonAsync("/api/reports/food-spending")).EnumerateArray().ToDictionary(x => x.GetProperty("category").GetString()!, x => x.GetProperty("totalMinor").GetInt64());
-        Assert.Equal((400 + 250 + 180, 200 + 90 + 70 - 25), (food["Dairy"], food["Uncategorised"]));
         // Once per entry.
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync($"/api/entries/{second.GetProperty("entryId").GetGuid()}/receipt", new { purchasedOn = Day(0), lines = new[] { new { text = "x", totalMinor = 1 } } })).StatusCode);
 
@@ -289,7 +286,7 @@ public class CalculationFixTests
         foreach (var line in new object[] { new { sectionId = section, text = "a", qty = 1 }, new { sectionId = section, text = "b", qty = 999_999_999, unitPriceMinor = 99_000_000_000_000 } })
             await a.PostJsonAsync($"/api/projects/{project}/lines", line);
         var p = (await a.GetJsonAsync("/api/projects")).EnumerateArray().Single();
-        Assert.Equal((100_000_000_000_000, 1), (p.GetProperty("chosenMinor").GetInt64(), p.GetProperty("unpriced").GetInt32()));
+        Assert.Equal((999_999_999m * 99_000_000_000_000m, 1), (p.GetProperty("chosenMinor").GetDecimal(), p.GetProperty("unpriced").GetInt32()));
     }
 
     [Fact]

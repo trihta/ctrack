@@ -3,7 +3,7 @@
 # an empty database, and compare. Made-up data. Needs docker, age and the migrator's image as ghcr.io/talerino/ctrack-migrator:ci.
 set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
-trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f restore-test > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'docker compose down -v > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 age-keygen -o "$work/key.txt" 2> /dev/null
 sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e 's/^CTRACK_FILES_KEY=.*/CTRACK_FILES_KEY=ci-files-key/' \
     -e 's/^CTRACK_SIGNIN_KEY=.*/CTRACK_SIGNIN_KEY=ci+signin=/' -e 's/^CTRACK_PASSWORD_KEY=.*/CTRACK_PASSWORD_KEY=1:ci+password=/' \
@@ -45,16 +45,21 @@ cat "$work/said"; grep -q "It needs server build 107 or newer" "$work/said"
 mkdir "$work/files"; age -d -i "$work/key.txt" "$work/open/files.tar.age" | tar -x -C "$work/files"
 [ "$(cat "$work/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
 [ "$(db -d ctrack -c "select app.files_open()")" = t ] || { echo "Files stay closed after a good backup"; exit 1; }
-docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:17 > /dev/null
-for i in $(seq 1 30); do docker exec restore-test pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && break; sleep 1; done
-# The roles come from init-roles.sh on a real server.
-for r in owner app worker admin admin_identity; do docker exec -e PGPASSWORD=x restore-test psql -h 127.0.0.1 -U postgres -qc "create role ctrack_$r"; done
-for name in ctrack ctrack_admin; do
-  docker exec -e PGPASSWORD=x restore-test createdb -h 127.0.0.1 -U postgres "$name"
-  age -d -i "$work/key.txt" "$work/open/$name.dump.age" | docker exec -i restore-test pg_restore -U postgres -d "$name" --no-owner
-done
-[ "$(docker exec restore-test psql -U postgres -d ctrack -Atc "select display_name from app.users")" = "Ana Marked" ]
-[ "$(docker exec restore-test psql -U postgres -d ctrack_admin -Atc "select name from marked")" = admin ]
+# The check that people run themselves, with this copy, then with copies that are not whole.
+bash restore-check.sh "$work/open" "$work/key.txt" | tee "$work/said"
+grep -q "^GOOD" "$work/said" && grep -q "People: 1, accounts: 0" "$work/said"
+bad() { if bash restore-check.sh "$1" "$work/key.txt" > "$work/said" 2>&1; then cat "$work/said"; echo "A broken copy passed: $2"; exit 1; fi; grep -q "$3" "$work/said" || { cat "$work/said"; echo "Not for the right reason: $2"; exit 1; }; }
+recipient=$(age-keygen -y "$work/key.txt")
+cp -r "$work/open" "$work/cut"; age -d -i "$work/key.txt" "$work/open/ctrack.dump.age" > "$work/whole"; head -c $(($(stat -c %s "$work/whole") / 2)) "$work/whole" | age -r "$recipient" > "$work/cut/ctrack.dump.age"
+bad "$work/cut" "half a dump" "cannot be restored completely"
+cp -r "$work/open" "$work/less"; rm "$work/less/files.tar.age"
+bad "$work/less" "no documents" "is missing"
+# A document that the database knows, but whose file is not there.
+db -d ctrack -c "insert into app.documents (id, owner_id, title) select 'd0000000-0000-0000-0000-000000000001', id, 'Lost' from app.users" > /dev/null
+db -d ctrack -c "insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by) select 'd0000000-0000-0000-0000-000000000001', 1, 'a.pdf', 'application/pdf', 1, repeat('0', 64), 'ee000000-0000-0000-0000-000000000001', '\x00', id from app.users" > /dev/null
+cp -r "$work/open" "$work/lost"; docker compose exec -T postgres pg_dump -U postgres -Fc ctrack | age -r "$recipient" > "$work/lost/ctrack.dump.age"
+bad "$work/lost" "a document without its file" "1 documents that the database knows"
+db -d ctrack -c "delete from app.documents" > /dev/null
 
 # Without a valid key there is no copy, readable or not.
 sed -i 's/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=/' .env

@@ -115,7 +115,7 @@ public static partial class Check
     private static readonly string[] Tones = ["muted", "good", "warn", "bad"], FieldKinds = ["text", "long", "number", "money", "date", "choice", "check"];
 
     /// <summary>expired: the person has to allow it again. gone: it can't be opened any more. busy: asked too often. The rest is tried again by itself.</summary>
-    public static readonly string[] Troubles = ["expired", "gone", "busy", "refused", "unreachable", "failed"];
+    public static readonly string[] Troubles = ["expired", "gone", "busy", "refused", "unreachable", "amounts", "failed"];
     private const int MostLines = 50_000;
 
     [GeneratedRegex("^[A-Za-z0-9 ._-]{1,60}[.](pem|txt|csv|ics|json)$")] private static partial Regex FileName { get; }

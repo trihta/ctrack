@@ -71,6 +71,7 @@ export function SectionCard({ project: p, section, lines, spending, lastList, ca
                   <b>{l.totalMinor === null ? <span className="warn">{l.noRate ? t("No exchange rate") : t("No price")}</span> : money(l.totalMinor, p.currency)}</b>
                   {l.spentMinor !== 0 && <span className={`small ${l.totalMinor !== null && l.spentMinor > l.totalMinor ? "neg" : "muted"}`}>{tx("Paid {0}", money(l.spentMinor, p.currency))}</span>}
                   {l.aheadMinor !== 0 && <span className="small muted">{tx("{0} dated ahead", money(l.aheadMinor, p.currency))}</span>}
+                  {l.unrated > 0 && <span className="small warn">{t("Payment without an exchange rate")}</span>}
                 </span>
                 <LineButtons line={l} spending={spending} lastList={lastList} canEdit={canEdit} onEdit={() => onEdit(l.id)} onBuy={() => onBuy(l.id)} />
                 {shown && <Offers line={l} project={p} canEdit={canEdit} />}

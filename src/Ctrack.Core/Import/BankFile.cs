@@ -92,14 +92,14 @@ public static partial class BankFile
     private static string? FindIban(string text) => IbanIn().Matches(text).Select(m => Iban(m.Value)).FirstOrDefault(i => i is not null);
     private static string? FindReference(string? text) => text is null ? null : ReferenceIn().Match(text) is { Success: true } m && Iban(m.Value) is null ? m.Value.Replace(" ", "") : null;
 
-    /// <summary>In hundredths. Null: not an amount.</summary>
+    /// <summary>In hundredths. Null: not an amount, or one that hundredths can't hold.</summary>
     private static long? Minor(string? text, bool comma = false)
     {
         var t = text?.Trim().TrimStart('+') ?? "";
         if (comma || t.Contains(',') && !t.Contains('.')) t = t.Replace(".", "").Replace(',', '.');
         if (t.EndsWith('.')) t += "0";
-        return decimal.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var d) && Math.Abs(d) <= 1_000_000_000_000m
-            ? (long)Math.Round(d * 100, MidpointRounding.AwayFromZero) : null;
+        return decimal.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var d) && Math.Abs(d) <= 1_000_000_000_000m && d * 100 == Math.Truncate(d * 100)
+            ? (long)(d * 100) : null;
     }
 
     private static DateOnly? Day(string? text, string format)

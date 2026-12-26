@@ -14,7 +14,7 @@ public sealed class TestDatabase
     public required string Name { get; init; }
     public required string Super { get; init; }
 
-    public static string? SuperConnectionString => Environment.GetEnvironmentVariable("CTRACK_TEST_PG");
+    public static string? SuperConnectionString => Environment.GetEnvironmentVariable("CTRACK_TEST_PG") is { Length: > 0 } cs && cs != "none" ? cs : null;
 
     /// <param name="before">Only the migrations before this one, for tests of an upgrade; <see cref="UpgradeAsync"/> applies the rest.</param>
     public static async Task<TestDatabase> CreateAsync(string? before = null)
@@ -70,5 +70,21 @@ public sealed class TestDatabase
             if (Directory.Exists(candidate)) return candidate;
         }
         throw new DirectoryNotFoundException("db/migrations not found above " + AppContext.BaseDirectory);
+    }
+}
+
+/// <summary>
+/// Most tests need PostgreSQL and end at once without it, which looks like a pass. So that nobody takes that for a tested change, this one fails then.
+/// Who only wants the others says so: CTRACK_TEST_PG=none.
+/// </summary>
+public sealed class DatabaseThereTests
+{
+    [Fact]
+    public async Task The_tests_that_need_a_database_have_one()
+    {
+        if (Environment.GetEnvironmentVariable("CTRACK_TEST_PG") == "none") return;
+        Assert.True(TestDatabase.SuperConnectionString is not null, "CTRACK_TEST_PG is not set, so most tests checked nothing (docs/testing.md). Set it, or set it to \"none\" to run only those without a database.");
+        await using var conn = new NpgsqlConnection(TestDatabase.SuperConnectionString);
+        await conn.OpenAsync();
     }
 }

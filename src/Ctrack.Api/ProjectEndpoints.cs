@@ -10,7 +10,7 @@ public sealed record ProjectBody(string Name, string? Note, string? Currency, lo
     string? Status, Guid? CommunityId = null);
 public sealed record SectionBody(string Name);
 /// <param name="State">idea, decided or bought.</param>
-/// <param name="Currency">Of the price; null: the project's.</param>
+/// <param name="Currency">Of the price. Null: the project's for a new one; for one that is there already, its own stays. A page from before 0049 that is still open doesn't send it.</param>
 public sealed record ProjectLineBody(Guid SectionId, string Text, decimal? Qty, string? Unit, long? UnitPriceMinor, string? Contact, string? Link, string? Note, string? State, string? Currency = null);
 public sealed record OfferBody(string Name, long UnitPriceMinor, string? Link, string? Note, string? Currency = null);
 /// <summary>A purchase for a project: a new entry (with account, amount and day) or one that is in the ledger already (only its id).</summary>
@@ -37,8 +37,8 @@ public static class ProjectEndpoints
                app.can_edit_shared(p.owner_id, p.shared_account_id, p.community_id) is true as "canEdit",
                (p.owner_id = app.current_user_id() or (p.owner_id is null and app.community_role(p.community_id) in ('owner', 'admin'))) is true as "canDelete",
                t.chosen_minor as "chosenMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.decided_minor as "decidedMinor", t.bought_minor as "boughtMinor",
-               t.with_reserve_minor as "withReserveMinor", t.committed_minor as "committedMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced
-        from app.projects p join app.project_totals t on t.project_id = p.id
+               t.with_reserve_minor as "withReserveMinor", t.committed_minor as "committedMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.forecast_minor as "forecastMinor", t.lines, t.unpriced, t.unrated
+        from app.projects p join app.project_figures t on t.project_id = p.id
         """;
 
     public static void MapProjectEndpoints(this WebApplication app)
@@ -55,7 +55,7 @@ public static class ProjectEndpoints
             var sections = await Cmd(c, t, "select id, name from app.project_sections where project_id = @id order by position").P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var lines = await Cmd(c, t, """
                 select l.id, l.section_id as "sectionId", l.text, l.qty, l.unit, l.unit_price_minor as "unitPriceMinor", coalesce(l.currency, p.currency)::text as currency, t.no_rate as "noRate", l.contact, l.link, l.note, l.state,
-                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor",
+                       t.chosen_minor as "totalMinor", t.low_minor as "lowMinor", t.high_minor as "highMinor", t.spent_minor as "spentMinor", t.ahead_minor as "aheadMinor", t.unrated,
                        coalesce((select json_agg(json_build_object('id', r.id, 'nextDue', r.next_due, 'minor', r.expected_minor) order by r.next_due)
                                  from app.recurring_costs r where r.project_line_id = l.id and r.active), '[]') as planned,
                        coalesce((select json_agg(json_build_object('list', coalesce(sl.name, 'General'), 'done', s.done_at is not null) order by s.created_at)
@@ -63,12 +63,12 @@ public static class ProjectEndpoints
                        coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'unitPriceMinor', o.unit_price_minor, 'currency', coalesce(o.currency, p.currency),
                                    'inProjectMinor', app.convert(o.unit_price_minor, coalesce(o.currency, p.currency)::text, p.currency::text, current_date), 'link', o.link, 'note', o.note, 'chosen', o.chosen) order by o.position)
                                  from app.project_offers o where o.line_id = l.id), '[]') as offers
-                from app.project_lines l join app.projects p on p.id = l.project_id join app.project_line_totals t on t.id = l.id where l.project_id = @id order by l.position
+                from app.project_lines l join app.projects p on p.id = l.project_id join app.project_line_figures t on t.id = l.id where l.project_id = @id order by l.position
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             var spending = await Cmd(c, t, """
                 select entry_id as "entryId", line_id as "lineId", occurred_on as "occurredOn", minor, recorded_by as "recordedBy", mine, contact, category, account, details_hidden as "detailsHidden",
                        original_minor as "originalMinor", currency
-                from app.project_spending(@id) order by occurred_on desc, entry_id
+                from app.project_payments(@id) order by occurred_on desc, entry_id
                 """).P("id", id, NpgsqlDbType.Uuid).RowsAsync();
             // The list that was used last for this project: the next line goes there without asking.
             var lastList = await Cmd(c, t, """
@@ -171,7 +171,7 @@ public static class ProjectEndpoints
             return Run(ctx, db, async (c, t) => b.Currency is not null && !await KnownCurrencyAsync(c, t, b.Currency) ? Results.BadRequest("Select a currency from the list") :
                 Changed(await Values(Cmd(c, t, """
                     update app.project_lines set text = @text, qty = @qty, unit = @unit, unit_price_minor = @price,
-                      currency = (select nullif(@currency, p.currency::text) from app.projects p where p.id = project_id), contact = @contact, link = @link, note = @note, state = @state,
+                      currency = case when @currency is null then currency else (select nullif(@currency, p.currency::text) from app.projects p where p.id = project_id) end, contact = @contact, link = @link, note = @note, state = @state,
                       position = case when section_id = @section then position else extract(epoch from clock_timestamp()) end, section_id = @section
                     where id = @id
                     """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync()));
@@ -260,11 +260,8 @@ public static class ProjectEndpoints
         // Assigns an entry to a project, moves it to another, or takes it out (no project).
         api.MapPut("/entries/{id:guid}/project", (Guid id, EntryProjectBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var removed = await Cmd(c, t, "delete from app.project_entries where entry_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            if (b.ProjectId is null) return removed > 0 ? Results.NoContent() : Results.NotFound();
-            await Cmd(c, t, "insert into app.project_entries (entry_id, project_id, line_id) values (@id, @project, @line)")
-                .P("id", id, NpgsqlDbType.Uuid).P("project", b.ProjectId, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-            return Results.NoContent();
+            var removed = await AssignAsync(c, t, id, b);
+            return b.ProjectId is null && removed == 0 ? Results.NotFound() : Results.NoContent();
         }));
 
         // ---------- offers ----------
@@ -292,7 +289,8 @@ public static class ProjectEndpoints
                 b.Currency is not null && !await KnownCurrencyAsync(c, t, b.Currency) ? Results.BadRequest("Select a currency from the list") :
                 Changed(await Values(Cmd(c, t, """
                     update app.project_offers set name = @name, unit_price_minor = @price, link = @link, note = @note,
-                      currency = (select nullif(@currency, p.currency::text) from app.projects p join app.project_lines l on l.project_id = p.id where l.id = line_id)
+                      currency = case when @currency is null then currency
+                        else (select nullif(@currency, p.currency::text) from app.projects p join app.project_lines l on l.project_id = p.id where l.id = line_id) end
                     where id = @id
                     """), b)
                     .P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync())));
@@ -317,6 +315,16 @@ public static class ProjectEndpoints
                 """).P("line", line, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return Changed(n);
         }));
+    }
+
+    /// <summary>Takes an entry out of the project it is in, and puts it into this one, if there is one. Returns how many it was taken out of.</summary>
+    internal static async Task<int> AssignAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, EntryProjectBody b)
+    {
+        var removed = await Cmd(c, t, "delete from app.project_entries where entry_id = @id").P("id", entry, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+        if (b.ProjectId is not null)
+            await Cmd(c, t, "insert into app.project_entries (entry_id, project_id, line_id) values (@id, @project, @line)")
+                .P("id", entry, NpgsqlDbType.Uuid).P("project", b.ProjectId, NpgsqlDbType.Uuid).P("line", b.LineId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+        return removed;
     }
 
     /// <summary>The line of an offer, held until the end, so that two people choosing or deleting at once take turns. Null: not there, or not theirs to change.</summary>
@@ -354,6 +362,7 @@ public static class ProjectEndpoints
     private static string? Wrong(ProjectLineBody b) =>
         string.IsNullOrWhiteSpace(b.Text) || b.Text.Trim().Length > 300 ? "Enter a description of up to 300 characters"
         : b.Qty is <= 0 ? "Quantity must be greater than zero"
+        : b.Qty is > 1_000_000_000 ? "The quantity is too large"
         : b.Unit?.Trim().Length > 20 ? "The unit is too long"
         : b.UnitPriceMinor is < 0 ? "The price cannot be negative"
         : !LinkOk(b.Link) ? "A link starts with https://"

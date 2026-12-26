@@ -1047,3 +1047,41 @@ test("what is out of use: an account and an asset put away and brought back, and
   await page.goto("/consumables");
   await expect(page.getByRole("row", { name: /Coffee/ })).toContainText("1 pcs");
 });
+
+test("a cost that has been overdue for long doesn't push out what is still to come", async ({ page }) => {
+  await signIn(page, "zamuda");
+  const day = (by: number) => page.evaluate((n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); }, by);
+  await ok(page, "POST", "/api/planned", { name: "Lunch", nextDue: await day(-430), expectedMinor: 100, intervalUnit: "day", intervalCount: 1 });
+  await page.goto("/planned");
+  const stat = (name: string) => page.locator(".stats > div", { hasText: name }).locator("b");
+  await expect(stat("Overdue")).toHaveText(/^\D*430[.,]00\D*$/); // every missed day, not only the first
+  await expect(stat("Next 30 days")).toHaveText(/^\D*30[.,]00\D*$/);
+  await expect(stat("Next 12 months")).toHaveText(/^\D*36[56][.,]00\D*$/);
+});
+
+test("a month with only a refund is visible in the cash flow", async ({ page }) => {
+  await signIn(page, "vracilo");
+  const account = (await ok(page, "POST", "/api/accounts", { name: "Card" })).id;
+  await ok(page, "POST", "/api/entries", { accountId: account, kind: "income", refund: true, occurredOn: await page.evaluate(() => new Date().toLocaleDateString("sv-SE")), amountMinor: 1200, payee: "Shop" });
+  await page.goto("/");
+  const bar = page.locator(".bars .slot i.below");
+  await expect(bar).toHaveCount(1);
+  expect((await bar.boundingBox())!.height).toBeGreaterThan(20);
+  await expect(page.getByRole("table", { name: "Income and spending for the last six months" }).getByRole("row").last()).toContainText(/12[.,]00/);
+});
+
+test("an entry changed on another device isn't overwritten by a form that was open", async ({ page }) => {
+  await signIn(page, "naprava");
+  const account = (await ok(page, "POST", "/api/accounts", { name: "Card" })).id;
+  const on = await page.evaluate(() => new Date().toLocaleDateString("sv-SE"));
+  const id = (await ok(page, "POST", "/api/entries", { accountId: account, kind: "expense", occurredOn: on, amountMinor: 101, payee: "Kiosk" })).id;
+  await page.goto("/ledger");
+  await page.getByRole("button", { name: /Edit Kiosk/ }).click();
+  const edit = page.getByRole("form", { name: "Edit entry" });
+  await edit.getByLabel("Note").fill("typed for a while");
+  await ok(page, "PUT", `/api/entries/${id}`, { occurredOn: on, amountMinor: 200, payee: "Kiosk" }); // the other device
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit.getByText(/changed in the meantime/)).toBeVisible();
+  await expect(edit.getByLabel("Note")).toHaveValue("typed for a while"); // still there to copy
+  await expect(page.getByRole("row", { name: /Kiosk/ })).toContainText(/2[.,]00/);
+});

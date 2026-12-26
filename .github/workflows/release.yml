@@ -209,9 +209,7 @@ jobs:
         run: |
           scp deploy/docker-compose.yml deploy/Caddyfile deploy/backup.sh "$TARGET:/opt/ctrack/"
           scp deploy/postgres/init-roles.sh "$TARGET:/opt/ctrack/postgres/"
-          # Unpacks over the old build, then deletes stale files; fails if a file of the build is missing.
           scp built/web.tgz deploy/unpack-web.sh "$TARGET:/opt/ctrack/"
-          ssh "$TARGET" 'cd /opt/ctrack && bash unpack-web.sh web.tgz web && rm -f web.tgz'
       - name: Add missing settings
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
@@ -229,6 +227,14 @@ jobs:
           # An earlier version has no such script and no plugins.
           if [ -f deploy/start-stack.sh ]; then scp deploy/start-stack.sh "$TARGET:/opt/ctrack/" && ssh "$TARGET" 'bash /opt/ctrack/start-stack.sh'
           else ssh "$TARGET" 'cd /opt/ctrack && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f'; fi
+      # After the server, never before it: a server understands the pages from before it, because tabs stay open; the server from before would
+      # drop what a new page sends and it doesn't know yet.
+      - name: Put the web app there
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        # Unpacks over the old build, then deletes stale files; fails if a file of the build is missing.
+        run: |
+          ssh "$TARGET" 'cd /opt/ctrack && for i in $(seq 1 45); do docker compose exec -T caddy wget -q -O /dev/null http://api:8080/health 2> /dev/null < /dev/null && break; sleep 2; done; bash unpack-web.sh web.tgz web && rm -f web.tgz'
       - name: Reload the web server settings
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}

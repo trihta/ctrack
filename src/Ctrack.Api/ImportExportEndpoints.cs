@@ -204,6 +204,7 @@ public static partial class ImportExportEndpoints
     {
         null or "" => null,
         long minor when f.Type == FieldType.Money => minor * 0.01m,
+        decimal minor when f.Type == FieldType.Money => minor * 0.01m,
         string s => f.Word(s),
         _ => value,
     };

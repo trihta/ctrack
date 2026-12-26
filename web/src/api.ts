@@ -94,6 +94,7 @@ export interface Entry {
   toAmountMinor: number | null;
   /** Income that lowers the spending. */ refund: boolean;
   /** Half of a loan's instalment: deleting it deletes the other half too. */ loanPart: boolean;
+  /** Which state this is; an edit says it. Null: somebody else's. */ changedAt: string | null;
 }
 export interface RecentEntry {
   id: string; kind: string; occurredOn: string; amountMinor: number | null; currency: string; accountId: string;
@@ -147,7 +148,7 @@ export interface Planned extends Home {
   id: string; name: string; nextDue: string; daysLeft: number; expectedMinor: number | null; currency: string; forProject: boolean;
   intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; categoryId: string | null;
   /** The day of the month it returns to after a shorter one. */ dueDay: number;
-  /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null;
+  /** What one of its currency is in the person's own, at the newest rate; null without one. */ rate: number | null; /** That rate is more than ten days old. */ oldRate: boolean;
   /** Only on a loan's instalment, whose amounts are not all the same: the next year's. */ series?: { on: string; minor: number }[]; interestMinor?: number;
   accountId: string | null; toAccountId: string | null;
   note: string | null; iban: string | null; reference: string | null; itemId: string | null; itemName: string | null; canEdit: boolean;
@@ -166,12 +167,12 @@ export interface Batch {
 export interface Project extends Home {
   id: string; name: string; note: string | null; currency: string; budgetMinor: number | null; reservePercent: number; startsOn: string | null; endsOn: string | null;
   status: "planning" | "active" | "done"; canEdit: boolean; canDelete: boolean;
-  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; /** Spent already, or decided on. */ committedMinor: number; /** Up to today; aheadMinor is dated ahead. */ spentMinor: number; aheadMinor: number; forecastMinor: number; lines: number; unpriced: number;
+  chosenMinor: number; lowMinor: number; highMinor: number; decidedMinor: number; boughtMinor: number; withReserveMinor: number; /** Spent already, or decided on. */ committedMinor: number; /** Up to today; aheadMinor is dated ahead. */ spentMinor: number; aheadMinor: number; forecastMinor: number; lines: number; unpriced: number; /** Payments without an exchange rate, which no total contains. */ unrated: number;
 }
 export interface Offer { id: string; name: string; unitPriceMinor: number; currency: string; /** One unit in the project's currency, not rounded; null: no exchange rate. */ inProjectMinor: number | null; link: string | null; note: string | null; chosen: boolean }
 export interface ProjectLine {
   id: string; sectionId: string; text: string; qty: number; unit: string | null; unitPriceMinor: number | null; /** Of its own price. */ currency: string; /** It has a price that can't be converted. */ noRate: boolean; contact: string | null; link: string | null; note: string | null;
-  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; aheadMinor: number; offers: Offer[];
+  state: "idea" | "decided" | "bought"; totalMinor: number | null; lowMinor: number | null; highMinor: number | null; spentMinor: number; aheadMinor: number; unrated: number; offers: Offer[];
   planned: { id: string; nextDue: string; minor: number | null }[]; toBuy: { list: string; done: boolean }[];
 }
 export interface ProjectDetail { project: Project; sections: { id: string; name: string }[]; lines: ProjectLine[]; spending: ProjectSpending[];

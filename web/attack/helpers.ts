@@ -104,6 +104,6 @@ export const READ_ENDPOINTS = [
   "/api/imports", "/api/me", "/api/accounts", "/api/entries/recent?limit=200", "/api/networth", "/api/reports/cashflow?months=12",
   "/api/categories", "/api/payees", "/api/items", "/api/recurring", "/api/planned", "/api/locations", "/api/location-types", "/api/products", "/api/stock",
   "/api/stock/expiring?days=365", "/api/projects", "/api/shopping", "/api/shopping-lists", "/api/receipts/scans", "/api/communities", "/api/invitations",
-  "/api/agents", "/api/backups", "/api/version", "/api/preferences", "/api/currencies", "/api/contacts/names", "/api/reports/basket", "/api/reports/stores", "/api/reports/food-spending",
+  "/api/agents", "/api/backups", "/api/version", "/api/preferences", "/api/currencies", "/api/contacts/names", "/api/reports/basket", "/api/reports/stores",
   "/api/reports/waste",
 ];

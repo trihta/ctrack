@@ -21,15 +21,18 @@ public sealed record OpeningBody(long OpeningMinor);
 public sealed record NewMember(string Email, string Role);
 public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
 /// <summary>Details is null when the viewer may only see the amount.</summary>
+/// <param name="ChangedAt">Which state of the entry this is, for the person who can edit it: an edit says it, so that it can't undo a later one.</param>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
     Guid AccountId, Guid? ToAccountId, Guid CreatedBy, string Visibility, string Source, EntryDetailsDto? Details,
-    long? ToAmountMinor, bool Refund, bool LoanPart);
+    long? ToAmountMinor, bool Refund, bool LoanPart, DateTime? ChangedAt);
 /// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
 /// <param name="Refund">Income only: money that came back, which lowers the spending instead of counting as income.</param>
+/// <param name="CostCentres">What it was for, and Project: where it belongs. Saved with the entry or not at all.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
-    string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null, bool Refund = false);
+    string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null, bool Refund = false,
+    CostPart[]? CostCentres = null, EntryProjectBody? Project = null);
 
 public static class Endpoints
 {
@@ -228,7 +231,8 @@ public static class Endpoints
                            e.created_by, e.visibility, e.source,
                            d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund,
                            -- Half of a loan's instalment: the other half goes with it. Said only to who sees the details.
-                           d.entry_id is not null and exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id)
+                           d.entry_id is not null and exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id),
+                           case when e.created_by = app.current_user_id() then e.updated_at end
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)
@@ -253,7 +257,7 @@ public static class Endpoints
                     list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
                         r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
                         r.IsDBNull(6) ? null : r.GetGuid(6), r.GetGuid(7), r.GetString(8), r.GetString(9), details,
-                        r.IsDBNull(16) ? null : r.GetInt64(16), r.GetBoolean(17), r.GetBoolean(18)));
+                        r.IsDBNull(16) ? null : r.GetInt64(16), r.GetBoolean(17), r.GetBoolean(18), r.IsDBNull(19) ? null : r.GetDateTime(19)));
                 }
                 return Results.Ok(list);
             }));
@@ -268,6 +272,7 @@ public static class Endpoints
             if (body.Visibility is not null && !Visibility.All.Contains(body.Visibility))
                 return Task.FromResult(Results.BadRequest("Unknown visibility"));
             if (body.Refund && body.Kind != EntryKinds.Income) return Task.FromResult(Results.BadRequest("Only income can be a refund"));
+            if (body.CostCentres is not null && CostCentreEndpoints.Wrong(body.CostCentres) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
 
             var me = ctx.User.UserId();
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
@@ -317,7 +322,9 @@ public static class Endpoints
                     saved.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
                     saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
-                    return await saved.ExecuteScalarAsync() switch
+                    var same = await saved.ExecuteScalarAsync();
+                    if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project);
+                    return same switch
                     {
                         true => Results.Ok(new { id = body.Id }),
                         false => Results.Conflict("This entry has already been saved with different values. Reload the page and edit the saved entry."),
@@ -354,10 +361,18 @@ public static class Endpoints
                     await v.ExecuteNonQueryAsync();
                 }
 
+                await BelongsAsync(conn, tx, entryId, body.CostCentres, body.Project);
                 await Audit.WriteAsync(conn, tx, "user", me.ToString(), "entry.create", entryId.ToString());
                 return Results.Created($"/api/entries/{entryId}", new { id = entryId });
             }));
         });
+    }
+
+    /// <summary>What an entry was for and the project it belongs to, in the transaction that saves the entry. Null: not said, so it stays as it is.</summary>
+    internal static async Task BelongsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, CostPart[]? parts, EntryProjectBody? project)
+    {
+        if (parts is not null) await CostCentreEndpoints.SetPartsAsync(c, t, entry, parts);
+        if (project is not null) await ProjectEndpoints.AssignAsync(c, t, entry, project);
     }
 
     /// <summary>Turns database refusals into HTTP answers. Row-level security refusals become 403.</summary>

@@ -18,6 +18,7 @@ Design: superpowers/specs/2026-12-22-exchange-rates-design.md
 
 - What there is now: the newest rate, entries up to today. Income and spending: the rate of each entry's day.
 - Convert, add up, then round once. Never store a converted amount. Where the page adds up (forecasts), the API sends fractions of a cent.
+- One rule for every total: convert exactly, add up, round once, and say what is missing (no rate) and what is old (a rate more than ten days older than its day). Projects round each line of an estimate to the cent, because that is an amount; payments not.
 - Null must not vanish in a sum: what has no rate is shown apart (`others`, `leftOut`). A rate that was more than ten days old on its day is named (`app.rate_is_old`); a day still to come uses the newest.
 - A page that shows single accounts or entries keeps their own currency. The ledger with accounts in several currencies shows a sum per currency.
 
@@ -35,7 +36,7 @@ The version before this one doesn't know `to_amount_minor`: it shows what left a
 
 - **Assets** add up in their own currency: purchase, attached costs and sale at the rate of their day (`app.item_costs`, with `left_out` and `old_rates`). The list of costs shows each as it was paid.
 - **Receipts** keep their own currency (`receipts.currency`), the entry has the account's. Between two currencies the amount that left the account is asked for (`paidMinor`); the form suggests it.
-- **Prices, waste, food spending, the personal inflation** are compared in the viewer's currency (`app.my_currency()`), from the currency of the receipt or the stock.
+- **Prices, waste, the personal inflation** are compared in the viewer's currency (`app.my_currency()`), from the currency of the receipt or the stock.
 - **Planned costs** are added up on the Overview at the newest rate; payments without an amount or a rate are said. They have a currency: the loan's when they pay one off, else the one chosen. Paying from an account in another currency asks for what left it, and for a loan what arrived.
 
 - **Projects** add up in their own currency (projects.md): prices at the newest rate, payments at the rate of their day.

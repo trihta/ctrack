@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Planned costs: *Overdue* counts every missed payment, and a long overdue daily cost no longer shortens the forecast for the next 12 months. The Overview says when a rate is old.
+- Analytics: a completed custom period is compared with the same number of days before it. Overview: a month in which more was refunded than spent is drawn below the line, and screen readers get the figures.
+- Forecasts with savings accounts open faster.
+- **If you run a server:** `deploy/restore-check.sh` tests whether a backup can really be restored and ends at the first error; the restore guide now keeps the old database until you are sure. Please test your backup again with it, because the earlier instructions could hide errors.
+- Ledger: an entry, its cost centres and its project are saved together or not at all. If an entry was changed elsewhere while its form was open, saving no longer overwrites the newer values.
+- Projects: totals say when they are incomplete because a payment has no exchange rate, add up converted payments exactly, and no longer stop at a very large amount. Editing a price from a page that was still open from an earlier version no longer changes its currency.
+- Bank: an amount with more than two decimal places is reported instead of being rounded.
 - **To show Talerino to others:** a demo server gives each visitor a household of their own with sample data and deletes it after two hours (docs/demo.md). Off on every other server.
 - **To run your own:** one script installs Talerino on a Linux computer with Docker and updates it later (docs/easy-install.md).
 - Resetting your data and deleting your account also work when a loan has an account it is paid from.

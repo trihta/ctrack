@@ -133,7 +133,7 @@ public sealed record ListDefinition(string Key, string Name, Field[] Fields, str
         ], """
             select p.name, p.status, p.currency::text as currency, p.budget_minor as budget, p.reserve_percent as reserve, p.starts_on as starts, p.ends_on as ends, p.note,
                    t.chosen_minor as estimate, t.committed_minor as committed, t.spent_minor as paid, t.with_reserve_minor as expected
-            from app.projects p join app.project_totals t on t.project_id = p.id where (@ids::uuid[] is null or p.id = any (@ids)) order by array_position(@ids, p.id), p.created_at desc, p.id
+            from app.projects p join app.project_figures t on t.project_id = p.id where (@ids::uuid[] is null or p.id = any (@ids)) order by array_position(@ids, p.id), p.created_at desc, p.id
             """, [new("estimate", "Estimate", FieldType.Money), new("committed", "Committed", FieldType.Money), new("paid", "Paid so far", FieldType.Money), new("expected", "Expected in the end", FieldType.Money)]),
 
         new("project-lines", "Project",
@@ -153,7 +153,7 @@ public sealed record ListDefinition(string Key, string Name, Field[] Fields, str
                    case when exists (select 1 from app.project_offers o where o.line_id = l.id) then (select coalesce(o.currency, p.currency) from app.project_offers o where o.line_id = l.id and o.chosen)
                         else coalesce(l.currency, p.currency) end::text as currency, l.contact, l.state, l.link, l.note,
                    t.chosen_minor as total, t.spent_minor as paid, (select string_agg(o.name || case when o.chosen then ' (chosen)' else '' end, ', ' order by o.position) from app.project_offers o where o.line_id = l.id) as offers
-            from app.project_lines l join app.projects p on p.id = l.project_id join app.project_sections s on s.id = l.section_id join app.project_line_totals t on t.id = l.id
+            from app.project_lines l join app.projects p on p.id = l.project_id join app.project_sections s on s.id = l.section_id join app.project_line_figures t on t.id = l.id
             where l.project_id = @into and (@ids::uuid[] is null or l.id = any (@ids)) order by s.position, l.position, l.id
             """, [new("total", "Total", FieldType.Money), new("paid", "Paid so far", FieldType.Money), new("offers", "Offers")], Into: true),
 

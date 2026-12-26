@@ -264,7 +264,12 @@ tr.clickable:hover, tr.selected { background: var(--green-soft); }
 .bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; align-items: end; height: 200px; padding-top: 8px; }
 .bars .m { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
 .bars .pair { display: flex; gap: 3px; align-items: flex-end; height: 100%; width: 100%; justify-content: center; }
-.bars .pair i { width: 40%; max-width: 26px; border-radius: 4px 4px 0 0; }
+.bars .slot { position: relative; width: 40%; max-width: 26px; height: 100%; }
+.bars .slot i { position: absolute; left: 0; right: 0; border-radius: 4px 4px 0 0; }
+.bars .slot i.below { border-radius: 0 0 4px 4px; }
+.bars .slot u { position: absolute; left: -2px; right: -2px; border-top: 1px solid var(--edge); }
+/* For screen readers: a chart's figures as a table. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .legend { display: flex; gap: 16px; font-size: 14px; color: var(--muted); }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--off); margin-right: 6px; }

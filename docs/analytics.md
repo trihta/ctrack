@@ -2,14 +2,14 @@
 Summary: Overview > Analytics shows income and spending by period and by category, shop, account, person, cost centre or project, compared with another period. Everything is one question that the query line, the menus and clicks change. Nothing is stored but saved views.
 Code: src/Ctrack.Api/AnalyticsEndpoints.cs, db/migrations/0047_analytics.sql, web/src/analytics.ts, web/src/QueryLine.tsx, web/src/charts.tsx, web/src/pages/Analytics.tsx
 Related: data-model.md, exchange-rates.md, cost-centres.md, security-privacy.md, frontend.md
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## The figures
 
 - As on the overview: income and expenses without transfers, a refund lowers the spending, up to today, each entry at the rate of its day in the person's default currency. A currency without a rate is named (`leftOut`), never silently missing.
 - Names are compared without upper and lower case: "Lipa" and "LIPA" are one shop.
 - By cost centre, or filtered by one, a payment falls into its parts, exactly as on the cost centre's page (`app.cost_centre_spending`): also those of other people, paid from accounts one can't see. What is in no cost centre stays as the rest.
-- Compared with: the period of the same length right before, or the same days a year earlier. Whole months stay whole months, and a month that is still running is compared with the same part of the other one.
+- Compared with: what was right before, or the same days a year earlier. Whole months are compared with as many whole months, which can be a day or three longer or shorter; a month that is still running with the same days of the one before. Any other time, such as 1 to 10 March once it is over, is compared with as many days right before it.
 
 ## The question, and why it is safe
 

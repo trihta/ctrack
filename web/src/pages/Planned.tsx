@@ -13,7 +13,7 @@ import { Pager, usePages } from "../paging";
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { PayPlanned } from "../loans";
-import { dueUntil, in30Days, inAYear, repeats, sumDue } from "../planned";
+import { dueBetween, in30Days, inAYear, overdue, repeats, sumDue } from "../planned";
 import { Empty, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 import { t, tx } from "../t";
 
@@ -43,7 +43,7 @@ export function Planned() {
   const list = plans.data ?? [];
   const chosen = panel && "id" in panel ? list.find((p) => p.id === panel.id) : undefined;
   const loans = (accounts.data ?? []).filter((a) => a.type === "loan");
-  const overdue = list.filter((p) => p.nextDue < today());
+  const late = overdue(list);
   const close = () => setPanel(null);
   const nextBill = () => setBills(bills.slice(1));
   const { shown, pages } = usePages(list);
@@ -64,9 +64,9 @@ export function Planned() {
           : chosen && panel?.kind === "pay" ? <PayForm key={chosen.id} plan={chosen} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={close} /> : null
       })}>
       <div className="stats">
-        <div><span>{t("Overdue")}</span><b className={overdue.length ? "neg" : undefined}>{sumDue(overdue.map((p) => ({ plan: p, on: p.nextDue, minor: p.expectedMinor })))}</b></div>
-        <div><span>{t("Next 30 days")}</span><b>{sumDue(dueUntil(list, in30Days()).filter((d) => d.on >= today()))}</b></div>
-        <div><span>{t("Next 12 months")}</span><b>{sumDue(dueUntil(list, inAYear()).filter((d) => d.on >= today()))}</b></div>
+        <div><span>{t("Overdue")}</span><b className={late.length ? "neg" : undefined}>{sumDue(late)}</b></div>
+        <div><span>{t("Next 30 days")}</span><b>{sumDue(dueBetween(list, today(), in30Days()))}</b></div>
+        <div><span>{t("Next 12 months")}</span><b>{sumDue(dueBetween(list, today(), inAYear()))}</b></div>
         <div><span>{t("Loans outstanding")}</span><b>{owed.length ? owed.map(([currency, minor]) => money(minor, currency)).join(" + ") : "—"}</b></div>
       </div>
 

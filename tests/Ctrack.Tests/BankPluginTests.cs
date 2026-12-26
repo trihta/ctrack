@@ -264,7 +264,7 @@ public sealed class BankPluginTests
             FakeEnableBanking.Line("r1", "2026-12-01", "12.50", "DBIT", "Shop", "Card 1"), FakeEnableBanking.Line("r1", "2026-12-01", "0.30", "DBIT", null, "Fee"),
             FakeEnableBanking.Line(null, "2026-12-02", "2.00", "DBIT", "Kiosk"), FakeEnableBanking.Line(null, "2026-12-02", "2.00", "DBIT", "Kiosk"),
             FakeEnableBanking.Line("r2", "2026-12-03", "-1500", "CRDT", "Work"), FakeEnableBanking.Line("r3", "2026-12-04", "9.99", "DBIT", "Later", status: "PDNG"),
-            FakeEnableBanking.Line("r4", "2026-10-01", "7", "DBIT", "Too old"), FakeEnableBanking.Line("r5", "2026-12-04", "abc", "DBIT", "Broken"), FakeEnableBanking.Line("r6", "2026-12-04", "0.00", "DBIT", "Nothing")]);
+            FakeEnableBanking.Line("r4", "2026-10-01", "7", "DBIT", "Too old"), FakeEnableBanking.Line("r6", "2026-12-04", "0.00", "DBIT", "Nothing")]);
         var read = await host.ReadAsync(at);
         Assert.Equal(["Shop 1250 out", " 30 out", "Kiosk 200 out", "Kiosk 200 out", "Work 150000 in"], read.Lines!.Select(l => $"{l.Name} {l.Minor} {(l.In ? "in" : "out")}"));
         Assert.Equal((100_000L, "EUR"), (read.Balance!.Minor, read.Balance.Currency));
@@ -285,6 +285,16 @@ public sealed class BankPluginTests
             host.Bank.Fails = (HttpStatusCode.BadRequest, error);
             Assert.Equal(says, (await host.ReadAsync(at)).Trouble);
         }
+        // More decimals than are kept, or no amount at all: nothing is taken, rather than something rounded or left out.
+        host.Bank.Fails = null;
+        foreach (var amount in new[] { "1.235", "-0.004", "abc" })
+        {
+            host.Bank.Lines.Add(FakeEnableBanking.Line("r-odd", "2026-12-03", amount, "DBIT", "Shop", currency: "KWD"));
+            Assert.Equal(("amounts", null), ((await host.ReadAsync(at)) is var odd ? (odd.Trouble, odd.Lines) : default));
+            host.Bank.Lines.RemoveAt(host.Bank.Lines.Count - 1);
+        }
+        host.Bank.Lines.Add(FakeEnableBanking.Line("r-even", "2026-12-03", "1.250", "DBIT", "Shop"));
+        Assert.Contains((await host.ReadAsync(at)).Lines!, l => l.Minor == 125);
     }
 
     [Fact]
