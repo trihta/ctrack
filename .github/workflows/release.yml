@@ -159,6 +159,26 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519
+      # Every image of this version, from the server itself, before anything there changes. Releases from before the repository moved to its
+      # organisation (2026-12-26) have theirs under the old owner, so going back looks there too.
+      - name: Check that the server can fetch the images
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          VERSION: ${{ needs.number.outputs.commit }}   # 40 hex digits, checked above
+          OWNERS: ${{ github.repository_owner }} ${{ inputs.version && 'trihta' || '' }}
+        run: |
+          images=$(grep -oE '/ctrack-[a-z-]+:' deploy/docker-compose.yml | tr -d '/:' | sort -u)
+          [ -n "$images" ]
+          for owner in ${OWNERS,,}; do
+            missing=
+            for image in $images; do
+              ssh -n "$TARGET" "docker manifest inspect ghcr.io/$owner/$image:$VERSION > /dev/null" || missing="$missing $image"
+            done
+            if [ -z "$missing" ]; then echo "The images are at ghcr.io/$owner"; echo "IMAGES_FROM=$owner" >> "$GITHUB_ENV"; exit 0; fi
+            echo "Not at ghcr.io/$owner:$missing"
+          done
+          echo "::error::The server cannot fetch the images; nothing was changed there. Make the packages public, or log the server in again (docs/operations.md, Moving to another owner)."
+          exit 1
       - name: Copy stack files
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
@@ -181,7 +201,7 @@ jobs:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
           VERSION: ${{ needs.number.outputs.commit }}   # 40 hex digits, checked above
         run: |
-          ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env"
+          ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env && { grep -q '^GITHUB_OWNER=' .env || echo 'GITHUB_OWNER=' >> .env; } && sed -i 's/^GITHUB_OWNER=.*/GITHUB_OWNER=${IMAGES_FROM}/' .env"
           # An earlier version has no such script and no plugins.
           if [ -f deploy/start-stack.sh ]; then scp deploy/start-stack.sh "$TARGET:/opt/ctrack/" && ssh "$TARGET" 'bash /opt/ctrack/start-stack.sh'
           else ssh "$TARGET" 'cd /opt/ctrack && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f'; fi

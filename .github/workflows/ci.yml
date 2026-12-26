@@ -148,7 +148,7 @@ jobs:
           context: .
           build-args: PROJECT=Ctrack.Migrator
           load: true
-          tags: ghcr.io/trihta/ctrack-migrator:ci
+          tags: ghcr.io/talerino/ctrack-migrator:ci
           cache-from: type=gha,scope=Ctrack.Migrator
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq age
       - run: bash deploy/system-backup.test.sh
@@ -167,7 +167,7 @@ jobs:
           context: .
           build-args: PROJECT=Ctrack.DockerGate
           load: true
-          tags: ghcr.io/trihta/ctrack-docker-gate:ci
+          tags: ghcr.io/talerino/ctrack-docker-gate:ci
           cache-from: type=gha,scope=Ctrack.DockerGate
       - run: bash deploy/docker-gate.test.sh
 
@@ -185,7 +185,7 @@ jobs:
           context: .
           build-args: PROJECT=Ctrack.Plugin.Bank
           load: true
-          tags: ghcr.io/trihta/ctrack-plugin-bank:ci
+          tags: ghcr.io/talerino/ctrack-plugin-bank:ci
           cache-from: type=gha,scope=Ctrack.Plugin.Bank
       - run: bash deploy/bank-plugin.test.sh
 

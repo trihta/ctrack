@@ -9,7 +9,7 @@ import { Empty, ErrorText, Field, Loading, Section, useAction } from "../ui";
 import { PairingCode } from "./Agents";
 import { t, tx } from "../t";
 
-const releases = "https://github.com/trihta/ctrack/releases";
+const releases = "https://github.com/talerino/ctrack/releases";
 const days = [t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday"), t("Sunday")];
 const reasons: Record<BackupError, string> = {
   folder: t("the folder is missing, not writable, or on another computer and not confirmed; run ctrack-backup status on that computer"),

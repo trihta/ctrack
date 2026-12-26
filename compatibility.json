@@ -1,5 +1,5 @@
 {
-  "releases": "https://github.com/trihta/ctrack/releases",
+  "releases": "https://github.com/talerino/ctrack/releases",
   "agents": {
     "ocr-agent": {
       "name": "Agent - OCR",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The bank plugin from end to end, with the real stack file and image: it doesn't start without its key, what it writes holds nothing readable, and
-# the right part is needed. Its networks and who shares them: plugins.test.sh. Needs docker and ghcr.io/trihta/ctrack-plugin-bank:ci.
+# the right part is needed. Its networks and who shares them: plugins.test.sh. Needs docker and ghcr.io/talerino/ctrack-plugin-bank:ci.
 set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose --profile plugins down -v > /dev/null 2>&1 || true; rm -rf "$work"' EXIT

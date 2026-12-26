@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The server's backup from end to end, with the real stack file: make a copy, open it with the recovery key, restore it into
-# an empty database, and compare. Made-up data. Needs docker, age and the migrator's image as ghcr.io/trihta/ctrack-migrator:ci.
+# an empty database, and compare. Made-up data. Needs docker, age and the migrator's image as ghcr.io/talerino/ctrack-migrator:ci.
 set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f restore-test > /dev/null 2>&1 || true; rm -rf "$work"' EXIT

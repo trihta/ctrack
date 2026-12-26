@@ -2,7 +2,7 @@
 Summary: Running ctrack after installation: routine checks, logs, monitoring, updates and rollback, backups and restores, rotating secrets, and what to do when something goes wrong (server down, disk full, lost keys, suspected break-in).
 Code: deploy/ (docker-compose.yml, backup.sh, Caddyfile), .github/workflows/release.yml, .github/workflows/security-live.yml
 Related: install.md, deployment.md, server-hardening.md, tls-and-dns.md, admin.md
-Last updated: 2026-12-23
+Last updated: 2026-12-26
 
 All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 
@@ -63,6 +63,12 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
    Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, and the server still has today's stack file, so name the services: `docker compose up -d api worker backup admin caddy`.
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
+
+### Moving to another owner
+
+The images are at `ghcr.io/<owner>/`. The release sets `GITHUB_OWNER` in `.env` to the owner of the repository, after it has checked from the server that every image can be fetched; if not, it stops before it changes anything. The packages of a new owner start private: make each public (GitHub › the organisation › Packages › the package › Package settings › Change visibility), or give the server a token that may read them (`docker login ghcr.io`), and run the release again.
+
+The repository moved from `trihta` to the organisation `talerino` on 2026-12-26. The images of the releases before that stay at `ghcr.io/trihta/`; going back finds them there. Do not delete them while such a version could be needed, and do not make a new repository `trihta/ctrack`: GitHub's redirects from the old address would end.
 
 ### Postgres major upgrade
 

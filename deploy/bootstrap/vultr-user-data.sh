@@ -12,7 +12,7 @@
 
 CTRACK_DOMAIN="budget.example.com"          # your domain; its A record must point to this server
 CTRACK_ALLOWED_EMAILS="you@example.com"     # who may sign up (comma-separated)
-GITHUB_OWNER="trihta"
+GITHUB_OWNER="talerino"
 CTRACK_VPN="tailscale"                      # tailscale, wireguard (to a router you run, e.g. MikroTik), or none (admin by IP allowlist)
 
 set -euo pipefail

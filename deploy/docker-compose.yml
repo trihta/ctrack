@@ -41,7 +41,7 @@ services:
     shm_size: 128mb
 
   migrator:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-migrator:${CTRACK_VERSION:-latest}
     environment:
       CTRACK_MIGRATOR_CS: Host=postgres;Database=ctrack;Username=ctrack_owner;Password=${CTRACK_OWNER_PASSWORD}
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:-}   # for the links that `run --rm migrator reset-password` and `invite` print
@@ -51,7 +51,7 @@ services:
     networks: [backend]
 
   api:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-api:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-api:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     environment:
       ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD}
@@ -82,7 +82,7 @@ services:
     networks: [backend, edge, plug-example, plug-bank]
 
   worker:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-worker:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-worker:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     environment:
       ConnectionStrings__Worker: Host=postgres;Database=ctrack;Username=ctrack_worker;Password=${CTRACK_WORKER_PASSWORD}
@@ -98,7 +98,7 @@ services:
 
   plugin-example:
     <<: *plugin
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-plugin-example:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-plugin-example:${CTRACK_VERSION:-latest}
     environment:
       DOTNET_EnableDiagnostics: "0"
     networks: [plug-example]
@@ -107,7 +107,7 @@ services:
   # Nothing of it is in a backup.
   plugin-bank:
     <<: *plugin
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-plugin-bank:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-plugin-bank:${CTRACK_VERSION:-latest}
     environment:
       DOTNET_EnableDiagnostics: "0"   # no debugging socket and no memory dumps
     secrets: [plugin_bank_key]
@@ -118,7 +118,7 @@ services:
   # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
   # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
   backup:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-migrator:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     command: ["backup"]
     environment:
@@ -137,7 +137,7 @@ services:
 
   # Separate app, published only on the VPN address (ADMIN_BIND), never through Caddy.
   admin:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-admin:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-admin:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     environment:
       ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
@@ -173,7 +173,7 @@ services:
   # Root inside, because the socket belongs to root and to a group whose number differs from server to server; without any
   # capability, with nothing it could write to and no way out.
   docker-gate:
-    image: ghcr.io/${GITHUB_OWNER:-trihta}/ctrack-docker-gate:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-docker-gate:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     user: "0:0"
     read_only: true
