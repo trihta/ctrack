@@ -48,7 +48,7 @@ function Pair({ plugin: p }: { plugin: Plugin }) {
   return (
     <Section title={t("Connect your computer")}>
       <ol className="stack steps">
-        <li>{tx("Download {0} for Windows or Linux and extract it ({1}).", <code>{program}</code>, <a href="https://github.com/talerino/ctrack/releases" target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
+        <li>{tx("Download {0} for Windows or Linux and extract it ({1}).", <code>{program}</code>, <a href="https://github.com/talerino/talerino-server/releases" target="_blank" rel="noreferrer">{t("the releases page")}</a>)}</li>
         <li><div className="stack"><span>{t("Create a code, open a terminal in that folder and run the command. This page then continues automatically.")}</span>
           {pair.data ? <PairingCode code={pair.data.code} expiresAt={pair.data.expiresAt} command={`${program} pair ${window.location.origin} ${pair.data.code}`} />
             : <div className="row"><button type="button" className="primary" disabled={pair.isPending} onClick={() => pair.mutate(undefined)}>{t("Create code")}</button></div>}

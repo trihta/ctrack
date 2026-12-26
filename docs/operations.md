@@ -68,7 +68,7 @@ Logs never contain amounts, payees or notes (security-privacy.md); they do conta
 
 The images are at `ghcr.io/<owner>/`. The release sets `GITHUB_OWNER` in `.env` to the owner of the repository, after it has checked from the server that every image can be fetched; if not, it stops before it changes anything. The packages of a new owner start private: make each public (GitHub › the organisation › Packages › the package › Package settings › Change visibility), or give the server a token that may read them (`docker login ghcr.io`), and run the release again.
 
-The repository moved from `trihta` to the organisation `talerino` on 2026-12-26. The images of the releases before that stay at `ghcr.io/trihta/`; going back finds them there. Do not delete them while such a version could be needed, and do not make a new repository `trihta/ctrack`: GitHub's redirects from the old address would end.
+The repository moved from `trihta/ctrack` to `talerino/talerino-server` on 2026-12-26. The images of the releases before that stay at `ghcr.io/trihta/`; going back finds them there. Do not delete them while such a version could be needed, and do not make a new repository `trihta/ctrack`: GitHub's redirects from the old address would end.
 
 ### Postgres major upgrade
 

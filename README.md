@@ -6,7 +6,7 @@
 
 **The household's money, things and plans in one place, on your own server.**
 
-[![CI](https://github.com/talerino/ctrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/talerino/ctrack/actions/workflows/ci.yml)
+[![CI](https://github.com/talerino/talerino-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/talerino/talerino-server/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-007a3d)](LICENSE)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
@@ -85,7 +85,7 @@ You need a small server with **Ubuntu 26.04 LTS** (1 GB of memory is enough to s
 - Documents and contracts
 - Forecasts: plan income and expenses for a period and compare
 
-More ideas are in the [issues](https://github.com/talerino/ctrack/issues).
+More ideas are in the [issues](https://github.com/talerino/talerino-server/issues).
 
 ## Develop
 

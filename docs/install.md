@@ -167,7 +167,7 @@ sudo mkdir -p /opt/ctrack/postgres /opt/ctrack/web && sudo chown -R deploy:deplo
 cd /opt/ctrack
 # .env.example from the repository (private repo: a token with read access to contents)
 curl -fsSL -H "Authorization: token <github token>" \
-  https://raw.githubusercontent.com/talerino/ctrack/main/deploy/.env.example -o .env
+  https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/.env.example -o .env
 chmod 600 .env
 for v in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD \
          CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY CTRACK_FILES_KEY; do

@@ -1,5 +1,5 @@
 {
-  "releases": "https://github.com/talerino/ctrack/releases",
+  "releases": "https://github.com/talerino/talerino-server/releases",
   "agents": {
     "ocr-agent": {
       "name": "Agent - OCR",
