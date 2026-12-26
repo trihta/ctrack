@@ -1004,6 +1004,8 @@ test("what is out of use: an account and an asset put away and brought back, and
   await expect(page.getByRole("heading", { name: "Inactive accounts" })).toBeVisible();
   await page.getByRole("button", { name: "Reactivate Old account" }).click();
   await expect(page.getByRole("heading", { name: "Inactive accounts" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sharing of Old account" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Deactivate or delete" })).toHaveCount(0); // the panel doesn't come back with it
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Deactivate or delete Old account" }).click();
   await page.getByRole("group", { name: "Deactivate or delete" }).getByRole("button", { name: "Delete", exact: true }).click();
