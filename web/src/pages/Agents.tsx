@@ -12,7 +12,7 @@ const stateNames: Record<string, string> = {
   revoked: t("revoked"), "update needed": t("update needed"), offline: t("offline"), paused: t("paused"), unknown: t("unknown"), idle: t("idle"), reading: t("reading"), starting: t("starting"),
 };
 
-const releases = "https://github.com/trihta/ctrack/releases";
+const releases = "https://github.com/talerino/ctrack/releases";
 
 type Open = "new" | { settings: string } | null;
 

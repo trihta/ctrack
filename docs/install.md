@@ -167,7 +167,7 @@ sudo mkdir -p /opt/ctrack/postgres /opt/ctrack/web && sudo chown -R deploy:deplo
 cd /opt/ctrack
 # .env.example from the repository (private repo: a token with read access to contents)
 curl -fsSL -H "Authorization: token <github token>" \
-  https://raw.githubusercontent.com/trihta/ctrack/main/deploy/.env.example -o .env
+  https://raw.githubusercontent.com/talerino/ctrack/main/deploy/.env.example -o .env
 chmod 600 .env
 for v in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD \
          CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY CTRACK_FILES_KEY; do
@@ -184,7 +184,7 @@ Set in `.env`:
 |---|---|
 | `CTRACK_DOMAIN` | `budget.example.com` |
 | `CTRACK_ACME_CA` | uncomment the staging line for the first start (step 9), then comment it out again |
-| `GITHUB_OWNER` | `trihta` |
+| `GITHUB_OWNER` | `talerino` |
 | `CTRACK_ALLOWED_EMAILS` | the emails allowed to sign up, comma-separated (or `CTRACK_OPEN_REGISTRATION=true`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
 | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6; the tenant must be trusted (a tenant ID, not just `common`) or Microsoft users can't sign up |

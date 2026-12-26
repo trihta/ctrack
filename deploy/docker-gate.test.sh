@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Docker gate from end to end, with the real stack file, image and Docker: it lists and shows only this project, never a
 # password, refuses what isn't on its list, and only the admin console's network reaches it. Also: what PostgreSQL logs holds no contents.
-# Needs docker and the gate's image as ghcr.io/trihta/ctrack-docker-gate:ci.
+# Needs docker and the gate's image as ghcr.io/talerino/ctrack-docker-gate:ci.
 set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f stranger > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
