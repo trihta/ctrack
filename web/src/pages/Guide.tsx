@@ -24,8 +24,8 @@ export function Guide() {
       <ErrorText error={guide.error} />
       {!open ? <Loading /> : (
         <div className="guide">
-          <nav aria-label={t("Chapters")} className="hide-phone">{all.map((c) => <NavLink key={c.id} to={`/help/${c.id}`} className={c === open ? "active" : undefined}>{c.title}</NavLink>)}</nav>
-          <div className="only-sm"><Field label={t("Chapter")}><Choose value={open.id} onChange={(e) => go(`/help/${e.target.value}`)}>{all.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</Choose></Field></div>
+          <nav aria-label={t("Chapters")}>{all.map((c) => <NavLink key={c.id} to={`/help/${c.id}`} className={c === open ? "active" : undefined}>{c.title}</NavLink>)}</nav>
+          <div className="pick"><Field label={t("Chapter")}><Choose value={open.id} onChange={(e) => go(`/help/${e.target.value}`)}>{all.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</Choose></Field></div>
           <article>
             <h2>{open.title}</h2>
             <Suspense fallback={<Loading />}><Markdown text={open.text} /></Suspense>

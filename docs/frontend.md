@@ -72,7 +72,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 ## User guide
 
-- `web/src/guide/<language>/<chapter>.md`, one text for the app (`/help`) and the website (website.md). `chapters.json` has the order, the pages each chapter belongs to (the question mark at the top opens it) and its address on the website.
+- `web/src/guide/<language>/<chapter>.md`, one text for the app (`/help`) and the website (repository talerino/website, which takes the texts from here). `chapters.json` has the order, the pages each chapter belongs to (the question mark at the top opens it) and its address on the website.
 - `scripts/guide.mjs` runs with every build: every name in bold must be one that the app shows in that language, every language has the same parts, and every page of the menu has a chapter. So a button that gets another name stops the build until the guide says it too.
 - What a chapter is: what the page is for in a sentence, then the few things one does there. No list of all fields. `{app}` is the name of the app.
 - **A change that somebody would notice changes the guide in the same pull request.**
