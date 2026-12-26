@@ -14,7 +14,7 @@ namespace Ctrack.Banking;
 /// <summary>Why the bank or the service between didn't do it. One of a few fixed words: their own texts can name people and accounts.</summary>
 public sealed class BankException(string reason) : Exception(reason)
 {
-    public const string Application = "application", Expired = "expired", Busy = "busy", Bank = "bank", Refused = "refused", Unreachable = "unreachable", Period = "period";
+    public const string Application = "application", Expired = "expired", Busy = "busy", Bank = "bank", Refused = "refused", Unreachable = "unreachable", Period = "period", Amounts = "amounts";
     public string Reason => Message;
 }
 
@@ -146,7 +146,10 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
     private static Line? Read(Transaction t, Dictionary<string, int> seen)
     {
         if (t.Status is not (null or "BOOK") || (t.BookingDate ?? t.ValueDate ?? t.TransactionDate) is not { } on) return null;
-        if (t.TransactionAmount is not { Amount: { } text, Currency: { Length: 3 } currency } || Minor(text) is not { } minor || minor == 0) return null;
+        if (t.TransactionAmount is not { Amount: { } text, Currency: { Length: 3 } currency }) return null;
+        // Left out or rounded, the account would never add up again, and nobody would know why.
+        if (Minor(text) is not { } minor) throw new BankException(BankException.Amounts);
+        if (minor == 0) return null;
         var arrived = t.CreditDebitIndicator switch { "CRDT" => true, "DBIT" => false, _ => minor > 0 };
         var name = Cut(arrived ? t.Debtor?.Name : t.Creditor?.Name, 300);
         var iban = Cut((arrived ? t.DebtorAccount : t.CreditorAccount)?.Iban, 34);
@@ -161,10 +164,10 @@ public sealed partial class EnableBanking(HttpClient http, TimeProvider clock, A
         return new Line(n == 1 ? id : $"{id}#{n}", on, size, currency, arrived, name, iban, about);
     }
 
-    /// <summary>In cents. Banks write a point, and no sign or one.</summary>
+    /// <summary>In cents. Banks write a point, and no sign or one. Null: not an amount, or one that hundredths can't hold, like 1.235 dinars.</summary>
     private static long? Minor(string text) =>
-        decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) && Math.Abs(amount) < 1_000_000_000_000m
-            ? (long)Math.Round(amount * 100, MidpointRounding.AwayFromZero) : null;
+        decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) && Math.Abs(amount) < 1_000_000_000_000m && amount * 100 == Math.Truncate(amount * 100)
+            ? (long)(amount * 100) : null;
 
     /// <summary>The way out: no redirects, no cookies.</summary>
     public static HttpClient Way() => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(15), PooledConnectionLifetime = TimeSpan.FromMinutes(10) })

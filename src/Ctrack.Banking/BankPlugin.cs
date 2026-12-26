@@ -231,7 +231,7 @@ public sealed class BankPlugin(Vault vault, EnableBanking bank, TimeProvider clo
         catch (NoBoxException) { return new(Trouble: "gone"); }
         catch (BankException e)
         {
-            return new(Trouble: e.Reason switch { BankException.Expired => "expired", BankException.Application => "gone", BankException.Busy => "busy", BankException.Refused => "refused", _ => "unreachable" });
+            return new(Trouble: e.Reason switch { BankException.Expired => "expired", BankException.Application => "gone", BankException.Busy => "busy", BankException.Refused => "refused", BankException.Amounts => "amounts", _ => "unreachable" });
         }
     }
 

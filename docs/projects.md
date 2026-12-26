@@ -1,6 +1,6 @@
 # Projects
 Summary: Estimating what something bigger will cost before the money is spent (a renovation, a wedding, a holiday): sections, lines, offers to compare, a reserve and a budget. An estimate never changes an account.
-Code: db/migrations/0016_projects.sql, 0017_project_links.sql, 0031_project_flow.sql, 0049_project_currencies.sql, src/Ctrack.Api/ProjectEndpoints.cs, web/src/pages/Projects.tsx, ProjectPage.tsx, ProjectLines.tsx, ProjectForms.tsx, web/src/budget.tsx, web/src/ProjectSelect.tsx
+Code: db/migrations/0016_projects.sql, 0017_project_links.sql, 0031_project_flow.sql, 0049_project_currencies.sql, 0052_exact_totals.sql, src/Ctrack.Api/ProjectEndpoints.cs, web/src/pages/Projects.tsx, ProjectPage.tsx, ProjectLines.tsx, ProjectForms.tsx, web/src/budget.tsx, web/src/ProjectSelect.tsx
 Related: planned.md, sharing.md, superpowers/specs/2026-12-22-projects-design.md
 Last updated: 2026-12-26
 
@@ -24,7 +24,8 @@ Last updated: 2026-12-26
 
 Only the views `project_line_totals` and `project_totals` add up; the app shows what the API returns.
 
-- Estimate: as chosen, cheapest, most expensive.
+- Payments are converted, added up exactly and rounded once, so a total can differ by a cent from the sum of the rounded payments shown. A payment without a rate is in no total; `unrated` counts them, and every place with a total says that it is incomplete.
+- Estimate: as chosen, cheapest, most expensive. Each line is an amount to the cent.
 - Committed (`committed_minor`): what is spent already or decided on. A bought line counts what was paid, or its price while nothing is entered; a decided one the larger of price and spending; an idea only what was spent on it; and spending that belongs to no line. Entries dated ahead count. It is never more than the forecast.
 - Forecast of a line: the real spending once it is bought; before that the larger of estimate and spending so far. The project's forecast adds spending that belongs to no line.
 - Spent so far ends today. What is dated ahead is shown beside it and counts in the forecast.

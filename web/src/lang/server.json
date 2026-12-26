@@ -172,6 +172,7 @@
  "The price cannot be negative",
  "The program on your computer could not complete the request. See its log for details.",
  "The provider is currently unavailable. Try again shortly.",
+ "The quantity is too large",
  "The rate must be between 0 and 100 % per year",
  "The receipt is in {0}, the account in {1}. Enter the amount debited.",
  "The reserve must be between 0 and 100 %",

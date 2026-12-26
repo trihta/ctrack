@@ -88,7 +88,7 @@ export function Sources({ plugin, selected, onBind, onApprove, onReview }: { plu
 
 const problems: Record<string, string> = {
   away: t("Your computer was switched off. The account is updated when the connection is restored."), busy: t("The bank permits only a few requests per day."), refused: t("The bank rejected the request."), unreachable: t("The bank was not reachable."),
-  missing: t("The plugin was not running."), gone: t("The key is no longer accessible. Remove your data of this plugin and set it up again."),
+  amounts: t("The bank sent an amount with more than two decimal places, which cannot be recorded exactly. No payments were imported."), missing: t("The plugin was not running."), gone: t("The key is no longer accessible. Remove your data of this plugin and set it up again."),
 };
 
 function SourceCard({ source: s, account, selected, onBind, onApprove }: { source: Source; account?: Account; selected: boolean; onBind: () => void; onApprove?: () => void }) {

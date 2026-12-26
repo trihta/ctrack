@@ -83,7 +83,6 @@ Payees: `GET/POST /api/payees`, `PUT /api/payees/{id}` set a payee's default cat
 - `app.product_prices` (view): every observed price, from receipt lines and hand-added batches.
 - `app.store_prices(since)`: latest price per base unit (kg, l, piece) per product and store. `GET /api/reports/stores`.
 - `app.basket_index(base period, compare period)`: personal inflation, Laspeyres index weighted by base-period quantities. `GET /api/reports/basket?months=3` compares the last N months with the same months a year earlier.
-- `GET /api/reports/food-spending?months=6`: receipt spending per food category per month.
 
 ## Not built yet
 

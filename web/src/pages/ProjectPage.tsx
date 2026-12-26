@@ -13,7 +13,7 @@ import { PageHead, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useRemoval } from "../ui";
 import { BuyForm, LineForm, seenHint, useAssign } from "./ProjectForms";
 import { SectionCard, type Section, unitPrice } from "./ProjectLines";
-import { ProjectForm, statusChips, statusNames } from "./Projects";
+import { ProjectForm, statusChips, statusNames, unratedText } from "./Projects";
 import { t, tx } from "../t";
 
 /** What is in the side panel: the project itself, a line, or a purchase (of a line, or of none). */
@@ -90,6 +90,7 @@ function Figures({ project: p, mixed, onBudget }: { project: Project; /** Someth
       </div>
       <BudgetBar project={p} />
       {mixed && <p className="muted small">{t("Amounts in other currencies are converted to {0}: planned amounts at the latest reference rate, payments at the rate of their date.", p.currency)}</p>}
+      {p.unrated > 0 && <p className="warn">{unratedText(p.unrated)}</p>}
       {p.unpriced > 0 && <p className="warn">{p.unpriced === 1 ? t("One line has no price yet. The actual cost will be higher.") : t("{0} lines have no price yet. The actual cost will be higher.", p.unpriced)}</p>}
       <details>
         <summary className="muted">{t("More details")}</summary>

@@ -631,21 +631,6 @@ public static partial class InventoryEndpoints
                 order by p.name, sp.price_per_base_minor nulls last
                 """).P("since", since ?? (await TodayAsync(c, t)).AddDays(-180), NpgsqlDbType.Date).RowsAsync())));
 
-        api.MapGet("/reports/food-spending", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """
-                select to_char(r.purchased_on, 'YYYY-MM') as month,
-                       coalesce(nullif(p.category, ''), 'Uncategorised') as category,
-                       round(sum(app.convert(l.total_minor, r.currency::text, app.my_currency(), r.purchased_on)))::bigint as "totalMinor"
-                from app.receipt_lines l
-                join app.receipts r on r.id = l.receipt_id
-                -- A discount belongs to what it was given for.
-                left join app.receipt_lines given on given.id = l.discount_of
-                left join app.products p on p.id = coalesce(given.product_id, l.product_id)
-                where r.purchased_on >= @from and (p.id is null or p.is_food)
-                group by 1, 2
-                order by 1, 2
-                """).P("from", (await TodayAsync(c, t)).AddMonths(-Math.Clamp(months ?? 6, 1, 36)), NpgsqlDbType.Date).RowsAsync())));
-
         // Net worth: account balances (loans are negative accounts) plus asset values, in the user's default currency.
         // Today: nothing dated ahead. Other currencies are converted at the newest rate; "converted" says which and from when. Those without a rate are listed apart.
         api.MapGet("/networth", (HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

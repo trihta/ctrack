@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Projects: totals say when they are incomplete because a payment has no exchange rate, add up converted payments exactly, and no longer stop at a very large amount. Editing a price from a page that was still open from an earlier version no longer changes its currency.
+- Bank: an amount with more than two decimal places is reported instead of being rounded.
 - **To show Talerino to others:** a demo server gives each visitor a household of their own with sample data and deletes it after two hours (docs/demo.md). Off on every other server.
 - **To run your own:** one script installs Talerino on a Linux computer with Docker and updates it later (docs/easy-install.md).
 - Resetting your data and deleting your account also work when a loan has an account it is paid from.

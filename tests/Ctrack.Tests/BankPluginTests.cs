@@ -285,6 +285,16 @@ public sealed class BankPluginTests
             host.Bank.Fails = (HttpStatusCode.BadRequest, error);
             Assert.Equal(says, (await host.ReadAsync(at)).Trouble);
         }
+        // More decimals than are kept: nothing is taken, rather than something rounded or left out.
+        host.Bank.Fails = null;
+        foreach (var amount in new[] { "1.235", "-0.004" })
+        {
+            host.Bank.Lines.Add(FakeEnableBanking.Line("r-odd", "2026-12-03", amount, "DBIT", "Shop", currency: "KWD"));
+            Assert.Equal(("amounts", null), ((await host.ReadAsync(at)) is var odd ? (odd.Trouble, odd.Lines) : default));
+            host.Bank.Lines.RemoveAt(host.Bank.Lines.Count - 1);
+        }
+        host.Bank.Lines.Add(FakeEnableBanking.Line("r-even", "2026-12-03", "1.250", "DBIT", "Shop"));
+        Assert.Contains((await host.ReadAsync(at)).Lines!, l => l.Minor == 125);
     }
 
     [Fact]
