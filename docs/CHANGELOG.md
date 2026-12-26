@@ -1,11 +1,11 @@
 # Changelog
 
 ## Unreleased
-- **If you run a server and release from GitHub:** move `CTRACK_DOMAIN` from the repository variables to the secrets. The check from outside no longer publishes the address or what it found (docs/operations.md, When the outside check fails).
 - Planned costs: *Overdue* counts every missed payment, and a long overdue daily cost no longer shortens the forecast for the next 12 months. The Overview says when a rate is old.
 - Analytics: a completed custom period is compared with the same number of days before it. Overview: a month in which more was refunded than spent is drawn below the line, and screen readers get the figures.
 - Forecasts with savings accounts open faster.
 - **If you run a server:** `deploy/restore-check.sh` tests whether a backup can really be restored and ends at the first error; the restore guide now keeps the old database until you are sure. Please test your backup again with it, because the earlier instructions could hide errors.
+- **If you run a server and release from GitHub:** move `CTRACK_DOMAIN` from the repository variables to the secrets. The check from outside no longer publishes the address or what it found (docs/operations.md, When the outside check fails).
 - Ledger: an entry, its cost centres and its project are saved together or not at all. If an entry was changed elsewhere while its form was open, saving no longer overwrites the newer values.
 - Projects: totals say when they are incomplete because a payment has no exchange rate, add up converted payments exactly, and no longer stop at a very large amount. Editing a price from a page that was still open from an earlier version no longer changes its currency.
 - Bank: an amount with more than two decimal places is reported instead of being rounded.
