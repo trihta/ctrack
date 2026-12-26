@@ -647,7 +647,7 @@ public sealed class AgentDesktopTests : IDisposable
             await WaitUntilAsync(() => server.Results.Count >= 3);
             var after = await WaitForAsync(s => s.State == "idle"); // "reading" until then
             var sent = server.Results.Count;
-            Assert.InRange(sent, 3, 7);
+            Assert.InRange(sent, 3, 5); // after 0, 100, 300 and 700 ms, and once more when the second is up
             Assert.Equal((0, 0), (after.Read, after.Failed)); // not reported as failed: the server hands it out again
             server.FailSubmits = 0;
             server.Jobs = 1;
